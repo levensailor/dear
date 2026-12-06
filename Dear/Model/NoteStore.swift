@@ -1,0 +1,384 @@
+import SwiftUI
+import Combine
+
+struct StarterFolder {
+    let name: String
+    let icon: String
+    let seed: String
+}
+
+/// Notes are plain markdown files under `rootURL`. In iCloud mode that is the app's ubiquity container,
+/// so iCloud Drive does the syncing and the files stay readable by any other tool.
+@MainActor
+final class NoteStore: ObservableObject {
+    nonisolated static let metaFile = "_dear.json"
+    static let starterFolders: [StarterFolder] = [
+        .init(name: "Repositories", icon: "chevron.left.forwardslash.chevron.right",
+              seed: "# Repositories\n\nOne `notes.md` per repo, synced from GitHub and GitLab. (Planned: see ROADMAP.)\n"),
+        .init(name: "Work", icon: "briefcase",
+              seed: "# Work\n\nProjects and notes from presidio.click. (Planned.)\n"),
+        .init(name: "Prompts", icon: "text.bubble",
+              seed: "# Prompts\n\nRepeatable AI skills and prompts. One note per prompt, with the prompt in a fenced code block.\n"),
+        .init(name: "Recipes", icon: "fork.knife", seed: "# Recipes\n\nTag by meal: #dinner #baking\n"),
+        .init(name: "House Projects", icon: "hammer", seed: "# House Projects\n\n- [ ] First project\n"),
+        .init(name: "Home Maintenance", icon: "bell",
+              seed: "# Home Maintenance\n\nRecurring chores with reminders. (Planned: scheduler.)\n\n- [ ] Clean the fridge\n- [ ] Replace air filters\n- [ ] Water plants\n"),
+        .init(name: "Band", icon: "guitars", seed: "# Band\n\nSetlists, lyrics, gig notes. (Planned: crutch-ios integration.)\n"),
+    ]
+
+    @Published private(set) var notes: [Note] = []
+    @Published private(set) var folders: [String] = []
+    @Published private(set) var pinned: Set<String> = []
+    @Published private(set) var rootURL: URL?
+    @Published private(set) var isICloud = false
+    @Published private(set) var isLoaded = false
+    @Published var newNoteTick = 0
+
+    private var ids: [String: UUID] = [:]
+    private var pendingWrites: [UUID: Task<Void, Never>] = [:]
+    private var query: NSMetadataQuery?
+    private var timer: Timer?
+
+    // MARK: Startup
+
+    func start() {
+        guard rootURL == nil else { return }
+        Task.detached(priority: .userInitiated) {
+            let ubiquity = FileManager.default.url(forUbiquityContainerIdentifier: nil)?
+                .appendingPathComponent("Documents", isDirectory: true)
+            await self.finishStart(ubiquity: ubiquity)
+        }
+    }
+
+    private func finishStart(ubiquity: URL?) {
+        let fm = FileManager.default
+        let root: URL
+        if let ubiquity {
+            root = ubiquity
+            isICloud = true
+        } else {
+            let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            root = docs.appendingPathComponent("Dear", isDirectory: true)
+            isICloud = false
+        }
+        try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        rootURL = root
+        reload(firstRun: true)
+        if isICloud { startQuery() }
+        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.reload() }
+        }
+    }
+
+    private func startQuery() {
+        let q = NSMetadataQuery()
+        q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+        q.predicate = NSPredicate(format: "%K LIKE '*.md'", NSMetadataItemFSNameKey)
+        for name in [NSNotification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
+            NotificationCenter.default.addObserver(forName: name, object: q, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.reload() }
+            }
+        }
+        q.start()
+        query = q
+    }
+
+    // MARK: Scan
+
+    private struct ScanResult {
+        var files: [(path: String, body: String, modified: Date)] = []
+        var folders: [String] = []
+        var pinned: Set<String> = []
+    }
+
+    func reload(firstRun: Bool = false) {
+        guard let root = rootURL else { return }
+        Task.detached(priority: .utility) {
+            let result = NoteStore.scan(root: root)
+            await self.apply(result, firstRun: firstRun)
+        }
+    }
+
+    private nonisolated static func scan(root: URL) -> ScanResult {
+        let fm = FileManager.default
+        var result = ScanResult()
+        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
+        guard let en = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: []) else { return result }
+        let rootPath = root.standardizedFileURL.path
+        for case let url as URL in en {
+            let name = url.lastPathComponent
+            // iCloud placeholder for a file not yet downloaded: ".Name.md.icloud"
+            if name.hasPrefix("."), name.hasSuffix(".icloud") {
+                let real = String(name.dropFirst().dropLast(".icloud".count))
+                try? fm.startDownloadingUbiquitousItem(at: url.deletingLastPathComponent().appendingPathComponent(real))
+                continue
+            }
+            if name.hasPrefix(".") { if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { en.skipDescendants() }; continue }
+            let rv = try? url.resourceValues(forKeys: Set(keys))
+            let rel = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            if rv?.isDirectory == true {
+                if name.hasSuffix(".textbundle") { en.skipDescendants(); continue }
+                result.folders.append(rel)
+                continue
+            }
+            if name == metaFile {
+                if let data = try? Data(contentsOf: url),
+                   let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let p = obj["pinned"] as? [String] { result.pinned = Set(p) }
+                continue
+            }
+            guard ["md", "markdown"].contains(url.pathExtension.lowercased()) else { continue }
+            if let body = try? String(contentsOf: url, encoding: .utf8) {
+                result.files.append((rel, body, rv?.contentModificationDate ?? Date()))
+            }
+        }
+        return result
+    }
+
+    private func apply(_ s: ScanResult, firstRun: Bool) {
+        var existing: [String: Note] = [:]
+        for n in notes { existing[n.path] = n }
+        var newIDs: [String: UUID] = [:]
+        var out: [Note] = []
+        out.reserveCapacity(s.files.count)
+        for f in s.files {
+            let id = ids[f.path] ?? UUID()
+            newIDs[f.path] = id
+            if pendingWrites[id] != nil, let n = existing[f.path] { out.append(n); continue }
+            if let n = existing[f.path], n.body == f.body { out.append(n); continue }
+            out.append(Note(id: id, path: f.path, body: f.body, modified: f.modified))
+        }
+        // keep notes whose first write has not reached disk yet
+        for (path, n) in existing where newIDs[path] == nil && pendingWrites[n.id] != nil {
+            out.append(n); newIDs[path] = n.id
+        }
+        ids = newIDs
+        if out != notes { notes = out }
+        let fl = s.folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        if fl != folders { folders = fl }
+        if s.pinned != pinned { pinned = s.pinned }
+        isLoaded = true
+        if firstRun && out.isEmpty && folders.isEmpty { createWelcome() }
+    }
+
+    private func createWelcome() {
+        let body = """
+        # Welcome to Dear
+
+        Notes here are plain markdown files. They sync through iCloud Drive and you can open them in any editor.
+
+        - Use `#tags` anywhere, nested like `#work/ideas`
+        - Folders in the sidebar are real folders
+        - Pin a note from its context menu
+        - Pick a theme in Settings
+
+        - [ ] Import your Bear notes: in Bear choose File > Export Notes > Markdown, then use File > Import in Dear
+        - [ ] Add the starter folders from the sidebar menu
+        """
+        if let id = create(in: "", body: body) { flush(id) }
+    }
+
+    // MARK: Lookup
+
+    func note(_ id: UUID) -> Note? { notes.first { $0.id == id } }
+    private func index(_ id: UUID) -> Int? { notes.firstIndex { $0.id == id } }
+
+    func binding(for id: UUID) -> Binding<String> {
+        Binding(get: { self.note(id)?.body ?? "" }, set: { self.update(id, body: $0) })
+    }
+
+    var tagCounts: [(tag: String, count: Int)] {
+        var counts: [String: Int] = [:]
+        for n in notes where !n.isTrashed { for t in n.tags { counts[t, default: 0] += 1 } }
+        return counts.map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
+    }
+
+    // MARK: Mutations
+
+    @discardableResult
+    func create(in folder: String, body: String = "") -> UUID? {
+        guard let root = rootURL else { return nil }
+        let path = uniquePath(folder: folder, base: "Untitled", excluding: nil)
+        let note = Note(path: path, body: body, modified: Date())
+        ids[path] = note.id
+        notes.append(note)
+        writeNow(note, root: root)
+        return note.id
+    }
+
+    func update(_ id: UUID, body: String) {
+        guard let i = index(id), notes[i].body != body else { return }
+        notes[i].body = body
+        notes[i].modified = Date()
+        pendingWrites[id]?.cancel()
+        pendingWrites[id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.flush(id)
+        }
+    }
+
+    func flush(_ id: UUID) {
+        pendingWrites[id] = nil
+        guard let root = rootURL, let i = index(id) else { return }
+        var note = notes[i]
+        let desired = desiredPath(for: note)
+        if desired != note.path {
+            move(&note, to: desired, root: root)
+            notes[i] = note
+        }
+        writeNow(note, root: root)
+    }
+
+    func flushAll() { for id in Array(pendingWrites.keys) { pendingWrites[id]?.cancel(); flush(id) } }
+
+    private func writeNow(_ note: Note, root: URL) {
+        let url = root.appendingPathComponent(note.path)
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var coordErr: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordErr) { u in
+            try? note.body.write(to: u, atomically: true, encoding: .utf8)
+        }
+    }
+
+    private func move(_ note: inout Note, to newPath: String, root: URL) {
+        let old = root.appendingPathComponent(note.path)
+        let new = root.appendingPathComponent(newPath)
+        try? FileManager.default.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+        var coordErr: NSError?
+        var moved = false
+        NSFileCoordinator().coordinate(writingItemAt: old, options: .forMoving, writingItemAt: new, options: .forReplacing, error: &coordErr) { o, n in
+            moved = (try? FileManager.default.moveItem(at: o, to: n)) != nil
+        }
+        guard moved else { return }
+        if pinned.contains(note.path) { pinned.remove(note.path); pinned.insert(newPath); saveMeta() }
+        ids[note.path] = nil
+        ids[newPath] = note.id
+        note.path = newPath
+    }
+
+    /// Filename follows the first line, like Bear's title. Trash and folder are preserved.
+    private func desiredPath(for note: Note) -> String {
+        let current = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let base = Self.sanitize(note.title)
+        // "Name 2" is a deduplicated "Name": leave it alone
+        let stripped = current.replacingOccurrences(of: " \\d+$", with: "", options: .regularExpression)
+        if stripped == base || current == base { return note.path }
+        return uniquePath(folder: note.folder, base: base, excluding: note.id)
+    }
+
+    private static func sanitize(_ title: String) -> String {
+        var s = title.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
+        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces) }
+        return s.isEmpty ? "Untitled" : s
+    }
+
+    private func uniquePath(folder: String, base: String, excluding: UUID?) -> String {
+        let taken = Set(notes.filter { $0.id != excluding }.map { $0.path.lowercased() })
+        func path(_ name: String) -> String { folder.isEmpty ? "\(name).md" : "\(folder)/\(name).md" }
+        var candidate = path(base)
+        var n = 2
+        while taken.contains(candidate.lowercased()) { candidate = path("\(base) \(n)"); n += 1 }
+        return candidate
+    }
+
+    func moveNote(_ id: UUID, toFolder folder: String) {
+        guard let root = rootURL, let i = index(id) else { return }
+        flush(id)
+        var note = notes[i]
+        guard note.folder != folder else { return }
+        let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+        let target = uniquePath(folder: folder, base: name, excluding: id)
+        move(&note, to: target, root: root)
+        notes[i] = note
+    }
+
+    func trash(_ id: UUID) {
+        if note(id)?.isTrashed == true { return }
+        moveNote(id, toFolder: Note.trashFolder)
+    }
+
+    func restore(_ id: UUID) { moveNote(id, toFolder: "") }
+
+    func deleteForever(_ id: UUID) {
+        guard let root = rootURL, let i = index(id) else { return }
+        let url = root.appendingPathComponent(notes[i].path)
+        pendingWrites[id]?.cancel(); pendingWrites[id] = nil
+        var err: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &err) { try? FileManager.default.removeItem(at: $0) }
+        ids[notes[i].path] = nil
+        pinned.remove(notes[i].path)
+        notes.remove(at: i)
+        saveMeta()
+    }
+
+    func emptyTrash() { for n in notes where n.isTrashed { deleteForever(n.id) } }
+
+    func togglePin(_ id: UUID) {
+        guard let n = note(id) else { return }
+        if pinned.contains(n.path) { pinned.remove(n.path) } else { pinned.insert(n.path) }
+        saveMeta()
+    }
+
+    func isPinned(_ n: Note) -> Bool { pinned.contains(n.path) }
+
+    private func saveMeta() {
+        guard let root = rootURL else { return }
+        let obj: [String: Any] = ["pinned": pinned.sorted()]
+        if let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) {
+            try? data.write(to: root.appendingPathComponent(Self.metaFile), options: .atomic)
+        }
+    }
+
+    func createFolder(_ name: String, seed: String? = nil) {
+        guard let root = rootURL else { return }
+        let clean = Self.sanitize(name)
+        try? FileManager.default.createDirectory(at: root.appendingPathComponent(clean), withIntermediateDirectories: true)
+        if let seed, !notes.contains(where: { $0.folder == clean }) { create(in: clean, body: seed) }
+        reload()
+    }
+
+    func addStarterFolders() {
+        for f in Self.starterFolders where !folders.contains(f.name) { createFolder(f.name, seed: f.seed) }
+    }
+
+    // MARK: Import (Bear export: Markdown folder or .textbundle)
+
+    @discardableResult
+    func importFolder(_ source: URL) -> Int {
+        guard let root = rootURL else { return 0 }
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        let fm = FileManager.default
+        var count = 0
+        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
+        guard let en = fm.enumerator(at: source, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return 0 }
+        let srcPath = source.standardizedFileURL.path
+        for case let url as URL in en {
+            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            var textURL: URL?
+            var name = url.deletingPathExtension().lastPathComponent
+            if isDir, url.pathExtension == "textbundle" {
+                textURL = ["text.md", "text.markdown", "text.txt"].map { url.appendingPathComponent($0) }.first { fm.fileExists(atPath: $0.path) }
+                en.skipDescendants()
+            } else if !isDir, ["md", "markdown", "txt"].contains(url.pathExtension.lowercased()) {
+                textURL = url
+            }
+            guard let textURL, let body = try? String(contentsOf: textURL, encoding: .utf8) else { continue }
+            if name.isEmpty { name = "Imported" }
+            var rel = (url.deletingLastPathComponent().standardizedFileURL.path as NSString).substring(from: min(srcPath.count, url.deletingLastPathComponent().standardizedFileURL.path.count))
+            rel = rel.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+            let path = uniquePath(folder: rel, base: Self.sanitize(name), excluding: nil)
+            let note = Note(path: path, body: body, modified: date)
+            ids[path] = note.id
+            notes.append(note)
+            writeNow(note, root: root)
+            try? fm.setAttributes([.modificationDate: date], ofItemAtPath: root.appendingPathComponent(path).path)
+            count += 1
+        }
+        reload()
+        return count
+    }
+}

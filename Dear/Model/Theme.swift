@@ -1,0 +1,186 @@
+import SwiftUI
+#if canImport(AppKit)
+import AppKit
+typealias PlatformColor = NSColor
+typealias PlatformFont = NSFont
+#else
+import UIKit
+typealias PlatformColor = UIColor
+typealias PlatformFont = UIFont
+#endif
+
+extension PlatformColor {
+    convenience init(hex: String) {
+        let s = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var v: UInt64 = 0
+        Scanner(string: s).scanHexInt64(&v)
+        self.init(red: CGFloat((v >> 16) & 255) / 255,
+                  green: CGFloat((v >> 8) & 255) / 255,
+                  blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+}
+
+extension Color {
+    init(hex: String) { self.init(PlatformColor(hex: hex)) }
+
+    var hexString: String {
+        #if canImport(AppKit)
+        let c = NSColor(self).usingColorSpace(.sRGB) ?? .black
+        #else
+        let c = UIColor(self)
+        #endif
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return String(format: "#%02X%02X%02X", Int(r * 255 + 0.5), Int(g * 255 + 0.5), Int(b * 255 + 0.5))
+    }
+}
+
+struct Theme: Identifiable, Codable, Hashable {
+    var id: String
+    var name: String
+    var isDark: Bool
+    var background: String
+    var sidebar: String
+    var text: String
+    var secondary: String
+    var accent: String
+    var heading: String
+    var code: String
+    var codeBackground: String
+    var quote: String
+    var link: String
+    var tag: String
+    var isCustom: Bool = false
+
+    var backgroundColor: Color { Color(hex: background) }
+    var sidebarColor: Color { Color(hex: sidebar) }
+    var textColor: Color { Color(hex: text) }
+    var secondaryColor: Color { Color(hex: secondary) }
+    var accentColor: Color { Color(hex: accent) }
+}
+
+extension Theme {
+    static let dearLight = Theme(id: "dear-light", name: "Dear Light", isDark: false,
+        background: "#FBF9F5", sidebar: "#F1ECE3", text: "#2B2723", secondary: "#9A9187", accent: "#B5532A",
+        heading: "#A8441F", code: "#8A3B12", codeBackground: "#EFE8DC", quote: "#7A7269", link: "#2F6F8F", tag: "#7A5AA6")
+    static let dearDark = Theme(id: "dear-dark", name: "Dear Dark", isDark: true,
+        background: "#1E1B18", sidebar: "#171512", text: "#E8E2D9", secondary: "#8F877C", accent: "#E0764A",
+        heading: "#F0A27A", code: "#E8B88A", codeBackground: "#2A2622", quote: "#A39A8D", link: "#7DB6D4", tag: "#B79CE0")
+    static let paper = Theme(id: "paper", name: "Paper", isDark: false,
+        background: "#FFFFFF", sidebar: "#F4F4F5", text: "#1C1C1E", secondary: "#8E8E93", accent: "#007AFF",
+        heading: "#000000", code: "#C7254E", codeBackground: "#F2F2F4", quote: "#6C6C70", link: "#007AFF", tag: "#AF52DE")
+    static let solarizedLight = Theme(id: "solarized-light", name: "Solarized Light", isDark: false,
+        background: "#FDF6E3", sidebar: "#EEE8D5", text: "#586E75", secondary: "#93A1A1", accent: "#CB4B16",
+        heading: "#B58900", code: "#2AA198", codeBackground: "#EEE8D5", quote: "#839496", link: "#268BD2", tag: "#6C71C4")
+    static let solarizedDark = Theme(id: "solarized-dark", name: "Solarized Dark", isDark: true,
+        background: "#002B36", sidebar: "#00212B", text: "#93A1A1", secondary: "#586E75", accent: "#CB4B16",
+        heading: "#B58900", code: "#2AA198", codeBackground: "#073642", quote: "#839496", link: "#268BD2", tag: "#6C71C4")
+    static let dracula = Theme(id: "dracula", name: "Dracula", isDark: true,
+        background: "#282A36", sidebar: "#21222C", text: "#F8F8F2", secondary: "#6272A4", accent: "#FF79C6",
+        heading: "#BD93F9", code: "#50FA7B", codeBackground: "#343746", quote: "#8B9BC9", link: "#8BE9FD", tag: "#FFB86C")
+    static let nord = Theme(id: "nord", name: "Nord", isDark: true,
+        background: "#2E3440", sidebar: "#272C36", text: "#D8DEE9", secondary: "#7B88A1", accent: "#88C0D0",
+        heading: "#81A1C1", code: "#A3BE8C", codeBackground: "#3B4252", quote: "#9AA5BB", link: "#88C0D0", tag: "#B48EAD")
+    static let forest = Theme(id: "forest", name: "Forest", isDark: true,
+        background: "#1B241E", sidebar: "#151C17", text: "#DCE5DA", secondary: "#7F917F", accent: "#8FBF6A",
+        heading: "#B5D98F", code: "#E0C27A", codeBackground: "#243028", quote: "#9BAE9A", link: "#7FC4B0", tag: "#D49A6A")
+    static let midnight = Theme(id: "midnight", name: "Midnight", isDark: true,
+        background: "#0D1117", sidebar: "#090C10", text: "#C9D1D9", secondary: "#6E7681", accent: "#58A6FF",
+        heading: "#79C0FF", code: "#FFA657", codeBackground: "#161B22", quote: "#8B949E", link: "#58A6FF", tag: "#D2A8FF")
+
+    static let builtIn: [Theme] = [dearLight, dearDark, paper, solarizedLight, solarizedDark, dracula, nord, forest, midnight]
+}
+
+private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.dearLight }
+extension EnvironmentValues {
+    var dearTheme: Theme {
+        get { self[ThemeKey.self] }
+        set { self[ThemeKey.self] = newValue }
+    }
+}
+
+/// User-facing editor and appearance settings. Synced across devices with iCloud key-value storage when available.
+final class AppSettings: ObservableObject {
+    static let systemThemeID = "system"
+    static let fontChoices = ["System", "Serif", "Mono", "Avenir Next", "Helvetica Neue", "Georgia", "Palatino", "Menlo"]
+
+    @Published var themeID: String { didSet { persist() } }
+    @Published var customThemes: [Theme] { didSet { persist() } }
+    @Published var fontName: String { didSet { persist() } }
+    @Published var fontSize: Double { didSet { persist() } }
+    @Published var lineSpacing: Double { didSet { persist() } }
+
+    private let kv = NSUbiquitousKeyValueStore.default
+    private var applyingRemote = false
+
+    init() {
+        let d = UserDefaults.standard
+        let kv = NSUbiquitousKeyValueStore.default
+        func string(_ k: String) -> String? { kv.string(forKey: k) ?? d.string(forKey: k) }
+        func double(_ k: String) -> Double? { (kv.object(forKey: k) as? Double) ?? (d.object(forKey: k) as? Double) }
+        themeID = string("themeID") ?? Self.systemThemeID
+        fontName = string("fontName") ?? "System"
+        #if os(macOS)
+        let defaultSize = 16.0
+        #else
+        let defaultSize = 17.0
+        #endif
+        fontSize = double("fontSize") ?? defaultSize
+        lineSpacing = double("lineSpacing") ?? 5
+        if let data = (kv.data(forKey: "customThemes") ?? d.data(forKey: "customThemes")),
+           let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t } else { customThemes = [] }
+        kv.synchronize()
+        NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
+                                               object: kv, queue: .main) { [weak self] _ in self?.pullRemote() }
+    }
+
+    private func persist() {
+        guard !applyingRemote else { return }
+        let d = UserDefaults.standard
+        let themes = try? JSONEncoder().encode(customThemes)
+        for store in [d as AnyObject, kv] {
+            if let s = store as? UserDefaults {
+                s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
+                s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing"); s.set(themes, forKey: "customThemes")
+            } else if let s = store as? NSUbiquitousKeyValueStore {
+                s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
+                s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing"); s.set(themes, forKey: "customThemes")
+            }
+        }
+    }
+
+    private func pullRemote() {
+        applyingRemote = true
+        defer { applyingRemote = false }
+        if let v = kv.string(forKey: "themeID") { themeID = v }
+        if let v = kv.string(forKey: "fontName") { fontName = v }
+        if let v = kv.object(forKey: "fontSize") as? Double { fontSize = v }
+        if let v = kv.object(forKey: "lineSpacing") as? Double { lineSpacing = v }
+        if let data = kv.data(forKey: "customThemes"), let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t }
+    }
+
+    var allThemes: [Theme] { Theme.builtIn + customThemes }
+
+    func resolved(_ scheme: ColorScheme) -> Theme {
+        if themeID == Self.systemThemeID { return scheme == .dark ? .dearDark : .dearLight }
+        return allThemes.first { $0.id == themeID } ?? .dearLight
+    }
+
+    func duplicate(_ theme: Theme) {
+        var t = theme
+        t.id = "custom-" + UUID().uuidString.prefix(8)
+        t.name = theme.name + " Copy"
+        t.isCustom = true
+        customThemes.append(t)
+        themeID = t.id
+    }
+
+    func update(_ theme: Theme) {
+        if let i = customThemes.firstIndex(where: { $0.id == theme.id }) { customThemes[i] = theme }
+    }
+
+    func deleteCustom(_ theme: Theme) {
+        customThemes.removeAll { $0.id == theme.id }
+        if themeID == theme.id { themeID = Self.systemThemeID }
+    }
+}

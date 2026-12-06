@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#E0764A"/><stop offset="1" stop-color="#A8441F"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <g id="antler" fill="none" stroke="#FFF4E3" stroke-width="30" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M455 400 C440 330 420 260 365 185"/>
+    <path d="M365 185 C352 150 355 120 372 88"/>
+    <path d="M437 318 C395 308 355 280 328 240"/>
+    <path d="M400 250 C372 246 335 222 312 178"/>
+  </g>
+  <use href="#antler" transform="translate(1024,0) scale(-1,1)"/>
+  <g id="ear">
+    <path d="M375 445 C305 400 232 402 190 432 C250 505 330 525 388 508 Z" fill="#FFF4E3"/>
+    <path d="M360 455 C312 430 270 432 242 446 C282 486 328 496 366 486 Z" fill="#E0764A" opacity="0.55"/>
+  </g>
+  <use href="#ear" transform="translate(1024,0) scale(-1,1)"/>
+  <path d="M372 430 C372 410 400 395 512 395 C624 395 652 410 652 430 C652 560 590 700 560 770 C548 802 476 802 464 770 C434 700 372 560 372 430 Z" fill="#FFF4E3"/>
+  <ellipse cx="450" cy="545" rx="21" ry="28" fill="#3A1A0C"/>
+  <ellipse cx="574" cy="545" rx="21" ry="28" fill="#3A1A0C"/>
+  <circle cx="457" cy="534" r="7" fill="#FFF4E3"/>
+  <circle cx="581" cy="534" r="7" fill="#FFF4E3"/>
+  <ellipse cx="512" cy="772" rx="40" ry="29" fill="#3A1A0C"/>
+</svg>
