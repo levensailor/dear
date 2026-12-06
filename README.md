@@ -18,4 +18,17 @@ For iCloud sync, set `DEVELOPMENT_TEAM` in `project.yml` (or pick your team in X
 Docs: [Bear analysis](docs/BEAR_ANALYSIS.md), [roadmap](docs/ROADMAP.md). Icon source: `tools/deer-icon.svg`, render with `tools/render-icons.swift`.
 
 ## Releases
-Push a tag to build and publish a versioned DMG: `git tag v0.1.0 && git push origin v0.1.0`. The workflow in `.github/workflows/release.yml` attaches `Dear-<version>.dmg` to a GitHub release. Builds are ad-hoc signed, so on first launch right-click the app and choose Open. Run `scripts/build-dmg.sh` to build locally.
+Push a tag to build and publish a versioned DMG: `git tag v0.1.1 && git push origin v0.1.1`. The workflow in `.github/workflows/release.yml` attaches `Dear-<version>.dmg` to a GitHub release. Run `scripts/build-dmg.sh` locally to build one.
+
+### Signing and notarization
+With these repo secrets set, the DMG is signed (Developer ID, hardened runtime), notarized and stapled. Without them it falls back to an ad-hoc build (right-click > Open on first launch).
+
+| Secret | Value |
+|---|---|
+| `DEVELOPER_ID_IDENTITY` | `Developer ID Application: Your Name (TEAMID)` |
+| `DEVELOPER_ID_CERT_P12` | `base64 -i cert.p12` of the Developer ID Application cert |
+| `DEVELOPER_ID_CERT_PASSWORD` | p12 export password |
+| `AC_API_KEY_ID`, `AC_API_ISSUER_ID` | App Store Connect API key id and issuer |
+| `AC_API_KEY_P8` | `base64 -i AuthKey_XXXX.p8` |
+
+The DMG build uses minimal sandbox entitlements (`Dear-DMG.entitlements`), so notes stay local. iCloud sync needs a build with a provisioning profile (Xcode, signed with your team).

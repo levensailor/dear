@@ -1,24 +1,59 @@
 #!/bin/bash
 # Usage: scripts/build-dmg.sh [version]   (default: MARKETING_VERSION from project.yml)
-# Produces build/Dear-<version>.dmg. Unsigned unless SIGN_IDENTITY is set.
+# Produces build/Dear-<version>.dmg.
+#
+# Env (all optional; without them the app is ad-hoc signed and not notarized):
+#   DEVELOPER_ID_IDENTITY   e.g. "Developer ID Application: Name (TEAMID)"
+#   AC_API_KEY_ID, AC_API_ISSUER_ID, AC_API_KEY_P8 (base64 .p8)   App Store Connect API key for notarytool
+#   BUILD_NUMBER
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${1:-$(grep MARKETING_VERSION project.yml | head -1 | sed 's/.*"\(.*\)".*/\1/')}"
 VERSION="${VERSION#v}"
 BUILD="${BUILD_NUMBER:-1}"
 OUT=build; rm -rf "$OUT"; mkdir -p "$OUT/dmg"
+ENT=Dear/Resources/Dear-DMG.entitlements
+log() { echo "==> $*"; }
 
 xcodegen generate
-SIGN=(CODE_SIGNING_ALLOWED=NO)
-[ -n "${SIGN_IDENTITY:-}" ] && SIGN=(CODE_SIGN_IDENTITY="$SIGN_IDENTITY" CODE_SIGN_STYLE=Manual)
 xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$OUT/dd" \
-  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" "${SIGN[@]}" build
-
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO build
 APP="$OUT/dd/Build/Products/Release/Dear.app"
-# Ad-hoc sign so the bundle is valid on Apple Silicon (right-click > Open on first launch).
-[ -z "${SIGN_IDENTITY:-}" ] && codesign --force --deep --sign - "$APP"
+
+identity="-"
+[ -n "${DEVELOPER_ID_IDENTITY:-}" ] && identity="$DEVELOPER_ID_IDENTITY"
+flags=(--force --deep --options runtime --entitlements "$ENT" --sign "$identity")
+[ "$identity" != "-" ] && flags+=(--timestamp)
+log "signing with: $([ "$identity" = "-" ] && echo ad-hoc || echo "$identity")"
+codesign "${flags[@]}" "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
+
+# notarize <file-to-submit> <file-to-staple>
+notarize() {
+  if [ "$identity" = "-" ] || [ -z "${AC_API_KEY_ID:-}" ] || [ -z "${AC_API_ISSUER_ID:-}" ] || [ -z "${AC_API_KEY_P8:-}" ]; then
+    log "skipping notarization of $(basename "$1") (identity or API key not configured)"; return 0
+  fi
+  local key; key="$(mktemp -t notary).p8"
+  echo "$AC_API_KEY_P8" | base64 --decode > "$key"
+  log "notarizing $(basename "$1")"
+  xcrun notarytool submit "$1" --key "$key" --key-id "$AC_API_KEY_ID" --issuer "$AC_API_ISSUER_ID" --wait
+  rm -f "$key"
+  xcrun stapler staple "$2"
+}
+
+if [ "$identity" != "-" ]; then
+  ditto -c -k --keepParent "$APP" "$OUT/Dear-notarize.zip"
+  notarize "$OUT/Dear-notarize.zip" "$APP"
+fi
+
 cp -R "$APP" "$OUT/dmg/"
 ln -s /Applications "$OUT/dmg/Applications"
-hdiutil create -volname "Dear $VERSION" -srcfolder "$OUT/dmg" -ov -format UDZO "$OUT/Dear-$VERSION.dmg"
-echo "Built $OUT/Dear-$VERSION.dmg"
+DMG="$OUT/Dear-$VERSION.dmg"
+hdiutil create -volname "Dear $VERSION" -srcfolder "$OUT/dmg" -ov -format UDZO "$DMG" >/dev/null
+if [ "$identity" != "-" ]; then
+  codesign --force --timestamp --sign "$identity" "$DMG"
+  notarize "$DMG" "$DMG"
+  spctl --assess --type open --context context:primary-signature -v "$DMG" || true
+fi
+log "Built $DMG"
