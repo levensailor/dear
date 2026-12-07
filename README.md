@@ -28,7 +28,6 @@ With these repo secrets set, the DMG is signed (Developer ID, hardened runtime),
 | `DEVELOPER_ID_IDENTITY` | `Developer ID Application: Your Name (TEAMID)` |
 | `DEVELOPER_ID_CERT_P12` | `base64 -i cert.p12` of the Developer ID Application cert |
 | `DEVELOPER_ID_CERT_PASSWORD` | p12 export password |
-| `AC_API_KEY_ID`, `AC_API_ISSUER_ID` | App Store Connect API key id and issuer |
-| `AC_API_KEY_P8` | `base64 -i AuthKey_XXXX.p8` |
+| `APPLE_ID`, `APPLE_NOTARIZATION_PASSWORD`, `APPLE_TEAM_ID` | Apple ID, app-specific password, team id (or use `AC_API_KEY_ID`, `AC_API_ISSUER_ID`, `AC_API_KEY_P8` instead) |
 
 The DMG build uses minimal sandbox entitlements (`Dear-DMG.entitlements`), so notes stay local. iCloud sync needs a build with a provisioning profile (Xcode, signed with your team).

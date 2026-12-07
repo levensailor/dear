@@ -4,7 +4,9 @@
 #
 # Env (all optional; without them the app is ad-hoc signed and not notarized):
 #   DEVELOPER_ID_IDENTITY   e.g. "Developer ID Application: Name (TEAMID)"
-#   AC_API_KEY_ID, AC_API_ISSUER_ID, AC_API_KEY_P8 (base64 .p8)   App Store Connect API key for notarytool
+#   Notarization, either:
+#     APPLE_ID, APPLE_NOTARIZATION_PASSWORD (app-specific password), APPLE_TEAM_ID
+#     AC_API_KEY_ID, AC_API_ISSUER_ID, AC_API_KEY_P8 (base64 .p8)   App Store Connect API key
 #   BUILD_NUMBER
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -31,14 +33,19 @@ codesign --verify --deep --strict --verbose=2 "$APP"
 
 # notarize <file-to-submit> <file-to-staple>
 notarize() {
-  if [ "$identity" = "-" ] || [ -z "${AC_API_KEY_ID:-}" ] || [ -z "${AC_API_ISSUER_ID:-}" ] || [ -z "${AC_API_KEY_P8:-}" ]; then
-    log "skipping notarization of $(basename "$1") (identity or API key not configured)"; return 0
+  local auth=()
+  if [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_NOTARIZATION_PASSWORD:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+    auth=(--apple-id "$APPLE_ID" --password "$APPLE_NOTARIZATION_PASSWORD" --team-id "$APPLE_TEAM_ID")
+  elif [ -n "${AC_API_KEY_ID:-}" ] && [ -n "${AC_API_ISSUER_ID:-}" ] && [ -n "${AC_API_KEY_P8:-}" ]; then
+    local key; key="$(mktemp -t notary).p8"
+    echo "$AC_API_KEY_P8" | base64 --decode > "$key"
+    auth=(--key "$key" --key-id "$AC_API_KEY_ID" --issuer "$AC_API_ISSUER_ID")
   fi
-  local key; key="$(mktemp -t notary).p8"
-  echo "$AC_API_KEY_P8" | base64 --decode > "$key"
+  if [ "$identity" = "-" ] || [ ${#auth[@]} -eq 0 ]; then
+    log "skipping notarization of $(basename "$1") (identity or credentials not configured)"; return 0
+  fi
   log "notarizing $(basename "$1")"
-  xcrun notarytool submit "$1" --key "$key" --key-id "$AC_API_KEY_ID" --issuer "$AC_API_ISSUER_ID" --wait
-  rm -f "$key"
+  xcrun notarytool submit "$1" "${auth[@]}" --wait
   xcrun stapler staple "$2"
 }
 
