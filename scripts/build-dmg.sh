@@ -7,13 +7,14 @@
 #   Notarization, either:
 #     APPLE_ID, APPLE_NOTARIZATION_PASSWORD (app-specific password), APPLE_TEAM_ID
 #     AC_API_KEY_ID, AC_API_ISSUER_ID, AC_API_KEY_P8 (base64 .p8)   App Store Connect API key
-#   DEVELOPER_ID_PROVISIONING_PROFILE (base64 .provisionprofile) + APPLE_TEAM_ID: enables iCloud sync
+#   DEVELOPER_ID_PROVISIONING_PROFILE (base64 .provisionprofile) + APPLE_TEAM_ID or DEVELOPMENT_TEAM: enables iCloud sync
 #   BUILD_NUMBER
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${1:-$(grep MARKETING_VERSION project.yml | head -1 | sed 's/.*"\(.*\)".*/\1/')}"
 VERSION="${VERSION#v}"
 BUILD="${BUILD_NUMBER:-1}"
+TEAM="${APPLE_TEAM_ID:-${DEVELOPMENT_TEAM:-}}"
 OUT=build; rm -rf "$OUT"; mkdir -p "$OUT/dmg"
 ENT=Dear/Resources/Dear-DMG.entitlements
 log() { echo "==> $*"; }
@@ -21,16 +22,16 @@ log() { echo "==> $*"; }
 xcodegen generate
 xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$OUT/dd" \
-  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" CODE_SIGNING_ALLOWED=NO build
+  MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$BUILD" DEVELOPMENT_TEAM="$TEAM" CODE_SIGNING_ALLOWED=NO build
 APP="$OUT/dd/Build/Products/Release/Dear.app"
 
 identity="-"
 [ -n "${DEVELOPER_ID_IDENTITY:-}" ] && identity="$DEVELOPER_ID_IDENTITY"
-if [ "$identity" != "-" ] && [ -n "${DEVELOPER_ID_PROVISIONING_PROFILE:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+if [ "$identity" != "-" ] && [ -n "${DEVELOPER_ID_PROVISIONING_PROFILE:-}" ] && [ -n "$TEAM" ]; then
   log "embedding provisioning profile (iCloud enabled)"
   echo "$DEVELOPER_ID_PROVISIONING_PROFILE" | base64 --decode > "$APP/Contents/embedded.provisionprofile"
   ENT="$OUT/Dear-iCloud.entitlements"
-  sed "s/__TEAMID__/$APPLE_TEAM_ID/g" Dear/Resources/Dear-DMG-iCloud.entitlements > "$ENT"
+  sed "s/__TEAMID__/$TEAM/g" Dear/Resources/Dear-DMG-iCloud.entitlements > "$ENT"
 else
   log "no provisioning profile: building without iCloud (notes stay local)"
 fi
