@@ -11,7 +11,7 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
     # Set your Apple Developer team id here (or in Xcode) to enable iCloud sync.
-    DEVELOPMENT_TEAM: ""
+    DEVELOPMENT_TEAM: "HU4EE3MB4T"
     CODE_SIGN_STYLE: Automatic
 targets:
   Dear:
