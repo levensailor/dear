@@ -15,6 +15,8 @@ open Dear.xcodeproj
 ```
 For iCloud sync, set `DEVELOPMENT_TEAM` in `project.yml` (or pick your team in Xcode > Signing), regenerate, and enable iCloud in your account. Without a team the app runs and stores notes in `~/Documents/Dear`.
 
+Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflows/release.yml`.
+
 Docs: [Bear analysis](docs/BEAR_ANALYSIS.md), [roadmap](docs/ROADMAP.md). Icon source: `tools/deer-icon.svg`, render with `tools/render-icons.swift`.
 
 ## Releases
