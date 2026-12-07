@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 enum SidebarItem: Hashable {
     case all, pinned, untagged, todo, trash
@@ -47,8 +48,25 @@ struct ContentView: View {
         }
         .background(theme.backgroundColor)
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
-        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder]) { result in
-            if case .success(let url) = result { importMessage = "Imported \(store.importFolder(url)) notes." }
+        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, UTType(filenameExtension: "bear2bk") ?? .data]) { result in
+            guard case .success(let url) = result else { return }
+            Task {
+                do {
+                    let r = try await store.importFrom(url)
+                    var msg = "Imported \(r.imported) notes."
+                    if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
+                    if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked from Bear)." }
+                    if r.attachments > 0 { msg += " \(r.attachments) image/file attachments were not imported yet." }
+                    importMessage = msg
+                } catch {
+                    importMessage = "Import failed: \(error.localizedDescription)"
+                }
+            }
+        }
+        .overlay {
+            if store.importing {
+                ProgressView("Importing notes…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+            }
         }
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
             Button("OK") {}
@@ -133,7 +151,7 @@ struct SidebarView: View {
                     Button("New Folder…") { askNewFolder = true }
                     Button("Add Starter Folders") { store.addStarterFolders() }
                     Divider()
-                    Button("Import Markdown / Bear Export…") { showImport = true }
+                    Button("Import Bear Backup (.bear2bk) or Folder…") { showImport = true }
                     if store.notes.contains(where: \.isTrashed) { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
                 } label: { Image(systemName: "plus.circle") }
                 .menuStyle(.borderlessButton).fixedSize()

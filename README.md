@@ -5,7 +5,7 @@ A Bear-style markdown notes app you control. Native SwiftUI for macOS and iOS. L
 - **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account, like Bear). iCloud Drive does not need to be on, and users configure nothing.
 - Live markdown styling, `#nested/tags`, real folders, pins, trash, todo list, search.
 - 9 themes + System + custom colors, font, size and spacing (synced via iCloud key-value store).
-- Import Bear: in Bear, File > Export Notes > Markdown (or TextBundle), then Dear's sidebar `+` menu > Import.
+- Import Bear: in Bear use File > Backup Notes (a `.bear2bk` file), then in Dear's sidebar `+` menu choose Import Bear Backup. Thousands of notes import in one batch, keeping dates, pins, trash and archive (archived notes go to an `Archive` folder). Re-importing skips notes already present. Images and attachments are not imported yet. A folder of Markdown/TextBundle exports also works.
 
 ## Build
 ```

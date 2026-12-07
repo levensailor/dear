@@ -94,20 +94,22 @@ final class NoteStore: ObservableObject {
     // MARK: Scan
 
     private struct ScanResult {
-        var files: [(path: String, body: String, modified: Date)] = []
+        var files: [(path: String, body: String?, modified: Date)] = []
         var folders: [String] = []
         var pinned: Set<String> = []
     }
 
     func reload(firstRun: Bool = false) {
         guard let root = rootURL else { return }
+        var known: [String: Date] = [:]
+        for n in notes { known[n.path] = n.modified }
         Task.detached(priority: .utility) {
-            let result = NoteStore.scan(root: root)
+            let result = NoteStore.scan(root: root, known: known)
             await self.apply(result, firstRun: firstRun)
         }
     }
 
-    private nonisolated static func scan(root: URL) -> ScanResult {
+    private nonisolated static func scan(root: URL, known: [String: Date]) -> ScanResult {
         let fm = FileManager.default
         var result = ScanResult()
         let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
@@ -136,8 +138,11 @@ final class NoteStore: ObservableObject {
                 continue
             }
             guard ["md", "markdown"].contains(url.pathExtension.lowercased()) else { continue }
-            if let body = try? String(contentsOf: url, encoding: .utf8) {
-                result.files.append((rel, body, rv?.contentModificationDate ?? Date()))
+            let mtime = rv?.contentModificationDate ?? Date()
+            if let k = known[rel], abs(k.timeIntervalSince(mtime)) < 1 {
+                result.files.append((rel, nil, mtime))     // unchanged: skip reading the file
+            } else if let body = try? String(contentsOf: url, encoding: .utf8) {
+                result.files.append((rel, body, mtime))
             }
         }
         return result
@@ -154,8 +159,12 @@ final class NoteStore: ObservableObject {
             let id = ids[f.path] ?? UUID()
             newIDs[f.path] = id
             if pendingWrites[id] != nil, let n = existing[f.path] { out.append(n); continue }
-            if let n = existing[f.path], n.body == f.body { out.append(n); continue }
-            let fresh = Note(id: id, path: f.path, body: f.body, modified: f.modified)
+            guard let body = f.body else {
+                if let n = existing[f.path] { out.append(n) }
+                continue
+            }
+            if let n = existing[f.path], n.body == body { out.append(n); continue }
+            let fresh = Note(id: id, path: f.path, body: body, modified: f.modified)
             out.append(fresh); changed.append(fresh)
         }
         // keep notes whose first write has not reached disk yet
@@ -403,42 +412,63 @@ final class NoteStore: ObservableObject {
         for f in Self.starterFolders where !folders.contains(f.name) { createFolder(f.name, seed: f.seed) }
     }
 
-    // MARK: Import (Bear export: Markdown folder or .textbundle)
+    // MARK: Import (Bear .bear2bk backup, Markdown/TextBundle folders)
 
-    @discardableResult
-    func importFolder(_ source: URL) -> Int {
-        guard let root = rootURL else { return 0 }
+    @Published private(set) var importing = false
+
+    /// Imports a .bear2bk backup file or a folder of Markdown/TextBundle notes, in one batch.
+    func importFrom(_ source: URL) async throws -> ImportResult {
+        importing = true
+        defer { importing = false }
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
-        let fm = FileManager.default
-        var count = 0
-        let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
-        guard let en = fm.enumerator(at: source, includingPropertiesForKeys: keys, options: [.skipsHiddenFiles]) else { return 0 }
-        let srcPath = source.standardizedFileURL.path
-        for case let url as URL in en {
-            let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            var textURL: URL?
-            var name = url.deletingPathExtension().lastPathComponent
-            if isDir, url.pathExtension == "textbundle" {
-                textURL = ["text.md", "text.markdown", "text.txt"].map { url.appendingPathComponent($0) }.first { fm.fileExists(atPath: $0.path) }
-                en.skipDescendants()
-            } else if !isDir, ["md", "markdown", "txt"].contains(url.pathExtension.lowercased()) {
-                textURL = url
-            }
-            guard let textURL, let body = try? String(contentsOf: textURL, encoding: .utf8) else { continue }
-            if name.isEmpty { name = "Imported" }
-            var rel = (url.deletingLastPathComponent().standardizedFileURL.path as NSString).substring(from: min(srcPath.count, url.deletingLastPathComponent().standardizedFileURL.path.count))
-            rel = rel.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
-            let path = uniquePath(folder: rel, base: Self.sanitize(name), excluding: nil)
-            let note = Note(path: path, body: body, modified: date)
-            ids[path] = note.id
-            notes.append(note)
-            writeNow(note, root: root)
-            try? fm.setAttributes([.modificationDate: date], ofItemAtPath: root.appendingPathComponent(path).path)
-            count += 1
+        let isDir = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        let parsed: (items: [ImportItem], result: ImportResult) = try await Task.detached(priority: .userInitiated) {
+            isDir ? BearImport.readFolder(source) : try BearImport.readBackup(source)
+        }.value
+        var result = parsed.result
+        let (count, dupes) = await commitImport(parsed.items)
+        result.imported = count
+        result.duplicates = dupes
+        return result
+    }
+
+    private func commitImport(_ items: [ImportItem]) async -> (Int, Int) {
+        guard let root = rootURL else { return (0, 0) }
+        var taken = Set(notes.map { $0.path.lowercased() })
+        let existingBodies = Set(notes.map(\.body))
+        var newNotes: [Note] = []
+        var dupes = 0
+        for it in items {
+            if existingBodies.contains(it.body) { dupes += 1; continue }
+            let probe = Note(path: "x.md", body: it.body, modified: it.modified)
+            let folder = it.trashed ? Note.trashFolder : (it.archived ? "Archive" : it.folder)
+            let base = Self.sanitize(probe.title)
+            func path(_ name: String) -> String { folder.isEmpty ? "\(name).md" : "\(folder)/\(name).md" }
+            var candidate = path(base)
+            var n = 2
+            while taken.contains(candidate.lowercased()) { candidate = path("\(base) \(n)"); n += 1 }
+            taken.insert(candidate.lowercased())
+            let note = Note(path: candidate, body: it.body, modified: it.modified)
+            ids[candidate] = note.id
+            if it.pinned && !it.trashed { pinned.insert(candidate) }
+            newNotes.append(note)
         }
-        reload()
-        return count
+        guard !newNotes.isEmpty else { return (0, dupes) }
+        notes.append(contentsOf: newNotes)
+        saveIDs()
+        saveMeta()
+        let toWrite = newNotes
+        await Task.detached(priority: .userInitiated) {
+            let fm = FileManager.default
+            for n in toWrite {
+                let url = root.appendingPathComponent(n.path)
+                try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? n.body.write(to: url, atomically: true, encoding: .utf8)
+                try? fm.setAttributes([.modificationDate: n.modified], ofItemAtPath: url.path)
+            }
+        }.value
+        for n in newNotes { sync?.noteChanged(n, pinned: pinned.contains(n.path)) }
+        return (newNotes.count, dupes)
     }
 }
