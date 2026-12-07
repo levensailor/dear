@@ -1,6 +1,7 @@
 import Foundation
 import CloudKit
 import CryptoKit
+import os
 #if canImport(Security)
 import Security
 #endif
@@ -31,6 +32,7 @@ final class CloudSync: CKSyncEngineDelegate {
         #endif
     }
 
+    private static let log = Logger(subsystem: "com.levensailor.dear", category: "sync")
     private weak var store: NoteStore?
     private let container = CKContainer(identifier: CloudSync.containerID)
     private let zoneID = CKRecordZone.ID(zoneName: "Notes")
@@ -112,6 +114,8 @@ final class CloudSync: CKSyncEngineDelegate {
             save()
         case .sentRecordZoneChanges(let e):
             handleSent(e)
+        case .sentDatabaseChanges(let e):
+            for z in e.failedZoneSaves { report(z.error) }
         default:
             break
         }
@@ -176,8 +180,10 @@ final class CloudSync: CKSyncEngineDelegate {
             case .unknownItem:
                 p.systemFields[rid.recordName] = nil
                 engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)])
+            case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .requestRateLimited, .notAuthenticated:
+                break   // transient: the engine retries
             default:
-                break   // network and rate-limit errors are retried by the engine
+                report(failed.error)
             }
         }
         for rid in e.deletedRecordIDs {
@@ -185,6 +191,16 @@ final class CloudSync: CKSyncEngineDelegate {
             p.digests[rid.recordName] = nil
         }
         save()
+    }
+
+    /// Surface the real CloudKit error in Settings and the log instead of failing silently.
+    private func report(_ error: CKError) {
+        Self.log.error("CloudKit error \(error.code.rawValue): \(error.localizedDescription, privacy: .public)")
+        var hint = ""
+        if error.code == .invalidArguments || error.code == .serverRejectedRequest || error.code == .permissionFailure {
+            hint = " (if this is a release build, deploy the CloudKit schema to Production)"
+        }
+        store?.setSyncStatus("Sync error: \(error.localizedDescription)\(hint)", active: false)
     }
 
     private func reuploadAll() {
