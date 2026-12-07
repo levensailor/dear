@@ -7,6 +7,7 @@
 #   Notarization, either:
 #     APPLE_ID, APPLE_NOTARIZATION_PASSWORD (app-specific password), APPLE_TEAM_ID
 #     AC_API_KEY_ID, AC_API_ISSUER_ID, AC_API_KEY_P8 (base64 .p8)   App Store Connect API key
+#   DEVELOPER_ID_PROVISIONING_PROFILE (base64 .provisionprofile) + APPLE_TEAM_ID: enables iCloud sync
 #   BUILD_NUMBER
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,6 +26,14 @@ APP="$OUT/dd/Build/Products/Release/Dear.app"
 
 identity="-"
 [ -n "${DEVELOPER_ID_IDENTITY:-}" ] && identity="$DEVELOPER_ID_IDENTITY"
+if [ "$identity" != "-" ] && [ -n "${DEVELOPER_ID_PROVISIONING_PROFILE:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ]; then
+  log "embedding provisioning profile (iCloud enabled)"
+  echo "$DEVELOPER_ID_PROVISIONING_PROFILE" | base64 --decode > "$APP/Contents/embedded.provisionprofile"
+  ENT="$OUT/Dear-iCloud.entitlements"
+  sed "s/__TEAMID__/$APPLE_TEAM_ID/g" Dear/Resources/Dear-DMG-iCloud.entitlements > "$ENT"
+else
+  log "no provisioning profile: building without iCloud (notes stay local)"
+fi
 flags=(--force --deep --options runtime --entitlements "$ENT" --sign "$identity")
 [ "$identity" != "-" ] && flags+=(--timestamp)
 log "signing with: $([ "$identity" = "-" ] && echo ad-hoc || echo "$identity")"

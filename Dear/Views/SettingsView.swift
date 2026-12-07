@@ -33,7 +33,7 @@ struct SettingsView: View {
                 LabeledContent("Sync", value: store.isICloud ? "iCloud Drive" : "Local only")
                 if let url = store.rootURL { LabeledContent("Folder") { Text(url.path).textSelection(.enabled).font(.caption).foregroundStyle(.secondary) } }
                 if !store.isICloud {
-                    Text("To enable iCloud: set DEVELOPMENT_TEAM in project.yml, regenerate, and sign in to iCloud.")
+                    Text("iCloud is unavailable. Sign in to iCloud in System Settings and turn on iCloud Drive. Builds without iCloud signing keep notes on this device only.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

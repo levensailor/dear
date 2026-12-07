@@ -30,4 +30,10 @@ With these repo secrets set, the DMG is signed (Developer ID, hardened runtime),
 | `DEVELOPER_ID_CERT_PASSWORD` | p12 export password |
 | `APPLE_ID`, `APPLE_NOTARIZATION_PASSWORD`, `APPLE_TEAM_ID` | Apple ID, app-specific password, team id (or use `AC_API_KEY_ID`, `AC_API_ISSUER_ID`, `AC_API_KEY_P8` instead) |
 
-The DMG build uses minimal sandbox entitlements (`Dear-DMG.entitlements`), so notes stay local. iCloud sync needs a build with a provisioning profile (Xcode, signed with your team).
+### iCloud in the DMG
+End users never configure anything: the app syncs through whichever iCloud account their Mac is signed into. For that, the signed app must carry a Developer ID provisioning profile with iCloud. Without it the DMG still works but keeps notes local.
+
+1. developer.apple.com > Identifiers: App ID `com.levensailor.dear` with iCloud (Include CloudKit support off, iCloud Documents on) and container `iCloud.com.levensailor.dear`.
+2. Profiles: new **Developer ID** profile (macOS) for that App ID, using your Developer ID Application cert. Download it.
+3. `base64 -i Dear.provisionprofile | gh secret set DEVELOPER_ID_PROVISIONING_PROFILE -R levensailor/dear`
+4. Tag a release. The build embeds the profile and uses `Dear-DMG-iCloud.entitlements`.
