@@ -31,11 +31,3 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Dear/Resources/Dear-macOS.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": Dear/Resources/Dear-iOS.entitlements
-    info:
-      path: Dear/Resources/Info.plist
-      properties:
-        NSUbiquitousContainers:
-          iCloud.com.levensailor.dear:
-            NSUbiquitousContainerIsDocumentScopePublic: true
-            NSUbiquitousContainerName: Dear
-            NSUbiquitousContainerSupportedFolderLevels: Any

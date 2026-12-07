@@ -33,7 +33,7 @@ iOS collapses this to sidebar -> list -> editor navigation, with a formatting ba
 ## Must-haves carried into Dear
 | Requirement | Dear v1 approach |
 |---|---|
-| iCloud sync | Notes are plain `.md` files in the app's iCloud Drive container (visible in Files/Finder). No custom sync engine, and the data is yours. |
+| iCloud sync | Like Bear: CloudKit private database (CKSyncEngine) in the user's iCloud account, iCloud Drive not required. Local copies are plain `.md` files. |
 | Markdown | Live-styled editor (headings, bold/italic, code, quotes, lists, todos, links, tags). Smart list continuation. |
 | Themes | 9 built-in themes + System (auto light/dark) + fully custom colors, font, size, spacing. Themes sync via iCloud key-value store. |
 | Organization | Real folders **and** nested `#tags`, pinned notes, smart lists. |

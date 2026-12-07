@@ -1,0 +1,229 @@
+import Foundation
+import CloudKit
+import CryptoKit
+#if canImport(Security)
+import Security
+#endif
+
+/// Mirrors the local markdown files into the user's private CloudKit database (like Bear).
+/// It uses whichever iCloud account the device is signed into; iCloud Drive does not need to be on.
+/// One CKRecord per note, in a custom zone. Record name = the note's stable UUID.
+@MainActor
+final class CloudSync: CKSyncEngineDelegate {
+    nonisolated static let containerID = "iCloud.com.levensailor.dear"
+    private static let recordType = "Note"
+
+    struct Persisted: Codable {
+        var engine: CKSyncEngine.State.Serialization?
+        var systemFields: [String: Data] = [:]
+        var digests: [String: String] = [:]
+    }
+
+    /// Creating a CKContainer without the iCloud entitlement raises an exception, so check first.
+    nonisolated static var isEntitled: Bool {
+        #if os(macOS)
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        return SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-services" as CFString, nil) != nil
+        #elseif targetEnvironment(simulator)
+        return false
+        #else
+        return true
+        #endif
+    }
+
+    private weak var store: NoteStore?
+    private let container = CKContainer(identifier: CloudSync.containerID)
+    private let zoneID = CKRecordZone.ID(zoneName: "Notes")
+    private let fileURL: URL
+    private var p: Persisted
+    private var inflight: [String: String] = [:]
+    private var engine: CKSyncEngine!
+
+    init(store: NoteStore) {
+        self.store = store
+        fileURL = NoteStore.supportDir.appendingPathComponent("sync-state.json")
+        p = (try? JSONDecoder().decode(Persisted.self, from: Data(contentsOf: fileURL))) ?? Persisted()
+        var config = CKSyncEngine.Configuration(database: container.privateCloudDatabase,
+                                                stateSerialization: p.engine, delegate: self)
+        config.automaticallySync = true
+        engine = CKSyncEngine(config)
+        if p.engine == nil {
+            engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
+        }
+        Task { await refreshAccountStatus() }
+    }
+
+    // MARK: Called by NoteStore
+
+    func noteChanged(_ n: Note, pinned: Bool) {
+        let name = n.id.uuidString
+        if p.digests[name] == digest(n, pinned: pinned) { return }
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(name))])
+    }
+
+    func noteDeleted(_ id: UUID) {
+        let name = id.uuidString
+        p.systemFields[name] = nil
+        p.digests[name] = nil
+        save()
+        engine.state.add(pendingRecordZoneChanges: [.deleteRecord(recordID(name))])
+    }
+
+    func markSynced(_ n: Note, pinned: Bool) {
+        p.digests[n.id.uuidString] = digest(n, pinned: pinned)
+        save()
+    }
+
+    func fetch() {
+        Task { try? await engine.fetchChanges() }
+    }
+
+    // MARK: CKSyncEngineDelegate
+
+    func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
+        switch event {
+        case .stateUpdate(let e):
+            p.engine = e.stateSerialization
+            save()
+        case .accountChange(let e):
+            switch e.changeType {
+            case .signIn:
+                reuploadAll()
+            case .signOut, .switchAccounts:
+                p = Persisted()
+                save()
+            @unknown default: break
+            }
+            await refreshAccountStatus()
+        case .fetchedDatabaseChanges(let e):
+            if e.deletions.contains(where: { $0.zoneID == zoneID }) {
+                p.systemFields = [:]; p.digests = [:]; save()
+                engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
+                reuploadAll()
+            }
+        case .fetchedRecordZoneChanges(let e):
+            for m in e.modifications { applyRemote(m.record) }
+            for d in e.deletions {
+                let name = d.recordID.recordName
+                p.systemFields[name] = nil
+                p.digests[name] = nil
+                if let id = UUID(uuidString: name) { store?.applyRemoteDelete(id) }
+            }
+            save()
+        case .sentRecordZoneChanges(let e):
+            handleSent(e)
+        default:
+            break
+        }
+    }
+
+    func nextRecordZoneChangeBatch(_ context: CKSyncEngine.SendChangesContext, syncEngine: CKSyncEngine) async -> CKSyncEngine.RecordZoneChangeBatch? {
+        let changes = syncEngine.state.pendingRecordZoneChanges.filter { context.options.scope.contains($0) }
+        return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: changes) { [weak self] recordID in
+            guard let self else { return nil }
+            if let rec = await self.makeRecord(recordID) { return rec }
+            syncEngine.state.remove(pendingRecordZoneChanges: [.saveRecord(recordID)])
+            return nil
+        }
+    }
+
+    // MARK: Internals
+
+    private func recordID(_ name: String) -> CKRecord.ID { CKRecord.ID(recordName: name, zoneID: zoneID) }
+
+    private func makeRecord(_ rid: CKRecord.ID) -> CKRecord? {
+        guard let store, let id = UUID(uuidString: rid.recordName), let n = store.note(id) else { return nil }
+        let pinned = store.isPinned(n)
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.recordType, recordID: rid)
+        rec["path"] = n.path as CKRecordValue
+        rec["body"] = n.body as CKRecordValue
+        rec["modified"] = n.modified as CKRecordValue
+        rec["pinned"] = (pinned ? 1 : 0) as CKRecordValue
+        inflight[rid.recordName] = digest(n, pinned: pinned)
+        return rec
+    }
+
+    private func applyRemote(_ rec: CKRecord) {
+        let name = rec.recordID.recordName
+        p.systemFields[name] = archive(rec)
+        guard let id = UUID(uuidString: name), let path = rec["path"] as? String, let body = rec["body"] as? String else { return }
+        store?.applyRemote(id: id, path: path, body: body,
+                           modified: (rec["modified"] as? Date) ?? Date(),
+                           pinned: ((rec["pinned"] as? Int) ?? 0) != 0)
+    }
+
+    private func handleSent(_ e: CKSyncEngine.Event.SentRecordZoneChanges) {
+        for saved in e.savedRecords {
+            let name = saved.recordID.recordName
+            p.systemFields[name] = archive(saved)
+            if let d = inflight[name] { p.digests[name] = d }
+        }
+        for failed in e.failedRecordSaves {
+            let rid = failed.record.recordID
+            switch failed.error.code {
+            case .serverRecordChanged:
+                guard let server = failed.error.serverRecord else { break }
+                p.systemFields[rid.recordName] = archive(server)
+                let remoteDate = (server["modified"] as? Date) ?? .distantPast
+                if let id = UUID(uuidString: rid.recordName), let local = store?.note(id), local.modified >= remoteDate {
+                    engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)])   // local is newer: resend on top of server copy
+                } else {
+                    applyRemote(server)
+                }
+            case .zoneNotFound:
+                engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
+                engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)])
+            case .unknownItem:
+                p.systemFields[rid.recordName] = nil
+                engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)])
+            default:
+                break   // network and rate-limit errors are retried by the engine
+            }
+        }
+        for rid in e.deletedRecordIDs {
+            p.systemFields[rid.recordName] = nil
+            p.digests[rid.recordName] = nil
+        }
+        save()
+    }
+
+    private func reuploadAll() {
+        guard let store else { return }
+        p.digests = [:]
+        engine.state.add(pendingRecordZoneChanges: store.notes.map { .saveRecord(recordID($0.id.uuidString)) })
+    }
+
+    func refreshAccountStatus() async {
+        let status = try? await container.accountStatus()
+        switch status {
+        case .available: store?.setSyncStatus("Synced with iCloud", active: true)
+        case .noAccount: store?.setSyncStatus("Sign in to iCloud in System Settings to sync", active: false)
+        case .restricted: store?.setSyncStatus("iCloud is restricted on this device", active: false)
+        default: store?.setSyncStatus("iCloud is unavailable right now", active: false)
+        }
+    }
+
+    private func save() {
+        if let data = try? JSONEncoder().encode(p) { try? data.write(to: fileURL, options: .atomic) }
+    }
+
+    private func digest(_ n: Note, pinned: Bool) -> String {
+        var h = SHA256()
+        h.update(data: Data("\(n.path)\u{0}\(pinned)\u{0}".utf8))
+        h.update(data: Data(n.body.utf8))
+        return h.finalize().map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func archive(_ rec: CKRecord) -> Data {
+        let a = NSKeyedArchiver(requiringSecureCoding: true)
+        rec.encodeSystemFields(with: a)
+        a.finishEncoding()
+        return a.encodedData
+    }
+
+    private func restore(_ data: Data?) -> CKRecord? {
+        guard let data, let u = try? NSKeyedUnarchiver(forReadingFrom: data) else { return nil }
+        u.requiresSecureCoding = true
+        return CKRecord(coder: u)
+    }
+}

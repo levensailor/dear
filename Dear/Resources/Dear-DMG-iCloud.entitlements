@@ -8,7 +8,6 @@
 	<key>com.apple.developer.team-identifier</key><string>__TEAMID__</string>
 	<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.levensailor.dear</string></array>
 	<key>com.apple.developer.icloud-container-environment</key><string>Production</string>
-	<key>com.apple.developer.icloud-services</key><array><string>CloudDocuments</string></array>
-	<key>com.apple.developer.ubiquity-container-identifiers</key><array><string>iCloud.com.levensailor.dear</string></array>
+	<key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key><string>__TEAMID__.com.levensailor.dear</string>
 </dict></plist>

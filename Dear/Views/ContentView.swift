@@ -140,7 +140,7 @@ struct SidebarView: View {
                 Spacer()
                 Image(systemName: store.isICloud ? "icloud" : "externaldrive")
                     .foregroundStyle(theme.secondaryColor)
-                    .help(store.isICloud ? "Synced with iCloud Drive" : "Local only. Sign in to iCloud and set a development team to sync.")
+                    .help(store.syncStatus)
                 #if os(iOS)
                 Button { showSettings = true } label: { Image(systemName: "gearshape") }
                 #endif

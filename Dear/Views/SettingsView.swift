@@ -30,12 +30,10 @@ struct SettingsView: View {
                 HStack { Text("Line spacing"); Slider(value: $settings.lineSpacing, in: 0...14, step: 1); Text("\(Int(settings.lineSpacing))").monospacedDigit() }
             }
             Section("Storage") {
-                LabeledContent("Sync", value: store.isICloud ? "iCloud Drive" : "Local only")
-                if let url = store.rootURL { LabeledContent("Folder") { Text(url.path).textSelection(.enabled).font(.caption).foregroundStyle(.secondary) } }
-                if !store.isICloud {
-                    Text("iCloud is unavailable. Sign in to iCloud in System Settings and turn on iCloud Drive. Builds without iCloud signing keep notes on this device only.")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                LabeledContent("iCloud sync", value: store.syncStatus)
+                if let url = store.rootURL { LabeledContent("Local folder") { Text(url.path).textSelection(.enabled).font(.caption).foregroundStyle(.secondary) } }
+                Text("Notes sync through your iCloud account (like Bear). iCloud Drive does not need to be on.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

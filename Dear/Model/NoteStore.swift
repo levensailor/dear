@@ -7,8 +7,8 @@ struct StarterFolder {
     let seed: String
 }
 
-/// Notes are plain markdown files under `rootURL`. In iCloud mode that is the app's ubiquity container,
-/// so iCloud Drive does the syncing and the files stay readable by any other tool.
+/// Notes are plain markdown files under `rootURL` (local, in the app's Documents). `CloudSync` mirrors them into
+/// the user's private CloudKit database, so sync works without iCloud Drive and uses the device's iCloud account.
 @MainActor
 final class NoteStore: ObservableObject {
     nonisolated static let metaFile = "_dear.json"
@@ -31,56 +31,64 @@ final class NoteStore: ObservableObject {
     @Published private(set) var pinned: Set<String> = []
     @Published private(set) var rootURL: URL?
     @Published private(set) var isICloud = false
+    @Published private(set) var syncStatus = "Starting…"
     @Published private(set) var isLoaded = false
     @Published var newNoteTick = 0
 
     private var ids: [String: UUID] = [:]
     private var pendingWrites: [UUID: Task<Void, Never>] = [:]
-    private var query: NSMetadataQuery?
+    private var sync: CloudSync?
     private var timer: Timer?
+    private var ticks = 0
 
     // MARK: Startup
 
+    nonisolated static var supportDir: URL {
+        let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Dear", isDirectory: true)
+        try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        return u
+    }
+
     func start() {
         guard rootURL == nil else { return }
-        Task.detached(priority: .userInitiated) {
-            let ubiquity = FileManager.default.url(forUbiquityContainerIdentifier: nil)?
-                .appendingPathComponent("Documents", isDirectory: true)
-            await self.finishStart(ubiquity: ubiquity)
-        }
-    }
-
-    private func finishStart(ubiquity: URL?) {
         let fm = FileManager.default
-        let root: URL
-        if let ubiquity {
-            root = ubiquity
-            isICloud = true
-        } else {
-            let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            root = docs.appendingPathComponent("Dear", isDirectory: true)
-            isICloud = false
-        }
+        let root = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
         rootURL = root
+        loadIDs()
+        if CloudSync.isEntitled {
+            sync = CloudSync(store: self)
+        } else {
+            syncStatus = "Local only: this build is not signed for iCloud"
+        }
         reload(firstRun: true)
-        if isICloud { startQuery() }
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.reload() }
+            Task { @MainActor in
+                guard let self else { return }
+                self.reload()
+                self.ticks += 1
+                if self.ticks % 12 == 0 { self.sync?.fetch() }
+            }
         }
     }
 
-    private func startQuery() {
-        let q = NSMetadataQuery()
-        q.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-        q.predicate = NSPredicate(format: "%K LIKE '*.md'", NSMetadataItemFSNameKey)
-        for name in [NSNotification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
-            NotificationCenter.default.addObserver(forName: name, object: q, queue: .main) { [weak self] _ in
-                Task { @MainActor in self?.reload() }
-            }
-        }
-        q.start()
-        query = q
+    func setSyncStatus(_ text: String, active: Bool) {
+        syncStatus = text
+        isICloud = active
+    }
+
+    func refreshSync() { sync?.fetch() }
+
+    private func loadIDs() {
+        guard let d = try? Data(contentsOf: Self.supportDir.appendingPathComponent("ids.json")),
+              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return }
+        ids = m.compactMapValues { UUID(uuidString: $0) }
+    }
+
+    private func saveIDs() {
+        let m = ids.mapValues(\.uuidString)
+        if let d = try? JSONEncoder().encode(m) { try? d.write(to: Self.supportDir.appendingPathComponent("ids.json"), options: .atomic) }
     }
 
     // MARK: Scan
@@ -140,24 +148,29 @@ final class NoteStore: ObservableObject {
         for n in notes { existing[n.path] = n }
         var newIDs: [String: UUID] = [:]
         var out: [Note] = []
+        var changed: [Note] = []
         out.reserveCapacity(s.files.count)
         for f in s.files {
             let id = ids[f.path] ?? UUID()
             newIDs[f.path] = id
             if pendingWrites[id] != nil, let n = existing[f.path] { out.append(n); continue }
             if let n = existing[f.path], n.body == f.body { out.append(n); continue }
-            out.append(Note(id: id, path: f.path, body: f.body, modified: f.modified))
+            let fresh = Note(id: id, path: f.path, body: f.body, modified: f.modified)
+            out.append(fresh); changed.append(fresh)
         }
         // keep notes whose first write has not reached disk yet
         for (path, n) in existing where newIDs[path] == nil && pendingWrites[n.id] != nil {
             out.append(n); newIDs[path] = n.id
         }
+        let idsChanged = ids != newIDs
         ids = newIDs
+        if idsChanged { saveIDs() }
         if out != notes { notes = out }
         let fl = s.folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         if fl != folders { folders = fl }
         if s.pinned != pinned { pinned = s.pinned }
         isLoaded = true
+        for n in changed { sync?.noteChanged(n, pinned: s.pinned.contains(n.path)) }
         if firstRun && out.isEmpty && folders.isEmpty { createWelcome() }
     }
 
@@ -201,6 +214,7 @@ final class NoteStore: ObservableObject {
         let path = uniquePath(folder: folder, base: "Untitled", excluding: nil)
         let note = Note(path: path, body: body, modified: Date())
         ids[path] = note.id
+        saveIDs()
         notes.append(note)
         writeNow(note, root: root)
         return note.id
@@ -232,13 +246,15 @@ final class NoteStore: ObservableObject {
 
     func flushAll() { for id in Array(pendingWrites.keys) { pendingWrites[id]?.cancel(); flush(id) } }
 
-    private func writeNow(_ note: Note, root: URL) {
+    private func writeNow(_ note: Note, root: URL, notify: Bool = true) {
         let url = root.appendingPathComponent(note.path)
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         var coordErr: NSError?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordErr) { u in
             try? note.body.write(to: u, atomically: true, encoding: .utf8)
+            try? FileManager.default.setAttributes([.modificationDate: note.modified], ofItemAtPath: u.path)
         }
+        if notify { sync?.noteChanged(note, pinned: pinned.contains(note.path)) }
     }
 
     private func move(_ note: inout Note, to newPath: String, root: URL) {
@@ -254,6 +270,7 @@ final class NoteStore: ObservableObject {
         if pinned.contains(note.path) { pinned.remove(note.path); pinned.insert(newPath); saveMeta() }
         ids[note.path] = nil
         ids[newPath] = note.id
+        saveIDs()
         note.path = newPath
     }
 
@@ -292,6 +309,7 @@ final class NoteStore: ObservableObject {
         let target = uniquePath(folder: folder, base: name, excluding: id)
         move(&note, to: target, root: root)
         notes[i] = note
+        sync?.noteChanged(note, pinned: pinned.contains(note.path))
     }
 
     func trash(_ id: UUID) {
@@ -301,8 +319,9 @@ final class NoteStore: ObservableObject {
 
     func restore(_ id: UUID) { moveNote(id, toFolder: "") }
 
-    func deleteForever(_ id: UUID) {
+    func deleteForever(_ id: UUID, remote: Bool = true) {
         guard let root = rootURL, let i = index(id) else { return }
+        if remote { sync?.noteDeleted(id) }
         let url = root.appendingPathComponent(notes[i].path)
         pendingWrites[id]?.cancel(); pendingWrites[id] = nil
         var err: NSError?
@@ -310,6 +329,7 @@ final class NoteStore: ObservableObject {
         ids[notes[i].path] = nil
         pinned.remove(notes[i].path)
         notes.remove(at: i)
+        saveIDs()
         saveMeta()
     }
 
@@ -319,6 +339,7 @@ final class NoteStore: ObservableObject {
         guard let n = note(id) else { return }
         if pinned.contains(n.path) { pinned.remove(n.path) } else { pinned.insert(n.path) }
         saveMeta()
+        sync?.noteChanged(n, pinned: pinned.contains(n.path))
     }
 
     func isPinned(_ n: Note) -> Bool { pinned.contains(n.path) }
@@ -329,6 +350,45 @@ final class NoteStore: ObservableObject {
         if let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: root.appendingPathComponent(Self.metaFile), options: .atomic)
         }
+    }
+
+    // MARK: Remote changes (from CloudKit)
+
+    func applyRemote(id: UUID, path: String, body: String, modified: Date, pinned want: Bool) {
+        guard let root = rootURL else { return }
+        if pendingWrites[id] != nil { return }   // user is typing; their upload reconciles
+        let dirRaw = (path as NSString).deletingLastPathComponent
+        let dir = dirRaw == "." ? "" : dirRaw
+        let base = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        if let i = index(id) {
+            var n = notes[i]
+            if n.path != path {
+                move(&n, to: uniquePath(folder: dir, base: base, excluding: id), root: root)
+            }
+            if n.body != body { n.body = body }
+            n.modified = modified
+            notes[i] = n
+            writeNow(n, root: root, notify: false)
+            setPinned(n.path, want)
+            sync?.markSynced(n, pinned: want)
+        } else {
+            let target = uniquePath(folder: dir, base: base, excluding: nil)
+            let n = Note(id: id, path: target, body: body, modified: modified)
+            ids[target] = id
+            saveIDs()
+            notes.append(n)
+            writeNow(n, root: root, notify: false)
+            setPinned(target, want)
+            sync?.markSynced(n, pinned: want)
+        }
+    }
+
+    func applyRemoteDelete(_ id: UUID) { deleteForever(id, remote: false) }
+
+    private func setPinned(_ path: String, _ want: Bool) {
+        if want == pinned.contains(path) { return }
+        if want { pinned.insert(path) } else { pinned.remove(path) }
+        saveMeta()
     }
 
     func createFolder(_ name: String, seed: String? = nil) {
