@@ -16,7 +16,7 @@ final class NoteStore: ObservableObject {
         .init(name: "Repositories", icon: "chevron.left.forwardslash.chevron.right",
               seed: "# Repositories\n\nOne `notes.md` per repo, synced from GitHub and GitLab. (Planned: see ROADMAP.)\n"),
         .init(name: "Work", icon: "briefcase",
-              seed: "# Work\n\nProjects and notes from presidio.click. (Planned.)\n"),
+              seed: "# Work\n\nProjects and notes from an internal projects site. (Planned.)\n"),
         .init(name: "Prompts", icon: "text.bubble",
               seed: "# Prompts\n\nRepeatable AI skills and prompts. One note per prompt, with the prompt in a fenced code block.\n"),
         .init(name: "Recipes", icon: "fork.knife", seed: "# Recipes\n\nTag by meal: #dinner #baking\n"),
