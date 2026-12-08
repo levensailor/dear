@@ -42,6 +42,7 @@ jobs:
           AC_API_KEY_ID: ${{ secrets.AC_API_KEY_ID }}
           AC_API_ISSUER_ID: ${{ secrets.AC_API_ISSUER_ID }}
           AC_API_KEY_P8: ${{ secrets.AC_API_KEY_P8 }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
         run: scripts/build-dmg.sh "${GITHUB_REF_NAME}"
       - name: Remove temporary keychain
         if: always()
@@ -49,4 +50,7 @@ jobs:
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" build/Dear-*.dmg --title "Dear $GITHUB_REF_NAME" --generate-notes
+        run: |
+          assets=(build/Dear-*.dmg)
+          [ -f build/appcast.xml ] && assets+=(build/appcast.xml)
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --title "Dear $GITHUB_REF_NAME" --generate-notes

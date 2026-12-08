@@ -445,6 +445,38 @@ final class NoteStore {
         return note.id
     }
 
+    /// Creates a note whose file is named after its first line right away (integrations create many at once).
+    @discardableResult
+    func createNamed(in folder: String, body: String) -> UUID? {
+        guard let root = rootURL else { return nil }
+        var note = Note(path: "", body: body, modified: Date())
+        note.path = uniquePath(folder: folder, base: Self.sanitize(note.title), excluding: nil)
+        ids[note.path] = note.id
+        saveIDs()
+        append(note)
+        writeNow(note, root: root)
+        return note.id
+    }
+
+    /// True while the user has unsaved typing in the note.
+    func isEditing(_ id: UUID) -> Bool { drafts[id] != nil || pendingWrites[id] != nil }
+
+    /// Replaces a note's text from an integration (not the editor): renames it to match its title, reloads the open
+    /// editor, and syncs it. Skipped while the user is typing in it; the next integration sync reconciles.
+    func replaceBody(_ id: UUID, with body: String) {
+        guard let root = rootURL, let i = position[id], !isEditing(id) else { return }
+        var n = notes[i]
+        guard n.body != body else { return }
+        n.body = body
+        n.modified = Date()
+        let desired = desiredPath(for: n)
+        if desired != n.path { move(&n, to: desired, root: root) }
+        notes[i] = n
+        externalRevision[id, default: 0] += 1
+        scheduleDerived()
+        writeNow(n, root: root)
+    }
+
     /// Per keystroke: O(1), no observed state changes. The text is committed when typing pauses.
     func update(_ id: UUID, body: String) {
         guard position[id] != nil else { return }

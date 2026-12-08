@@ -9,6 +9,7 @@
 #     AC_API_KEY_ID, AC_API_ISSUER_ID, AC_API_KEY_P8 (base64 .p8)   App Store Connect API key
 #   DEVELOPER_ID_PROVISIONING_PROFILE (base64 .provisionprofile) + APPLE_TEAM_ID or DEVELOPMENT_TEAM: enables iCloud sync
 #   BUILD_NUMBER
+#   SPARKLE_ED_PRIVATE_KEY: Sparkle EdDSA private key; writes build/appcast.xml for auto update
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="${1:-$(grep MARKETING_VERSION project.yml | head -1 | sed 's/.*"\(.*\)".*/\1/')}"
@@ -19,6 +20,7 @@ OUT=build; rm -rf "$OUT"; mkdir -p "$OUT/dmg"
 ENT=Dear/Resources/Dear-DMG.entitlements
 log() { echo "==> $*"; }
 
+scripts/fetch-sparkle.sh
 xcodegen generate
 xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Release \
   -destination 'platform=macOS' -derivedDataPath "$OUT/dd" \
@@ -35,10 +37,19 @@ if [ "$identity" != "-" ] && [ -n "${DEVELOPER_ID_PROVISIONING_PROFILE:-}" ] && 
 else
   log "no provisioning profile: building without iCloud (notes stay local)"
 fi
-flags=(--force --deep --options runtime --entitlements "$ENT" --sign "$identity")
+flags=(--force --options runtime --sign "$identity")
 [ "$identity" != "-" ] && flags+=(--timestamp)
 log "signing with: $([ "$identity" = "-" ] && echo ad-hoc || echo "$identity")"
-codesign "${flags[@]}" "$APP"
+# Nested code first, inside out. Not --deep: that would give Sparkle's helpers the app's entitlements.
+SPK="$APP/Contents/Frameworks/Sparkle.framework"
+if [ -d "$SPK" ]; then
+  codesign "${flags[@]}" "$SPK/Versions/B/XPCServices/Installer.xpc"
+  codesign "${flags[@]}" --preserve-metadata=entitlements "$SPK/Versions/B/XPCServices/Downloader.xpc"
+  codesign "${flags[@]}" "$SPK/Versions/B/Autoupdate"
+  codesign "${flags[@]}" "$SPK/Versions/B/Updater.app"
+  codesign "${flags[@]}" "$SPK"
+fi
+codesign "${flags[@]}" --entitlements "$ENT" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 # notarize <file-to-submit> <file-to-staple>
@@ -74,3 +85,32 @@ if [ "$identity" != "-" ]; then
   spctl --assess --type open --context context:primary-signature -v "$DMG" || true
 fi
 log "Built $DMG"
+
+# Auto update feed: sign the DMG with Sparkle's EdDSA key and describe it in appcast.xml (uploaded with the release).
+if [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then
+  SIGN_UPDATE=Vendor/Sparkle/bin/sign_update
+  sig="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$DMG")"
+  case "$sig" in *edSignature=*) ;; *) echo "sign_update failed" >&2; exit 1 ;; esac
+  REPO="${GITHUB_REPOSITORY:-levensailor/dear}"
+  TAG="v$VERSION"
+  cat > "$OUT/appcast.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Dear</title>
+    <item>
+      <title>Dear $VERSION</title>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>$BUILD</sparkle:version>
+      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+      <sparkle:releaseNotesLink>https://github.com/$REPO/releases/tag/$TAG</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/$REPO/releases/download/$TAG/$(basename "$DMG")" $sig type="application/octet-stream"/>
+    </item>
+  </channel>
+</rss>
+XML
+  log "wrote $OUT/appcast.xml"
+else
+  log "SPARKLE_ED_PRIVATE_KEY not set: no appcast (installed copies won't see this release as an update)"
+fi

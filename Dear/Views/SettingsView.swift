@@ -3,6 +3,9 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(NoteStore.self) private var store
+    #if os(macOS)
+    @Environment(Updater.self) private var updater
+    #endif
 
     private var current: Theme? { settings.allThemes.first { $0.id == settings.themeID } }
 
@@ -29,6 +32,17 @@ struct SettingsView: View {
                 HStack { Text("Size"); Slider(value: $settings.fontSize, in: 11...28, step: 1); Text("\(Int(settings.fontSize))").monospacedDigit() }
                 HStack { Text("Line spacing"); Slider(value: $settings.lineSpacing, in: 0...14, step: 1); Text("\(Int(settings.lineSpacing))").monospacedDigit() }
             }
+            #if os(macOS)
+            Section("Updates") {
+                if updater.isAvailable {
+                    @Bindable var updater = updater
+                    Toggle("Check for updates automatically", isOn: $updater.automaticallyChecks)
+                    Button("Check Now") { updater.checkForUpdates() }.disabled(!updater.canCheck)
+                } else {
+                    Text("Updates are off in development builds.").foregroundStyle(.secondary)
+                }
+            }
+            #endif
             Section("Storage") {
                 LabeledContent("iCloud sync", value: store.syncStatus)
                 if let url = store.rootURL { LabeledContent("Local folder") { Text(url.path).textSelection(.enabled).font(.caption).foregroundStyle(.secondary) } }

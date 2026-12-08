@@ -6,10 +6,17 @@ A Bear-style markdown notes app you control. Native SwiftUI for macOS and iOS. L
 - Live markdown styling, `#nested/tags`, real folders, pins, trash, todo list, search.
 - 9 themes + System + custom colors, font, size and spacing (synced via iCloud key-value store).
 - Import Bear: in Bear use File > Backup Notes (a `.bear2bk` file), then in Dear's sidebar `+` menu choose Import Bear Backup. Thousands of notes import in one batch, keeping dates, pins, trash and archive (archived notes go to an `Archive` folder). Re-importing never duplicates: each backup note is matched to the existing note with identical text, and only missing attachments are added. Images and files are stored under `_Attachments/<note id>/`, synced as CloudKit assets, and shown as a strip under the note. A folder of Markdown/TextBundle exports also works.
+- **Integrations** (sidebar > Integrations > `+`): each one keeps a folder of notes, and the launch button beside a note's title opens what it's about.
+  - **GitHub** / **GitLab**: a note per repository or project (personal access token, kept in the Keychain). GitLab works with gitlab.com or your own server.
+  - **Dev Folder** (macOS): a note per folder in `~/dev`; launch opens it in VS Code.
+  - **Crutch**: songs from the Crutch lyrics manager as notes (`# Title` + lyrics), synced both ways through its existing API about once a minute. A new note in the folder becomes a song; trashing a note deletes the song (more than three at once asks first). Start chord, order, visibility and tabs are left as they are. When both sides changed, the newer edit wins and the other is kept as a "(conflict copy)" note.
+  - **Vault**: finds passwords, PINs, keys, tokens and card or account numbers in your notes, on device (patterns, plus Apple Intelligence when it's on). Unlocks with Touch ID or your password, keeps values masked until revealed, clears copied values from the clipboard after a minute, and locks after five minutes.
+- **Auto update** (macOS): Sparkle checks GitHub Releases every hour and asks before installing. Dear > Check for Updates… checks now.
 
 ## Build
 ```
 brew install xcodegen
+scripts/fetch-sparkle.sh    # downloads Sparkle (auto update) into Vendor/, checksum-verified
 xcodegen generate
 open Dear.xcodeproj
 ```
@@ -31,6 +38,7 @@ With these repo secrets set, the DMG is signed (Developer ID, hardened runtime),
 | `DEVELOPER_ID_CERT_P12` | `base64 -i cert.p12` of the Developer ID Application cert |
 | `DEVELOPER_ID_CERT_PASSWORD` | p12 export password |
 | `APPLE_ID`, `APPLE_NOTARIZATION_PASSWORD`, `APPLE_TEAM_ID` | Apple ID, app-specific password, team id (or use `AC_API_KEY_ID`, `AC_API_ISSUER_ID`, `AC_API_KEY_P8` instead) |
+| `SPARKLE_ED_PRIVATE_KEY` | Auto-update signing key: `Vendor/Sparkle/bin/generate_keys --account dear -x key.txt`, then `gh secret set SPARKLE_ED_PRIVATE_KEY < key.txt` and delete `key.txt`. Its public half is `SUPublicEDKey` in `Dear/Resources/Info.plist`. With it set, each release also publishes `appcast.xml`, the feed installed copies check. |
 
 ### iCloud (CloudKit) in the DMG
 End users configure nothing: the app syncs through whichever iCloud account the device is signed into. The signed app must carry a Developer ID provisioning profile with the CloudKit container.

@@ -19,6 +19,10 @@ struct ThemedRoot<Content: View>: View {
 struct DearApp: App {
     @State private var store = NoteStore()
     @State private var settings = AppSettings()
+    @State private var integrations = IntegrationStore()
+    #if os(macOS)
+    @State private var updater = Updater()
+    #endif
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
@@ -26,8 +30,10 @@ struct DearApp: App {
             ThemedRoot { ContentView() }
                 .environment(store)
                 .environment(settings)
+                .environment(integrations)
                 .task {
                     store.start()
+                    integrations.start(notes: store)
                     #if DEBUG && os(macOS)
                     // Dev hook: Dear --import-bear <path> imports twice, prints results, and exits.
                     let args = CommandLine.arguments
@@ -63,12 +69,19 @@ struct DearApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { store.newNoteTick += 1 }.keyboardShortcut("n", modifiers: .command)
             }
+            #if os(macOS)
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { updater.checkForUpdates() }.disabled(!updater.canCheck)
+            }
+            #endif
         }
         #if os(macOS)
         Settings {
             ThemedRoot { SettingsView() }
                 .environment(store)
                 .environment(settings)
+                .environment(integrations)
+                .environment(updater)
         }
         #endif
     }

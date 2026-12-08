@@ -11,6 +11,7 @@ enum SidebarItem: Hashable {
     case all, pinned, untagged, todo, trash
     case folder(String)
     case tag(String)
+    case integration(UUID)
 
     var title: String {
         switch self {
@@ -21,6 +22,7 @@ enum SidebarItem: Hashable {
         case .trash: "Trash"
         case .folder(let f): (f as NSString).lastPathComponent
         case .tag(let t): "#" + t
+        case .integration: "Integration"
         }
     }
 }
@@ -28,6 +30,7 @@ enum SidebarItem: Hashable {
 struct ContentView: View {
     @Environment(NoteStore.self) private var store
     @Environment(AppSettings.self) private var settings
+    @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
 
     @State private var sidebar: SidebarItem? = .all
@@ -36,21 +39,16 @@ struct ContentView: View {
     @State private var query = ""       // search text after the user pauses typing
     @State private var showSettings = false
     @State private var showImport = false
+    @State private var showAddIntegration = false
     @State private var importMessage: String?
 
     var body: some View {
         NavigationSplitView {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
         } content: {
-            NoteListView(item: sidebar ?? .all, search: query, selection: $selection, newNote: newNote)
+            contentColumn
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
-                .searchable(text: $search, prompt: "Search")
-                .task(id: search) {
-                    // Debounce: filter once per pause, not per keypress. Clearing is immediate.
-                    if !search.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-                    if !Task.isCancelled { query = search }
-                }
         } detail: {
             if let id = selection, store.note(id) != nil {
                 EditorPane(noteID: id).id(id)
@@ -86,9 +84,49 @@ struct ContentView: View {
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
             Button("OK") {}
         } message: { Text(importMessage ?? "") }
+        .sheet(isPresented: $showAddIntegration) {
+            ThemedRoot { AddIntegrationSheet() }.environment(store).environment(settings).environment(integrations)
+        }
+        // Dismissal goes through the buttons only, so closing the alert can't race the choice.
+        .alert(deleteTitle, isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
+            Button("Delete Songs", role: .destructive) { integrations.confirmPendingDeletes(true) }
+            Button("Keep Songs", role: .cancel) { integrations.confirmPendingDeletes(false) }
+        } message: {
+            let names = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
+            Text("These notes were moved to the Trash: \(names). Delete the songs from Crutch too? Keeping them brings their notes back on the next sync.")
+        }
         #if os(iOS)
-        .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings) } }
+        .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
+    }
+
+    private var deleteTitle: String { "Delete \(integrations.pendingDeletes?.items.count ?? 0) songs from Crutch?" }
+
+    @ViewBuilder private var contentColumn: some View {
+        switch sidebar {
+        case .integration(let id):
+            if let c = integrations.config(id) {
+                if c.kind == .vault {
+                    VaultView(selection: $selection)
+                } else {
+                    notesList(.folder(c.folder), title: c.name)
+                }
+            } else {
+                notesList(.all, title: nil)
+            }
+        default:
+            notesList(sidebar ?? .all, title: nil)
+        }
+    }
+
+    private func notesList(_ item: SidebarItem, title: String?) -> some View {
+        NoteListView(item: item, title: title, search: query, selection: $selection, newNote: newNote)
+            .searchable(text: $search, prompt: "Search")
+            .task(id: search) {
+                // Debounce: filter once per pause, not per keypress. Clearing is immediate.
+                if !search.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+                if !Task.isCancelled { query = search }
+            }
     }
 
     #if DEBUG
@@ -117,6 +155,7 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f): folder = f
         case .tag(let t): body = "\n\n#\(t)"
+        case .integration(let id): folder = integrations.config(id)?.folder ?? ""
         default: break
         }
         if let id = store.create(in: folder, body: body) {
@@ -142,12 +181,15 @@ struct EmptyState: View {
 
 struct SidebarView: View {
     @Environment(NoteStore.self) private var store
+    @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
     @Binding var selection: SidebarItem?
     @Binding var showImport: Bool
     @Binding var showSettings: Bool
+    @Binding var showAddIntegration: Bool
     @State private var newFolderName = ""
     @State private var askNewFolder = false
+    @State private var removing: IntegrationConfig?
 
     /// Counts are precomputed by the store once per change, not filtered per row per render.
     private func count(_ item: SidebarItem) -> Int {
@@ -160,6 +202,7 @@ struct SidebarView: View {
         case .trash: return c.trash
         case .folder(let f): return c.folders[f] ?? 0
         case .tag: return 0
+        case .integration(let id): return integrations.config(id).map { c.folders[$0.folder] ?? 0 } ?? 0
         }
     }
 
@@ -172,7 +215,30 @@ struct SidebarView: View {
                 row("Todo", "checkmark.circle", .todo)
                 row("Trash", "trash", .trash)
             }
-            let folders = store.folders.filter { $0 != Note.trashFolder }
+            Section {
+                ForEach(integrations.configs) { c in
+                    integrationRow(c)
+                        .contextMenu {
+                            if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
+                            Button("Remove Integration…", role: .destructive) { removing = c }
+                        }
+                }
+                if integrations.configs.isEmpty {
+                    Button { showAddIntegration = true } label: { Label("Add Integration…", systemImage: "plus") }
+                        .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
+                }
+            } header: {
+                HStack {
+                    Text("Integrations")
+                    Spacer()
+                    Button { showAddIntegration = true } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless).help("Add Integration")
+                }
+            }
+            let owned = integrations.ownedFolders
+            let folders = store.folders.filter { f in
+                f != Note.trashFolder && !owned.contains { f == $0 || f.hasPrefix($0 + "/") }
+            }
             if !folders.isEmpty {
                 Section("Folders") {
                     ForEach(folders, id: \.self) { f in
@@ -218,6 +284,36 @@ struct SidebarView: View {
             Button("Create") { if !newFolderName.isEmpty { store.createFolder(newFolderName) }; newFolderName = "" }
             Button("Cancel", role: .cancel) { newFolderName = "" }
         }
+        .confirmationDialog("Remove \(removing?.name ?? "integration")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+            Button("Remove", role: .destructive) {
+                if let c = removing {
+                    if selection == .integration(c.id) { selection = .all }
+                    integrations.remove(c.id)
+                }
+                removing = nil
+            }
+        } message: {
+            if let c = removing {
+                Text(c.folder.isEmpty ? "Your notes are not changed." :
+                     "Its notes stay in the \(c.folder) folder as ordinary notes.\(c.kind == .crutch ? " Songs in Crutch are not changed." : "")")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func integrationRow(_ c: IntegrationConfig) -> some View {
+        let n = c.folder.isEmpty ? 0 : (store.counts.folders[c.folder] ?? 0)
+        HStack {
+            Label(c.name, systemImage: c.kind.icon)
+            Spacer()
+            if integrations.syncing.contains(c.id) {
+                ProgressView().controlSize(.mini)
+            } else if let e = c.lastError {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(e)
+            }
+            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(theme.secondaryColor) }
+        }
+        .tag(SidebarItem.integration(c.id))
     }
 
     private func icon(for folder: String) -> String {
@@ -248,6 +344,8 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>) -> [Note] {
     case .tag(let t):
         let sub = t + "/"
         return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
+    case .integration:
+        return []   // ContentView lists an integration's folder instead
     }
 }
 
@@ -255,8 +353,10 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>) -> [Note] {
 
 struct NoteListView: View {
     @Environment(NoteStore.self) private var store
+    @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
     let item: SidebarItem
+    var title: String? = nil
     let search: String
     @Binding var selection: UUID?
     let newNote: () -> Void
@@ -275,7 +375,7 @@ struct NoteListView: View {
         let items = filteredItems()
         List(selection: $selection) {
             ForEach(items) { n in
-                NoteRow(note: n, pinned: store.pinned.contains(n.path)).tag(n.id)
+                NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
                     .contextMenu { menu(n) }
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }
@@ -285,7 +385,7 @@ struct NoteListView: View {
         .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
         .scrollContentBackground(.hidden)
         .background(theme.backgroundColor)
-        .navigationTitle(item.title)
+        .navigationTitle(title ?? item.title)
         .toolbar {
             ToolbarItem { Button(action: newNote) { Label("New Note", systemImage: "square.and.pencil") } }
         }
@@ -319,11 +419,13 @@ struct NoteRow: View {
     @Environment(\.dearTheme) var theme
     let note: Note
     let pinned: Bool
+    var launch: IntegrationKind? = nil
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 if pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.accentColor) }
                 Text(note.title).font(.headline).lineLimit(1)
+                if let launch { LaunchButton(noteID: note.id, kind: launch).foregroundStyle(theme.accentColor) }
             }
             if !note.snippet.isEmpty { Text(note.snippet).font(.subheadline).foregroundStyle(theme.secondaryColor).lineLimit(2) }
             HStack {
@@ -374,6 +476,7 @@ final class TextStats {
 
 struct EditorPane: View {
     @Environment(NoteStore.self) private var store
+    @Environment(IntegrationStore.self) private var integrations
     @Environment(AppSettings.self) private var settings
     @Environment(\.dearTheme) private var theme
     let noteID: UUID
@@ -403,6 +506,12 @@ struct EditorPane: View {
             }
         }
         .toolbar {
+            if let kind = integrations.launchKind(for: noteID) {
+                ToolbarItem {
+                    Button { integrations.launch(noteID) } label: { Label(kind.launchHelp, systemImage: "arrow.up.forward.app") }
+                        .help(kind.launchHelp)
+                }
+            }
             ToolbarItem {
                 Button { store.togglePin(noteID) } label: {
                     Image(systemName: isPinned ? "pin.fill" : "pin")
