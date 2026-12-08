@@ -213,6 +213,10 @@ enum MarkdownHighlighter {
                     let dest = LinkTarget.destination(ns.substring(with: m.range(at: 2)))
                     storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue,
                                            .dearLink: dest.encoded], range: m.range)
+                    if case .file(let name) = dest, ns.character(at: m.range.location) == 0x21, // "!"
+                       s.trimmingCharacters(in: .whitespaces).utf16.count == m.range.length {
+                        storage.addAttribute(.dearImage, value: (name as NSString).lastPathComponent, range: line)
+                    }
                 }
                 WikiLink.regex.enumerateMatches(in: str, range: line) { m, _, _ in
                     guard let m else { return }

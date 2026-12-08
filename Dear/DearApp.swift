@@ -81,6 +81,7 @@ struct DearApp: App {
                 Button("Quick Open…") { store.quickOpenTick += 1 }.keyboardShortcut("o", modifiers: .command)
             }
             #if os(macOS)
+            CommandGroup(after: .sidebar) { PreviewToggle() }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }.disabled(!updater.canCheck)
             }

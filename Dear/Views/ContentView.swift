@@ -581,20 +581,35 @@ struct EditorPane: View {
     @State private var stats = TextStats()
     @State private var controller = EditorController()
     @State private var showHistory = false
+    @State private var attachError: String?
+    #if os(macOS)
+    @AppStorage("showPreview") private var showPreview = false
+    #else
+    private let showPreview = false
+    #endif
 
     var body: some View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
         let store = store, stats = stats, id = noteID
+        let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
         MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
                        onOpenLink: { follow($0) },
-                       titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) }) { text in
+                       titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
+                       images: images, onAttach: { attach($0) }, editable: !showPreview) { text in
             store.update(id, body: text)
             stats.update(text)
         }
         .background(theme.backgroundColor)
         #if os(macOS)
+        .overlay {
+            // Over the editor rather than instead of it, so its undo history and scroll position stay.
+            if showPreview {
+                let files = Dictionary((store.attachments[id] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
+                MarkdownPreview(text: store.currentBody(id), style: style, files: files, onOpenLink: { follow($0) })
+            }
+        }
         .overlay(alignment: .topLeading) {
-            if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+            if !showPreview && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
                 GeometryReader { geo in
                     let r = controller.caretRect
                     WikiSuggestionList(controller: controller)
@@ -649,7 +664,13 @@ struct EditorPane: View {
                 Button(role: .destructive) { store.trash(noteID) } label: { Image(systemName: "trash") }
             }
             #if os(macOS)
-            ToolbarItemGroup { FormatButtons(perform: controller.perform) }
+            ToolbarItem {
+                Button { showPreview.toggle() } label: {
+                    Label(showPreview ? "Edit" : "Preview", systemImage: showPreview ? "pencil" : "eye")
+                }
+                .help(showPreview ? "Back to Editing (Shift-Command-P)" : "Preview (Shift-Command-P)")
+            }
+            ToolbarItemGroup { FormatButtons(perform: controller.perform).disabled(showPreview) }
             #endif
         }
         .onAppear {
@@ -660,6 +681,27 @@ struct EditorPane: View {
         .onDisappear { store.snapshot(id) }
         .sheet(isPresented: $showHistory) {
             ThemedRoot { VersionHistoryView(noteID: noteID) }.environment(store).environment(settings)
+        }
+        .alert("Couldn't Attach", isPresented: Binding(get: { attachError != nil }, set: { if !$0 { attachError = nil } })) {
+            Button("OK") { attachError = nil }
+        } message: {
+            Text(attachError ?? "")
+        }
+    }
+
+    /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.
+    private func attach(_ sources: [AttachmentSource]) {
+        let id = noteID
+        Task { @MainActor in
+            var parts: [String] = []
+            for s in sources {
+                if let a = await store.addAttachment(to: id, s) { parts.append(NoteStore.markdown(for: a)) }
+            }
+            controller.insertAttachments(parts)
+            if parts.count < sources.count {
+                let limit = ByteCountFormatter.string(fromByteCount: Int64(NoteStore.attachmentLimit), countStyle: .file)
+                attachError = "Files must be under \(limit), and readable by Dear."
+            }
         }
     }
 
@@ -675,8 +717,7 @@ struct EditorPane: View {
             let folder = store.note(noteID).map { $0.isTrashed ? "" : $0.folder } ?? ""
             if let id = store.createNamed(in: folder, body: "# \(title)\n\n") { openNote(id) }
         case .file(let path):
-            let name = (path as NSString).lastPathComponent
-            if let a = store.attachments[noteID]?.first(where: { $0.name == name }) { openURL(a.url) }
+            if let a = store.attachment(for: noteID, path: path) { openURL(a.url) }
         }
     }
 }

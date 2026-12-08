@@ -39,6 +39,17 @@ struct Note: Identifiable, Equatable, Hashable {
     private static let tagRE = try! NSRegularExpression(pattern: "(?:^|\\s)#([\\p{L}][\\p{L}\\p{N}_\\-/]*)", options: [.anchorsMatchLines])
     private static let todoRE = try! NSRegularExpression(pattern: "^\\s*[-*+]\\s\\[ \\]", options: [.anchorsMatchLines])
     private static let mdChars = CharacterSet(charactersIn: "#*_`>[]~")
+    private static let imageRE = try! NSRegularExpression(pattern: "!\\[[^\\]\\n]*\\]\\([^)\\n]*\\)")
+    private static let linkRE = try! NSRegularExpression(pattern: "\\[([^\\]\\n]*)\\]\\([^)\\n]*\\)")
+
+    /// A line for the snippet: pictures dropped, links reduced to their text.
+    private static func plain(_ line: String) -> String {
+        guard line.contains("](") else { return line }
+        let ns = NSMutableString(string: line)
+        imageRE.replaceMatches(in: ns, range: NSRange(location: 0, length: ns.length), withTemplate: "")
+        linkRE.replaceMatches(in: ns, range: NSRange(location: 0, length: ns.length), withTemplate: "$1")
+        return (ns as String).replacingOccurrences(of: "  ", with: " ").trimmingCharacters(in: .whitespaces)
+    }
 
     private mutating func derive() {
         var first: String?
@@ -47,7 +58,9 @@ struct Note: Identifiable, Equatable, Hashable {
             let t = line.trimmingCharacters(in: .whitespaces)
             if t.isEmpty { return }
             if first == nil { first = t; return }
-            rest.append(t)
+            let p = Note.plain(t)
+            if p.isEmpty { return }
+            rest.append(p)
             if rest.count >= 3 { stop = true }
         }
         let rawTitle = (first ?? "").replacingOccurrences(of: "^#+\\s*", with: "", options: .regularExpression)

@@ -11,13 +11,13 @@ None of the planned milestones needs a CloudKit schema change.
 | v0.2 | Attachments sync, formatting toolbar, speed work |
 | v0.3 | Integrations: GitHub, GitLab, Dev folders (VS Code), Crutch two-way sync; Vault; Sparkle auto update |
 | v0.3.2 | Integration sorting, choosing repositories, Vault in Library, auto organize (empty notes, archive unread) |
+| v0.4 | Integration tokens kept on this device only (Keychain, never iCloud Keychain or backups); version history with restore; conflict copies instead of last-writer-wins |
+| v0.5 | Clickable tasks and links; Quick Open (Cmd-O); `[[wiki links]]` with autocomplete and backlinks; aligned tables |
+| v0.6 | Paste or drop pictures and files into a note, pictures shown inline under their line; Mac preview (Shift-Cmd-P) that never loads from the web |
 
 ## Planned
 | Version | Theme | Items |
 |---|---|---|
-| v0.4 | Safety | Integration tokens kept on this device only (Keychain, never iCloud Keychain or backups); version history with restore; conflict copies instead of last-writer-wins |
-| v0.5 | Editor basics | Clickable tasks and links; Quick Open (Cmd-O); `[[wiki links]]` with autocomplete and backlinks; aligned tables |
-| v0.6 | Attachments | Paste or drop images and files into a note, images shown inline; Mac Markdown preview |
 | v0.7 | Structure | YAML frontmatter; folder templates (Recipes, House Projects); Prompts with one-tap copy and `{{variables}}`; scheduler with recurring tasks, reminders and a Due list (Home Maintenance) |
 | v0.8 | Storage | Choose where notes live on the Mac |
 | blocked | Work | Read-only pull of projects and notes from the internal projects site. Needs its API: base URL, auth (token or Vercel bypass header), endpoints, content format |

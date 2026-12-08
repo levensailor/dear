@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Shared incremental-restyle bookkeeping for both platforms.
 /// A keystroke restyles only the edited lines; a full pass happens on load, style change, or when a code fence changes.
@@ -59,6 +60,12 @@ final class EditorController {
         EditorEdits.apply(EditorEdits.wikiCompletion(title, replacing: q.range, in: tv.string as NSString), to: tv)
         setWiki(nil, suggestions: [])
     }
+
+    /// Inserts markdown for attached files at the caret, each on its own line.
+    func insertAttachments(_ parts: [String]) {
+        guard let tv = textView, !parts.isEmpty else { return }
+        EditorEdits.apply(EditorEdits.attachmentInsertion(parts, in: tv.string as NSString, selection: tv.selectedRange()), to: tv)
+    }
     #else
     @ObservationIgnored weak var textView: UITextView?
     /// Restyles and reports the text if UIKit did not send textViewDidChange for the edit.
@@ -74,6 +81,11 @@ final class EditorController {
         EditorEdits.apply(EditorEdits.wikiCompletion(title, replacing: q.range, in: tv.text as NSString), to: tv, afterEdit: afterEdit)
         setWiki(nil, suggestions: [])
     }
+
+    func insertAttachments(_ parts: [String]) {
+        guard let tv = textView, !parts.isEmpty else { return }
+        EditorEdits.apply(EditorEdits.attachmentInsertion(parts, in: tv.text as NSString, selection: tv.selectedRange), to: tv, afterEdit: afterEdit)
+    }
     #endif
 }
 
@@ -87,6 +99,18 @@ enum EditorEdits {
         let replacement = closed ? title : title + "]]"
         let caret = range.location + (title as NSString).length + 2
         return TextEdit(range: range, replacement: replacement, selection: NSRange(location: caret, length: 0))
+    }
+
+    /// Puts attachment markdown in place of the selection, each on its own line, with the caret on the line after.
+    static func attachmentInsertion(_ parts: [String], in text: NSString, selection sel: NSRange) -> TextEdit {
+        let newline: unichar = 10
+        var s = parts.joined(separator: "\n")
+        let end = NSMaxRange(sel)
+        if sel.location > 0 && text.character(at: sel.location - 1) != newline { s = "\n" + s }
+        let followedByNewline = end < text.length && text.character(at: end) == newline
+        if !followedByNewline { s += "\n" }
+        let caret = sel.location + (s as NSString).length + (followedByNewline ? 1 : 0)
+        return TextEdit(range: sel, replacement: s, selection: NSRange(location: caret, length: 0))
     }
 
     #if canImport(AppKit)
@@ -193,6 +217,50 @@ final class DearTextView: NSTextView {
     }
 
     weak var controller: EditorController?
+
+    // MARK: Pasting and dropping files
+
+    /// Files or a picture pasted or dropped in become attachments. Set this, then call `updateDragTypeRegistration()`.
+    var onAttach: (([AttachmentSource]) -> Void)?
+
+    /// What on a pasteboard should become attachments: files (not folders), or a picture when there's no text.
+    static func attachments(from pb: NSPasteboard) -> [AttachmentSource]? {
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            let files = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
+            return files.isEmpty ? nil : files.map { .file($0) }
+        }
+        if pb.availableType(from: [.string]) != nil { return nil }
+        if let png = pb.data(forType: .png) { return [.data(png, ext: "png")] }
+        if let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]) { return [.data(png, ext: "png")] }
+        return nil
+    }
+
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        onAttach == nil ? super.readablePasteboardTypes : super.readablePasteboardTypes + [.fileURL, .png, .tiff]
+    }
+
+    override func paste(_ sender: Any?) {
+        if let onAttach, let items = Self.attachments(from: .general) { onAttach(items); return }
+        super.paste(sender)
+    }
+
+    override func dragOperation(for dragInfo: NSDraggingInfo, type: NSPasteboard.PasteboardType) -> NSDragOperation {
+        if onAttach != nil, dragInfo.draggingSource as? NSTextView !== self,
+           Self.attachments(from: dragInfo.draggingPasteboard) != nil { return .copy }
+        return super.dragOperation(for: dragInfo, type: type)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        if let onAttach, sender.draggingSource as? NSTextView !== self, let items = Self.attachments(from: sender.draggingPasteboard) {
+            let i = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
+            if i != NSNotFound { setSelectedRange(NSRange(location: i, length: 0)) }
+            window?.makeFirstResponder(self)
+            onAttach(items)
+            return true
+        }
+        return super.performDragOperation(sender)
+    }
 }
 
 struct MarkdownEditor: NSViewRepresentable {
@@ -204,6 +272,11 @@ struct MarkdownEditor: NSViewRepresentable {
     var onOpenLink: ((LinkTarget) -> Void)? = nil
     /// Note titles matching what's typed after `[[`.
     var titleCompletions: ((String) -> [String])? = nil
+    /// The note's image files by lowercased name, drawn under their `![](…)` lines.
+    var images: [String: URL] = [:]
+    var onAttach: (([AttachmentSource]) -> Void)? = nil
+    /// False while the preview covers the editor, so keys and format buttons can't change hidden text.
+    var editable = true
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -239,6 +312,14 @@ struct MarkdownEditor: NSViewRepresentable {
         tv.onToggleTask = { [weak c] r in c?.toggleTask(r) }
         tv.onOpenLink = { [weak c] t in c?.parent.onOpenLink?(t) }
         tv.controller = controller
+        if onAttach != nil { tv.onAttach = { [weak c] items in c?.parent.onAttach?(items) } }
+        tv.updateDragTypeRegistration()
+        c.inline.files = images
+        c.inline.onLoaded = { [weak c] in c?.invalidateImages() }
+        c.inline.next = tv.textLayoutManager?.delegate
+        tv.textLayoutManager?.delegate = c.inline
+        tv.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.frameChanged), name: NSView.frameDidChangeNotification, object: tv)
         c.textView = tv
         c.revision = revision
         c.restyle(force: true)
@@ -250,6 +331,11 @@ struct MarkdownEditor: NSViewRepresentable {
         let c = context.coordinator
         c.parent = self
         guard let tv = c.textView else { return }
+        if tv.isEditable != editable {
+            tv.isEditable = editable
+            if !editable, tv.window?.firstResponder === tv { tv.window?.makeFirstResponder(nil) }
+            if editable { tv.window?.makeFirstResponder(tv) }
+        }
         // Only an outside edit replaces the text; typing never round-trips through SwiftUI.
         if revision != c.revision {
             c.revision = revision
@@ -264,6 +350,11 @@ struct MarkdownEditor: NSViewRepresentable {
             }
         }
         c.restyle(force: false)
+        if images != c.inline.files {
+            c.inline.files = images
+            c.applyImages(nil)
+            c.invalidateImages()
+        }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
@@ -272,7 +363,33 @@ struct MarkdownEditor: NSViewRepresentable {
         var revision = 0
         private var lastStyle: EditorStyle?
         private let tracker = RestyleTracker()
+        let inline = InlineImages()
         init(_ p: MarkdownEditor) { parent = p }
+
+        private var textWidth: CGFloat {
+            guard let tv = textView else { return 0 }
+            return tv.bounds.width - 2 * tv.textContainerInset.width - 2 * (tv.textContainer?.lineFragmentPadding ?? 0)
+        }
+
+        /// Spacing under picture lines in `range` (all lines when nil), after highlighting.
+        func applyImages(_ range: NSRange?) {
+            guard let storage = textView?.textStorage else { return }
+            storage.beginEditing()
+            inline.applySpacing(to: storage, in: range, width: textWidth)
+            storage.endEditing()
+        }
+
+        func invalidateImages() {
+            guard let tv = textView, let storage = tv.textStorage else { return }
+            InlineImages.invalidate(storage, in: tv.textLayoutManager)
+            tv.needsDisplay = true
+        }
+
+        @objc func frameChanged() {
+            guard abs(textWidth - inline.width) > 0.5 else { return }
+            applyImages(nil)
+            invalidateImages()
+        }
 
         /// Full restyle when forced or when the style changed; otherwise nothing.
         func restyle(force: Bool) {
@@ -285,6 +402,7 @@ struct MarkdownEditor: NSViewRepresentable {
             tv.typingAttributes = [.font: s.baseFont, .foregroundColor: PlatformColor(hex: s.theme.text)]
             tracker.reset(storage.string as NSString)
             MarkdownHighlighter.apply(to: storage, style: s)
+            applyImages(nil)
         }
 
         @MainActor func toggleTask(_ box: NSRange) {
@@ -347,9 +465,11 @@ struct MarkdownEditor: NSViewRepresentable {
             let ns = storage.string as NSString
             if let r = tracker.takeRange(text: ns) {
                 MarkdownHighlighter.apply(to: storage, style: parent.style, range: r)
+                applyImages(r)
             } else {
                 tracker.reset(ns)
                 MarkdownHighlighter.apply(to: storage, style: parent.style)
+                applyImages(nil)
             }
             parent.onChange(tv.string)
         }
@@ -379,6 +499,38 @@ struct MarkdownEditor: NSViewRepresentable {
     }
 }
 #else
+/// Pastes a picture as an attachment, and reports width changes so pictures can be resized.
+final class DearUITextView: UITextView {
+    var onAttach: (([AttachmentSource]) -> Void)?
+    var onWidthChange: (() -> Void)?
+    private var lastWidth: CGFloat = 0
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if abs(bounds.width - lastWidth) > 0.5 { lastWidth = bounds.width; onWidthChange?() }
+    }
+
+    /// A picture on the pasteboard with no text or link (text wins, as on the Mac).
+    static func pastedPicture() -> AttachmentSource? {
+        let pb = UIPasteboard.general
+        guard pb.hasImages, !pb.hasStrings, !pb.hasURLs else { return nil }
+        for (type, ext) in [(UTType.png, "png"), (UTType.jpeg, "jpg"), (UTType.heic, "heic"), (UTType.gif, "gif")] {
+            if let d = pb.data(forPasteboardType: type.identifier) { return .data(d, ext: ext) }
+        }
+        return pb.image?.pngData().map { .data($0, ext: "png") }
+    }
+
+    override func paste(_ sender: Any?) {
+        if let onAttach, let p = Self.pastedPicture() { onAttach([p]); return }
+        super.paste(sender)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), onAttach != nil, UIPasteboard.general.hasImages { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+}
+
 struct MarkdownEditor: UIViewRepresentable {
     var text: String
     var revision: Int
@@ -386,12 +538,15 @@ struct MarkdownEditor: UIViewRepresentable {
     var controller: EditorController? = nil
     var onOpenLink: ((LinkTarget) -> Void)? = nil
     var titleCompletions: ((String) -> [String])? = nil
+    var images: [String: URL] = [:]
+    var onAttach: (([AttachmentSource]) -> Void)? = nil
+    var editable = true
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UITextView {
-        let tv = UITextView()
+        let tv = DearUITextView(usingTextLayoutManager: true)
         tv.delegate = context.coordinator
         tv.backgroundColor = .clear
         tv.autocapitalizationType = .sentences
@@ -407,6 +562,13 @@ struct MarkdownEditor: UIViewRepresentable {
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
         tap.delegate = context.coordinator
         tv.addGestureRecognizer(tap)
+        let c = context.coordinator
+        if onAttach != nil { tv.onAttach = { [weak c] items in c?.parent.onAttach?(items) } }
+        tv.onWidthChange = { [weak c] in c?.widthChanged() }
+        c.inline.files = images
+        c.inline.onLoaded = { [weak c] in c?.invalidateImages() }
+        c.inline.next = tv.textLayoutManager?.delegate
+        tv.textLayoutManager?.delegate = c.inline
         context.coordinator.textView = tv
         context.coordinator.revision = revision
         context.coordinator.restyle(force: true)
@@ -431,6 +593,11 @@ struct MarkdownEditor: UIViewRepresentable {
             }
         }
         c.restyle(force: false)
+        if images != c.inline.files {
+            c.inline.files = images
+            c.applyImages(nil)
+            c.invalidateImages()
+        }
     }
 
     final class Coordinator: NSObject, UITextViewDelegate, NSTextStorageDelegate, UIGestureRecognizerDelegate {
@@ -439,7 +606,32 @@ struct MarkdownEditor: UIViewRepresentable {
         var revision = 0
         private var lastStyle: EditorStyle?
         private let tracker = RestyleTracker()
+        let inline = InlineImages()
         init(_ p: MarkdownEditor) { parent = p }
+
+        private var textWidth: CGFloat {
+            guard let tv = textView else { return 0 }
+            return tv.bounds.width - tv.textContainerInset.left - tv.textContainerInset.right - 2 * tv.textContainer.lineFragmentPadding
+        }
+
+        func applyImages(_ range: NSRange?) {
+            guard let storage = textView?.textStorage else { return }
+            storage.beginEditing()
+            inline.applySpacing(to: storage, in: range, width: textWidth)
+            storage.endEditing()
+        }
+
+        func invalidateImages() {
+            guard let tv = textView else { return }
+            InlineImages.invalidate(tv.textStorage, in: tv.textLayoutManager)
+            tv.setNeedsDisplay()
+        }
+
+        func widthChanged() {
+            guard abs(textWidth - inline.width) > 0.5 else { return }
+            applyImages(nil)
+            invalidateImages()
+        }
 
         func restyle(force: Bool) {
             guard let tv = textView else { return }
@@ -450,6 +642,7 @@ struct MarkdownEditor: UIViewRepresentable {
             tv.typingAttributes = [.font: s.baseFont, .foregroundColor: PlatformColor(hex: s.theme.text)]
             tracker.reset(tv.textStorage.string as NSString)
             MarkdownHighlighter.apply(to: tv.textStorage, style: s)
+            applyImages(nil)
         }
 
         // MARK: Taps on tasks and links
@@ -519,9 +712,11 @@ struct MarkdownEditor: UIViewRepresentable {
             let ns = storage.string as NSString
             if let r = tracker.takeRange(text: ns) {
                 MarkdownHighlighter.apply(to: storage, style: parent.style, range: r)
+                applyImages(r)
             } else {
                 tracker.reset(ns)
                 MarkdownHighlighter.apply(to: storage, style: parent.style)
+                applyImages(nil)
             }
             parent.onChange(tv.text)
             updateWikiQuery(tv)

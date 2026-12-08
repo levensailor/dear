@@ -16,6 +16,13 @@ struct NoteAttachment: Identifiable, Hashable {
     var isImage: Bool { ["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "bmp"].contains(url.pathExtension.lowercased()) }
 }
 
+/// Something pasted or dropped into a note.
+enum AttachmentSource {
+    case file(URL)
+    /// Image data (a screenshot, say), saved with this file extension.
+    case data(Data, ext: String)
+}
+
 struct StarterFolder {
     let name: String
     let icon: String
@@ -211,16 +218,93 @@ final class NoteStore {
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         try? fm.removeItem(at: dest)
         guard (try? fm.copyItem(at: source, to: dest)) != nil else { return nil }
-        let rv = try? dest.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
-        let att = NoteAttachment(id: Self.attachmentRecordName(noteID: noteID, name: name), noteID: noteID, name: name, url: dest,
+        return register(noteID: noteID, name: name, url: dest)
+    }
+
+    /// Records a file now in `_Attachments/<note>/`, so the next scan sees no change.
+    private func register(noteID: UUID, name: String, url: URL) -> NoteAttachment {
+        let rv = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let att = NoteAttachment(id: Self.attachmentRecordName(noteID: noteID, name: name), noteID: noteID, name: name, url: url,
                                  size: rv?.fileSize ?? 0, modified: rv?.contentModificationDate ?? Date())
         attachmentIndex[att.id] = att
         lastAttachments.removeAll { $0.id == att.id }
         lastAttachments.append(att)
         lastAttachments.sort { $0.id < $1.id }
-        attachments[noteID, default: []].removeAll { $0.id == att.id }
-        attachments[noteID, default: []].append(att)
+        var list = attachments[noteID] ?? []
+        list.removeAll { $0.id == att.id }
+        list.append(att)
+        list.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        attachments[noteID] = list
         return att
+    }
+
+    /// Largest file that can be attached (CloudKit assets have a size limit, and notes should stay quick to sync).
+    nonisolated static let attachmentLimit = 100 * 1024 * 1024
+
+    /// Copies a pasted or dropped file into the note's attachments, queues it for iCloud, and returns it.
+    func addAttachment(to noteID: UUID, _ source: AttachmentSource) async -> NoteAttachment? {
+        guard let root = rootURL, position[noteID] != nil else { return nil }
+        let dir = root.appendingPathComponent(Self.attachmentsFolder).appendingPathComponent(noteID.uuidString)
+        let taken = Set((attachments[noteID] ?? []).map { $0.name.lowercased() })
+        let wanted: String
+        switch source {
+        case .file(let url): wanted = url.lastPathComponent
+        case .data(_, let ext):
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.dateFormat = "yyyyMMdd-HHmmss"
+            wanted = "Image-\(f.string(from: Date())).\(ext)"
+        }
+        let name = Self.uniqueName(wanted, taken: taken)
+        let dest = dir.appendingPathComponent(name)
+        let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
+            let fm = FileManager.default
+            try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            switch source {
+            case .file(let url):
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                guard size <= NoteStore.attachmentLimit else { return false }
+                return (try? fm.copyItem(at: url, to: dest)) != nil
+            case .data(let data, _):
+                guard data.count <= NoteStore.attachmentLimit else { return false }
+                return (try? data.write(to: dest, options: .atomic)) != nil
+            }
+        }.value
+        guard ok, position[noteID] != nil else { return nil }
+        let att = register(noteID: noteID, name: name, url: dest)
+        sync?.attachmentChanged(att)
+        return att
+    }
+
+    /// "Photo.png", then "Photo 2.png", "Photo 3.png"...
+    nonisolated static func uniqueName(_ name: String, taken: Set<String>) -> String {
+        let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard taken.contains(clean.lowercased()) else { return clean }
+        let base = (clean as NSString).deletingPathExtension, ext = (clean as NSString).pathExtension
+        var n = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
+            if !taken.contains(candidate.lowercased()) { return candidate }
+            n += 1
+        }
+    }
+
+    /// Markdown that shows an attachment: an image inline, any other file as a link.
+    nonisolated static func markdown(for a: NoteAttachment) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "()")
+        let path = "assets/" + (a.name.addingPercentEncoding(withAllowedCharacters: allowed) ?? a.name)
+        let label = a.name.replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+        return a.isImage ? "![](\(path))" : "[\(label)](\(path))"
+    }
+
+    /// The attachment a markdown path such as `assets/Photo%202.png` refers to, matched by file name.
+    func attachment(for noteID: UUID, path: String) -> NoteAttachment? {
+        let decoded = path.removingPercentEncoding ?? path
+        let name = (decoded as NSString).lastPathComponent
+        return attachments[noteID]?.first { $0.name == name } ?? attachments[noteID]?.first { $0.name.lowercased() == name.lowercased() }
     }
 
     func applyRemoteAttachmentDelete(_ recordName: String) {

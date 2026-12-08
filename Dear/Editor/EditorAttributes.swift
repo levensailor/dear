@@ -5,6 +5,8 @@ extension NSAttributedString.Key {
     static let dearTask = NSAttributedString.Key("DearTask")
     /// On a link: the target, encoded by `LinkTarget.encoded`.
     static let dearLink = NSAttributedString.Key("DearLink")
+    /// On a line that is only `![](path)`: the image's file name, so the editor can draw it under the line.
+    static let dearImage = NSAttributedString.Key("DearImage")
 }
 
 /// Where a link in a note goes.
