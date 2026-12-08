@@ -13,6 +13,7 @@ import Security
 final class CloudSync: CKSyncEngineDelegate {
     nonisolated static let containerID = "iCloud.com.levensailor.dear"
     private static let recordType = "Note"
+    private static let attachmentType = "Attachment"
 
     struct Persisted: Codable {
         var engine: CKSyncEngine.State.Serialization?
@@ -71,6 +72,18 @@ final class CloudSync: CKSyncEngineDelegate {
         engine.state.add(pendingRecordZoneChanges: [.deleteRecord(recordID(name))])
     }
 
+    func attachmentChanged(_ a: NoteAttachment) {
+        if p.digests[a.id] == attachmentDigest(a) { return }
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(a.id))])
+    }
+
+    func attachmentDeleted(_ recordName: String) {
+        p.systemFields[recordName] = nil
+        p.digests[recordName] = nil
+        save()
+        engine.state.add(pendingRecordZoneChanges: [.deleteRecord(recordID(recordName))])
+    }
+
     func markSynced(_ n: Note, pinned: Bool) {
         p.digests[n.id.uuidString] = digest(n, pinned: pinned)
         save()
@@ -109,7 +122,8 @@ final class CloudSync: CKSyncEngineDelegate {
                 let name = d.recordID.recordName
                 p.systemFields[name] = nil
                 p.digests[name] = nil
-                if let id = UUID(uuidString: name) { store?.applyRemoteDelete(id) }
+                if name.hasPrefix("A-") { store?.applyRemoteAttachmentDelete(name) }
+                else if let id = UUID(uuidString: name) { store?.applyRemoteDelete(id) }
             }
             save()
         case .sentRecordZoneChanges(let e):
@@ -136,6 +150,15 @@ final class CloudSync: CKSyncEngineDelegate {
     private func recordID(_ name: String) -> CKRecord.ID { CKRecord.ID(recordName: name, zoneID: zoneID) }
 
     private func makeRecord(_ rid: CKRecord.ID) -> CKRecord? {
+        if rid.recordName.hasPrefix("A-") {
+            guard let a = store?.attachment(rid.recordName), FileManager.default.fileExists(atPath: a.url.path) else { return nil }
+            let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.attachmentType, recordID: rid)
+            rec["note"] = a.noteID.uuidString as CKRecordValue
+            rec["name"] = a.name as CKRecordValue
+            rec["file"] = CKAsset(fileURL: a.url)
+            inflight[rid.recordName] = attachmentDigest(a)
+            return rec
+        }
         guard let store, let id = UUID(uuidString: rid.recordName), let n = store.note(id) else { return nil }
         let pinned = store.isPinned(n)
         let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.recordType, recordID: rid)
@@ -150,6 +173,13 @@ final class CloudSync: CKSyncEngineDelegate {
     private func applyRemote(_ rec: CKRecord) {
         let name = rec.recordID.recordName
         p.systemFields[name] = archive(rec)
+        if rec.recordType == Self.attachmentType {
+            guard let noteStr = rec["note"] as? String, let noteID = UUID(uuidString: noteStr), let fname = rec["name"] as? String,
+                  let src = (rec["file"] as? CKAsset)?.fileURL,
+                  let att = store?.applyRemoteAttachment(noteID: noteID, name: fname, from: src) else { return }
+            p.digests[name] = attachmentDigest(att)
+            return
+        }
         guard let id = UUID(uuidString: name), let path = rec["path"] as? String, let body = rec["body"] as? String else { return }
         store?.applyRemote(id: id, path: path, body: body,
                            modified: (rec["modified"] as? Date) ?? Date(),
@@ -168,6 +198,7 @@ final class CloudSync: CKSyncEngineDelegate {
             case .serverRecordChanged:
                 guard let server = failed.error.serverRecord else { break }
                 p.systemFields[rid.recordName] = archive(server)
+                if server.recordType == Self.attachmentType { engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)]); break }
                 let remoteDate = (server["modified"] as? Date) ?? .distantPast
                 if let id = UUID(uuidString: rid.recordName), let local = store?.note(id), local.modified >= remoteDate {
                     engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)])   // local is newer: resend on top of server copy
@@ -207,6 +238,7 @@ final class CloudSync: CKSyncEngineDelegate {
         guard let store else { return }
         p.digests = [:]
         engine.state.add(pendingRecordZoneChanges: store.notes.map { .saveRecord(recordID($0.id.uuidString)) })
+        store.resyncAttachments()
     }
 
     func refreshAccountStatus() async {
@@ -229,6 +261,8 @@ final class CloudSync: CKSyncEngineDelegate {
         h.update(data: Data(n.body.utf8))
         return h.finalize().map { String(format: "%02x", $0) }.joined()
     }
+
+    private func attachmentDigest(_ a: NoteAttachment) -> String { "\(a.size)-\(Int(a.modified.timeIntervalSince1970))" }
 
     private func archive(_ rec: CKRecord) -> Data {
         let a = NSKeyedArchiver(requiringSecureCoding: true)

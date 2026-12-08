@@ -1,5 +1,17 @@
 import SwiftUI
 import Combine
+import CryptoKit
+
+/// A file attached to a note. Stored at `_Attachments/<noteID>/<name>` and synced as a CloudKit asset.
+struct NoteAttachment: Identifiable, Hashable {
+    let id: String          // CloudKit record name
+    let noteID: UUID
+    let name: String
+    let url: URL
+    let size: Int
+    let modified: Date
+    var isImage: Bool { ["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "bmp"].contains(url.pathExtension.lowercased()) }
+}
 
 struct StarterFolder {
     let name: String
@@ -32,6 +44,8 @@ final class NoteStore: ObservableObject {
     @Published private(set) var rootURL: URL?
     @Published private(set) var isICloud = false
     @Published private(set) var syncStatus = "Starting…"
+    @Published private(set) var attachments: [UUID: [NoteAttachment]] = [:]
+    private var attachmentIndex: [String: NoteAttachment] = [:]
     @Published private(set) var isLoaded = false
     @Published var newNoteTick = 0
 
@@ -68,9 +82,55 @@ final class NoteStore: ObservableObject {
                 guard let self else { return }
                 self.reload()
                 self.ticks += 1
-                if self.ticks % 12 == 0 { self.sync?.fetch() }
+                if self.ticks % 12 == 0 { self.sync?.fetch(); self.resyncAttachments() }
             }
         }
+    }
+
+    nonisolated static let attachmentsFolder = "_Attachments"
+
+    nonisolated static func attachmentRecordName(noteID: UUID, name: String) -> String {
+        let h = SHA256.hash(data: Data(name.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        return "A-\(noteID.uuidString)-\(h)"
+    }
+
+    func attachment(_ recordName: String) -> NoteAttachment? { attachmentIndex[recordName] }
+
+    private func setAttachments(_ list: [NoteAttachment]) {
+        var grouped: [UUID: [NoteAttachment]] = [:]
+        var index: [String: NoteAttachment] = [:]
+        for a in list { grouped[a.noteID, default: []].append(a); index[a.id] = a }
+        for k in grouped.keys { grouped[k]?.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
+        if grouped != attachments { attachments = grouped }
+        attachmentIndex = index
+        for a in list { sync?.attachmentChanged(a) }
+    }
+
+    /// Called from the periodic tick so uploads that failed (for example before the schema was deployed) retry.
+    func resyncAttachments() { for a in attachmentIndex.values { sync?.attachmentChanged(a) } }
+
+    func applyRemoteAttachment(noteID: UUID, name: String, from source: URL) -> NoteAttachment? {
+        guard let root = rootURL else { return nil }
+        let dir = root.appendingPathComponent(Self.attachmentsFolder).appendingPathComponent(noteID.uuidString)
+        let dest = dir.appendingPathComponent(name)
+        let fm = FileManager.default
+        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        try? fm.removeItem(at: dest)
+        guard (try? fm.copyItem(at: source, to: dest)) != nil else { return nil }
+        let rv = try? dest.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        let att = NoteAttachment(id: Self.attachmentRecordName(noteID: noteID, name: name), noteID: noteID, name: name, url: dest,
+                                 size: rv?.fileSize ?? 0, modified: rv?.contentModificationDate ?? Date())
+        attachmentIndex[att.id] = att
+        attachments[noteID, default: []].removeAll { $0.id == att.id }
+        attachments[noteID, default: []].append(att)
+        return att
+    }
+
+    func applyRemoteAttachmentDelete(_ recordName: String) {
+        guard let a = attachmentIndex[recordName] else { return }
+        try? FileManager.default.removeItem(at: a.url)
+        attachmentIndex[recordName] = nil
+        attachments[a.noteID]?.removeAll { $0.id == recordName }
     }
 
     func setSyncStatus(_ text: String, active: Bool) {
@@ -97,6 +157,7 @@ final class NoteStore: ObservableObject {
         var files: [(path: String, body: String?, modified: Date)] = []
         var folders: [String] = []
         var pinned: Set<String> = []
+        var attachments: [NoteAttachment] = []
     }
 
     func reload(firstRun: Bool = false) {
@@ -126,6 +187,20 @@ final class NoteStore: ObservableObject {
             if name.hasPrefix(".") { if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { en.skipDescendants() }; continue }
             let rv = try? url.resourceValues(forKeys: Set(keys))
             let rel = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
+            if rv?.isDirectory == true, name == attachmentsFolder, rel == attachmentsFolder {
+                en.skipDescendants()
+                let akeys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+                for dir in (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] {
+                    guard let nid = UUID(uuidString: dir.lastPathComponent) else { continue }
+                    for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: akeys)) ?? [] where !f.lastPathComponent.hasPrefix(".") {
+                        let r = try? f.resourceValues(forKeys: Set(akeys))
+                        result.attachments.append(NoteAttachment(id: attachmentRecordName(noteID: nid, name: f.lastPathComponent), noteID: nid,
+                                                                 name: f.lastPathComponent, url: f, size: r?.fileSize ?? 0,
+                                                                 modified: r?.contentModificationDate ?? Date()))
+                    }
+                }
+                continue
+            }
             if rv?.isDirectory == true {
                 if name.hasSuffix(".textbundle") { en.skipDescendants(); continue }
                 result.folders.append(rel)
@@ -178,6 +253,7 @@ final class NoteStore: ObservableObject {
         let fl = s.folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         if fl != folders { folders = fl }
         if s.pinned != pinned { pinned = s.pinned }
+        setAttachments(s.attachments)
         isLoaded = true
         for n in changed { sync?.noteChanged(n, pinned: s.pinned.contains(n.path)) }
         if firstRun && out.isEmpty && folders.isEmpty { createWelcome() }
@@ -331,6 +407,11 @@ final class NoteStore: ObservableObject {
     func deleteForever(_ id: UUID, remote: Bool = true) {
         guard let root = rootURL, let i = index(id) else { return }
         if remote { sync?.noteDeleted(id) }
+        if let atts = attachments[id] {
+            for a in atts { if remote { sync?.attachmentDeleted(a.id) }; attachmentIndex[a.id] = nil }
+            attachments[id] = nil
+            try? FileManager.default.removeItem(at: root.appendingPathComponent(Self.attachmentsFolder).appendingPathComponent(id.uuidString))
+        }
         let url = root.appendingPathComponent(notes[i].path)
         pendingWrites[id]?.cancel(); pendingWrites[id] = nil
         var err: NSError?
@@ -427,20 +508,30 @@ final class NoteStore: ObservableObject {
             isDir ? BearImport.readFolder(source) : try BearImport.readBackup(source)
         }.value
         var result = parsed.result
-        let (count, dupes) = await commitImport(parsed.items)
-        result.imported = count
-        result.duplicates = dupes
+        let r = await commitImport(parsed.items)
+        result.imported = r.imported
+        result.duplicates = r.duplicates
+        result.attachmentsAdded = r.attachmentsAdded
         return result
     }
 
-    private func commitImport(_ items: [ImportItem]) async -> (Int, Int) {
-        guard let root = rootURL else { return (0, 0) }
+    private func commitImport(_ items: [ImportItem]) async -> (imported: Int, duplicates: Int, attachmentsAdded: Int) {
+        guard let root = rootURL else { return (0, 0, 0) }
         var taken = Set(notes.map { $0.path.lowercased() })
-        let existingBodies = Set(notes.map(\.body))
+        // existing notes by exact text: a re-import matches them one-to-one instead of duplicating
+        var existingByBody: [String: [Note]] = [:]
+        for n in notes { existingByBody[n.body, default: []].append(n) }
         var newNotes: [Note] = []
         var dupes = 0
+        var attachWork: [(UUID, [ImportAttachment])] = []
         for it in items {
-            if existingBodies.contains(it.body) { dupes += 1; continue }
+            if var matches = existingByBody[it.body], !matches.isEmpty {
+                let m = matches.removeFirst()
+                existingByBody[it.body] = matches
+                dupes += 1
+                if !it.attachments.isEmpty { attachWork.append((m.id, it.attachments)) }
+                continue
+            }
             let probe = Note(path: "x.md", body: it.body, modified: it.modified)
             let folder = it.trashed ? Note.trashFolder : (it.archived ? "Archive" : it.folder)
             let base = Self.sanitize(probe.title)
@@ -453,13 +544,16 @@ final class NoteStore: ObservableObject {
             ids[candidate] = note.id
             if it.pinned && !it.trashed { pinned.insert(candidate) }
             newNotes.append(note)
+            if !it.attachments.isEmpty { attachWork.append((note.id, it.attachments)) }
         }
-        guard !newNotes.isEmpty else { return (0, dupes) }
-        notes.append(contentsOf: newNotes)
-        saveIDs()
-        saveMeta()
+        if !newNotes.isEmpty {
+            notes.append(contentsOf: newNotes)
+            saveIDs()
+            saveMeta()
+        }
         let toWrite = newNotes
-        await Task.detached(priority: .userInitiated) {
+        let work = attachWork
+        let added: Int = await Task.detached(priority: .userInitiated) {
             let fm = FileManager.default
             for n in toWrite {
                 let url = root.appendingPathComponent(n.path)
@@ -467,8 +561,22 @@ final class NoteStore: ObservableObject {
                 try? n.body.write(to: url, atomically: true, encoding: .utf8)
                 try? fm.setAttributes([.modificationDate: n.modified], ofItemAtPath: url.path)
             }
+            var count = 0
+            for (noteID, atts) in work {
+                let dir = root.appendingPathComponent(NoteStore.attachmentsFolder).appendingPathComponent(noteID.uuidString)
+                for a in atts {
+                    let dest = dir.appendingPathComponent(a.name)
+                    if fm.fileExists(atPath: dest.path) { continue }
+                    guard let data = a.read() else { continue }
+                    try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+                    if (try? data.write(to: dest, options: .atomic)) != nil { count += 1 }
+                }
+            }
+            return count
         }.value
         for n in newNotes { sync?.noteChanged(n, pinned: pinned.contains(n.path)) }
-        return (newNotes.count, dupes)
+        reload()
+        return (newNotes.count, dupes, added)
     }
+
 }

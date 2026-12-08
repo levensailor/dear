@@ -26,7 +26,24 @@ struct DearApp: App {
             ThemedRoot { ContentView() }
                 .environmentObject(store)
                 .environmentObject(settings)
-                .task { store.start() }
+                .task {
+                    store.start()
+                    #if DEBUG && os(macOS)
+                    // Dev hook: Dear --import-bear <path> imports twice, prints results, and exits.
+                    let args = CommandLine.arguments
+                    if let i = args.firstIndex(of: "--import-bear"), i + 1 < args.count {
+                        try? await Task.sleep(for: .seconds(1))
+                        for run in 1...2 {
+                            do {
+                                let r = try await store.importFrom(URL(fileURLWithPath: args[i + 1]))
+                                print("IMPORT run \(run): imported=\(r.imported) duplicates=\(r.duplicates) locked=\(r.locked) attachmentsFound=\(r.attachments) attachmentsAdded=\(r.attachmentsAdded)")
+                            } catch { print("IMPORT run \(run) failed: \(error)") }
+                        }
+                        print("NOTES in store: \(store.notes.count)")
+                        exit(0)
+                    }
+                    #endif
+                }
                 #if os(macOS)
                 .frame(minWidth: 860, minHeight: 520)
                 #endif

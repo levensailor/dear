@@ -1,6 +1,11 @@
 import Foundation
 import Compression
 
+struct ImportAttachment {
+    let name: String
+    let read: () -> Data?
+}
+
 struct ImportItem {
     var body: String
     var modified: Date
@@ -8,6 +13,7 @@ struct ImportItem {
     var trashed = false
     var archived = false
     var folder = ""
+    var attachments: [ImportAttachment] = []
 }
 
 struct ImportResult {
@@ -15,6 +21,7 @@ struct ImportResult {
     var duplicates = 0
     var locked = 0
     var attachments = 0
+    var attachmentsAdded = 0
 }
 
 enum ImportError: LocalizedError {
@@ -113,6 +120,7 @@ enum BearImport {
         let zip = try ZipReader(url: url)
         var texts: [String: ZipReader.Entry] = [:]
         var infos: [String: ZipReader.Entry] = [:]
+        var assets: [String: [ZipReader.Entry]] = [:]
         var result = ImportResult()
         for e in zip.entries {
             guard let r = e.name.range(of: ".textbundle/") else { continue }
@@ -120,7 +128,7 @@ enum BearImport {
             let rest = e.name[r.upperBound...]
             if rest == "text.md" || rest == "text.markdown" || rest == "text.txt" { texts[key] = e }
             else if rest == "info.json" { infos[key] = e }
-            else if rest.hasPrefix("assets/"), !rest.hasSuffix("/") { result.attachments += 1 }
+            else if rest.hasPrefix("assets/"), !rest.hasSuffix("/") { result.attachments += 1; assets[key, default: []].append(e) }
         }
         var items: [ImportItem] = []
         items.reserveCapacity(texts.count)
@@ -130,7 +138,10 @@ enum BearImport {
             guard let d = zip.read(te) else { continue }
             let body = String(decoding: d, as: UTF8.self)
             if body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-            items.append(ImportItem(body: body, modified: m.modified ?? Date(), pinned: m.pinned, trashed: m.trashed, archived: m.archived))
+            let atts = (assets[key] ?? []).map { e in
+                ImportAttachment(name: (e.name as NSString).lastPathComponent, read: { zip.read(e) })
+            }
+            items.append(ImportItem(body: body, modified: m.modified ?? Date(), pinned: m.pinned, trashed: m.trashed, archived: m.archived, attachments: atts))
         }
         items.sort { $0.modified < $1.modified }
         return (items, result)
@@ -147,10 +158,18 @@ enum BearImport {
             let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
             var textURL: URL?
             var m = Meta()
+            var atts: [ImportAttachment] = []
             if isDir, url.pathExtension == "textbundle" {
                 textURL = ["text.md", "text.markdown", "text.txt"].map { url.appendingPathComponent($0) }.first { fm.fileExists(atPath: $0.path) }
                 m = meta(from: try? Data(contentsOf: url.appendingPathComponent("info.json")))
-                if let a = try? fm.contentsOfDirectory(atPath: url.appendingPathComponent("assets").path) { result.attachments += a.count }
+                let assetDir = url.appendingPathComponent("assets")
+                if let a = try? fm.contentsOfDirectory(atPath: assetDir.path) {
+                    result.attachments += a.count
+                    atts = a.filter { !$0.hasPrefix(".") }.map { n in
+                        let f = assetDir.appendingPathComponent(n)
+                        return ImportAttachment(name: n, read: { try? Data(contentsOf: f) })
+                    }
+                }
                 en.skipDescendants()
             } else if !isDir, ["md", "markdown", "txt"].contains(url.pathExtension.lowercased()) {
                 textURL = url
@@ -160,7 +179,7 @@ enum BearImport {
             let parent = url.deletingLastPathComponent().standardizedFileURL.path
             let rel = parent.count > srcPath.count ? String(parent.dropFirst(srcPath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : ""
             let date = m.modified ?? (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
-            items.append(ImportItem(body: body, modified: date, pinned: m.pinned, trashed: m.trashed, archived: m.archived, folder: rel))
+            items.append(ImportItem(body: body, modified: date, pinned: m.pinned, trashed: m.trashed, archived: m.archived, folder: rel, attachments: atts))
         }
         return (items, result)
     }

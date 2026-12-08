@@ -1,5 +1,9 @@
 import SwiftUI
 import UniformTypeIdentifiers
+import ImageIO
+#if canImport(AppKit)
+import AppKit
+#endif
 
 enum SidebarItem: Hashable {
     case all, pinned, untagged, todo, trash
@@ -56,7 +60,7 @@ struct ContentView: View {
                     var msg = "Imported \(r.imported) notes."
                     if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
                     if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked from Bear)." }
-                    if r.attachments > 0 { msg += " \(r.attachments) image/file attachments were not imported yet." }
+                    if r.attachmentsAdded > 0 { msg += " Added \(r.attachmentsAdded) attachments." }
                     importMessage = msg
                 } catch {
                     importMessage = "Import failed: \(error.localizedDescription)"
@@ -285,7 +289,7 @@ struct EditorPane: View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
         MarkdownEditor(text: store.binding(for: noteID), style: style)
             .background(theme.backgroundColor)
-            .safeAreaInset(edge: .bottom) { footer }
+            .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { AttachmentBar(noteID: noteID); footer } }
             .toolbar {
                 ToolbarItem {
                     Button { store.togglePin(noteID) } label: {
@@ -312,5 +316,71 @@ struct EditorPane: View {
         .font(.caption).foregroundStyle(theme.secondaryColor)
         .padding(.horizontal, 16).padding(.vertical, 6)
         .background(theme.backgroundColor.opacity(0.95))
+    }
+}
+
+// MARK: Attachments
+
+struct AttachmentBar: View {
+    @EnvironmentObject var store: NoteStore
+    @Environment(\.dearTheme) var theme
+    let noteID: UUID
+    @State private var preview: URL?
+
+    var body: some View {
+        let list = store.attachments[noteID] ?? []
+        if !list.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(list) { a in
+                        Button { open(a) } label: { chip(a) }.buttonStyle(.plain).help(a.name)
+                    }
+                }.padding(.horizontal, 16).padding(.vertical, 8)
+            }
+            .background(theme.sidebarColor)
+            #if os(iOS)
+            .quickLookPreview($preview)
+            #endif
+        }
+    }
+
+    @ViewBuilder private func chip(_ a: NoteAttachment) -> some View {
+        if a.isImage {
+            Thumbnail(url: a.url).frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8))
+        } else {
+            VStack(spacing: 4) {
+                Image(systemName: "doc").font(.title2)
+                Text(a.name).font(.caption2).lineLimit(1)
+            }
+            .foregroundStyle(theme.textColor).frame(width: 80, height: 64)
+            .background(RoundedRectangle(cornerRadius: 8).fill(theme.backgroundColor))
+        }
+    }
+
+    private func open(_ a: NoteAttachment) {
+        #if os(macOS)
+        NSWorkspace.shared.open(a.url)
+        #else
+        preview = a.url
+        #endif
+    }
+}
+
+struct Thumbnail: View {
+    let url: URL
+    @State private var image: CGImage?
+    var body: some View {
+        Group {
+            if let image { Image(decorative: image, scale: 2).resizable().scaledToFill() }
+            else { Color.gray.opacity(0.15) }
+        }
+        .task(id: url) {
+            image = await Task.detached(priority: .utility) { () -> CGImage? in
+                guard let src = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+                let opts: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+                                             kCGImageSourceThumbnailMaxPixelSize: 160]
+                return CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
+            }.value
+        }
     }
 }

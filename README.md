@@ -5,7 +5,7 @@ A Bear-style markdown notes app you control. Native SwiftUI for macOS and iOS. L
 - **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account, like Bear). iCloud Drive does not need to be on, and users configure nothing.
 - Live markdown styling, `#nested/tags`, real folders, pins, trash, todo list, search.
 - 9 themes + System + custom colors, font, size and spacing (synced via iCloud key-value store).
-- Import Bear: in Bear use File > Backup Notes (a `.bear2bk` file), then in Dear's sidebar `+` menu choose Import Bear Backup. Thousands of notes import in one batch, keeping dates, pins, trash and archive (archived notes go to an `Archive` folder). Re-importing skips notes already present. Images and attachments are not imported yet. A folder of Markdown/TextBundle exports also works.
+- Import Bear: in Bear use File > Backup Notes (a `.bear2bk` file), then in Dear's sidebar `+` menu choose Import Bear Backup. Thousands of notes import in one batch, keeping dates, pins, trash and archive (archived notes go to an `Archive` folder). Re-importing never duplicates: each backup note is matched to the existing note with identical text, and only missing attachments are added. Images and files are stored under `_Attachments/<note id>/`, synced as CloudKit assets, and shown as a strip under the note. A folder of Markdown/TextBundle exports also works.
 
 ## Build
 ```
@@ -38,5 +38,5 @@ End users configure nothing: the app syncs through whichever iCloud account the 
 1. developer.apple.com > Identifiers: App ID `com.levensailor.dear` with iCloud enabled (CloudKit on) and container `iCloud.com.levensailor.dear` assigned.
 2. Profiles: **Developer ID** profile (macOS) for that App ID. Download it.
 3. `base64 -i Dear.provisionprofile | gh secret set DEVELOPER_ID_PROVISIONING_PROFILE -R levensailor/dear`
-4. **Deploy the schema once.** Release builds use CloudKit's Production environment, where record types are not created on the fly. Run a development-signed build from Xcode, create a note (this creates the `Note` record type in Development), then in the CloudKit Dashboard choose Deploy Schema Changes to Production.
+4. **Deploy the schema.** Two record types, created in the CloudKit Dashboard (Development), then deployed to Production: `Note` (`path` String, `body` String, `modified` Date/Time, `pinned` Int(64)) and `Attachment` (`note` String, `name` String, `file` Asset). The old text: Release builds use CloudKit's Production environment, where record types are not created on the fly. Run a development-signed build from Xcode, create a note (this creates the `Note` record type in Development), then in the CloudKit Dashboard choose Deploy Schema Changes to Production.
 5. Tag a release. The build embeds the profile and uses `Dear-DMG-iCloud.entitlements`.
