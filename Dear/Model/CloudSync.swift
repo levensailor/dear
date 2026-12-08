@@ -19,6 +19,19 @@ final class CloudSync: CKSyncEngineDelegate {
         var engine: CKSyncEngine.State.Serialization?
         var systemFields: [String: Data] = [:]
         var digests: [String: String] = [:]
+        /// Per note: hash of the text last agreed with the server (sent or received), to tell real conflicts apart.
+        var bodyBase: [String: String] = [:]
+
+        init() {}
+
+        // Missing or newer fields must not reset the whole sync state (that would re-download everything).
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            engine = try? c.decodeIfPresent(CKSyncEngine.State.Serialization.self, forKey: .engine)
+            systemFields = (try? c.decodeIfPresent([String: Data].self, forKey: .systemFields)) ?? [:]
+            digests = (try? c.decodeIfPresent([String: String].self, forKey: .digests)) ?? [:]
+            bodyBase = (try? c.decodeIfPresent([String: String].self, forKey: .bodyBase)) ?? [:]
+        }
     }
 
     /// Creating a CKContainer without the iCloud entitlement raises an exception, so check first.
@@ -40,6 +53,7 @@ final class CloudSync: CKSyncEngineDelegate {
     private let fileURL: URL
     private var p: Persisted
     private var inflight: [String: String] = [:]
+    private var inflightBase: [String: String] = [:]
     private var saveScheduled = false
     private var engine: CKSyncEngine!
     /// Set when the server refuses Attachment records because the type is missing from the Production schema.
@@ -75,6 +89,7 @@ final class CloudSync: CKSyncEngineDelegate {
         let name = id.uuidString
         p.systemFields[name] = nil
         p.digests[name] = nil
+        p.bodyBase[name] = nil
         save()
         engine.state.add(pendingRecordZoneChanges: [.deleteRecord(recordID(name))])
     }
@@ -93,7 +108,17 @@ final class CloudSync: CKSyncEngineDelegate {
 
     func markSynced(_ n: Note, pinned: Bool) {
         p.digests[n.id.uuidString] = digest(n, pinned: pinned)
+        p.bodyBase[n.id.uuidString] = Conflict.hash(n.body)
         save()
+    }
+
+    /// The agreed text's hash for a note. Notes last synced by an older version have none recorded, but if the note
+    /// hasn't changed since that sync, its current text is the agreed one.
+    private func base(_ name: String) -> String? {
+        if let b = p.bodyBase[name] { return b }
+        guard let store, let id = UUID(uuidString: name), let n = store.note(id), !store.isEditing(id),
+              p.digests[name] == digest(n, pinned: store.isPinned(n)) else { return nil }
+        return Conflict.hash(n.body)
     }
 
     func fetch() {
@@ -119,7 +144,7 @@ final class CloudSync: CKSyncEngineDelegate {
             await refreshAccountStatus()
         case .fetchedDatabaseChanges(let e):
             if e.deletions.contains(where: { $0.zoneID == zoneID }) {
-                p.systemFields = [:]; p.digests = [:]; save()
+                p.systemFields = [:]; p.digests = [:]; p.bodyBase = [:]; save()
                 engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
                 reuploadAll()
             }
@@ -129,6 +154,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 let name = d.recordID.recordName
                 p.systemFields[name] = nil
                 p.digests[name] = nil
+                p.bodyBase[name] = nil
                 if name.hasPrefix("A-") { store?.applyRemoteAttachmentDelete(name) }
                 else if let id = UUID(uuidString: name) { store?.applyRemoteDelete(id) }
             }
@@ -175,6 +201,7 @@ final class CloudSync: CKSyncEngineDelegate {
         rec["modified"] = n.modified as CKRecordValue
         rec["pinned"] = (pinned ? 1 : 0) as CKRecordValue
         inflight[rid.recordName] = digest(n, pinned: pinned)
+        inflightBase[rid.recordName] = Conflict.hash(n.body)
         return rec
     }
 
@@ -191,7 +218,10 @@ final class CloudSync: CKSyncEngineDelegate {
         guard let id = UUID(uuidString: name), let path = rec["path"] as? String, let body = rec["body"] as? String else { return }
         store?.applyRemote(id: id, path: path, body: body,
                            modified: (rec["modified"] as? Date) ?? Date(),
-                           pinned: ((rec["pinned"] as? Int) ?? 0) != 0)
+                           pinned: ((rec["pinned"] as? Int) ?? 0) != 0,
+                           base: base(name))
+        // Seen and resolved: the same server version arriving again (a fetch after a failed send) is not a new conflict.
+        p.bodyBase[name] = Conflict.hash(body)
     }
 
     private func handleSent(_ e: CKSyncEngine.Event.SentRecordZoneChanges) {
@@ -199,6 +229,7 @@ final class CloudSync: CKSyncEngineDelegate {
             let name = saved.recordID.recordName
             p.systemFields[name] = archive(saved)
             if let d = inflight[name] { p.digests[name] = d }
+            if let b = inflightBase.removeValue(forKey: name) { p.bodyBase[name] = b }
         }
         var firstError: CKError?
         for failed in e.failedRecordSaves {
@@ -212,6 +243,11 @@ final class CloudSync: CKSyncEngineDelegate {
                 guard let server = failed.error.serverRecord else { break }
                 p.systemFields[rid.recordName] = archive(server)
                 if server.recordType == Self.attachmentType { engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)]); break }
+                inflightBase[rid.recordName] = nil
+                if base(rid.recordName) != nil {
+                    applyRemote(server)   // keeps, adopts or makes a conflict copy; a kept version is queued again
+                    break
+                }
                 let remoteDate = (server["modified"] as? Date) ?? .distantPast
                 if let id = UUID(uuidString: rid.recordName), let local = store?.note(id), local.modified >= remoteDate {
                     engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)])   // local is newer: resend on top of server copy
@@ -234,6 +270,7 @@ final class CloudSync: CKSyncEngineDelegate {
         for rid in e.deletedRecordIDs {
             p.systemFields[rid.recordName] = nil
             p.digests[rid.recordName] = nil
+            p.bodyBase[rid.recordName] = nil
         }
         save()
         if let firstError {

@@ -47,16 +47,16 @@ final class NoteStore {
     nonisolated static let attachmentsFolder = "_Attachments"
     static let starterFolders: [StarterFolder] = [
         .init(name: "Repositories", icon: "chevron.left.forwardslash.chevron.right",
-              seed: "# Repositories\n\nOne `notes.md` per repo, synced from GitHub and GitLab. (Planned: see ROADMAP.)\n"),
+              seed: "# Repositories\n\nTo get a note for each GitHub or GitLab repository, add the integration with the + next to Integrations in the sidebar.\n"),
         .init(name: "Work", icon: "briefcase",
-              seed: "# Work\n\nProjects and notes from an internal projects site. (Planned.)\n"),
+              seed: "# Work\n\nWork projects and notes.\n"),
         .init(name: "Prompts", icon: "text.bubble",
               seed: "# Prompts\n\nRepeatable AI skills and prompts. One note per prompt, with the prompt in a fenced code block.\n"),
         .init(name: "Recipes", icon: "fork.knife", seed: "# Recipes\n\nTag by meal: #dinner #baking\n"),
         .init(name: "House Projects", icon: "hammer", seed: "# House Projects\n\n- [ ] First project\n"),
         .init(name: "Home Maintenance", icon: "bell",
               seed: "# Home Maintenance\n\nRecurring chores with reminders. (Planned: scheduler.)\n\n- [ ] Clean the fridge\n- [ ] Replace air filters\n- [ ] Water plants\n"),
-        .init(name: "Band", icon: "guitars", seed: "# Band\n\nSetlists, lyrics, gig notes. (Planned: crutch-ios integration.)\n"),
+        .init(name: "Band", icon: "guitars", seed: "# Band\n\nSetlists and gig notes. To sync lyrics with Crutch, add the Crutch integration with the + next to Integrations.\n"),
     ]
 
     // Observed state
@@ -97,6 +97,10 @@ final class NoteStore {
     @ObservationIgnored private var openedSaveScheduled = false
     /// Integrations watch these to tell a user's trash or restore apart from their own.
     @ObservationIgnored var onTrash: ((UUID) -> Void)?
+    /// Earlier versions of each note (local to this device).
+    @ObservationIgnored let history = NoteHistory()
+    /// Notes typed in since they were last snapshotted on leaving them.
+    @ObservationIgnored private var edited: Set<UUID> = []
     @ObservationIgnored var onRestore: ((UUID) -> Void)?
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
@@ -338,7 +342,10 @@ final class NoteStore {
             if let n = existing[f.path], pendingWrites[id] != nil || drafts[id] != nil { out.append(n); continue }
             if let n = existing[f.path], n.body == fresh.body { out.append(n); continue }
             let note = fresh.id == id ? fresh : Note(id: id, path: fresh.path, body: fresh.body, modified: fresh.modified)
-            if existing[f.path] != nil { externalRevision[id, default: 0] += 1 }
+            if let old = existing[f.path] {
+                history.record(id, body: old.body, force: true)   // changed by another app
+                externalRevision[id, default: 0] += 1
+            }
             out.append(note)
             changed.append(note)
         }
@@ -354,7 +361,10 @@ final class NoteStore {
         if fl != folders { folders = fl }
         if s.pinned != pinned { pinned = s.pinned; scheduleDerived() }
         setAttachments(s.attachments)
-        if !isLoaded { isLoaded = true }
+        if !isLoaded {
+            isLoaded = true
+            history.pruneOrphans(keeping: Set(out.map(\.id)))
+        }
         for n in changed { sync?.noteChanged(n, pinned: s.pinned.contains(n.path)) }
         if firstRun && out.isEmpty && folders.isEmpty { createWelcome() }
     }
@@ -465,6 +475,19 @@ final class NoteStore {
         return note.id
     }
 
+    /// Leaving a note: save it and keep its final text as a version.
+    func snapshot(_ id: UUID) {
+        flush(id)
+        if edited.remove(id) != nil { history.record(id, body: currentBody(id), force: true) }
+    }
+
+    /// Puts an earlier version back. The text being replaced is kept as a version first.
+    func restoreVersion(_ id: UUID, text: String) {
+        flush(id)
+        history.record(id, body: currentBody(id), force: true)
+        replaceBody(id, with: text)
+    }
+
     /// True while the user has unsaved typing in the note.
     func isEditing(_ id: UUID) -> Bool { drafts[id] != nil || pendingWrites[id] != nil }
 
@@ -474,6 +497,7 @@ final class NoteStore {
         guard let root = rootURL, let i = position[id], !isEditing(id) else { return }
         var n = notes[i]
         guard n.body != body else { return }
+        history.record(id, body: n.body, force: true)
         n.body = body
         n.modified = Date()
         let desired = desiredPath(for: n)
@@ -503,9 +527,12 @@ final class NoteStore {
         var note = notes[i]
         var dirty = false
         if let d = drafts.removeValue(forKey: id), d != note.body {
+            // The text before the first edit is always kept; after that, at most one version per few minutes.
+            if edited.insert(id).inserted { history.record(id, body: note.body, force: true) }
             note.body = d
             note.modified = Date()
             dirty = true
+            history.record(id, body: d)
         }
         let desired = desiredPath(for: note)
         if desired != note.path { move(&note, to: desired, root: root); dirty = true }
@@ -517,6 +544,8 @@ final class NoteStore {
 
     func flushAll() {
         for id in Array(Set(pendingWrites.keys).union(drafts.keys)) { flush(id) }
+        for id in edited { history.record(id, body: currentBody(id), force: true) }
+        edited.removeAll()
         if idsSaveScheduled { idsSaveScheduled = false; writeIDs() }
         sync?.persistNow(wait: true)
     }
@@ -651,26 +680,15 @@ final class NoteStore {
 
     // MARK: Remote changes (from CloudKit)
 
-    func applyRemote(id: UUID, path: String, body: String, modified: Date, pinned want: Bool) {
+    /// A note from iCloud. `base` is the hash of the text both sides last agreed on; with it, a change on both
+    /// sides keeps both versions (one as a conflict copy) instead of dropping one.
+    func applyRemote(id: UUID, path: String, body: String, modified: Date, pinned want: Bool, base: String? = nil) {
         guard let root = rootURL else { return }
-        if pendingWrites[id] != nil || drafts[id] != nil { return }   // user is typing; their upload reconciles
         let dirRaw = (path as NSString).deletingLastPathComponent
         let dir = dirRaw == "." ? "" : dirRaw
-        let base = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        if let i = position[id] {
-            var n = notes[i]
-            if n.path != path {
-                move(&n, to: uniquePath(folder: dir, base: base, excluding: id), root: root)
-            }
-            if n.body != body { n.body = body; externalRevision[id, default: 0] += 1 }
-            n.modified = modified
-            notes[i] = n
-            scheduleDerived()
-            writeNow(n, root: root, notify: false)
-            setPinned(n.path, want)
-            sync?.markSynced(n, pinned: want)
-        } else {
-            let target = uniquePath(folder: dir, base: base, excluding: nil)
+        let baseName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
+        guard let i = position[id] else {
+            let target = uniquePath(folder: dir, base: baseName, excluding: nil)
             let n = Note(id: id, path: target, body: body, modified: modified)
             ids[target] = id
             saveIDs()
@@ -678,7 +696,55 @@ final class NoteStore {
             writeNow(n, root: root, notify: false)
             setPinned(target, want)
             sync?.markSynced(n, pinned: want)
+            return
         }
+        let local = currentBody(id)
+        let editing = isEditing(id)
+        let decision = Conflict.decide(local: local, localModified: notes[i].modified, editing: editing,
+                                       remote: body, remoteModified: modified, base: base)
+        switch decision {
+        case .legacy:
+            if editing { return }   // user is typing; their upload reconciles
+            adoptRemote(id, path: path, folder: dir, base: baseName, body: body, modified: modified, pinned: want)
+        case .adoptRemote:
+            adoptRemote(id, path: path, folder: dir, base: baseName, body: body, modified: modified, pinned: want)
+        case .keepLocal:
+            keepLocal(id)
+        case .keepLocalCopyRemote:
+            createNamed(in: notes[i].folder, body: Conflict.copyBody(body))
+            keepLocal(id)
+        case .adoptRemoteCopyLocal:
+            createNamed(in: notes[i].folder, body: Conflict.copyBody(local))
+            adoptRemote(id, path: path, folder: dir, base: baseName, body: body, modified: modified, pinned: want)
+        }
+    }
+
+    private func adoptRemote(_ id: UUID, path: String, folder: String, base: String, body: String, modified: Date, pinned want: Bool) {
+        guard let root = rootURL, let i = position[id] else { return }
+        // Only reached while typing when the typed text already matches (or never changed from) the agreed text.
+        pendingWrites[id]?.cancel(); pendingWrites[id] = nil
+        drafts[id] = nil
+        var n = notes[i]
+        if n.path != path { move(&n, to: uniquePath(folder: folder, base: base, excluding: id), root: root) }
+        if n.body != body {
+            history.record(id, body: n.body, force: true)
+            n.body = body
+            externalRevision[id, default: 0] += 1
+        }
+        n.modified = modified
+        notes[i] = n
+        scheduleDerived()
+        writeNow(n, root: root, notify: false)
+        setPinned(n.path, want)
+        sync?.markSynced(n, pinned: want)
+    }
+
+    /// The server's text is the agreed one (or a conflict was just resolved): keep this device's version as it is,
+    /// folder included, and send it. Without a record of the agreed path, following a remote move could undo a move
+    /// made here, so the safe choice is to keep everything local.
+    private func keepLocal(_ id: UUID) {
+        guard let n = note(id), !isEditing(id) else { return }   // typing: the next save sends it
+        sync?.noteChanged(n, pinned: pinned.contains(n.path))
     }
 
     func applyRemoteDelete(_ id: UUID) { deleteForever(id, remote: false) }

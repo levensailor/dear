@@ -227,6 +227,8 @@ final class IntegrationStore {
                 UUID(uuidString: k).flatMap { ids.contains(v.integration) ? ($0, v) : nil }
             })
         }
+        // Reading each token once moves any saved by an older version to this-device-only storage.
+        for c in configs where c.kind.usesToken { _ = Keychain.get(c.id.uuidString) }
         notes.onTrash = { [weak self] id in self?.noteTrashed(id) }
         notes.onRestore = { [weak self] id in self?.noteRestored(id) }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
@@ -383,7 +385,7 @@ final class IntegrationStore {
             do {
                 switch c.kind {
                 case .github, .gitlab, .dev:
-                    let fetched = try await RepoSources.items(for: c, token: Keychain.get(id.uuidString) ?? "")
+                    let fetched = try await RepoSources.items(for: c, token: try token(for: c))
                     items[id] = fetched
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .crutch:
@@ -400,9 +402,26 @@ final class IntegrationStore {
     func loadItems(_ id: UUID) async throws -> [RemoteItem] {
         if let cached = items[id] { return cached }
         guard let c = config(id) else { return [] }
-        let fetched = try await RepoSources.items(for: c, token: Keychain.get(id.uuidString) ?? "")
+        let fetched = try await RepoSources.items(for: c, token: try token(for: c))
         items[id] = fetched
         return fetched
+    }
+
+    /// Tokens stay on the device they were entered on, so a restored or migrated Mac needs them again.
+    private func token(for c: IntegrationConfig) throws -> String {
+        guard c.kind.usesToken else { return "" }
+        guard let t = Keychain.get(c.id.uuidString), !t.isEmpty else {
+            throw IntegrationError("Add your token again on this device: right-click \(c.name) and choose Choose Repositories and Options.")
+        }
+        return t
+    }
+
+    /// Replaces an integration's token (from the options sheet).
+    func setToken(_ token: String, for id: UUID) {
+        let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        Keychain.set(t, for: id.uuidString)
+        items[id] = nil
     }
 
     func confirmPendingDeletes(_ delete: Bool) {

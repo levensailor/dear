@@ -544,6 +544,7 @@ struct EditorPane: View {
     let noteID: UUID
     @State private var stats = TextStats()
     @State private var controller = EditorController()
+    @State private var showHistory = false
 
     var body: some View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
@@ -580,6 +581,10 @@ struct EditorPane: View {
                 }
             }
             ToolbarItem {
+                Button { store.flush(noteID); showHistory = true } label: { Label("Version History", systemImage: "clock.arrow.circlepath") }
+                    .help("Version History")
+            }
+            ToolbarItem {
                 Button(role: .destructive) { store.trash(noteID) } label: { Image(systemName: "trash") }
             }
             #if os(macOS)
@@ -591,7 +596,10 @@ struct EditorPane: View {
             store.markOpened(id)
         }
         .onChange(of: store.externalRevision[id] ?? 0) { _, _ in stats.update(store.currentBody(id), delay: .zero) }
-        .onDisappear { store.flush(id) }
+        .onDisappear { store.snapshot(id) }
+        .sheet(isPresented: $showHistory) {
+            ThemedRoot { VersionHistoryView(noteID: noteID) }.environment(store).environment(settings)
+        }
     }
 
     private var isPinned: Bool { store.note(noteID).map(store.isPinned) ?? false }

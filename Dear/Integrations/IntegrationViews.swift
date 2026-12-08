@@ -341,6 +341,7 @@ struct IntegrationOptionsSheet: View {
     @State private var draft: IntegrationConfig
     @State private var items: [RemoteItem]?
     @State private var error: String?
+    @State private var newToken = ""
 
     init(config: IntegrationConfig) { _draft = State(initialValue: config) }
 
@@ -361,6 +362,19 @@ struct IntegrationOptionsSheet: View {
                     Text("Repositories you uncheck, or that the options above hide, move their notes to the Trash. Checking one again brings its note back.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                Section("Token") {
+                    EntryField(label: "Replace personal access token", prompt: "Paste a new token here", text: $newToken, secure: true, paste: true)
+                    HStack {
+                        Text("Tokens stay in this device's Keychain and are never synced.").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Use This Token") {
+                            integrations.setToken(newToken, for: draft.id)
+                            newToken = ""
+                            Task { await load() }
+                        }
+                        .disabled(newToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
             }
             .formStyle(.grouped)
             .navigationTitle(draft.name)
@@ -368,21 +382,24 @@ struct IntegrationOptionsSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { integrations.apply(draft); dismiss() } }
             }
-            .task {
-                do {
-                    let fetched = try await integrations.loadItems(draft.id)
-                    // Repositories that appeared since the last sync start out chosen if "add new" is on.
-                    for i in fetched where !draft.known.contains(i.id) {
-                        draft.known.insert(i.id)
-                        if draft.autoInclude { draft.selected.insert(i.id) }
-                    }
-                    items = fetched
-                } catch { self.error = error.localizedDescription }
-            }
+            .task { await load() }
         }
         #if os(macOS)
         .frame(width: 560, height: 640)
         #endif
+    }
+
+    private func load() async {
+        error = nil
+        do {
+            let fetched = try await integrations.loadItems(draft.id)
+            // Repositories that appeared since the last sync start out chosen if "add new" is on.
+            for i in fetched where !draft.known.contains(i.id) {
+                draft.known.insert(i.id)
+                if draft.autoInclude { draft.selected.insert(i.id) }
+            }
+            items = fetched
+        } catch { self.error = error.localizedDescription }
     }
 }
 

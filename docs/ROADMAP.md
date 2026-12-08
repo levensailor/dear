@@ -1,18 +1,37 @@
 # Roadmap
 
-Each collection is a folder (already seeded by "Add Starter Folders"). Integrations write plain markdown into the folder, so they sync like any note.
+**Positioning:** the notes app for people who build things. Notes tied to code and projects, private by construction (no account, no server, plain markdown files, your own iCloud, on-device AI), and a library that cleans itself. Free core plus a one-time Pro license, no AI meter. See [COMPETITIVE_ANALYSIS.md](COMPETITIVE_ANALYSIS.md) for the research behind this.
 
-| Phase | Item | Notes |
+None of the planned milestones needs a CloudKit schema change.
+
+## Shipped
+| Version | Items |
+|---|---|
+| v0.1 | Editor with live markdown styling, folders, nested tags, themes, plain files synced through CloudKit, Bear import |
+| v0.2 | Attachments sync, formatting toolbar, speed work |
+| v0.3 | Integrations: GitHub, GitLab, Dev folders (VS Code), Crutch two-way sync; Vault; Sparkle auto update |
+| v0.3.2 | Integration sorting, choosing repositories, Vault in Library, auto organize (empty notes, archive unread) |
+
+## Planned
+| Version | Theme | Items |
 |---|---|---|
-| v0.1 (done) | Editor, folders, tags, themes, iCloud files, Bear import | |
-| v0.2 | Prompts folder | Frontmatter (`title`, `tags`), one-tap copy of the fenced prompt block, variables like `{{input}}` |
-| v0.2 | Recipes, House Projects | Templates for new notes in a folder, checklists |
-| v0.3 | Scheduler (Home Maintenance) | Recurring tasks in note frontmatter (`every: 3 months`), local notifications, "due" smart list |
-| v0.4 | Repositories | Token-based GitHub and a self-hosted GitLab API; one `notes.md` per repo under `Repositories/<host>/<repo>/`; two-way sync by file mtime |
-| v0.4 | Work (internal projects site) | Read-only pull of projects and notes from the Vercel app's API. Needs an API/auth decision |
-| v0.5 | Band (crutch-ios.vercel.app) | Setlists and gig notes via its API. Needs API details |
-| later | Wiki links `[[note]]`, images/attachments, tables, folder picker for custom storage root, Mac-only Markdown preview, Quick Open |
+| v0.4 | Safety | Integration tokens kept on this device only (Keychain, never iCloud Keychain or backups); version history with restore; conflict copies instead of last-writer-wins |
+| v0.5 | Editor basics | Clickable tasks and links; Quick Open (Cmd-O); `[[wiki links]]` with autocomplete and backlinks; aligned tables |
+| v0.6 | Attachments | Paste or drop images and files into a note, images shown inline; Mac Markdown preview |
+| v0.7 | Structure | YAML frontmatter; folder templates (Recipes, House Projects); Prompts with one-tap copy and `{{variables}}`; scheduler with recurring tasks, reminders and a Due list (Home Maintenance) |
+| v0.8 | Storage | Choose where notes live on the Mac |
+| blocked | Work | Read-only pull of projects and notes from the internal projects site. Needs its API: base URL, auth (token or Vercel bypass header), endpoints, content format |
 
-## Open questions
-- Auth for the work site and crutch-ios: do they expose an API or token?
-- GitLab and GitHub tokens belong in Keychain, not in iCloud files.
+## Later
+Ordered by how many competitors have it and how well it fits the positioning.
+
+1. **Apple platform basics:** share extension, widgets, App Intents (create, append, search, open), Spotlight, Mac menu bar quick capture, multiple windows. Ship Siri app skills as soon as Apple opens them (spring 2027).
+2. **Export:** Markdown, PDF, HTML, print, share sheet. Importers for Evernote (ENEX), Notion, Obsidian and Apple Notes exports.
+3. **iOS distribution:** TestFlight, then the App Store.
+4. **Privacy:** end-to-end encrypted sync (`CKRecord.encryptedValues`, needs a Production schema deploy and a migration), locked notes, app lock, a data-flow page in Settings.
+5. **Developer tools:** MCP server and `dear` CLI that redact Vault-detected secrets before an agent sees a note; richer repo notes (README, issues, CI status); open in Terminal, Claude Code or Xcode; code blocks with copy and run.
+6. **Private AI:** on-device semantic search and "ask your notes", summaries, tag suggestions, related notes, duplicate detection.
+7. **Note health:** a view of stale, duplicate, empty, untagged and broken-link notes, reversible actions with a log, a weekly resurfacing digest.
+8. **If asked for:** Mermaid and LaTeX, Safari web clipper, drawing, audio with transcripts, OCR search, publishing and share links, shared notes.
+
+**Not planned:** graph view, Notion-style databases, real-time collaboration, a web app.
