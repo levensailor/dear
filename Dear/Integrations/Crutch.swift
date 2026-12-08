@@ -5,6 +5,7 @@ struct CrutchSong {
     let id: String
     let title: String
     let lyrics: String
+    let createdAt: Date?
     let updatedAt: Date?
     /// Every field as the server sent it. Updates send it back with only the title and lyrics changed,
     /// so start chord, order, visibility and tabs are untouched.
@@ -15,6 +16,7 @@ struct CrutchSong {
         self.id = id
         self.title = title
         lyrics = d["lyrics"] as? String ?? ""
+        createdAt = (d["createdAt"] as? String).flatMap(CrutchAPI.parseDate)
         updatedAt = (d["updatedAt"] as? String).flatMap(CrutchAPI.parseDate)
         raw = d
     }
@@ -239,7 +241,8 @@ enum CrutchSync {
         }
 
         func setLink(_ id: UUID, _ song: CrutchSong, base: String) {
-            integrations.setLink(id, ExternalLink(integration: c.id, externalID: song.id, target: api.songURL(song.id), baseHash: base))
+            integrations.setLink(id, ExternalLink(integration: c.id, externalID: song.id, target: api.songURL(song.id), baseHash: base,
+                                                  created: song.createdAt, updated: song.updatedAt))
         }
         for a in actions {
             switch a {
@@ -267,6 +270,15 @@ enum CrutchSync {
             case .conflictCopy(let content):
                 notes.createNamed(in: "", body: compose(Content(title: content.title + " (conflict copy)", lyrics: content.lyrics)))
             }
+        }
+        // Keep each note's song dates current for sorting (edits to order or tabs on the web change them too).
+        let byID = Dictionary(songs.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for (id, l) in integrations.links where l.integration == c.id {
+            guard let s = byID[l.externalID], l.created != s.createdAt || l.updated != s.updatedAt else { continue }
+            var fresh = l
+            fresh.created = s.createdAt
+            fresh.updated = s.updatedAt
+            integrations.setLink(id, fresh)
         }
         if let warning { throw IntegrationError(warning) }
     }

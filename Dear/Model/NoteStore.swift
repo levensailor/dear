@@ -92,6 +92,12 @@ final class NoteStore {
     @ObservationIgnored private var derivedScheduled = false
     @ObservationIgnored private var idsSaveScheduled = false
     @ObservationIgnored private var reloadScheduled = false
+    /// When each note was last opened in the editor (local to this device), for archiving unread notes.
+    @ObservationIgnored private var opened: [UUID: Date] = [:]
+    @ObservationIgnored private var openedSaveScheduled = false
+    /// Integrations watch these to tell a user's trash or restore apart from their own.
+    @ObservationIgnored var onTrash: ((UUID) -> Void)?
+    @ObservationIgnored var onRestore: ((UUID) -> Void)?
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
     #endif
@@ -112,6 +118,7 @@ final class NoteStore {
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
         rootURL = root
         loadIDs()
+        loadOpened()
         if CloudSync.isEntitled {
             sync = CloudSync(store: self)
         } else {
@@ -591,9 +598,13 @@ final class NoteStore {
     func trash(_ id: UUID) {
         if note(id)?.isTrashed == true { return }
         moveNote(id, toFolder: Note.trashFolder)
+        onTrash?(id)
     }
 
-    func restore(_ id: UUID) { moveNote(id, toFolder: "") }
+    func restore(_ id: UUID) {
+        moveNote(id, toFolder: "")
+        onRestore?(id)
+    }
 
     func deleteForever(_ id: UUID, remote: Bool = true) {
         guard let root = rootURL, let i = position[id] else { return }
@@ -689,6 +700,77 @@ final class NoteStore {
 
     func addStarterFolders() {
         for f in Self.starterFolders where !folders.contains(f.name) { createFolder(f.name, seed: f.seed) }
+    }
+
+    // MARK: Organization
+
+    private static var openedURL: URL { supportDir.appendingPathComponent("opened.json") }
+
+    private func loadOpened() {
+        guard let d = try? Data(contentsOf: Self.openedURL), let m = try? JSONDecoder().decode([String: Date].self, from: d) else { return }
+        opened = Dictionary(uniqueKeysWithValues: m.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+    }
+
+    func markOpened(_ id: UUID) {
+        opened[id] = Date()
+        guard !openedSaveScheduled else { return }
+        openedSaveScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self else { return }
+            self.openedSaveScheduled = false
+            let m = Dictionary(uniqueKeysWithValues: self.opened.map { ($0.key.uuidString, $0.value) })
+            if let d = try? JSONEncoder().encode(m) { try? d.write(to: Self.openedURL, options: .atomic) }
+        }
+    }
+
+    /// Last time the note was opened here, or edited anywhere, whichever is later.
+    func lastRead(_ n: Note) -> Date { max(n.modified, opened[n.id] ?? .distantPast) }
+
+    static let archiveFolder = "Archive"
+
+    struct OrganizeResult: Equatable {
+        var emptied = 0
+        var archived = 0
+        var summary: String {
+            if emptied == 0 && archived == 0 { return "Nothing to organize." }
+            var parts: [String] = []
+            if emptied > 0 { parts.append("moved \(emptied) empty \(emptied == 1 ? "note" : "notes") to the Trash") }
+            if archived > 0 { parts.append("archived \(archived) \(archived == 1 ? "note" : "notes")") }
+            let s = parts.joined(separator: " and ")
+            return s.prefix(1).uppercased() + s.dropFirst() + "."
+        }
+    }
+
+    /// A note with nothing in it but whitespace and heading marks.
+    static func isEmpty(_ body: String) -> Bool {
+        body.unicodeScalars.allSatisfy { CharacterSet.whitespacesAndNewlines.contains($0) || $0 == "#" }
+    }
+
+    /// Moves empty notes to the Trash and, if `archiveAfterMonths` is set, notes not read in that long into
+    /// Archive (keeping their folder under it). Pinned notes, notes edited in the last 10 minutes, notes being
+    /// typed in, and notes in `skipFolders` (integration folders) are left alone.
+    @discardableResult
+    func organize(cleanEmpty: Bool, archiveAfterMonths: Int?, skipFolders: Set<String>) -> OrganizeResult {
+        var r = OrganizeResult()
+        let now = Date()
+        let cutoff = archiveAfterMonths.flatMap { Calendar.current.date(byAdding: .month, value: -$0, to: now) }
+        let archive = Self.archiveFolder
+        func skipped(_ n: Note) -> Bool {
+            if n.isTrashed || pinned.contains(n.path) || isEditing(n.id) || now.timeIntervalSince(n.modified) < 600 { return true }
+            let f = n.folder
+            return skipFolders.contains { f == $0 || f.hasPrefix($0 + "/") }
+        }
+        for n in notes where !skipped(n) {
+            if cleanEmpty && Self.isEmpty(currentBody(n.id)) {
+                trash(n.id)
+                r.emptied += 1
+            } else if let cutoff, lastRead(n) < cutoff, n.folder != archive, !n.folder.hasPrefix(archive + "/") {
+                moveNote(n.id, toFolder: n.folder.isEmpty ? archive : "\(archive)/\(n.folder)")
+                r.archived += 1
+            }
+        }
+        return r
     }
 
     // MARK: Import (Bear .bear2bk backup, Markdown/TextBundle folders)

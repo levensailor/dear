@@ -3,6 +3,8 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(NoteStore.self) private var store
+    @Environment(IntegrationStore.self) private var integrations
+    @State private var organizeResult: String?
     #if os(macOS)
     @Environment(Updater.self) private var updater
     #endif
@@ -32,6 +34,32 @@ struct SettingsView: View {
                 HStack { Text("Size"); Slider(value: $settings.fontSize, in: 11...28, step: 1); Text("\(Int(settings.fontSize))").monospacedDigit() }
                 HStack { Text("Line spacing"); Slider(value: $settings.lineSpacing, in: 0...14, step: 1); Text("\(Int(settings.lineSpacing))").monospacedDigit() }
             }
+            Section("Notes") {
+                Picker("Default sort", selection: $settings.sortDirection) {
+                    ForEach(SortDirection.allCases) { Text($0.title).tag($0) }
+                }
+            }
+            Section("Organization") {
+                Toggle("Clean up empty notes", isOn: $settings.cleanEmptyNotes)
+                Toggle("Auto archive unread notes", isOn: $settings.autoArchive)
+                if settings.autoArchive {
+                    Picker("Not read in", selection: $settings.archiveAfterMonths) {
+                        ForEach(AppSettings.archiveChoices, id: \.self) { Text(Self.duration($0)).tag($0) }
+                    }
+                }
+                Toggle("Organize notes on startup", isOn: $settings.organizeOnStartup)
+                HStack {
+                    Button("Organize Now") {
+                        organizeResult = store.organize(cleanEmpty: settings.cleanEmptyNotes,
+                                                        archiveAfterMonths: settings.autoArchive ? settings.archiveAfterMonths : nil,
+                                                        skipFolders: integrations.ownedFolders).summary
+                    }
+                    .disabled(!settings.cleanEmptyNotes && !settings.autoArchive)
+                    if let organizeResult { Text(organizeResult).font(.caption).foregroundStyle(.secondary) }
+                }
+                Text("Empty notes go to the Trash. Notes you haven't opened or edited in that long move to the \(NoteStore.archiveFolder) folder. Pinned notes and integration folders are left alone.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             #if os(macOS)
             Section("Updates") {
                 if updater.isAvailable {
@@ -46,8 +74,6 @@ struct SettingsView: View {
             Section("Storage") {
                 LabeledContent("iCloud sync", value: store.syncStatus)
                 if let url = store.rootURL { LabeledContent("Local folder") { Text(url.path).textSelection(.enabled).font(.caption).foregroundStyle(.secondary) } }
-                Text("Notes sync through your iCloud account (like Bear). iCloud Drive does not need to be on.")
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -55,6 +81,11 @@ struct SettingsView: View {
         #if os(macOS)
         .frame(width: 520, height: 600)
         #endif
+    }
+
+    static func duration(_ months: Int) -> String {
+        if months % 12 == 0 { let y = months / 12; return y == 1 ? "1 year" : "\(y) years" }
+        return months == 1 ? "1 month" : "\(months) months"
     }
 
     private func swatch(id: String, name: String, bg: Theme, fg: Theme) -> some View {

@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch, vault
+    case github, gitlab, dev, crutch
 
     var id: String { rawValue }
     var title: String {
@@ -16,7 +16,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "GitLab"
         case .dev: "Dev Folder"
         case .crutch: "Crutch"
-        case .vault: "Vault"
         }
     }
     var icon: String {
@@ -25,16 +24,14 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "point.3.connected.trianglepath.dotted"
         case .dev: "laptopcomputer"
         case .crutch: "music.mic"
-        case .vault: "lock.shield"
         }
     }
     var summary: String {
         switch self {
-        case .github: "A note for every repository you can access. The launch button opens the repo on GitHub."
-        case .gitlab: "A note for every project you're a member of, on gitlab.com or your own server."
+        case .github: "A note for each repository you choose. The launch button opens the repo on GitHub."
+        case .gitlab: "A note for each project you choose, on gitlab.com or your own server."
         case .dev: "A note for every folder in your dev directory. The launch button opens it in VS Code."
         case .crutch: "Your Crutch songs as notes, synced both ways with the Crutch web app."
-        case .vault: "Finds passwords, keys and other secrets in your notes and keeps them masked behind Touch ID."
         }
     }
     var defaultFolder: String {
@@ -43,7 +40,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "GitLab"
         case .dev: "Dev"
         case .crutch: "Crutch"
-        case .vault: ""
         }
     }
     var launchHelp: String {
@@ -52,7 +48,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "Open on GitLab"
         case .dev: "Open in VS Code"
         case .crutch: "Open in Crutch"
-        case .vault: ""
         }
     }
     var isAvailable: Bool {
@@ -62,15 +57,44 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self == .github || self == .gitlab || self == .dev }
+    var allowsMultiple: Bool { self != .crutch }
     var usesToken: Bool { self == .github || self == .gitlab }
+    /// GitHub and GitLab let you pick which repositories get notes.
+    var isRepoHost: Bool { usesToken }
+}
+
+/// How an integration folder's notes are ordered.
+enum IntegrationSort: String, Codable, CaseIterable, Identifiable {
+    case lastUpdated, modified, created, title
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .lastUpdated: "Last Updated"
+        case .modified: "Date Modified"
+        case .created: "Date Created"
+        case .title: "Title"
+        }
+    }
+}
+
+/// Which repositories a GitHub or GitLab integration offers.
+enum RepoOwnership: String, Codable, CaseIterable, Identifiable {
+    case all, personal, team
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .personal: "Personal"
+        case .team: "Team and group"
+        }
+    }
 }
 
 struct IntegrationConfig: Codable, Identifiable, Hashable {
     var id = UUID()
     var kind: IntegrationKind
     var name: String
-    /// Notes folder this integration owns. Empty for Vault.
+    /// Notes folder this integration owns.
     var folder: String
     /// GitLab server or Crutch site.
     var host = ""
@@ -78,11 +102,54 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     var account = ""
     var includeForks = true
     var includeArchived = true
+    var ownership = RepoOwnership.all
+    /// New repositories get a note automatically. Off: only the ones you choose.
+    var autoInclude = true
+    /// Every repository seen so far, and the ones chosen to have notes.
+    var known: Set<String> = []
+    var selected: Set<String> = []
+    var sort = IntegrationSort.lastUpdated
+    /// nil: titles A to Z, dates in the order set in Settings.
+    var ascending: Bool?
     /// Dev: security-scoped bookmark to the chosen folder, and its path for display.
     var bookmark: Data?
     var path = ""
     var lastSync: Date?
     var lastError: String?
+
+    init(kind: IntegrationKind, name: String, folder: String) {
+        self.kind = kind
+        self.name = name
+        self.folder = folder
+    }
+
+    // Settings saved by older versions lack the newer fields; fill in defaults instead of failing.
+    enum CodingKeys: String, CodingKey {
+        case id, kind, name, folder, host, account, includeForks, includeArchived, ownership, autoInclude, known, selected
+        case sort, ascending, bookmark, path, lastSync, lastError
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        kind = try c.decode(IntegrationKind.self, forKey: .kind)
+        name = try c.decode(String.self, forKey: .name)
+        folder = try c.decode(String.self, forKey: .folder)
+        host = try c.decodeIfPresent(String.self, forKey: .host) ?? ""
+        account = try c.decodeIfPresent(String.self, forKey: .account) ?? ""
+        includeForks = try c.decodeIfPresent(Bool.self, forKey: .includeForks) ?? true
+        includeArchived = try c.decodeIfPresent(Bool.self, forKey: .includeArchived) ?? true
+        ownership = (try? c.decodeIfPresent(RepoOwnership.self, forKey: .ownership)) ?? .all
+        autoInclude = try c.decodeIfPresent(Bool.self, forKey: .autoInclude) ?? true
+        known = try c.decodeIfPresent(Set<String>.self, forKey: .known) ?? []
+        selected = try c.decodeIfPresent(Set<String>.self, forKey: .selected) ?? []
+        sort = (try? c.decodeIfPresent(IntegrationSort.self, forKey: .sort)) ?? .lastUpdated
+        ascending = try c.decodeIfPresent(Bool.self, forKey: .ascending)
+        bookmark = try c.decodeIfPresent(Data.self, forKey: .bookmark)
+        path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        lastSync = try c.decodeIfPresent(Date.self, forKey: .lastSync)
+        lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
+    }
 }
 
 /// Ties a note to the thing it represents (a repo, a folder, a song).
@@ -93,6 +160,12 @@ struct ExternalLink: Codable, Hashable {
     var target: String
     /// Crutch: hash of the title and lyrics both sides agreed on at the last sync.
     var baseHash: String?
+    /// When the repo, folder or song was created and last changed (for sorting).
+    var created: Date?
+    var updated: Date?
+    /// The sync moved this note to the Trash (repository unchosen or filtered out), so it may bring it back.
+    /// A note the user trashed stays there.
+    var hidden: Bool?
 }
 
 /// Songs a sync wanted to delete from Crutch; held until the user confirms (protects the band's setlist).
@@ -108,24 +181,38 @@ struct IntegrationError: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// Decodes what it can: one unreadable entry (say, an integration type that no longer exists) doesn't lose the rest.
+private struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws { value = try? T(from: decoder) }
+}
+
 @MainActor
 @Observable
 final class IntegrationStore {
     private(set) var configs: [IntegrationConfig] = []
     private(set) var links: [UUID: ExternalLink] = [:]
     private(set) var syncing: Set<UUID> = []
+    /// Everything the last fetch returned, for choosing repositories.
+    private(set) var items: [UUID: [RemoteItem]] = [:]
     var pendingDeletes: PendingDeletes?
 
     @ObservationIgnored private weak var notes: NoteStore?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastRun: [UUID: Date] = [:]
     @ObservationIgnored private var saveScheduled = false
+    /// True while a sync moves notes itself, so the trash hook doesn't read it as the user removing a repo.
+    @ObservationIgnored private var quiet = false
 
     private static var fileURL: URL { NoteStore.supportDir.appendingPathComponent("integrations.json") }
 
-    private struct Persisted: Codable {
-        var configs: [IntegrationConfig] = []
-        var links: [String: ExternalLink] = [:]
+    private struct Persisted: Encodable {
+        var configs: [IntegrationConfig]
+        var links: [String: ExternalLink]
+    }
+    private struct Loaded: Decodable {
+        var configs: [Lossy<IntegrationConfig>]?
+        var links: [String: ExternalLink]?
     }
 
     // MARK: Lifecycle
@@ -133,10 +220,15 @@ final class IntegrationStore {
     func start(notes: NoteStore) {
         guard self.notes == nil else { return }
         self.notes = notes
-        if let d = try? Data(contentsOf: Self.fileURL), let p = try? JSONDecoder().decode(Persisted.self, from: d) {
-            configs = p.configs
-            links = Dictionary(uniqueKeysWithValues: p.links.compactMap { k, v in UUID(uuidString: k).map { ($0, v) } })
+        if let d = try? Data(contentsOf: Self.fileURL), let p = try? JSONDecoder().decode(Loaded.self, from: d) {
+            configs = (p.configs ?? []).compactMap(\.value)
+            let ids = Set(configs.map(\.id))
+            links = Dictionary(uniqueKeysWithValues: (p.links ?? [:]).compactMap { k, v in
+                UUID(uuidString: k).flatMap { ids.contains(v.integration) ? ($0, v) : nil }
+            })
         }
+        notes.onTrash = { [weak self] id in self?.noteTrashed(id) }
+        notes.onRestore = { [weak self] id in self?.noteRestored(id) }
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -154,7 +246,6 @@ final class IntegrationStore {
             case .crutch: 55
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
-            case .vault: .infinity
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
             sync(c.id)
@@ -187,6 +278,12 @@ final class IntegrationStore {
         return c.kind
     }
 
+    /// The repo integration a note belongs to, for "Remove from GitHub".
+    func repoIntegration(for noteID: UUID) -> IntegrationConfig? {
+        guard let l = links[noteID], let c = config(l.integration), c.kind.isRepoHost else { return nil }
+        return c
+    }
+
     func isAdded(_ kind: IntegrationKind) -> Bool { configs.contains { $0.kind == kind } }
 
     func uniqueFolder(_ base: String) -> String {
@@ -198,9 +295,10 @@ final class IntegrationStore {
 
     // MARK: Changes
 
-    func add(_ config: IntegrationConfig, token: String?) {
+    func add(_ config: IntegrationConfig, token: String?, items fetched: [RemoteItem]? = nil) {
         if let token, !token.isEmpty { Keychain.set(token, for: config.id.uuidString) }
         configs.append(config)
+        if let fetched { items[config.id] = fetched }
         save()
         sync(config.id)
     }
@@ -209,25 +307,75 @@ final class IntegrationStore {
     func remove(_ id: UUID) {
         configs.removeAll { $0.id == id }
         links = links.filter { $0.value.integration != id }
+        items[id] = nil
         Keychain.delete(id.uuidString)
         lastRun[id] = nil
         save()
     }
 
-    private func update(_ id: UUID, _ change: (inout IntegrationConfig) -> Void) {
+    func update(_ id: UUID, _ change: (inout IntegrationConfig) -> Void) {
         guard let i = configs.firstIndex(where: { $0.id == id }) else { return }
-        change(&configs[i])
-        save()
+        var c = configs[i]
+        change(&c)
+        if c != configs[i] { configs[i] = c; save() }
+    }
+
+    /// Options or chosen repositories changed: apply them now.
+    func apply(_ config: IntegrationConfig) {
+        let before = self.config(config.id)?.selected ?? []
+        update(config.id) { $0 = config }
+        // Repositories checked again bring their notes back from the Trash.
+        let rechosen = config.selected.subtracting(before)
+        for (id, l) in links where l.integration == config.id && rechosen.contains(l.externalID) {
+            var l = l
+            l.hidden = true
+            setLink(id, l)
+        }
+        if let notes, let fetched = items[config.id], let c = self.config(config.id) {
+            reconcileQuietly(fetched, c, notes)
+        }
+        lastRun[config.id] = nil
+        sync(config.id)
     }
 
     func setLink(_ noteID: UUID, _ link: ExternalLink?) {
         if links[noteID] != link { links[noteID] = link; save() }
     }
 
+    func setSort(_ id: UUID, _ sort: IntegrationSort, ascending: Bool?) {
+        update(id) { $0.sort = sort; $0.ascending = ascending }
+    }
+
+    /// "Remove from GitHub": the note goes to the Trash and the repository is no longer chosen.
+    func removeFromIntegration(_ noteID: UUID) { notes?.trash(noteID) }
+
+    private func noteTrashed(_ id: UUID) {
+        guard !quiet, let l = links[id], let c = config(l.integration), c.kind.isRepoHost else { return }
+        update(c.id) { $0.selected.remove(l.externalID) }
+    }
+
+    /// Restoring a removed repository's note chooses the repository again and puts the note back in its folder.
+    private func noteRestored(_ id: UUID) {
+        guard !quiet, let l = links[id], let c = config(l.integration), c.kind.isRepoHost else { return }
+        update(c.id) { $0.selected.insert(l.externalID) }
+        var link = l
+        link.hidden = nil
+        setLink(id, link)
+        quiet = true
+        notes?.moveNote(id, toFolder: c.folder)
+        quiet = false
+    }
+
+    private func reconcileQuietly(_ fetched: [RemoteItem], _ c: IntegrationConfig, _ notes: NoteStore) {
+        quiet = true
+        defer { quiet = false }
+        RepoSources.reconcile(fetched, config: c, notes: notes, integrations: self)
+    }
+
     // MARK: Sync
 
     func sync(_ id: UUID) {
-        guard let c = config(id), c.kind != .vault, let notes, notes.isLoaded, !notes.importing, !syncing.contains(id) else { return }
+        guard let c = config(id), let notes, notes.isLoaded, !notes.importing, !syncing.contains(id) else { return }
         lastRun[id] = Date()
         syncing.insert(id)
         Task { @MainActor in
@@ -235,18 +383,26 @@ final class IntegrationStore {
             do {
                 switch c.kind {
                 case .github, .gitlab, .dev:
-                    let items = try await RepoSources.items(for: c, token: Keychain.get(id.uuidString) ?? "")
-                    RepoSources.reconcile(items, config: c, notes: notes, integrations: self)
+                    let fetched = try await RepoSources.items(for: c, token: Keychain.get(id.uuidString) ?? "")
+                    items[id] = fetched
+                    if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .crutch:
                     try await CrutchSync.run(config: c, notes: notes, integrations: self)
-                case .vault:
-                    break
                 }
                 update(id) { $0.lastSync = Date(); $0.lastError = nil }
             } catch {
                 update(id) { $0.lastError = error.localizedDescription }
             }
         }
+    }
+
+    /// Fetches the repository list for the chooser when no sync has filled it yet.
+    func loadItems(_ id: UUID) async throws -> [RemoteItem] {
+        if let cached = items[id] { return cached }
+        guard let c = config(id) else { return [] }
+        let fetched = try await RepoSources.items(for: c, token: Keychain.get(id.uuidString) ?? "")
+        items[id] = fetched
+        return fetched
     }
 
     func confirmPendingDeletes(_ delete: Bool) {

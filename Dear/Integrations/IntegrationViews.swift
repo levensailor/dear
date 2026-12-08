@@ -3,6 +3,8 @@ import LocalAuthentication
 import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
 // MARK: Add integration
@@ -25,7 +27,7 @@ struct AddIntegrationSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
         }
         #if os(macOS)
-        .frame(width: 520, height: 520)
+        .frame(width: 560, height: 640)
         #endif
     }
 
@@ -57,29 +59,91 @@ struct AddIntegrationSheet: View {
     }
 }
 
+/// A labeled text field that reads as a field: label above, placeholder inside, text from the left.
+struct EntryField: View {
+    let label: String
+    let prompt: String
+    @Binding var text: String
+    var secure = false
+    var paste = false
+    var focused: FocusState<Bool>.Binding? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.subheadline.weight(.medium))
+            HStack {
+                field
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.leading)
+                    .autocorrectionDisabled()
+                    #if os(iOS)
+                    .textInputAutocapitalization(.never)
+                    #endif
+                if paste {
+                    Button { text = Self.clipboard().trimmingCharacters(in: .whitespacesAndNewlines) } label: {
+                        Label("Paste", systemImage: "doc.on.clipboard")
+                    }
+                    .help("Paste from the clipboard")
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
+
+    @ViewBuilder private var field: some View {
+        if secure {
+            if let focused { SecureField(label, text: $text, prompt: Text(prompt)).focused(focused) }
+            else { SecureField(label, text: $text, prompt: Text(prompt)) }
+        } else {
+            if let focused { TextField(label, text: $text, prompt: Text(prompt)).focused(focused) }
+            else { TextField(label, text: $text, prompt: Text(prompt)) }
+        }
+    }
+
+    static func clipboard() -> String {
+        #if os(macOS)
+        NSPasteboard.general.string(forType: .string) ?? ""
+        #else
+        UIPasteboard.general.string ?? ""
+        #endif
+    }
+}
+
 private struct IntegrationSetup: View {
     @Environment(IntegrationStore.self) private var integrations
     let kind: IntegrationKind
     let back: () -> Void
     let done: () -> Void
 
+    @State private var draft: IntegrationConfig
     @State private var token = ""
     @State private var host = ""
-    @State private var includeForks = true
-    @State private var includeArchived = true
     @State private var folder: URL?
-    @State private var bookmark: Data?
     @State private var pickFolder = false
     @State private var verified: String?
+    @State private var items: [RemoteItem]?
     @State private var checking = false
     @State private var error: String?
+    @FocusState private var tokenFocused: Bool
+
+    init(kind: IntegrationKind, back: @escaping () -> Void, done: @escaping () -> Void) {
+        self.kind = kind
+        self.back = back
+        self.done = done
+        _draft = State(initialValue: IntegrationConfig(kind: kind, name: kind.title, folder: kind.defaultFolder))
+    }
 
     var body: some View {
         Form {
             Section { Text(kind.summary).foregroundStyle(.secondary) }
-            options
+            serverSection
             Section("Authenticate") { auth }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if kind.isRepoHost, let items {
+                RepoOptions(config: $draft)
+                Section("Repositories") { RepoPicker(items: RepoSources.eligible(items, draft), selected: $draft.selected) }
+            }
         }
         .formStyle(.grouped)
         .navigationTitle(kind.title)
@@ -92,14 +156,15 @@ private struct IntegrationSetup: View {
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             folder = url
-            bookmark = RepoSources.makeBookmark(url)
+            draft.bookmark = RepoSources.makeBookmark(url)
             let count = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles))?
                 .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }.count ?? 0
             verified = "\(count) folders"
         }
         .fileDialogDefaultDirectory(URL(fileURLWithPath: Self.realHome + "/dev", isDirectory: true))
-        .onChange(of: token) { _, _ in if kind.usesToken { verified = nil } }
-        .onChange(of: host) { _, _ in if kind == .gitlab || kind == .crutch { verified = nil } }
+        .onChange(of: token) { _, _ in if kind.usesToken { verified = nil; items = nil } }
+        .onChange(of: host) { _, _ in if kind == .gitlab || kind == .crutch { verified = nil; items = nil } }
+        .onAppear { if kind.usesToken { tokenFocused = true } }
     }
 
     /// The user's home folder (in the sandbox, NSHomeDirectory() is the app's container).
@@ -108,47 +173,45 @@ private struct IntegrationSetup: View {
         return NSHomeDirectory()
     }
 
-    @ViewBuilder private var options: some View {
+    @ViewBuilder private var serverSection: some View {
         switch kind {
-        case .github:
-            Section("Options") {
-                Toggle("Include forks", isOn: $includeForks)
-                Toggle("Include archived repositories", isOn: $includeArchived)
-            }
         case .gitlab:
-            Section("Options") {
-                TextField("Server", text: $host, prompt: Text("https://gitlab.com"))
-                Toggle("Include archived projects", isOn: $includeArchived)
-            }
+            Section { EntryField(label: "Server", prompt: "https://gitlab.com", text: $host) }
         case .crutch:
-            Section("Options") {
-                TextField("Crutch site", text: $host, prompt: Text(CrutchAPI.defaultHost))
+            Section {
+                EntryField(label: "Crutch site", prompt: CrutchAPI.defaultHost, text: $host)
                 Label("Edits sync both ways about once a minute. A new note in the Crutch folder becomes a new song, and moving a song's note to the Trash deletes the song from Crutch.", systemImage: "arrow.triangle.2.circlepath")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .dev:
-            Section("Options") {
+            Section {
                 LabeledContent("Opens with", value: Self.hasVSCode ? "Visual Studio Code" : "VS Code (not found; install it to use the launch button)")
             }
-        case .vault:
-            Section("Options") {
-                Label(VaultAI.status.message, systemImage: "sparkles").font(.callout).foregroundStyle(.secondary)
-                Label("Nothing leaves this device. Secrets stay masked until you reveal them, and the Vault locks itself after five minutes.", systemImage: "lock")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
+        case .github:
+            EmptyView()
         }
     }
 
     @ViewBuilder private var auth: some View {
         switch kind {
         case .github, .gitlab:
-            SecureField("Personal access token", text: $token)
-            Link(destination: tokenURL) { Label(kind == .github ? "Create a token on GitHub (repo, read:org)" : "Create a token on GitLab (read_api)", systemImage: "arrow.up.forward.square") }
+            EntryField(label: "Personal access token", prompt: "Paste your token here", text: $token, secure: true, paste: true, focused: $tokenFocused)
+            Link(destination: tokenURL) {
+                Label(kind == .github ? "Create a token on GitHub (scopes: repo, read:org)" : "Create a token on GitLab (scope: read_api)", systemImage: "arrow.up.forward.square")
+            }
             verifyRow("Sign In", enabled: !token.isEmpty) {
                 let user = kind == .github
                     ? try await RepoSources.githubUser(token: token)
                     : try await RepoSources.gitlabUser(host: host, token: token)
-                return "Signed in as \(user)"
+                var probe = IntegrationConfig(kind: kind, name: kind.title, folder: "")
+                probe.host = host
+                probe.account = user
+                let fetched = try await RepoSources.items(for: probe, token: token)
+                draft.account = user
+                draft.known = Set(fetched.map(\.id))
+                draft.selected = draft.known
+                items = fetched
+                return "Signed in as \(user): \(fetched.count) repositories"
             }
         case .crutch:
             verifyRow("Connect", enabled: true) {
@@ -162,12 +225,6 @@ private struct IntegrationSetup: View {
                 Button(folder == nil ? "Choose ~/dev…" : "Change…") { pickFolder = true }
             }
             if let verified { Label(verified, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
-        case .vault:
-            verifyRow("Confirm with Touch ID", enabled: true) {
-                let ctx = LAContext()
-                guard try await ctx.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "set up the Vault") else { throw IntegrationError("Not confirmed.") }
-                return "Confirmed"
-            }
         }
     }
 
@@ -202,28 +259,130 @@ private struct IntegrationSetup: View {
     }
 
     private func add() {
-        var c = IntegrationConfig(kind: kind, name: kind.title, folder: integrations.uniqueFolder(kind.defaultFolder))
-        c.includeForks = includeForks
-        c.includeArchived = includeArchived
+        var c = draft
+        c.folder = integrations.uniqueFolder(kind.defaultFolder)
         switch kind {
         case .github:
-            c.account = verified?.replacingOccurrences(of: "Signed in as ", with: "") ?? ""
             if integrations.isAdded(.github) { c.name = "GitHub (\(c.account))" }
         case .gitlab:
             c.host = RepoSources.normalizedHost(host)
-            c.account = verified?.replacingOccurrences(of: "Signed in as ", with: "") ?? ""
             if let h = URL(string: c.host)?.host, h != "gitlab.com" { c.name = "GitLab (\(h))" }
         case .crutch:
             c.host = CrutchAPI(host: host).base
         case .dev:
-            c.bookmark = bookmark
             c.path = folder?.path ?? ""
             c.name = folder.map { "Dev (\(($0.path as NSString).abbreviatingWithTildeInPath))" } ?? "Dev"
-        case .vault:
-            c.folder = ""
         }
-        integrations.add(c, token: kind.usesToken ? token : nil)
+        integrations.add(c, token: kind.usesToken ? token : nil, items: items)
         done()
+    }
+}
+
+// MARK: Repositories
+
+/// Which repositories a GitHub or GitLab integration offers.
+struct RepoOptions: View {
+    @Binding var config: IntegrationConfig
+
+    var body: some View {
+        Section("Show") {
+            Picker("Projects", selection: $config.ownership) {
+                ForEach(RepoOwnership.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            Toggle("Include forks", isOn: $config.includeForks)
+            Toggle("Include archived", isOn: $config.includeArchived)
+            Toggle("Add new repositories automatically", isOn: $config.autoInclude)
+        }
+    }
+}
+
+/// Checkboxes for choosing which repositories get notes.
+struct RepoPicker: View {
+    let items: [RemoteItem]
+    @Binding var selected: Set<String>
+    @State private var query = ""
+
+    var body: some View {
+        let shown = query.isEmpty ? items : items.filter { $0.fullName.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query) }
+        let chosen = items.filter { selected.contains($0.id) }.count
+        HStack {
+            TextField("Filter", text: $query, prompt: Text("Filter repositories"))
+                .labelsHidden().textFieldStyle(.roundedBorder)
+            Button("All") { selected.formUnion(shown.map(\.id)) }
+            Button("None") { selected.subtract(shown.map(\.id)) }
+        }
+        Text("\(chosen) of \(items.count) chosen").font(.caption).foregroundStyle(.secondary)
+        ForEach(shown) { item in
+            Toggle(isOn: Binding(get: { selected.contains(item.id) }, set: { if $0 { selected.insert(item.id) } else { selected.remove(item.id) } })) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.name)
+                    Text(subtitle(item)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            #if os(macOS)
+            .toggleStyle(.checkbox)
+            #endif
+        }
+    }
+
+    private func subtitle(_ i: RemoteItem) -> String {
+        var parts = [i.fullName]
+        if i.fork { parts.append("fork") }
+        if i.archived { parts.append("archived") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// "Choose Repositories and Options…" for an existing GitHub or GitLab integration.
+struct IntegrationOptionsSheet: View {
+    @Environment(IntegrationStore.self) private var integrations
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: IntegrationConfig
+    @State private var items: [RemoteItem]?
+    @State private var error: String?
+
+    init(config: IntegrationConfig) { _draft = State(initialValue: config) }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                RepoOptions(config: $draft)
+                Section("Repositories") {
+                    if let items {
+                        RepoPicker(items: RepoSources.eligible(items, draft), selected: $draft.selected)
+                    } else if let error {
+                        Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    } else {
+                        ProgressView("Loading repositories…")
+                    }
+                }
+                Section {
+                    Text("Repositories you uncheck, or that the options above hide, move their notes to the Trash. Checking one again brings its note back.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(draft.name)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { integrations.apply(draft); dismiss() } }
+            }
+            .task {
+                do {
+                    let fetched = try await integrations.loadItems(draft.id)
+                    // Repositories that appeared since the last sync start out chosen if "add new" is on.
+                    for i in fetched where !draft.known.contains(i.id) {
+                        draft.known.insert(i.id)
+                        if draft.autoInclude { draft.selected.insert(i.id) }
+                    }
+                    items = fetched
+                } catch { self.error = error.localizedDescription }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 560, height: 640)
+        #endif
     }
 }
 

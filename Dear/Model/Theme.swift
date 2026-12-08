@@ -99,6 +99,13 @@ extension EnvironmentValues {
     }
 }
 
+/// Order of dated note lists.
+enum SortDirection: String, CaseIterable, Identifiable {
+    case newestFirst, oldestFirst
+    var id: String { rawValue }
+    var title: String { self == .newestFirst ? "Newest first" : "Oldest first" }
+}
+
 /// User-facing editor and appearance settings. Synced across devices with iCloud key-value storage when available.
 @MainActor @Observable
 final class AppSettings {
@@ -110,6 +117,14 @@ final class AppSettings {
     var fontName: String { didSet { persist() } }
     var fontSize: Double { didSet { persist() } }
     var lineSpacing: Double { didSet { persist() } }
+
+    // Note lists and organization (this device only).
+    var sortDirection: SortDirection { didSet { UserDefaults.standard.set(sortDirection.rawValue, forKey: "sortDirection") } }
+    var cleanEmptyNotes: Bool { didSet { UserDefaults.standard.set(cleanEmptyNotes, forKey: "cleanEmptyNotes") } }
+    var autoArchive: Bool { didSet { UserDefaults.standard.set(autoArchive, forKey: "autoArchive") } }
+    var archiveAfterMonths: Int { didSet { UserDefaults.standard.set(archiveAfterMonths, forKey: "archiveAfterMonths") } }
+    var organizeOnStartup: Bool { didSet { UserDefaults.standard.set(organizeOnStartup, forKey: "organizeOnStartup") } }
+    static let archiveChoices = [3, 6, 12, 24, 36, 60]
 
     @ObservationIgnored private let kv = NSUbiquitousKeyValueStore.default
     @ObservationIgnored private var applyingRemote = false
@@ -128,6 +143,12 @@ final class AppSettings {
         #endif
         fontSize = double("fontSize") ?? defaultSize
         lineSpacing = double("lineSpacing") ?? 5
+        sortDirection = d.string(forKey: "sortDirection").flatMap(SortDirection.init) ?? .newestFirst
+        cleanEmptyNotes = d.object(forKey: "cleanEmptyNotes") as? Bool ?? true
+        // Off until turned on: until Dear has seen which notes you open, "unread" can only mean "not edited".
+        autoArchive = d.object(forKey: "autoArchive") as? Bool ?? false
+        archiveAfterMonths = d.object(forKey: "archiveAfterMonths") as? Int ?? 24
+        organizeOnStartup = d.object(forKey: "organizeOnStartup") as? Bool ?? true
         if let data = (kv.data(forKey: "customThemes") ?? d.data(forKey: "customThemes")),
            let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t } else { customThemes = [] }
         kv.synchronize()

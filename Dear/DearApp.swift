@@ -34,6 +34,16 @@ struct DearApp: App {
                 .task {
                     store.start()
                     integrations.start(notes: store)
+                    if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {
+                        Task {
+                            while !store.isLoaded { try? await Task.sleep(for: .milliseconds(250)) }
+                            // Let the first sync land so recent edits from other devices count.
+                            try? await Task.sleep(for: .seconds(5))
+                            store.organize(cleanEmpty: settings.cleanEmptyNotes,
+                                           archiveAfterMonths: settings.autoArchive ? settings.archiveAfterMonths : nil,
+                                           skipFolders: integrations.ownedFolders)
+                        }
+                    }
                     #if DEBUG && os(macOS)
                     // Dev hook: Dear --import-bear <path> imports twice, prints results, and exits.
                     let args = CommandLine.arguments

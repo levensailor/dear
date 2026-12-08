@@ -12,6 +12,7 @@ enum SidebarItem: Hashable {
     case folder(String)
     case tag(String)
     case integration(UUID)
+    case vault
 
     var title: String {
         switch self {
@@ -23,6 +24,7 @@ enum SidebarItem: Hashable {
         case .folder(let f): (f as NSString).lastPathComponent
         case .tag(let t): "#" + t
         case .integration: "Integration"
+        case .vault: "Vault"
         }
     }
 }
@@ -104,23 +106,21 @@ struct ContentView: View {
 
     @ViewBuilder private var contentColumn: some View {
         switch sidebar {
+        case .vault:
+            VaultView(selection: $selection)
         case .integration(let id):
             if let c = integrations.config(id) {
-                if c.kind == .vault {
-                    VaultView(selection: $selection)
-                } else {
-                    notesList(.folder(c.folder), title: c.name)
-                }
+                notesList(.folder(c.folder), title: c.name, integration: c.id)
             } else {
-                notesList(.all, title: nil)
+                notesList(.all)
             }
         default:
-            notesList(sidebar ?? .all, title: nil)
+            notesList(sidebar ?? .all)
         }
     }
 
-    private func notesList(_ item: SidebarItem, title: String?) -> some View {
-        NoteListView(item: item, title: title, search: query, selection: $selection, newNote: newNote)
+    private func notesList(_ item: SidebarItem, title: String? = nil, integration: UUID? = nil) -> some View {
+        NoteListView(item: item, title: title, integrationID: integration, search: query, selection: $selection, newNote: newNote)
             .searchable(text: $search, prompt: "Search")
             .task(id: search) {
                 // Debounce: filter once per pause, not per keypress. Clearing is immediate.
@@ -181,6 +181,7 @@ struct EmptyState: View {
 
 struct SidebarView: View {
     @Environment(NoteStore.self) private var store
+    @Environment(AppSettings.self) private var settings
     @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
     @Binding var selection: SidebarItem?
@@ -190,6 +191,7 @@ struct SidebarView: View {
     @State private var newFolderName = ""
     @State private var askNewFolder = false
     @State private var removing: IntegrationConfig?
+    @State private var editing: IntegrationConfig?
 
     /// Counts are precomputed by the store once per change, not filtered per row per render.
     private func count(_ item: SidebarItem) -> Int {
@@ -203,6 +205,7 @@ struct SidebarView: View {
         case .folder(let f): return c.folders[f] ?? 0
         case .tag: return 0
         case .integration(let id): return integrations.config(id).map { c.folders[$0.folder] ?? 0 } ?? 0
+        case .vault: return 0
         }
     }
 
@@ -213,13 +216,15 @@ struct SidebarView: View {
                 row("Pinned", "pin", .pinned)
                 row("Untagged", "tag.slash", .untagged)
                 row("Todo", "checkmark.circle", .todo)
+                row("Vault", "lock.shield", .vault)
                 row("Trash", "trash", .trash)
             }
             Section {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
                         .contextMenu {
-                            if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
+                            Button("Sync Now") { integrations.sync(c.id) }
+                            if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
                             Button("Remove Integration…", role: .destructive) { removing = c }
                         }
                 }
@@ -284,6 +289,9 @@ struct SidebarView: View {
             Button("Create") { if !newFolderName.isEmpty { store.createFolder(newFolderName) }; newFolderName = "" }
             Button("Cancel", role: .cancel) { newFolderName = "" }
         }
+        .sheet(item: $editing) { c in
+            ThemedRoot { IntegrationOptionsSheet(config: c) }.environment(store).environment(settings).environment(integrations)
+        }
         .confirmationDialog("Remove \(removing?.name ?? "integration")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
                 if let c = removing {
@@ -344,8 +352,8 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>) -> [Note] {
     case .tag(let t):
         let sub = t + "/"
         return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
-    case .integration:
-        return []   // ContentView lists an integration's folder instead
+    case .integration, .vault:
+        return []   // ContentView shows an integration's folder or the Vault instead
     }
 }
 
@@ -354,9 +362,12 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>) -> [Note] {
 struct NoteListView: View {
     @Environment(NoteStore.self) private var store
     @Environment(IntegrationStore.self) private var integrations
+    @Environment(AppSettings.self) private var settings
     @Environment(\.dearTheme) private var theme
     let item: SidebarItem
     var title: String? = nil
+    /// Set when listing an integration's folder, which has its own sort.
+    var integrationID: UUID? = nil
     let search: String
     @Binding var selection: UUID?
     let newNote: () -> Void
@@ -368,7 +379,54 @@ struct NoteListView: View {
             let q = Note.fold(search)
             list = list.filter { $0.matches(folded: q) }
         }
+        if let c = integrationID.flatMap(integrations.config) { return sorted(list, c) }
+        if settings.sortDirection == .oldestFirst {
+            // Pinned notes stay on top; each group flips to oldest first.
+            let split = list.firstIndex { !store.pinned.contains($0.path) } ?? list.count
+            list = Array(list[..<split].reversed()) + Array(list[split...].reversed())
+        }
         return list
+    }
+
+    /// Titles default to A to Z; dates follow the order chosen in Settings.
+    private func ascending(_ c: IntegrationConfig) -> Bool {
+        c.ascending ?? (c.sort == .title ? true : settings.sortDirection == .oldestFirst)
+    }
+
+    private func sorted(_ list: [Note], _ c: IntegrationConfig) -> [Note] {
+        let asc = ascending(c)
+        let links = integrations.links
+        func date(_ n: Note) -> Date {
+            switch c.sort {
+            case .lastUpdated: links[n.id]?.updated ?? n.modified
+            case .created: links[n.id]?.created ?? n.modified
+            case .modified, .title: n.modified
+            }
+        }
+        var keyed = list.map { (note: $0, pin: store.pinned.contains($0.path), date: date($0)) }
+        keyed.sort { a, b in
+            if a.pin != b.pin { return a.pin }
+            if c.sort != .title && a.date != b.date { return asc ? a.date < b.date : a.date > b.date }
+            let r = a.note.title.localizedStandardCompare(b.note.title)
+            return c.sort == .title && !asc ? r == .orderedDescending : r == .orderedAscending
+        }
+        return keyed.map(\.note)
+    }
+
+    private func sortMenu(_ c: IntegrationConfig) -> some View {
+        let asc = ascending(c)
+        return Menu {
+            Picker("Sort By", selection: Binding(get: { c.sort }, set: { integrations.setSort(c.id, $0, ascending: nil) })) {
+                ForEach(IntegrationSort.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.inline)
+            Picker("Order", selection: Binding(get: { asc }, set: { integrations.setSort(c.id, c.sort, ascending: $0) })) {
+                Text(c.sort == .title ? "A to Z" : "Oldest First").tag(true)
+                Text(c.sort == .title ? "Z to A" : "Newest First").tag(false)
+            }
+            .pickerStyle(.inline)
+        } label: { Label("Sort", systemImage: "arrow.up.arrow.down") }
+        .help("Sorted by \(c.sort.title.lowercased())")
     }
 
     var body: some View {
@@ -387,6 +445,7 @@ struct NoteListView: View {
         .background(theme.backgroundColor)
         .navigationTitle(title ?? item.title)
         .toolbar {
+            if let c = integrationID.flatMap(integrations.config) { ToolbarItem { sortMenu(c) } }
             ToolbarItem { Button(action: newNote) { Label("New Note", systemImage: "square.and.pencil") } }
         }
         .overlay { if items.isEmpty { Text(search.isEmpty ? "No notes" : "No results").foregroundStyle(theme.secondaryColor) } }
@@ -401,6 +460,9 @@ struct NoteListView: View {
             Menu("Move to") {
                 Button("No Folder") { store.moveNote(n.id, toFolder: "") }
                 ForEach(store.folders.filter { $0 != Note.trashFolder }, id: \.self) { f in Button(f) { store.moveNote(n.id, toFolder: f) } }
+            }
+            if let c = integrations.repoIntegration(for: n.id) {
+                Button("Remove from \(c.name)") { integrations.removeFromIntegration(n.id) }
             }
             Divider()
             Button("Move to Trash", role: .destructive) { store.trash(n.id) }
@@ -524,7 +586,10 @@ struct EditorPane: View {
             ToolbarItemGroup { FormatButtons(perform: controller.perform) }
             #endif
         }
-        .onAppear { stats.update(store.currentBody(id), delay: .zero) }
+        .onAppear {
+            stats.update(store.currentBody(id), delay: .zero)
+            store.markOpened(id)
+        }
         .onChange(of: store.externalRevision[id] ?? 0) { _, _ in stats.update(store.currentBody(id), delay: .zero) }
         .onDisappear { store.flush(id) }
     }

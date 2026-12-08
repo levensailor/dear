@@ -1,11 +1,19 @@
 import Foundation
 
-/// A repository or folder that should have a note.
-struct RemoteItem: Hashable {
+/// A repository or folder that can have a note.
+struct RemoteItem: Hashable, Identifiable {
     let id: String
     let name: String
+    /// owner/name, shown in the chooser.
+    let fullName: String
     let url: String
     let detail: String
+    /// Owned by the signed-in account (not an organization, group or someone else).
+    let personal: Bool
+    let fork: Bool
+    let archived: Bool
+    let created: Date?
+    let updated: Date?
 }
 
 enum RepoSources {
@@ -13,10 +21,24 @@ enum RepoSources {
 
     static func items(for c: IntegrationConfig, token: String) async throws -> [RemoteItem] {
         switch c.kind {
-        case .github: return try await githubRepos(token: token, forks: c.includeForks, archived: c.includeArchived)
-        case .gitlab: return try await gitlabProjects(host: c.host, token: token, archived: c.includeArchived)
+        case .github: return try await githubRepos(token: token, account: c.account)
+        case .gitlab: return try await gitlabProjects(host: c.host, token: token, account: c.account)
         case .dev: return try devFolders(c)
-        default: return []
+        case .crutch: return []
+        }
+    }
+
+    /// The items an integration shows, given its options (not yet its chosen subset).
+    static func eligible(_ items: [RemoteItem], _ c: IntegrationConfig) -> [RemoteItem] {
+        guard c.kind.isRepoHost else { return items }
+        return items.filter { i in
+            if !c.includeForks && i.fork { return false }
+            if !c.includeArchived && i.archived { return false }
+            switch c.ownership {
+            case .all: return true
+            case .personal: return i.personal
+            case .team: return !i.personal
+            }
         }
     }
 
@@ -35,6 +57,15 @@ enum RepoSources {
         return (try JSONSerialization.jsonObject(with: data), http)
     }
 
+    private static func date(_ v: Any?) -> Date? {
+        guard let s = v as? String else { return nil }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = f.date(from: s) { return d }
+        f.formatOptions = [.withInternetDateTime]
+        return f.date(from: s)
+    }
+
     private static func githubHeaders(_ token: String) -> [String: String] {
         ["Authorization": "Bearer \(token)", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"]
     }
@@ -46,17 +77,22 @@ enum RepoSources {
         return login
     }
 
-    static func githubRepos(token: String, forks: Bool, archived: Bool) async throws -> [RemoteItem] {
+    static func githubRepos(token: String, account: String) async throws -> [RemoteItem] {
+        var me = account
+        if me.isEmpty { me = try await githubUser(token: token) }
         var out: [RemoteItem] = []
         for page in 1...50 {
             let url = URL(string: "https://api.github.com/user/repos?per_page=100&page=\(page)&sort=full_name&affiliation=owner,collaborator,organization_member")!
             let (json, _) = try await get(url, headers: githubHeaders(token))
             let repos = json as? [[String: Any]] ?? []
             for r in repos {
-                if !forks, r["fork"] as? Bool == true { continue }
-                if !archived, r["archived"] as? Bool == true { continue }
                 guard let id = r["id"] as? Int, let name = r["name"] as? String, let url = r["html_url"] as? String else { continue }
-                out.append(RemoteItem(id: String(id), name: name, url: url, detail: r["description"] as? String ?? ""))
+                let owner = (r["owner"] as? [String: Any])?["login"] as? String ?? ""
+                out.append(RemoteItem(id: String(id), name: name, fullName: r["full_name"] as? String ?? name, url: url,
+                                      detail: r["description"] as? String ?? "",
+                                      personal: owner.caseInsensitiveCompare(me) == .orderedSame,
+                                      fork: r["fork"] as? Bool ?? false, archived: r["archived"] as? Bool ?? false,
+                                      created: date(r["created_at"]), updated: date(r["pushed_at"]) ?? date(r["updated_at"])))
             }
             if repos.count < 100 { break }
         }
@@ -78,18 +114,25 @@ enum RepoSources {
         return user
     }
 
-    static func gitlabProjects(host: String, token: String, archived: Bool) async throws -> [RemoteItem] {
+    /// Full project details (not `simple`), which include whether a project is archived or a fork.
+    static func gitlabProjects(host: String, token: String, account: String) async throws -> [RemoteItem] {
         let base = normalizedHost(host)
+        var me = account
+        if me.isEmpty { me = try await gitlabUser(host: host, token: token) }
         var out: [RemoteItem] = []
         for page in 1...50 {
-            var s = base + "/api/v4/projects?membership=true&simple=true&order_by=name&sort=asc&per_page=100&page=\(page)"
-            if !archived { s += "&archived=false" }
+            let s = base + "/api/v4/projects?membership=true&order_by=name&sort=asc&per_page=100&page=\(page)"
             guard let url = URL(string: s) else { throw IntegrationError("That server address isn't valid.") }
             let (json, _) = try await get(url, headers: ["PRIVATE-TOKEN": token])
             let projects = json as? [[String: Any]] ?? []
             for p in projects {
                 guard let id = p["id"] as? Int, let name = p["name"] as? String, let url = p["web_url"] as? String else { continue }
-                out.append(RemoteItem(id: String(id), name: name, url: url, detail: p["description"] as? String ?? ""))
+                let ns = p["namespace"] as? [String: Any]
+                let personal = (ns?["kind"] as? String) == "user" && ((ns?["path"] as? String) ?? "").caseInsensitiveCompare(me) == .orderedSame
+                out.append(RemoteItem(id: String(id), name: name, fullName: p["path_with_namespace"] as? String ?? name, url: url,
+                                      detail: p["description"] as? String ?? "", personal: personal,
+                                      fork: p["forked_from_project"] is [String: Any], archived: p["archived"] as? Bool ?? false,
+                                      created: date(p["created_at"]), updated: date(p["last_activity_at"])))
             }
             if projects.count < 100 { break }
         }
@@ -120,10 +163,18 @@ enum RepoSources {
         guard let root = resolveBookmark(c) else { throw IntegrationError("Dear lost access to \(c.path). Remove this integration and add it again.") }
         let scoped = root.startAccessingSecurityScopedResource()
         defer { if scoped { root.stopAccessingSecurityScopedResource() } }
-        let urls = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
-        return urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            .map { RemoteItem(id: $0.lastPathComponent, name: $0.lastPathComponent, url: $0.path, detail: "") }
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .creationDateKey, .contentModificationDateKey]
+        let urls = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles])
+        func mtime(_ u: URL) -> Date? { try? u.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        return urls.compactMap { u in
+            guard let rv = try? u.resourceValues(forKeys: keys), rv.isDirectory == true else { return nil }
+            // Last updated: the latest of the folder itself and its git activity (commits, checkouts, staging).
+            let updated = [rv.contentModificationDate, mtime(u.appendingPathComponent(".git/logs/HEAD")), mtime(u.appendingPathComponent(".git/index"))]
+                .compactMap { $0 }.max()
+            return RemoteItem(id: u.lastPathComponent, name: u.lastPathComponent, fullName: u.lastPathComponent, url: u.path, detail: "",
+                              personal: true, fork: false, archived: false, created: rv.creationDate, updated: updated)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     // MARK: Notes
@@ -140,23 +191,61 @@ enum RepoSources {
         return s
     }
 
-    /// Gives every item a note: keeps existing links, adopts a same-titled note in the folder (for example one that
-    /// synced from another device), otherwise creates one. Notes for items that disappear are left alone.
+    private static func link(_ c: IntegrationConfig, _ item: RemoteItem) -> ExternalLink {
+        ExternalLink(integration: c.id, externalID: item.id, target: item.url, created: item.created, updated: item.updated)
+    }
+
+    /// Makes the folder match the chosen items: new items are chosen if "include new" is on; chosen items get a note
+    /// (adopted from a same-titled note, or created); items no longer chosen or shown move their note to the Trash,
+    /// still linked and marked hidden, so choosing them again brings the note back. A note the user trashed
+    /// (here or on another device) stays in the Trash, and for GitHub and GitLab its repository is unchosen.
+    /// Notes for items that disappear from the server are left alone.
     @MainActor
-    static func reconcile(_ items: [RemoteItem], config c: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) {
+    static func reconcile(_ all: [RemoteItem], config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) {
+        var c = config
+        if c.kind.isRepoHost {
+            for item in all where !c.known.contains(item.id) {
+                c.known.insert(item.id)
+                if c.autoInclude { c.selected.insert(item.id) }
+            }
+            let known = c.known, selected = c.selected
+            integrations.update(c.id) { $0.known = known; $0.selected = selected }
+        }
+        let shown = eligible(all, c).filter { !c.kind.isRepoHost || c.selected.contains($0.id) }
+        let shownIDs = Set(shown.map(\.id))
+        let allIDs = Set(all.map(\.id))
+
         var linked: [String: UUID] = [:]
         for (noteID, l) in integrations.links where l.integration == c.id {
-            if let n = notes.note(noteID), !n.isTrashed { linked[l.externalID] = noteID } else { integrations.setLink(noteID, nil) }
+            guard let n = notes.note(noteID) else { integrations.setLink(noteID, nil); continue }   // deleted for good
+            linked[l.externalID] = noteID
+            if allIDs.contains(l.externalID) && !shownIDs.contains(l.externalID) && !n.isTrashed {
+                notes.trash(noteID)
+                var hidden = l
+                hidden.hidden = true
+                integrations.setLink(noteID, hidden)
+            }
+        }
+        // Trashed by the user: respect it.
+        var userTrashed: Set<String> = []
+        for (ext, noteID) in linked where shownIDs.contains(ext) {
+            if notes.note(noteID)?.isTrashed == true && integrations.links[noteID]?.hidden != true { userTrashed.insert(ext) }
+        }
+        if c.kind.isRepoHost && !userTrashed.isEmpty {
+            integrations.update(c.id) { $0.selected.subtract(userTrashed) }
         }
         let linkedNotes = Set(linked.values)
         var unlinkedByTitle: [String: [UUID]] = [:]
         for n in notes.notes where n.folder == c.folder && !linkedNotes.contains(n.id) {
             unlinkedByTitle[n.title, default: []].append(n.id)
         }
-        for item in items {
+        for item in shown {
             if let id = linked[item.id] {
-                let l = integrations.links[id]
-                if l?.target != item.url { integrations.setLink(id, ExternalLink(integration: c.id, externalID: item.id, target: item.url)) }
+                if userTrashed.contains(item.id) { continue }
+                if notes.note(id)?.isTrashed == true { notes.moveNote(id, toFolder: c.folder) }
+                var l = link(c, item)
+                l.baseHash = integrations.links[id]?.baseHash
+                integrations.setLink(id, l)
                 continue
             }
             let id: UUID?
@@ -166,7 +255,7 @@ enum RepoSources {
             } else {
                 id = notes.createNamed(in: c.folder, body: template(item, kind: c.kind))
             }
-            if let id { integrations.setLink(id, ExternalLink(integration: c.id, externalID: item.id, target: item.url)) }
+            if let id { integrations.setLink(id, link(c, item)) }
         }
     }
 }
