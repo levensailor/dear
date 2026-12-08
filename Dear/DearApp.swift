@@ -53,6 +53,9 @@ struct DearApp: App {
                 .frame(minWidth: 860, minHeight: 520)
                 #endif
         }
+        #if os(macOS)
+        .defaultSize(width: 1200, height: 760)
+        #endif
         .onChange(of: phase) { _, p in
             if p != .active { store.flushAll() } else { store.reload() }
         }

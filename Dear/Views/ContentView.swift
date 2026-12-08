@@ -378,16 +378,30 @@ struct EditorPane: View {
     @Environment(\.dearTheme) private var theme
     let noteID: UUID
     @State private var stats = TextStats()
+    @State private var controller = EditorController()
 
     var body: some View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
         let store = store, stats = stats, id = noteID
-        MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style) { text in
+        MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller) { text in
             store.update(id, body: text)
             stats.update(text)
         }
         .background(theme.backgroundColor)
-        .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { AttachmentBar(noteID: noteID); EditorFooter(noteID: noteID, stats: stats) } }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                #if os(iOS)
+                // Sits above the keyboard while typing; the navigation bar is too narrow for these.
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
+                        .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
+                }
+                .background(theme.sidebarColor)
+                #endif
+                AttachmentBar(noteID: noteID)
+                EditorFooter(noteID: noteID, stats: stats)
+            }
+        }
         .toolbar {
             ToolbarItem {
                 Button { store.togglePin(noteID) } label: {
@@ -397,6 +411,9 @@ struct EditorPane: View {
             ToolbarItem {
                 Button(role: .destructive) { store.trash(noteID) } label: { Image(systemName: "trash") }
             }
+            #if os(macOS)
+            ToolbarItemGroup { FormatButtons(perform: controller.perform) }
+            #endif
         }
         .onAppear { stats.update(store.currentBody(id), delay: .zero) }
         .onChange(of: store.externalRevision[id] ?? 0) { _, _ in stats.update(store.currentBody(id), delay: .zero) }
@@ -404,6 +421,35 @@ struct EditorPane: View {
     }
 
     private var isPinned: Bool { store.note(noteID).map(store.isPinned) ?? false }
+}
+
+/// Markdown formatting controls: heading, bold, italic, code, quote, checklist, table.
+struct FormatButtons: View {
+    let perform: (MarkdownAction) -> Void
+
+    var body: some View {
+        Menu {
+            Button("Heading 1") { perform(.heading(1)) }
+            Button("Heading 2") { perform(.heading(2)) }
+            Button("Heading 3") { perform(.heading(3)) }
+            Divider()
+            Button("Body Text") { perform(.heading(0)) }
+        } label: { Label("Heading", systemImage: "textformat.size") }
+        .menuIndicator(.hidden)
+        .help("Heading")
+        Button { perform(.bold) } label: { Label("Bold", systemImage: "bold") }
+            .help("Bold (⌘B)").keyboardShortcut("b", modifiers: .command)
+        Button { perform(.italic) } label: { Label("Italic", systemImage: "italic") }
+            .help("Italic (⌘I)").keyboardShortcut("i", modifiers: .command)
+        Button { perform(.code) } label: { Label("Code", systemImage: "chevron.left.forwardslash.chevron.right") }
+            .help("Code: inline, or a code block for multiple lines")
+        Button { perform(.quote) } label: { Label("Quote", systemImage: "text.quote") }
+            .help("Quote")
+        Button { perform(.checklist) } label: { Label("Checklist", systemImage: "checklist") }
+            .help("Checklist")
+        Button { perform(.table) } label: { Label("Table", systemImage: "tablecells") }
+            .help("Insert table")
+    }
 }
 
 struct EditorFooter: View {

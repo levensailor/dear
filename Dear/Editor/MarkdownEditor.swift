@@ -30,12 +30,52 @@ final class RestyleTracker {
     }
 }
 
+/// Lets toolbar buttons format the text in the editor. Edits go through the text view, so they are undoable.
+@MainActor
+final class EditorController {
+    #if canImport(AppKit)
+    weak var textView: NSTextView?
+
+    func perform(_ action: MarkdownAction) {
+        guard let tv = textView else { return }
+        let e = MarkdownFormat.edit(action, in: tv.string as NSString, selection: tv.selectedRange())
+        // Its own undo step, not merged into the typing before or after it.
+        tv.breakUndoCoalescing()
+        if tv.shouldChangeText(in: e.range, replacementString: e.replacement) {
+            tv.textStorage?.replaceCharacters(in: e.range, with: e.replacement)
+            tv.didChangeText()
+        }
+        tv.breakUndoCoalescing()
+        tv.setSelectedRange(e.selection)
+        tv.scrollRangeToVisible(e.selection)
+        tv.window?.makeFirstResponder(tv)
+    }
+    #else
+    weak var textView: UITextView?
+    /// Restyles and reports the text if UIKit did not send textViewDidChange for the edit.
+    var afterEdit: ((UITextView) -> Void)?
+
+    func perform(_ action: MarkdownAction) {
+        guard let tv = textView else { return }
+        let e = MarkdownFormat.edit(action, in: tv.text as NSString, selection: tv.selectedRange)
+        guard let start = tv.position(from: tv.beginningOfDocument, offset: e.range.location),
+              let end = tv.position(from: start, offset: e.range.length),
+              let r = tv.textRange(from: start, to: end) else { return }
+        tv.replace(r, withText: e.replacement)
+        afterEdit?(tv)
+        tv.selectedRange = e.selection
+        tv.scrollRangeToVisible(e.selection)
+    }
+    #endif
+}
+
 #if canImport(AppKit)
 struct MarkdownEditor: NSViewRepresentable {
     /// Text to show when the view is created or when `revision` changes (an outside edit).
     var text: String
     var revision: Int
     var style: EditorStyle
+    var controller: EditorController? = nil
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -58,6 +98,7 @@ struct MarkdownEditor: NSViewRepresentable {
         context.coordinator.textView = tv
         context.coordinator.revision = revision
         context.coordinator.restyle(force: true)
+        controller?.textView = tv
         return scroll
     }
 
@@ -70,7 +111,9 @@ struct MarkdownEditor: NSViewRepresentable {
             c.revision = revision
             if tv.string != text {
                 let sel = tv.selectedRange()
+                c.loadingText = true
                 tv.string = text
+                c.loadingText = false
                 tv.setSelectedRange(NSRange(location: min(sel.location, (text as NSString).length), length: 0))
                 c.restyle(force: true)
                 return
@@ -100,12 +143,30 @@ struct MarkdownEditor: NSViewRepresentable {
             MarkdownHighlighter.apply(to: storage, style: s)
         }
 
+        /// True while the text is replaced from outside (a revision change), which is not a user edit.
+        var loadingText = false
+        private var dirty = false
+        private var commitScheduled = false
+
         func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int) {
-            if editedMask.contains(.editedCharacters) { tracker.noteEdit(editedRange) }
+            guard editedMask.contains(.editedCharacters), !loadingText else { return }
+            tracker.noteEdit(editedRange)
+            dirty = true
+            // Undo and redo change the text without sending textDidChange; this catches every edit.
+            guard !commitScheduled else { return }
+            commitScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                self?.commitScheduled = false
+                self?.commit()
+            }
         }
 
-        func textDidChange(_ notification: Notification) {
-            guard let tv = textView, let storage = tv.textStorage, !tv.hasMarkedText() else { return }
+        func textDidChange(_ notification: Notification) { commit() }
+
+        /// Restyles the edited lines and reports the text, once per edit.
+        private func commit() {
+            guard dirty, let tv = textView, let storage = tv.textStorage, !tv.hasMarkedText() else { return }
+            dirty = false
             let ns = storage.string as NSString
             if let r = tracker.takeRange(text: ns) {
                 MarkdownHighlighter.apply(to: storage, style: parent.style, range: r)
@@ -129,6 +190,7 @@ struct MarkdownEditor: UIViewRepresentable {
     var text: String
     var revision: Int
     var style: EditorStyle
+    var controller: EditorController? = nil
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -148,6 +210,8 @@ struct MarkdownEditor: UIViewRepresentable {
         context.coordinator.textView = tv
         context.coordinator.revision = revision
         context.coordinator.restyle(force: true)
+        controller?.textView = tv
+        controller?.afterEdit = { [weak coordinator = context.coordinator] tv in coordinator?.syncIfNeeded(tv) }
         return tv
     }
 
@@ -158,7 +222,9 @@ struct MarkdownEditor: UIViewRepresentable {
             c.revision = revision
             if tv.text != text {
                 let sel = tv.selectedRange
+                c.loadingText = true
                 tv.text = text
+                c.loadingText = false
                 tv.selectedRange = NSRange(location: min(sel.location, (text as NSString).length), length: 0)
                 c.restyle(force: true)
                 return
@@ -187,10 +253,30 @@ struct MarkdownEditor: UIViewRepresentable {
         }
 
         func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorage.EditActions, range editedRange: NSRange, changeInLength delta: Int) {
-            if editedMask.contains(.editedCharacters) { tracker.noteEdit(editedRange) }
+            guard editedMask.contains(.editedCharacters), !loadingText else { return }
+            tracker.noteEdit(editedRange)
+            synced = false
+            guard !syncScheduled else { return }
+            syncScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.syncScheduled = false
+                if let tv = self.textView { self.syncIfNeeded(tv) }
+            }
+        }
+
+        var loadingText = false
+        private var synced = true
+        private var syncScheduled = false
+
+        /// After a programmatic edit or undo: sync only if textViewDidChange did not already.
+        func syncIfNeeded(_ tv: UITextView) {
+            guard !synced, tv.markedTextRange == nil else { return }
+            sync(tv)
         }
 
         func sync(_ tv: UITextView) {
+            synced = true
             let storage = tv.textStorage
             let ns = storage.string as NSString
             if let r = tracker.takeRange(text: ns) {
