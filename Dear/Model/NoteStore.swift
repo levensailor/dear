@@ -76,6 +76,8 @@ final class NoteStore {
     private(set) var counts = SidebarCounts()
     /// Bumped when a note's text changes from outside the open editor (sync, another app), so the editor reloads it.
     private(set) var externalRevision: [UUID: Int] = [:]
+    /// Bumped when the note set changes in bulk (load, import, large sync batch) so the list rebuilds instead of diffing.
+    private(set) var listGeneration = 0
 
     // Internal state, not observed
     @ObservationIgnored private var attachmentIndex: [String: NoteAttachment] = [:]
@@ -391,6 +393,7 @@ final class NoteStore {
         var keyed = notes.map { (note: $0, pin: pinned.contains($0.path)) }
         keyed.sort { $0.pin != $1.pin ? $0.pin : $0.note.modified > $1.note.modified }
         let newOrdered = keyed.map(\.note)
+        if abs(newOrdered.count - ordered.count) > 50 { listGeneration += 1 }
         if newOrdered != ordered { ordered = newOrdered }
 
         var c = SidebarCounts()

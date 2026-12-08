@@ -60,6 +60,9 @@ struct ContentView: View {
         }
         .background(theme.backgroundColor)
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
+        #if DEBUG
+        .task { await uiBench() }
+        #endif
         .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, UTType(filenameExtension: "bear2bk") ?? .data]) { result in
             guard case .success(let url) = result else { return }
             Task {
@@ -87,6 +90,26 @@ struct ContentView: View {
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings) } }
         #endif
     }
+
+    #if DEBUG
+    /// Dev hook: DEAR_UI_BENCH=1 switches the sidebar between a small tag and All Notes and times the main-thread stall.
+    private func uiBench() async {
+        guard ProcessInfo.processInfo.environment["DEAR_UI_BENCH"] != nil else { return }
+        while !store.isLoaded || store.counts.all == 0 { try? await Task.sleep(for: .milliseconds(200)) }
+        try? await Task.sleep(for: .seconds(3))
+        let tag = store.counts.tags.first { $0.count >= 3 && $0.count <= 10 }?.tag ?? ""
+        for _ in 1...3 {
+            for target in [SidebarItem.tag(tag), .all] {
+                let t = CFAbsoluteTimeGetCurrent()
+                sidebar = target
+                await withCheckedContinuation { c in DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { c.resume() } }
+                print(String(format: "UIBENCH -> %@: %.0f ms", target.title, (CFAbsoluteTimeGetCurrent() - t) * 1000))
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+        exit(0)
+    }
+    #endif
 
     private func newNote() {
         var folder = ""
@@ -257,6 +280,9 @@ struct NoteListView: View {
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }
         }
+        // When the contents change wholesale, build a fresh list instead of diffing. On macOS a diff that inserts
+        // thousands of rows makes the table measure every inserted row (seconds); a fresh list measures only visible rows.
+        .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
         .scrollContentBackground(.hidden)
         .background(theme.backgroundColor)
         .navigationTitle(item.title)
@@ -280,6 +306,13 @@ struct NoteListView: View {
             Button("Move to Trash", role: .destructive) { store.trash(n.id) }
         }
     }
+}
+
+private struct ListIdentity: Hashable {
+    let item: SidebarItem
+    let search: String
+    let generation: Int
+    let empty: Bool
 }
 
 struct NoteRow: View {
