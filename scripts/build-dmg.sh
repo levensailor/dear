@@ -91,6 +91,9 @@ if [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then
   SIGN_UPDATE=Vendor/Sparkle/bin/sign_update
   sig="$(printf '%s' "$SPARKLE_ED_PRIVATE_KEY" | "$SIGN_UPDATE" --ed-key-file - "$DMG")"
   case "$sig" in *edSignature=*) ;; *) echo "sign_update failed" >&2; exit 1 ;; esac
+  edsig="$(printf '%s' "$sig" | sed -E 's/.*edSignature="([^"]+)".*/\1/')"
+  pubkey="$(/usr/libexec/PlistBuddy -c "Print :SUPublicEDKey" "$APP/Contents/Info.plist")"
+  swift scripts/verify-update-signature.swift "$pubkey" "$edsig" "$DMG"
   REPO="${GITHUB_REPOSITORY:-levensailor/dear}"
   TAG="v$VERSION"
   cat > "$OUT/appcast.xml" <<XML
