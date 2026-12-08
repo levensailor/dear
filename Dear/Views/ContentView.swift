@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 import ImageIO
 #if canImport(AppKit)
 import AppKit
+#else
+import QuickLook
 #endif
 
 enum SidebarItem: Hashable {
@@ -24,13 +26,14 @@ enum SidebarItem: Hashable {
 }
 
 struct ContentView: View {
-    @EnvironmentObject var store: NoteStore
-    @EnvironmentObject var settings: AppSettings
-    @Environment(\.dearTheme) var theme
+    @Environment(NoteStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dearTheme) private var theme
 
     @State private var sidebar: SidebarItem? = .all
     @State private var selection: UUID?
     @State private var search = ""
+    @State private var query = ""       // search text after the user pauses typing
     @State private var showSettings = false
     @State private var showImport = false
     @State private var importMessage: String?
@@ -40,9 +43,14 @@ struct ContentView: View {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
         } content: {
-            NoteListView(item: sidebar ?? .all, search: search, selection: $selection, newNote: newNote)
+            NoteListView(item: sidebar ?? .all, search: query, selection: $selection, newNote: newNote)
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
                 .searchable(text: $search, prompt: "Search")
+                .task(id: search) {
+                    // Debounce: filter once per pause, not per keypress. Clearing is immediate.
+                    if !search.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
+                    if !Task.isCancelled { query = search }
+                }
         } detail: {
             if let id = selection, store.note(id) != nil {
                 EditorPane(noteID: id).id(id)
@@ -76,7 +84,7 @@ struct ContentView: View {
             Button("OK") {}
         } message: { Text(importMessage ?? "") }
         #if os(iOS)
-        .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environmentObject(store).environmentObject(settings) } }
+        .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings) } }
         #endif
     }
 
@@ -110,15 +118,27 @@ struct EmptyState: View {
 // MARK: Sidebar
 
 struct SidebarView: View {
-    @EnvironmentObject var store: NoteStore
-    @Environment(\.dearTheme) var theme
+    @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
     @Binding var selection: SidebarItem?
     @Binding var showImport: Bool
     @Binding var showSettings: Bool
     @State private var newFolderName = ""
     @State private var askNewFolder = false
 
-    private func count(_ item: SidebarItem) -> Int { filter(store.notes, item: item, pinned: store.pinned).count }
+    /// Counts are precomputed by the store once per change, not filtered per row per render.
+    private func count(_ item: SidebarItem) -> Int {
+        let c = store.counts
+        switch item {
+        case .all: return c.all
+        case .pinned: return c.pinned
+        case .untagged: return c.untagged
+        case .todo: return c.todo
+        case .trash: return c.trash
+        case .folder(let f): return c.folders[f] ?? 0
+        case .tag: return 0
+        }
+    }
 
     var body: some View {
         List(selection: $selection) {
@@ -129,15 +149,16 @@ struct SidebarView: View {
                 row("Todo", "checkmark.circle", .todo)
                 row("Trash", "trash", .trash)
             }
-            if !store.folders.filter({ $0 != Note.trashFolder }).isEmpty {
+            let folders = store.folders.filter { $0 != Note.trashFolder }
+            if !folders.isEmpty {
                 Section("Folders") {
-                    ForEach(store.folders.filter { $0 != Note.trashFolder }, id: \.self) { f in
+                    ForEach(folders, id: \.self) { f in
                         let depth = f.filter { $0 == "/" }.count
                         row((f as NSString).lastPathComponent, icon(for: f), .folder(f)).padding(.leading, CGFloat(depth) * 12)
                     }
                 }
             }
-            let tags = store.tagCounts
+            let tags = store.counts.tags
             if !tags.isEmpty {
                 Section("Tags") {
                     ForEach(tags, id: \.tag) { t in
@@ -156,7 +177,7 @@ struct SidebarView: View {
                     Button("Add Starter Folders") { store.addStarterFolders() }
                     Divider()
                     Button("Import Bear Backup (.bear2bk) or Folder…") { showImport = true }
-                    if store.notes.contains(where: \.isTrashed) { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
+                    if store.counts.trash > 0 { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
                 } label: { Image(systemName: "plus.circle") }
                 .menuStyle(.borderlessButton).fixedSize()
                 Spacer()
@@ -182,7 +203,7 @@ struct SidebarView: View {
 
     @ViewBuilder
     private func row(_ title: String, _ icon: String, _ item: SidebarItem, count: Int? = nil) -> some View {
-        let n = count ?? (item == .trash || item == .pinned || item == .todo || item == .untagged || item == .all || { if case .folder = item { return true }; return false }() ? self.count(item) : 0)
+        let n = count ?? self.count(item)
         HStack {
             Label(title, systemImage: icon)
             Spacer()
@@ -198,33 +219,37 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>) -> [Note] {
     case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
     case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }
     case .trash: return notes.filter { $0.isTrashed }
-    case .folder(let f): return notes.filter { !$0.isTrashed && ($0.folder == f || $0.folder.hasPrefix(f + "/")) }
-    case .tag(let t): return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(t + "/") } }
+    case .folder(let f):
+        let sub = f + "/"
+        return notes.filter { !$0.isTrashed && ($0.folder == f || $0.folder.hasPrefix(sub)) }
+    case .tag(let t):
+        let sub = t + "/"
+        return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
     }
 }
 
 // MARK: Note list
 
 struct NoteListView: View {
-    @EnvironmentObject var store: NoteStore
-    @Environment(\.dearTheme) var theme
+    @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
     let item: SidebarItem
     let search: String
     @Binding var selection: UUID?
     let newNote: () -> Void
 
-    private var items: [Note] {
-        var list = filter(store.notes, item: item, pinned: store.pinned)
+    /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
+    private func filteredItems() -> [Note] {
+        var list = filter(store.ordered, item: item, pinned: store.pinned)
         if !search.isEmpty {
-            list = list.filter { $0.title.localizedCaseInsensitiveContains(search) || $0.body.localizedCaseInsensitiveContains(search) }
+            let q = Note.fold(search)
+            list = list.filter { $0.matches(folded: q) }
         }
-        return list.sorted {
-            let a = store.pinned.contains($0.path), b = store.pinned.contains($1.path)
-            return a != b ? a : $0.modified > $1.modified
-        }
+        return list
     }
 
     var body: some View {
+        let items = filteredItems()
         List(selection: $selection) {
             ForEach(items) { n in
                 NoteRow(note: n, pinned: store.pinned.contains(n.path)).tag(n.id)
@@ -279,37 +304,84 @@ struct NoteRow: View {
 
 // MARK: Editor pane
 
+/// Word and character counts, recomputed off the main thread after typing pauses.
+/// Only the footer reads it, so a keystroke never re-renders the editor pane.
+@MainActor @Observable
+final class TextStats {
+    private(set) var words = 0
+    private(set) var characters = 0
+    @ObservationIgnored private var task: Task<Void, Never>?
+
+    func update(_ text: String, delay: Duration = .milliseconds(250)) {
+        task?.cancel()
+        task = Task { [weak self] in
+            if delay > .zero { try? await Task.sleep(for: delay) }
+            guard !Task.isCancelled else { return }
+            let (w, c) = await Task.detached(priority: .utility) { TextStats.count(text) }.value
+            guard !Task.isCancelled, let self else { return }
+            if w != self.words { self.words = w }
+            if c != self.characters { self.characters = c }
+        }
+    }
+
+    /// One pass over UTF-8 bytes: words are runs of non-whitespace.
+    nonisolated static func count(_ text: String) -> (Int, Int) {
+        var words = 0, inWord = false
+        var t = text
+        t.withUTF8 { buf in
+            for b in buf {
+                let space = b == 0x20 || b == 0x0A || b == 0x09 || b == 0x0D
+                if !space && !inWord { words += 1 }
+                inWord = !space
+            }
+        }
+        return (words, text.count)
+    }
+}
+
 struct EditorPane: View {
-    @EnvironmentObject var store: NoteStore
-    @EnvironmentObject var settings: AppSettings
-    @Environment(\.dearTheme) var theme
+    @Environment(NoteStore.self) private var store
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dearTheme) private var theme
     let noteID: UUID
+    @State private var stats = TextStats()
 
     var body: some View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
-        MarkdownEditor(text: store.binding(for: noteID), style: style)
-            .background(theme.backgroundColor)
-            .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { AttachmentBar(noteID: noteID); footer } }
-            .toolbar {
-                ToolbarItem {
-                    Button { store.togglePin(noteID) } label: {
-                        Image(systemName: isPinned ? "pin.fill" : "pin")
-                    }
-                }
-                ToolbarItem {
-                    Button(role: .destructive) { store.trash(noteID) } label: { Image(systemName: "trash") }
+        let store = store, stats = stats, id = noteID
+        MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style) { text in
+            store.update(id, body: text)
+            stats.update(text)
+        }
+        .background(theme.backgroundColor)
+        .safeAreaInset(edge: .bottom) { VStack(spacing: 0) { AttachmentBar(noteID: noteID); EditorFooter(noteID: noteID, stats: stats) } }
+        .toolbar {
+            ToolbarItem {
+                Button { store.togglePin(noteID) } label: {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
                 }
             }
-            .onDisappear { store.flush(noteID) }
+            ToolbarItem {
+                Button(role: .destructive) { store.trash(noteID) } label: { Image(systemName: "trash") }
+            }
+        }
+        .onAppear { stats.update(store.currentBody(id), delay: .zero) }
+        .onChange(of: store.externalRevision[id] ?? 0) { _, _ in stats.update(store.currentBody(id), delay: .zero) }
+        .onDisappear { store.flush(id) }
     }
 
     private var isPinned: Bool { store.note(noteID).map(store.isPinned) ?? false }
+}
 
-    private var footer: some View {
-        let body = store.note(noteID)?.body ?? ""
-        let words = body.split { $0.isWhitespace || $0.isNewline }.count
-        return HStack {
-            Text("\(words) words · \(body.count) characters")
+struct EditorFooter: View {
+    @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
+    let noteID: UUID
+    let stats: TextStats
+
+    var body: some View {
+        HStack {
+            Text("\(stats.words) words · \(stats.characters) characters")
             Spacer()
             if let n = store.note(noteID), !n.tags.isEmpty { Text(n.tags.map { "#" + $0 }.joined(separator: " ")) }
         }
@@ -322,8 +394,8 @@ struct EditorPane: View {
 // MARK: Attachments
 
 struct AttachmentBar: View {
-    @EnvironmentObject var store: NoteStore
-    @Environment(\.dearTheme) var theme
+    @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
     let noteID: UUID
     @State private var preview: URL?
 

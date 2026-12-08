@@ -13,6 +13,8 @@ struct Note: Identifiable, Equatable, Hashable {
     private(set) var snippet = ""
     private(set) var tags: [String] = []
     private(set) var hasOpenTodo = false
+    /// Case-folded body, precomputed so search is a byte scan instead of a locale-aware compare per note.
+    private(set) var searchKey = ""
 
     init(id: UUID = UUID(), path: String, body: String, modified: Date) {
         self.id = id
@@ -58,5 +60,21 @@ struct Note: Identifiable, Equatable, Hashable {
         }
         tags = found.sorted()
         hasOpenTodo = Note.todoRE.firstMatch(in: body, range: full) != nil
+        searchKey = Note.fold(body)
+    }
+
+    static func fold(_ s: String) -> String { s.folding(options: .caseInsensitive, locale: .current) }
+
+    /// `query` must already be folded with `Note.fold`.
+    func matches(folded query: String) -> Bool {
+        var key = searchKey
+        var q = query
+        return key.withUTF8 { k in
+            q.withUTF8 { qb in
+                guard qb.count > 0 else { return true }
+                guard qb.count <= k.count, let kb = k.baseAddress, let qp = qb.baseAddress else { return false }
+                return memmem(kb, k.count, qp, qb.count) != nil
+            }
+        }
     }
 }

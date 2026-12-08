@@ -1,13 +1,13 @@
 import SwiftUI
 
 struct SettingsView: View {
-    @EnvironmentObject var settings: AppSettings
-    @EnvironmentObject var store: NoteStore
-    @Environment(\.dearTheme) var theme
+    @Environment(AppSettings.self) private var settings
+    @Environment(NoteStore.self) private var store
 
     private var current: Theme? { settings.allThemes.first { $0.id == settings.themeID } }
 
     var body: some View {
+        @Bindable var settings = settings
         Form {
             Section("Theme") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], spacing: 10) {

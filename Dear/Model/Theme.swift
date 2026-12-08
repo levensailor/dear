@@ -100,18 +100,19 @@ extension EnvironmentValues {
 }
 
 /// User-facing editor and appearance settings. Synced across devices with iCloud key-value storage when available.
-final class AppSettings: ObservableObject {
+@MainActor @Observable
+final class AppSettings {
     static let systemThemeID = "system"
     static let fontChoices = ["System", "Serif", "Mono", "Avenir Next", "Helvetica Neue", "Georgia", "Palatino", "Menlo"]
 
-    @Published var themeID: String { didSet { persist() } }
-    @Published var customThemes: [Theme] { didSet { persist() } }
-    @Published var fontName: String { didSet { persist() } }
-    @Published var fontSize: Double { didSet { persist() } }
-    @Published var lineSpacing: Double { didSet { persist() } }
+    var themeID: String { didSet { persist() } }
+    var customThemes: [Theme] { didSet { persist() } }
+    var fontName: String { didSet { persist() } }
+    var fontSize: Double { didSet { persist() } }
+    var lineSpacing: Double { didSet { persist() } }
 
-    private let kv = NSUbiquitousKeyValueStore.default
-    private var applyingRemote = false
+    @ObservationIgnored private let kv = NSUbiquitousKeyValueStore.default
+    @ObservationIgnored private var applyingRemote = false
 
     init() {
         let d = UserDefaults.standard
@@ -131,7 +132,7 @@ final class AppSettings: ObservableObject {
            let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t } else { customThemes = [] }
         kv.synchronize()
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
-                                               object: kv, queue: .main) { [weak self] _ in self?.pullRemote() }
+                                               object: kv, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.pullRemote() } }
     }
 
     private func persist() {

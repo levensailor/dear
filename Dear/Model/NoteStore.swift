@@ -1,6 +1,9 @@
 import SwiftUI
-import Combine
+import Observation
 import CryptoKit
+#if os(macOS)
+import CoreServices
+#endif
 
 /// A file attached to a note. Stored at `_Attachments/<noteID>/<name>` and synced as a CloudKit asset.
 struct NoteAttachment: Identifiable, Hashable {
@@ -19,11 +22,29 @@ struct StarterFolder {
     let seed: String
 }
 
+struct TagCount: Equatable, Identifiable {
+    let tag: String
+    let count: Int
+    var id: String { tag }
+}
+
+/// Sidebar numbers, computed once per batch of changes instead of once per row per render.
+struct SidebarCounts: Equatable {
+    var all = 0, pinned = 0, untagged = 0, todo = 0, trash = 0
+    var folders: [String: Int] = [:]     // includes notes in subfolders
+    var tags: [TagCount] = []
+}
+
 /// Notes are plain markdown files under `rootURL` (local, in the app's Documents). `CloudSync` mirrors them into
 /// the user's private CloudKit database, so sync works without iCloud Drive and uses the device's iCloud account.
+///
+/// Performance model: typing only writes `drafts` (not observed), so a keystroke invalidates no views. The draft is
+/// committed to `notes` when typing pauses; derived state (`ordered`, `counts`) is rebuilt once per batch of changes.
 @MainActor
-final class NoteStore: ObservableObject {
+@Observable
+final class NoteStore {
     nonisolated static let metaFile = "_dear.json"
+    nonisolated static let attachmentsFolder = "_Attachments"
     static let starterFolders: [StarterFolder] = [
         .init(name: "Repositories", icon: "chevron.left.forwardslash.chevron.right",
               seed: "# Repositories\n\nOne `notes.md` per repo, synced from GitHub and GitLab. (Planned: see ROADMAP.)\n"),
@@ -38,22 +59,40 @@ final class NoteStore: ObservableObject {
         .init(name: "Band", icon: "guitars", seed: "# Band\n\nSetlists, lyrics, gig notes. (Planned: crutch-ios integration.)\n"),
     ]
 
-    @Published private(set) var notes: [Note] = []
-    @Published private(set) var folders: [String] = []
-    @Published private(set) var pinned: Set<String> = []
-    @Published private(set) var rootURL: URL?
-    @Published private(set) var isICloud = false
-    @Published private(set) var syncStatus = "Starting…"
-    @Published private(set) var attachments: [UUID: [NoteAttachment]] = [:]
-    private var attachmentIndex: [String: NoteAttachment] = [:]
-    @Published private(set) var isLoaded = false
-    @Published var newNoteTick = 0
+    // Observed state
+    private(set) var notes: [Note] = []
+    private(set) var folders: [String] = []
+    private(set) var pinned: Set<String> = []
+    private(set) var rootURL: URL?
+    private(set) var isICloud = false
+    private(set) var syncStatus = "Starting…"
+    private(set) var attachments: [UUID: [NoteAttachment]] = [:]
+    private(set) var isLoaded = false
+    private(set) var importing = false
+    var newNoteTick = 0
+    /// Derived: all notes, pinned first then newest. Rebuilt once per batch of changes.
+    private(set) var ordered: [Note] = []
+    /// Derived: sidebar numbers.
+    private(set) var counts = SidebarCounts()
+    /// Bumped when a note's text changes from outside the open editor (sync, another app), so the editor reloads it.
+    private(set) var externalRevision: [UUID: Int] = [:]
 
-    private var ids: [String: UUID] = [:]
-    private var pendingWrites: [UUID: Task<Void, Never>] = [:]
-    private var sync: CloudSync?
-    private var timer: Timer?
-    private var ticks = 0
+    // Internal state, not observed
+    @ObservationIgnored private var attachmentIndex: [String: NoteAttachment] = [:]
+    @ObservationIgnored private var lastAttachments: [NoteAttachment] = []
+    @ObservationIgnored private var position: [UUID: Int] = [:]
+    @ObservationIgnored private var ids: [String: UUID] = [:]
+    @ObservationIgnored private var takenPaths: Set<String> = []          // lowercased note paths
+    @ObservationIgnored private var drafts: [UUID: String] = [:]
+    @ObservationIgnored private var pendingWrites: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var sync: CloudSync?
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var derivedScheduled = false
+    @ObservationIgnored private var idsSaveScheduled = false
+    @ObservationIgnored private var reloadScheduled = false
+    #if os(macOS)
+    @ObservationIgnored private var watcher: FolderWatcher?
+    #endif
 
     // MARK: Startup
 
@@ -77,17 +116,51 @@ final class NoteStore: ObservableObject {
             syncStatus = "Local only: this build is not signed for iCloud"
         }
         reload(firstRun: true)
-        timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
+        #if os(macOS)
+        // Rescan only when files change on disk (other editors), instead of polling the whole tree every 5 s.
+        watcher = FolderWatcher(path: root.path) { [weak self] in self?.scheduleReload() }
+        #endif
+        // Slow fallback tick: catches anything the watcher missed and drives periodic sync fetches.
+        timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
                 self.reload()
-                self.ticks += 1
-                if self.ticks % 12 == 0 { self.sync?.fetch(); self.resyncAttachments() }
+                self.sync?.fetch()
+                self.resyncAttachments()
             }
         }
     }
 
-    nonisolated static let attachmentsFolder = "_Attachments"
+    func setSyncStatus(_ text: String, active: Bool) {
+        if syncStatus != text { syncStatus = text }
+        if isICloud != active { isICloud = active }
+    }
+
+    func refreshSync() { sync?.fetch() }
+
+    private func loadIDs() {
+        guard let d = try? Data(contentsOf: Self.supportDir.appendingPathComponent("ids.json")),
+              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return }
+        ids = m.compactMapValues { UUID(uuidString: $0) }
+    }
+
+    /// Coalesced: many changes in one run-loop turn produce one write.
+    private func saveIDs() {
+        guard !idsSaveScheduled else { return }
+        idsSaveScheduled = true
+        Task { @MainActor [weak self] in
+            guard let self, self.idsSaveScheduled else { return }   // flushAll may have written already
+            self.idsSaveScheduled = false
+            self.writeIDs()
+        }
+    }
+
+    private func writeIDs() {
+        let m = ids.mapValues(\.uuidString)
+        if let d = try? JSONEncoder().encode(m) { try? d.write(to: Self.supportDir.appendingPathComponent("ids.json"), options: .atomic) }
+    }
+
+    // MARK: Attachments
 
     nonisolated static func attachmentRecordName(noteID: UUID, name: String) -> String {
         let h = SHA256.hash(data: Data(name.utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
@@ -97,8 +170,11 @@ final class NoteStore: ObservableObject {
     func attachment(_ recordName: String) -> NoteAttachment? { attachmentIndex[recordName] }
 
     private func setAttachments(_ list: [NoteAttachment]) {
+        guard list != lastAttachments else { return }
+        lastAttachments = list
         var grouped: [UUID: [NoteAttachment]] = [:]
         var index: [String: NoteAttachment] = [:]
+        index.reserveCapacity(list.count)
         for a in list { grouped[a.noteID, default: []].append(a); index[a.id] = a }
         for k in grouped.keys { grouped[k]?.sort { $0.name.localizedStandardCompare($1.name) == .orderedAscending } }
         if grouped != attachments { attachments = grouped }
@@ -121,6 +197,9 @@ final class NoteStore: ObservableObject {
         let att = NoteAttachment(id: Self.attachmentRecordName(noteID: noteID, name: name), noteID: noteID, name: name, url: dest,
                                  size: rv?.fileSize ?? 0, modified: rv?.contentModificationDate ?? Date())
         attachmentIndex[att.id] = att
+        lastAttachments.removeAll { $0.id == att.id }
+        lastAttachments.append(att)
+        lastAttachments.sort { $0.id < $1.id }
         attachments[noteID, default: []].removeAll { $0.id == att.id }
         attachments[noteID, default: []].append(att)
         return att
@@ -130,78 +209,80 @@ final class NoteStore: ObservableObject {
         guard let a = attachmentIndex[recordName] else { return }
         try? FileManager.default.removeItem(at: a.url)
         attachmentIndex[recordName] = nil
+        lastAttachments.removeAll { $0.id == recordName }
         attachments[a.noteID]?.removeAll { $0.id == recordName }
-    }
-
-    func setSyncStatus(_ text: String, active: Bool) {
-        syncStatus = text
-        isICloud = active
-    }
-
-    func refreshSync() { sync?.fetch() }
-
-    private func loadIDs() {
-        guard let d = try? Data(contentsOf: Self.supportDir.appendingPathComponent("ids.json")),
-              let m = try? JSONDecoder().decode([String: String].self, from: d) else { return }
-        ids = m.compactMapValues { UUID(uuidString: $0) }
-    }
-
-    private func saveIDs() {
-        let m = ids.mapValues(\.uuidString)
-        if let d = try? JSONEncoder().encode(m) { try? d.write(to: Self.supportDir.appendingPathComponent("ids.json"), options: .atomic) }
     }
 
     // MARK: Scan
 
     private struct ScanResult {
-        var files: [(path: String, body: String?, modified: Date)] = []
+        /// `note` is nil when the file is unchanged since the last scan (its body was not read).
+        var files: [(path: String, note: Note?)] = []
         var folders: [String] = []
         var pinned: Set<String> = []
         var attachments: [NoteAttachment] = []
     }
 
+    /// Debounced reload, used by the file watcher.
+    func scheduleReload() {
+        guard !reloadScheduled else { return }
+        reloadScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self else { return }
+            self.reloadScheduled = false
+            self.reload()
+        }
+    }
+
     func reload(firstRun: Bool = false) {
-        guard let root = rootURL else { return }
+        // An import writes thousands of files; it reloads once when it finishes.
+        guard let root = rootURL, !importing else { return }
         var known: [String: Date] = [:]
+        known.reserveCapacity(notes.count)
         for n in notes { known[n.path] = n.modified }
+        let idSnapshot = ids
         Task.detached(priority: .utility) {
-            let result = NoteStore.scan(root: root, known: known)
+            let result = NoteStore.scan(root: root, known: known, ids: idSnapshot)
             await self.apply(result, firstRun: firstRun)
         }
     }
 
-    private nonisolated static func scan(root: URL, known: [String: Date]) -> ScanResult {
+    /// Runs off the main actor. Reads and parses only files whose modification date changed.
+    private nonisolated static func scan(root: URL, known: [String: Date], ids: [String: UUID]) -> ScanResult {
         let fm = FileManager.default
         var result = ScanResult()
+        result.files.reserveCapacity(known.count + 8)
         let keys: [URLResourceKey] = [.isDirectoryKey, .contentModificationDateKey]
+        let keySet = Set(keys)
+        let akeys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
+        let akeySet = Set(akeys)
         guard let en = fm.enumerator(at: root, includingPropertiesForKeys: keys, options: []) else { return result }
-        let rootPath = root.standardizedFileURL.path
+        let rootPath = root.path
         for case let url as URL in en {
             let name = url.lastPathComponent
-            // iCloud placeholder for a file not yet downloaded: ".Name.md.icloud"
-            if name.hasPrefix("."), name.hasSuffix(".icloud") {
-                let real = String(name.dropFirst().dropLast(".icloud".count))
-                try? fm.startDownloadingUbiquitousItem(at: url.deletingLastPathComponent().appendingPathComponent(real))
+            if name.hasPrefix(".") {
+                if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { en.skipDescendants() }
                 continue
             }
-            if name.hasPrefix(".") { if (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true { en.skipDescendants() }; continue }
-            let rv = try? url.resourceValues(forKeys: Set(keys))
-            let rel = String(url.standardizedFileURL.path.dropFirst(rootPath.count + 1))
-            if rv?.isDirectory == true, name == attachmentsFolder, rel == attachmentsFolder {
-                en.skipDescendants()
-                let akeys: [URLResourceKey] = [.fileSizeKey, .contentModificationDateKey]
-                for dir in (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] {
-                    guard let nid = UUID(uuidString: dir.lastPathComponent) else { continue }
-                    for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: akeys)) ?? [] where !f.lastPathComponent.hasPrefix(".") {
-                        let r = try? f.resourceValues(forKeys: Set(akeys))
-                        result.attachments.append(NoteAttachment(id: attachmentRecordName(noteID: nid, name: f.lastPathComponent), noteID: nid,
-                                                                 name: f.lastPathComponent, url: f, size: r?.fileSize ?? 0,
-                                                                 modified: r?.contentModificationDate ?? Date()))
-                    }
-                }
-                continue
-            }
+            let full = url.path
+            guard full.count > rootPath.count + 1, full.hasPrefix(rootPath) else { continue }
+            let rel = String(full.dropFirst(rootPath.count + 1))
+            let rv = try? url.resourceValues(forKeys: keySet)
             if rv?.isDirectory == true {
+                if rel == attachmentsFolder {
+                    en.skipDescendants()
+                    for dir in (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil)) ?? [] {
+                        guard let nid = UUID(uuidString: dir.lastPathComponent) else { continue }
+                        for f in (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: akeys)) ?? [] where !f.lastPathComponent.hasPrefix(".") {
+                            let r = try? f.resourceValues(forKeys: akeySet)
+                            result.attachments.append(NoteAttachment(id: attachmentRecordName(noteID: nid, name: f.lastPathComponent), noteID: nid,
+                                                                     name: f.lastPathComponent, url: f, size: r?.fileSize ?? 0,
+                                                                     modified: r?.contentModificationDate ?? Date()))
+                        }
+                    }
+                    continue
+                }
                 if name.hasSuffix(".textbundle") { en.skipDescendants(); continue }
                 result.folders.append(rel)
                 continue
@@ -212,49 +293,59 @@ final class NoteStore: ObservableObject {
                    let p = obj["pinned"] as? [String] { result.pinned = Set(p) }
                 continue
             }
-            guard ["md", "markdown"].contains(url.pathExtension.lowercased()) else { continue }
+            let ext = url.pathExtension.lowercased()
+            guard ext == "md" || ext == "markdown" else { continue }
             let mtime = rv?.contentModificationDate ?? Date()
             if let k = known[rel], abs(k.timeIntervalSince(mtime)) < 1 {
-                result.files.append((rel, nil, mtime))     // unchanged: skip reading the file
+                result.files.append((rel, nil))     // unchanged: skip reading and parsing
             } else if let body = try? String(contentsOf: url, encoding: .utf8) {
-                result.files.append((rel, body, mtime))
+                // Parse (title, tags, search key) here, off the main thread.
+                result.files.append((rel, Note(id: ids[rel] ?? UUID(), path: rel, body: body, modified: mtime)))
             }
         }
+        result.attachments.sort { $0.id < $1.id }
         return result
     }
 
     private func apply(_ s: ScanResult, firstRun: Bool) {
-        var existing: [String: Note] = [:]
-        for n in notes { existing[n.path] = n }
+        guard !importing, let root = rootURL else { return }   // a scan that started before an import is stale
         var newIDs: [String: UUID] = [:]
+        newIDs.reserveCapacity(s.files.count)
         var out: [Note] = []
-        var changed: [Note] = []
         out.reserveCapacity(s.files.count)
+        var changed: [Note] = []
+        var existing: [String: Note] = [:]
+        existing.reserveCapacity(notes.count)
+        for n in notes { existing[n.path] = n }
         for f in s.files {
-            let id = ids[f.path] ?? UUID()
-            newIDs[f.path] = id
-            if pendingWrites[id] != nil, let n = existing[f.path] { out.append(n); continue }
-            guard let body = f.body else {
-                if let n = existing[f.path] { out.append(n) }
+            guard let fresh = f.note else {
+                if let n = existing[f.path] { out.append(n); newIDs[f.path] = n.id }
                 continue
             }
-            if let n = existing[f.path], n.body == body { out.append(n); continue }
-            let fresh = Note(id: id, path: f.path, body: body, modified: f.modified)
-            out.append(fresh); changed.append(fresh)
+            // A file new to us must still exist: a local rename may have moved it after the scan read it.
+            if existing[f.path] == nil && !FileManager.default.fileExists(atPath: root.appendingPathComponent(f.path).path) { continue }
+            let id = ids[f.path] ?? fresh.id
+            newIDs[f.path] = id
+            if let n = existing[f.path], pendingWrites[id] != nil || drafts[id] != nil { out.append(n); continue }
+            if let n = existing[f.path], n.body == fresh.body { out.append(n); continue }
+            let note = fresh.id == id ? fresh : Note(id: id, path: fresh.path, body: fresh.body, modified: fresh.modified)
+            if existing[f.path] != nil { externalRevision[id, default: 0] += 1 }
+            out.append(note)
+            changed.append(note)
         }
-        // keep notes whose first write has not reached disk yet
-        for (path, n) in existing where newIDs[path] == nil && pendingWrites[n.id] != nil {
+        // Keep notes the scan missed because they were written after it started (or are still being typed).
+        // Dropping one would also drop its ID, and it would come back as a new note (and a new CloudKit record).
+        for (path, n) in existing where newIDs[path] == nil &&
+            (pendingWrites[n.id] != nil || drafts[n.id] != nil || FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path)) {
             out.append(n); newIDs[path] = n.id
         }
-        let idsChanged = ids != newIDs
-        ids = newIDs
-        if idsChanged { saveIDs() }
-        if out != notes { notes = out }
+        if ids != newIDs { ids = newIDs; saveIDs() }
+        if out != notes { notes = out; rebuildPositions(); scheduleDerived() }
         let fl = s.folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         if fl != folders { folders = fl }
-        if s.pinned != pinned { pinned = s.pinned }
+        if s.pinned != pinned { pinned = s.pinned; scheduleDerived() }
         setAttachments(s.attachments)
-        isLoaded = true
+        if !isLoaded { isLoaded = true }
         for n in changed { sync?.noteChanged(n, pinned: s.pinned.contains(n.path)) }
         if firstRun && out.isEmpty && folders.isEmpty { createWelcome() }
     }
@@ -263,33 +354,79 @@ final class NoteStore: ObservableObject {
         let body = """
         # Welcome to Dear
 
-        Notes here are plain markdown files. They sync through iCloud Drive and you can open them in any editor.
+        Notes here are plain markdown files. They sync through your iCloud account and you can open them in any editor.
 
         - Use `#tags` anywhere, nested like `#work/ideas`
         - Folders in the sidebar are real folders
         - Pin a note from its context menu
         - Pick a theme in Settings
 
-        - [ ] Import your Bear notes: in Bear choose File > Export Notes > Markdown, then use File > Import in Dear
+        - [ ] Import your Bear notes: in Bear choose File > Backup Notes, then use Import Bear Backup in Dear
         - [ ] Add the starter folders from the sidebar menu
         """
         if let id = create(in: "", body: body) { flush(id) }
     }
 
+    // MARK: Derived state
+
+    private func rebuildPositions() {
+        position.removeAll(keepingCapacity: true)
+        takenPaths.removeAll(keepingCapacity: true)
+        for (i, n) in notes.enumerated() {
+            position[n.id] = i
+            takenPaths.insert(n.path.lowercased())
+        }
+    }
+
+    /// Coalesces any number of changes in one run-loop turn into a single rebuild.
+    private func scheduleDerived() {
+        guard !derivedScheduled else { return }
+        derivedScheduled = true
+        Task { @MainActor [weak self] in self?.rebuildDerived() }
+    }
+
+    private func rebuildDerived() {
+        derivedScheduled = false
+        // Decorate once so the sort comparator does no hashing.
+        var keyed = notes.map { (note: $0, pin: pinned.contains($0.path)) }
+        keyed.sort { $0.pin != $1.pin ? $0.pin : $0.note.modified > $1.note.modified }
+        let newOrdered = keyed.map(\.note)
+        if newOrdered != ordered { ordered = newOrdered }
+
+        var c = SidebarCounts()
+        var tagCounts: [String: Int] = [:]
+        var folderExact: [String: Int] = [:]
+        for k in keyed {
+            let n = k.note
+            if n.isTrashed { c.trash += 1; continue }
+            c.all += 1
+            if k.pin { c.pinned += 1 }
+            if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
+            if n.hasOpenTodo { c.todo += 1 }
+            let f = n.folder
+            if !f.isEmpty { folderExact[f, default: 0] += 1 }
+        }
+        for (f, k) in folderExact {
+            var p = Substring(f)
+            while true {
+                c.folders[String(p), default: 0] += k
+                guard let r = p.lastIndex(of: "/") else { break }
+                p = p[..<r]
+            }
+        }
+        c.tags = tagCounts.map { TagCount(tag: $0.key, count: $0.value) }
+            .sorted { $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
+        if c != counts { counts = c }
+    }
+
     // MARK: Lookup
 
-    func note(_ id: UUID) -> Note? { notes.first { $0.id == id } }
-    private func index(_ id: UUID) -> Int? { notes.firstIndex { $0.id == id } }
+    func note(_ id: UUID) -> Note? { position[id].map { notes[$0] } }
 
-    func binding(for id: UUID) -> Binding<String> {
-        Binding(get: { self.note(id)?.body ?? "" }, set: { self.update(id, body: $0) })
-    }
+    /// Latest text for a note, including unsaved typing.
+    func currentBody(_ id: UUID) -> String { drafts[id] ?? note(id)?.body ?? "" }
 
-    var tagCounts: [(tag: String, count: Int)] {
-        var counts: [String: Int] = [:]
-        for n in notes where !n.isTrashed { for t in n.tags { counts[t, default: 0] += 1 } }
-        return counts.map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
-    }
+    func isPinned(_ n: Note) -> Bool { pinned.contains(n.path) }
 
     // MARK: Mutations
 
@@ -300,15 +437,15 @@ final class NoteStore: ObservableObject {
         let note = Note(path: path, body: body, modified: Date())
         ids[path] = note.id
         saveIDs()
-        notes.append(note)
+        append(note)
         writeNow(note, root: root)
         return note.id
     }
 
+    /// Per keystroke: O(1), no observed state changes. The text is committed when typing pauses.
     func update(_ id: UUID, body: String) {
-        guard let i = index(id), notes[i].body != body else { return }
-        notes[i].body = body
-        notes[i].modified = Date()
+        guard position[id] != nil else { return }
+        drafts[id] = body
         pendingWrites[id]?.cancel()
         pendingWrites[id] = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1))
@@ -318,43 +455,58 @@ final class NoteStore: ObservableObject {
     }
 
     func flush(_ id: UUID) {
+        pendingWrites[id]?.cancel()
         pendingWrites[id] = nil
-        guard let root = rootURL, let i = index(id) else { return }
+        guard let root = rootURL, let i = position[id] else { drafts[id] = nil; return }
         var note = notes[i]
-        let desired = desiredPath(for: note)
-        if desired != note.path {
-            move(&note, to: desired, root: root)
-            notes[i] = note
+        var dirty = false
+        if let d = drafts.removeValue(forKey: id), d != note.body {
+            note.body = d
+            note.modified = Date()
+            dirty = true
         }
+        let desired = desiredPath(for: note)
+        if desired != note.path { move(&note, to: desired, root: root); dirty = true }
+        guard dirty else { return }
+        notes[i] = note
+        scheduleDerived()
         writeNow(note, root: root)
     }
 
-    func flushAll() { for id in Array(pendingWrites.keys) { pendingWrites[id]?.cancel(); flush(id) } }
+    func flushAll() {
+        for id in Array(Set(pendingWrites.keys).union(drafts.keys)) { flush(id) }
+        if idsSaveScheduled { idsSaveScheduled = false; writeIDs() }
+        sync?.persistNow(wait: true)
+    }
 
+    private func append(_ note: Note) {
+        position[note.id] = notes.count
+        takenPaths.insert(note.path.lowercased())
+        notes.append(note)
+        scheduleDerived()
+    }
+
+    /// Local files only (sync is CloudKit), so no NSFileCoordinator round-trip per write.
     private func writeNow(_ note: Note, root: URL, notify: Bool = true) {
         let url = root.appendingPathComponent(note.path)
-        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        var coordErr: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordErr) { u in
-            try? note.body.write(to: u, atomically: true, encoding: .utf8)
-            try? FileManager.default.setAttributes([.modificationDate: note.modified], ofItemAtPath: u.path)
-        }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? Data(note.body.utf8).write(to: url, options: .atomic)
+        try? fm.setAttributes([.modificationDate: note.modified], ofItemAtPath: url.path)
         if notify { sync?.noteChanged(note, pinned: pinned.contains(note.path)) }
     }
 
     private func move(_ note: inout Note, to newPath: String, root: URL) {
         let old = root.appendingPathComponent(note.path)
         let new = root.appendingPathComponent(newPath)
-        try? FileManager.default.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
-        var coordErr: NSError?
-        var moved = false
-        NSFileCoordinator().coordinate(writingItemAt: old, options: .forMoving, writingItemAt: new, options: .forReplacing, error: &coordErr) { o, n in
-            moved = (try? FileManager.default.moveItem(at: o, to: n)) != nil
-        }
-        guard moved else { return }
+        let fm = FileManager.default
+        try? fm.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard (try? fm.moveItem(at: old, to: new)) != nil else { return }
         if pinned.contains(note.path) { pinned.remove(note.path); pinned.insert(newPath); saveMeta() }
         ids[note.path] = nil
         ids[newPath] = note.id
+        takenPaths.remove(note.path.lowercased())
+        takenPaths.insert(newPath.lowercased())
         saveIDs()
         note.path = newPath
     }
@@ -376,24 +528,28 @@ final class NoteStore: ObservableObject {
         return s.isEmpty ? "Untitled" : s
     }
 
+    /// O(1) per candidate using the maintained path set (was O(n) per call).
     private func uniquePath(folder: String, base: String, excluding: UUID?) -> String {
-        let taken = Set(notes.filter { $0.id != excluding }.map { $0.path.lowercased() })
+        let own = excluding.flatMap { note($0)?.path.lowercased() }
         func path(_ name: String) -> String { folder.isEmpty ? "\(name).md" : "\(folder)/\(name).md" }
+        func taken(_ p: String) -> Bool { let l = p.lowercased(); return l != own && takenPaths.contains(l) }
         var candidate = path(base)
         var n = 2
-        while taken.contains(candidate.lowercased()) { candidate = path("\(base) \(n)"); n += 1 }
+        while taken(candidate) { candidate = path("\(base) \(n)"); n += 1 }
         return candidate
     }
 
     func moveNote(_ id: UUID, toFolder folder: String) {
-        guard let root = rootURL, let i = index(id) else { return }
+        guard let root = rootURL, position[id] != nil else { return }
         flush(id)
+        guard let i = position[id] else { return }
         var note = notes[i]
         guard note.folder != folder else { return }
         let name = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
         let target = uniquePath(folder: folder, base: name, excluding: id)
         move(&note, to: target, root: root)
         notes[i] = note
+        scheduleDerived()
         sync?.noteChanged(note, pinned: pinned.contains(note.path))
     }
 
@@ -405,34 +561,39 @@ final class NoteStore: ObservableObject {
     func restore(_ id: UUID) { moveNote(id, toFolder: "") }
 
     func deleteForever(_ id: UUID, remote: Bool = true) {
-        guard let root = rootURL, let i = index(id) else { return }
+        guard let root = rootURL, let i = position[id] else { return }
         if remote { sync?.noteDeleted(id) }
         if let atts = attachments[id] {
             for a in atts { if remote { sync?.attachmentDeleted(a.id) }; attachmentIndex[a.id] = nil }
+            lastAttachments.removeAll { $0.noteID == id }
             attachments[id] = nil
             try? FileManager.default.removeItem(at: root.appendingPathComponent(Self.attachmentsFolder).appendingPathComponent(id.uuidString))
         }
-        let url = root.appendingPathComponent(notes[i].path)
         pendingWrites[id]?.cancel(); pendingWrites[id] = nil
-        var err: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forDeleting, error: &err) { try? FileManager.default.removeItem(at: $0) }
-        ids[notes[i].path] = nil
-        pinned.remove(notes[i].path)
+        drafts[id] = nil
+        let path = notes[i].path
+        try? FileManager.default.removeItem(at: root.appendingPathComponent(path))
+        ids[path] = nil
+        pinned.remove(path)
         notes.remove(at: i)
+        rebuildPositions()
+        scheduleDerived()
         saveIDs()
         saveMeta()
     }
 
-    func emptyTrash() { for n in notes where n.isTrashed { deleteForever(n.id) } }
+    func emptyTrash() {
+        let trashed = notes.filter(\.isTrashed).map(\.id)
+        for id in trashed { deleteForever(id) }
+    }
 
     func togglePin(_ id: UUID) {
         guard let n = note(id) else { return }
         if pinned.contains(n.path) { pinned.remove(n.path) } else { pinned.insert(n.path) }
         saveMeta()
+        scheduleDerived()
         sync?.noteChanged(n, pinned: pinned.contains(n.path))
     }
-
-    func isPinned(_ n: Note) -> Bool { pinned.contains(n.path) }
 
     private func saveMeta() {
         guard let root = rootURL else { return }
@@ -446,18 +607,19 @@ final class NoteStore: ObservableObject {
 
     func applyRemote(id: UUID, path: String, body: String, modified: Date, pinned want: Bool) {
         guard let root = rootURL else { return }
-        if pendingWrites[id] != nil { return }   // user is typing; their upload reconciles
+        if pendingWrites[id] != nil || drafts[id] != nil { return }   // user is typing; their upload reconciles
         let dirRaw = (path as NSString).deletingLastPathComponent
         let dir = dirRaw == "." ? "" : dirRaw
         let base = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        if let i = index(id) {
+        if let i = position[id] {
             var n = notes[i]
             if n.path != path {
                 move(&n, to: uniquePath(folder: dir, base: base, excluding: id), root: root)
             }
-            if n.body != body { n.body = body }
+            if n.body != body { n.body = body; externalRevision[id, default: 0] += 1 }
             n.modified = modified
             notes[i] = n
+            scheduleDerived()
             writeNow(n, root: root, notify: false)
             setPinned(n.path, want)
             sync?.markSynced(n, pinned: want)
@@ -466,7 +628,7 @@ final class NoteStore: ObservableObject {
             let n = Note(id: id, path: target, body: body, modified: modified)
             ids[target] = id
             saveIDs()
-            notes.append(n)
+            append(n)
             writeNow(n, root: root, notify: false)
             setPinned(target, want)
             sync?.markSynced(n, pinned: want)
@@ -479,6 +641,7 @@ final class NoteStore: ObservableObject {
         if want == pinned.contains(path) { return }
         if want { pinned.insert(path) } else { pinned.remove(path) }
         saveMeta()
+        scheduleDerived()
     }
 
     func createFolder(_ name: String, seed: String? = nil) {
@@ -495,52 +658,57 @@ final class NoteStore: ObservableObject {
 
     // MARK: Import (Bear .bear2bk backup, Markdown/TextBundle folders)
 
-    @Published private(set) var importing = false
-
     /// Imports a .bear2bk backup file or a folder of Markdown/TextBundle notes, in one batch.
     func importFrom(_ source: URL) async throws -> ImportResult {
         importing = true
-        defer { importing = false }
+        defer { importing = false; reload() }
         let scoped = source.startAccessingSecurityScopedResource()
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let isDir = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-        let parsed: (items: [ImportItem], result: ImportResult) = try await Task.detached(priority: .userInitiated) {
-            isDir ? BearImport.readFolder(source) : try BearImport.readBackup(source)
+        // Read and parse off the main thread (Note parsing included).
+        let parsed: (items: [ImportItem], notes: [Note], result: ImportResult) = try await Task.detached(priority: .userInitiated) {
+            let r = isDir ? BearImport.readFolder(source) : try BearImport.readBackup(source)
+            let parsedNotes = r.items.map { Note(path: "", body: $0.body, modified: $0.modified) }
+            return (r.items, parsedNotes, r.result)
         }.value
         var result = parsed.result
-        let r = await commitImport(parsed.items)
+        let r = await commitImport(parsed.items, parsed.notes)
         result.imported = r.imported
         result.duplicates = r.duplicates
         result.attachmentsAdded = r.attachmentsAdded
         return result
     }
 
-    private func commitImport(_ items: [ImportItem]) async -> (imported: Int, duplicates: Int, attachmentsAdded: Int) {
+    private func commitImport(_ items: [ImportItem], _ parsed: [Note]) async -> (imported: Int, duplicates: Int, attachmentsAdded: Int) {
         guard let root = rootURL else { return (0, 0, 0) }
-        var taken = Set(notes.map { $0.path.lowercased() })
+        var taken = takenPaths
         // existing notes by exact text: a re-import matches them one-to-one instead of duplicating
-        var existingByBody: [String: [Note]] = [:]
-        for n in notes { existingByBody[n.body, default: []].append(n) }
+        var existingByBody: [String: [(id: UUID, modified: Date)]] = [:]
+        for n in notes { existingByBody[n.body, default: []].append((n.id, n.modified)) }
         var newNotes: [Note] = []
+        newNotes.reserveCapacity(items.count)
         var dupes = 0
         var attachWork: [(UUID, [ImportAttachment])] = []
-        for it in items {
+        for (it, parsedNote) in zip(items, parsed) {
             if var matches = existingByBody[it.body], !matches.isEmpty {
-                let m = matches.removeFirst()
+                // Identical bodies (e.g. "# Title" + one image) are told apart by their imported modified date,
+                // so each note's attachments go back to the same note on every re-import.
+                let k = matches.indices.min { abs(matches[$0].modified.timeIntervalSince(it.modified)) < abs(matches[$1].modified.timeIntervalSince(it.modified)) }!
+                let m = matches.remove(at: k).id
                 existingByBody[it.body] = matches
                 dupes += 1
-                if !it.attachments.isEmpty { attachWork.append((m.id, it.attachments)) }
+                if !it.attachments.isEmpty { attachWork.append((m, it.attachments)) }
                 continue
             }
-            let probe = Note(path: "x.md", body: it.body, modified: it.modified)
+            var note = parsedNote
             let folder = it.trashed ? Note.trashFolder : (it.archived ? "Archive" : it.folder)
-            let base = Self.sanitize(probe.title)
+            let base = Self.sanitize(note.title)
             func path(_ name: String) -> String { folder.isEmpty ? "\(name).md" : "\(folder)/\(name).md" }
             var candidate = path(base)
             var n = 2
             while taken.contains(candidate.lowercased()) { candidate = path("\(base) \(n)"); n += 1 }
             taken.insert(candidate.lowercased())
-            let note = Note(path: candidate, body: it.body, modified: it.modified)
+            note.path = candidate
             ids[candidate] = note.id
             if it.pinned && !it.trashed { pinned.insert(candidate) }
             newNotes.append(note)
@@ -548,6 +716,8 @@ final class NoteStore: ObservableObject {
         }
         if !newNotes.isEmpty {
             notes.append(contentsOf: newNotes)
+            rebuildPositions()
+            scheduleDerived()
             saveIDs()
             saveMeta()
         }
@@ -558,7 +728,7 @@ final class NoteStore: ObservableObject {
             for n in toWrite {
                 let url = root.appendingPathComponent(n.path)
                 try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? n.body.write(to: url, atomically: true, encoding: .utf8)
+                try? Data(n.body.utf8).write(to: url, options: .atomic)
                 try? fm.setAttributes([.modificationDate: n.modified], ofItemAtPath: url.path)
             }
             var count = 0
@@ -575,8 +745,51 @@ final class NoteStore: ObservableObject {
             return count
         }.value
         for n in newNotes { sync?.noteChanged(n, pinned: pinned.contains(n.path)) }
-        reload()
         return (newNotes.count, dupes, added)
     }
 
+    #if DEBUG
+    func benchRescan() async {
+        guard let root = rootURL else { return }
+        var known: [String: Date] = [:]
+        for n in notes { known[n.path] = n.modified }
+        let idSnapshot = ids
+        let t = CFAbsoluteTimeGetCurrent()
+        let result = await Task.detached { NoteStore.scan(root: root, known: known, ids: idSnapshot) }.value
+        let mid = CFAbsoluteTimeGetCurrent()
+        apply(result, firstRun: false)
+        let end = CFAbsoluteTimeGetCurrent()
+        print(String(format: "BENCH rescan: scan(bg) %.1f ms, apply(main) %.1f ms", (mid - t) * 1000, (end - mid) * 1000))
+    }
+
+    func benchRebuildDerived() { rebuildDerived() }
+    #endif
 }
+
+#if os(macOS)
+/// Recursive file-system watcher (FSEvents). Fires on the main queue, coalesced by FSEvents' latency.
+final class FolderWatcher {
+    private var stream: FSEventStreamRef?
+    private let onChange: () -> Void
+
+    init?(path: String, onChange: @escaping () -> Void) {
+        self.onChange = onChange
+        var ctx = FSEventStreamContext(version: 0, info: nil, retain: nil, release: nil, copyDescription: nil)
+        ctx.info = Unmanaged.passUnretained(self).toOpaque()
+        let callback: FSEventStreamCallback = { _, info, _, _, _, _ in
+            guard let info else { return }
+            Unmanaged<FolderWatcher>.fromOpaque(info).takeUnretainedValue().onChange()
+        }
+        guard let s = FSEventStreamCreate(nil, callback, &ctx, [path] as CFArray,
+                                          FSEventStreamEventId(kFSEventStreamEventIdSinceNow), 0.5,
+                                          FSEventStreamCreateFlags(kFSEventStreamCreateFlagNoDefer)) else { return nil }
+        stream = s
+        FSEventStreamSetDispatchQueue(s, DispatchQueue.main)
+        FSEventStreamStart(s)
+    }
+
+    deinit {
+        if let s = stream { FSEventStreamStop(s); FSEventStreamInvalidate(s); FSEventStreamRelease(s) }
+    }
+}
+#endif

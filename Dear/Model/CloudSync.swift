@@ -40,6 +40,7 @@ final class CloudSync: CKSyncEngineDelegate {
     private let fileURL: URL
     private var p: Persisted
     private var inflight: [String: String] = [:]
+    private var saveScheduled = false
     private var engine: CKSyncEngine!
 
     init(store: NoteStore) {
@@ -251,8 +252,26 @@ final class CloudSync: CKSyncEngineDelegate {
         }
     }
 
+    /// Coalesced: the state file holds every record's system fields, so writing it per record was O(n²) on first sync.
     private func save() {
-        if let data = try? JSONEncoder().encode(p) { try? data.write(to: fileURL, options: .atomic) }
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            self?.persistNow()
+        }
+    }
+
+    /// Serial queue: writes land in order, so an older snapshot never overwrites a newer one.
+    private static let io = DispatchQueue(label: "com.levensailor.dear.sync-state", qos: .utility)
+
+    /// `wait` blocks until the file is written (used when the app goes inactive or quits).
+    func persistNow(wait: Bool = false) {
+        saveScheduled = false
+        let snapshot = p
+        let url = fileURL
+        let work = { if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: url, options: .atomic) } }
+        if wait { Self.io.sync(execute: work) } else { Self.io.async(execute: work) }
     }
 
     private func digest(_ n: Note, pinned: Bool) -> String {

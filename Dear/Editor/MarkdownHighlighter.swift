@@ -53,7 +53,6 @@ enum MarkdownHighlighter {
         try! NSRegularExpression(pattern: p, options: o)
     }
     private static let heading = re("^(#{1,6})[ \\t]+")
-    private static let quote = re("^\\s*>")
     private static let hr = re("^\\s*(---+|\\*\\*\\*+|___+)\\s*$")
     private static let todo = re("^(\\s*[-*+]\\s)(\\[[ xX]\\])(\\s)")
     private static let listMarker = re("^\\s*([-*+]|\\d+[.)])\\s")
@@ -66,7 +65,28 @@ enum MarkdownHighlighter {
     private static let url = re("https?://[^\\s)>\\]]+")
     private static let tag = re("(?<![\\w#&/])#[\\p{L}][\\p{L}\\p{N}_\\-/]*")
 
-    static func apply(to storage: NSTextStorage, style: EditorStyle) {
+    /// Number of code-fence lines (``` or ~~~ after optional indentation) that start before `limit`.
+    static func fenceLines(in ns: NSString, before limit: Int? = nil) -> Int {
+        let end = min(limit ?? ns.length, ns.length)
+        var starts = Set<Int>()
+        for marker in ["```", "~~~"] {
+            var searchFrom = 0
+            while searchFrom < end {
+                let r = ns.range(of: marker, options: [.literal], range: NSRange(location: searchFrom, length: ns.length - searchFrom))
+                if r.location == NSNotFound { break }
+                let lineStart = ns.lineRange(for: NSRange(location: r.location, length: 0)).location
+                if lineStart >= end { break }
+                let lead = ns.substring(with: NSRange(location: lineStart, length: r.location - lineStart))
+                if lead.allSatisfy({ $0 == " " || $0 == "\t" }) { starts.insert(lineStart) }
+                searchFrom = NSMaxRange(r)
+            }
+        }
+        return starts.count
+    }
+
+    /// Styles `range` (expanded to whole lines), or the whole text when `range` is nil.
+    /// A keystroke restyles only the edited lines; callers pass nil when a code fence changed.
+    static func apply(to storage: NSTextStorage, style: EditorStyle, range: NSRange? = nil) {
         let t = style.theme
         let base = style.baseFont
         let mono = PlatformFont.monospacedSystemFont(ofSize: base.pointSize - 1, weight: .regular)
@@ -74,79 +94,119 @@ enum MarkdownHighlighter {
         let accent = PlatformColor(hex: t.accent), headingC = PlatformColor(hex: t.heading)
         let codeC = PlatformColor(hex: t.code), codeBG = PlatformColor(hex: t.codeBackground)
         let quoteC = PlatformColor(hex: t.quote), linkC = PlatformColor(hex: t.link), tagC = PlatformColor(hex: t.tag)
+        let scale: [CGFloat] = [1.65, 1.4, 1.2, 1.1, 1.05, 1.0]
+        let headingFonts = scale.map { base.sized(base.pointSize * $0).adding(bold: true) }
 
         let para = NSMutableParagraphStyle()
         para.lineSpacing = CGFloat(style.lineSpacing)
-        let full = NSRange(location: 0, length: storage.length)
-        let ns = storage.string as NSString
+        // One bridge for the whole pass (reading `storage.string` per regex call copies the text each time).
+        let str = storage.string
+        let ns = str as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        let target: NSRange = range.map { r in
+            let clamped = NSRange(location: min(r.location, ns.length), length: min(r.length, ns.length - min(r.location, ns.length)))
+            return ns.lineRange(for: clamped)
+        } ?? full
+        guard target.length > 0 || target.location == 0 else { return }
 
         storage.beginEditing()
-        storage.setAttributes([.font: base, .foregroundColor: text, .paragraphStyle: para], range: full)
+        storage.setAttributes([.font: base, .foregroundColor: text, .paragraphStyle: para], range: target)
 
-        var inFence = false
-        ns.enumerateSubstrings(in: full, options: [.byLines, .substringNotRequired]) { _, line, _, _ in
+        var inFence = target.location == 0 ? false : fenceLines(in: ns, before: target.location) % 2 == 1
+        ns.enumerateSubstrings(in: target, options: [.byLines, .substringNotRequired]) { _, line, _, _ in
+            guard line.length > 0 else { return }
             let s = ns.substring(with: line)
-            let trimmed = s.trimmingCharacters(in: .whitespaces)
-            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
-                inFence.toggle()
-                storage.addAttributes([.font: mono, .foregroundColor: dim, .backgroundColor: codeBG], range: line)
-                return
+            let u = s.utf8
+            let firstNonSpace: UInt8 = u.first { $0 != 32 && $0 != 9 } ?? 0
+            if firstNonSpace == UInt8(ascii: "`") || firstNonSpace == UInt8(ascii: "~") {
+                let trimmed = s.trimmingCharacters(in: .whitespaces)
+                if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                    inFence.toggle()
+                    storage.addAttributes([.font: mono, .foregroundColor: dim, .backgroundColor: codeBG], range: line)
+                    return
+                }
             }
             if inFence {
                 storage.addAttributes([.font: mono, .foregroundColor: codeC, .backgroundColor: codeBG], range: line)
                 return
             }
-            if let m = heading.firstMatch(in: s, range: NSRange(location: 0, length: line.length)) {
-                let level = m.range(at: 1).length
-                let scale: [CGFloat] = [1.65, 1.4, 1.2, 1.1, 1.05, 1.0]
-                let f = base.sized(base.pointSize * scale[level - 1]).adding(bold: true)
-                storage.addAttributes([.font: f, .foregroundColor: headingC], range: line)
-                storage.addAttribute(.foregroundColor, value: dim,
-                                     range: NSRange(location: line.location, length: m.range.length))
-            } else if quote.firstMatch(in: s, range: NSRange(location: 0, length: line.length)) != nil {
-                storage.addAttribute(.foregroundColor, value: quoteC, range: line)
-            } else if hr.firstMatch(in: s, range: NSRange(location: 0, length: line.length)) != nil {
-                storage.addAttribute(.foregroundColor, value: dim, range: line)
-                return
-            } else if let m = todo.firstMatch(in: s, range: NSRange(location: 0, length: line.length)) {
-                let box = m.range(at: 2)
-                let done = ns.substring(with: NSRange(location: line.location + box.location, length: box.length)).lowercased().contains("x")
-                storage.addAttribute(.foregroundColor, value: accent, range: NSRange(location: line.location + m.range(at: 1).location, length: m.range(at: 1).length + box.length))
-                if done {
-                    let restStart = line.location + m.range.length
-                    let rest = NSRange(location: restStart, length: max(0, NSMaxRange(line) - restStart))
-                    storage.addAttributes([.foregroundColor: dim, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: rest)
+            let local = NSRange(location: 0, length: line.length)
+            switch firstNonSpace {
+            case UInt8(ascii: "#"):
+                if let m = heading.firstMatch(in: s, range: local) {
+                    let level = m.range(at: 1).length
+                    storage.addAttributes([.font: headingFonts[level - 1], .foregroundColor: headingC], range: line)
+                    storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: line.location, length: m.range.length))
                 }
-            } else if let m = listMarker.firstMatch(in: s, range: NSRange(location: 0, length: line.length)) {
-                storage.addAttribute(.foregroundColor, value: accent, range: NSRange(location: line.location + m.range(at: 1).location, length: m.range(at: 1).length))
+            case UInt8(ascii: ">"):
+                storage.addAttribute(.foregroundColor, value: quoteC, range: line)
+            case UInt8(ascii: "-"), UInt8(ascii: "*"), UInt8(ascii: "_"), UInt8(ascii: "+"), UInt8(ascii: "0")...UInt8(ascii: "9"):
+                if hr.firstMatch(in: s, range: local) != nil {
+                    storage.addAttribute(.foregroundColor, value: dim, range: line)
+                    return
+                } else if let m = todo.firstMatch(in: s, range: local) {
+                    let box = m.range(at: 2)
+                    let done = (s as NSString).substring(with: box).lowercased().contains("x")
+                    storage.addAttribute(.foregroundColor, value: accent, range: NSRange(location: line.location + m.range(at: 1).location, length: m.range(at: 1).length + box.length))
+                    if done {
+                        let restStart = line.location + m.range.length
+                        let rest = NSRange(location: restStart, length: max(0, NSMaxRange(line) - restStart))
+                        storage.addAttributes([.foregroundColor: dim, .strikethroughStyle: NSUnderlineStyle.single.rawValue], range: rest)
+                    }
+                } else if let m = listMarker.firstMatch(in: s, range: local) {
+                    storage.addAttribute(.foregroundColor, value: accent, range: NSRange(location: line.location + m.range(at: 1).location, length: m.range(at: 1).length))
+                }
+            default:
+                break
             }
 
-            func each(_ r: NSRegularExpression, _ body: (NSRange, NSTextCheckingResult) -> Void) {
-                r.enumerateMatches(in: storage.string, range: line) { m, _, _ in if let m { body(m.range, m) } }
+            func each(_ r: NSRegularExpression, _ body: (NSRange) -> Void) {
+                r.enumerateMatches(in: str, range: line) { m, _, _ in if let m { body(m.range) } }
             }
             func font(at loc: Int) -> PlatformFont { (storage.attribute(.font, at: loc, effectiveRange: nil) as? PlatformFont) ?? base }
-
-            each(inlineCode) { r, _ in
-                storage.addAttributes([.font: mono, .foregroundColor: codeC, .backgroundColor: codeBG], range: r)
-            }
-            each(bold) { r, _ in
-                storage.addAttribute(.font, value: font(at: r.location).adding(bold: true), range: r)
-                storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: r.location, length: 2))
-                storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: NSMaxRange(r) - 2, length: 2))
-            }
-            for r in [italicStar, italicUnder] {
-                each(r) { rng, _ in
-                    storage.addAttribute(.font, value: font(at: rng.location).adding(italic: true), range: rng)
-                    storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: rng.location, length: 1))
-                    storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: NSMaxRange(rng) - 1, length: 1))
+            // Cheap byte checks skip regexes that cannot match this line.
+            var hasTick = false, hasStar = false, hasUnder = false, hasTilde = false, hasBracket = false, hasColon = false, hasHash = false
+            for b in u {
+                switch b {
+                case UInt8(ascii: "`"): hasTick = true
+                case UInt8(ascii: "*"): hasStar = true
+                case UInt8(ascii: "_"): hasUnder = true
+                case UInt8(ascii: "~"): hasTilde = true
+                case UInt8(ascii: "["): hasBracket = true
+                case UInt8(ascii: ":"): hasColon = true
+                case UInt8(ascii: "#"): hasHash = true
+                default: break
                 }
             }
-            each(strike) { r, _ in
-                storage.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: dim], range: r)
+            if hasTick {
+                each(inlineCode) { r in storage.addAttributes([.font: mono, .foregroundColor: codeC, .backgroundColor: codeBG], range: r) }
             }
-            each(link) { r, _ in storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue], range: r) }
-            each(url) { r, _ in storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue], range: r) }
-            each(tag) { r, _ in storage.addAttribute(.foregroundColor, value: tagC, range: r) }
+            if hasStar || hasUnder {
+                each(bold) { r in
+                    storage.addAttribute(.font, value: font(at: r.location).adding(bold: true), range: r)
+                    storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: r.location, length: 2))
+                    storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: NSMaxRange(r) - 2, length: 2))
+                }
+                for r in [hasStar ? italicStar : nil, hasUnder ? italicUnder : nil].compactMap({ $0 }) {
+                    each(r) { rng in
+                        storage.addAttribute(.font, value: font(at: rng.location).adding(italic: true), range: rng)
+                        storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: rng.location, length: 1))
+                        storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: NSMaxRange(rng) - 1, length: 1))
+                    }
+                }
+            }
+            if hasTilde {
+                each(strike) { r in storage.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: dim], range: r) }
+            }
+            if hasBracket {
+                each(link) { r in storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue], range: r) }
+            }
+            if hasColon {
+                each(url) { r in storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue], range: r) }
+            }
+            if hasHash {
+                each(tag) { r in storage.addAttribute(.foregroundColor, value: tagC, range: r) }
+            }
         }
         storage.endEditing()
     }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ThemedRoot<Content: View>: View {
-    @EnvironmentObject var settings: AppSettings
+    @Environment(AppSettings.self) private var settings
     @Environment(\.colorScheme) var scheme
     let content: Content
     init(@ViewBuilder _ content: () -> Content) { self.content = content() }
@@ -17,20 +17,25 @@ struct ThemedRoot<Content: View>: View {
 
 @main
 struct DearApp: App {
-    @StateObject private var store = NoteStore()
-    @StateObject private var settings = AppSettings()
+    @State private var store = NoteStore()
+    @State private var settings = AppSettings()
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             ThemedRoot { ContentView() }
-                .environmentObject(store)
-                .environmentObject(settings)
+                .environment(store)
+                .environment(settings)
                 .task {
                     store.start()
                     #if DEBUG && os(macOS)
                     // Dev hook: Dear --import-bear <path> imports twice, prints results, and exits.
                     let args = CommandLine.arguments
+                    if let i = args.firstIndex(of: "--bench"), i + 1 < args.count {
+                        try? await Task.sleep(for: .seconds(1))
+                        await Bench.run(store: store, backup: URL(fileURLWithPath: args[i + 1]))
+                        exit(0)
+                    }
                     if let i = args.firstIndex(of: "--import-bear"), i + 1 < args.count {
                         try? await Task.sleep(for: .seconds(1))
                         for run in 1...2 {
@@ -59,8 +64,8 @@ struct DearApp: App {
         #if os(macOS)
         Settings {
             ThemedRoot { SettingsView() }
-                .environmentObject(store)
-                .environmentObject(settings)
+                .environment(store)
+                .environment(settings)
         }
         #endif
     }
