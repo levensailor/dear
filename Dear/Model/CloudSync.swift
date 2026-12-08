@@ -42,6 +42,12 @@ final class CloudSync: CKSyncEngineDelegate {
     private var inflight: [String: String] = [:]
     private var saveScheduled = false
     private var engine: CKSyncEngine!
+    /// Set when the server refuses Attachment records because the type is missing from the Production schema.
+    /// Until then, attachments are not re-uploaded every minute only to be refused again.
+    private var attachmentsBlockedUntil: Date?
+    private static let schemaRetry: TimeInterval = 15 * 60
+    /// True while the status line shows an error, so the next clean send can clear it.
+    private var showingError = false
 
     init(store: NoteStore) {
         self.store = store
@@ -74,7 +80,7 @@ final class CloudSync: CKSyncEngineDelegate {
     }
 
     func attachmentChanged(_ a: NoteAttachment) {
-        if p.digests[a.id] == attachmentDigest(a) { return }
+        if attachmentsBlocked || p.digests[a.id] == attachmentDigest(a) { return }
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(a.id))])
     }
 
@@ -152,7 +158,8 @@ final class CloudSync: CKSyncEngineDelegate {
 
     private func makeRecord(_ rid: CKRecord.ID) -> CKRecord? {
         if rid.recordName.hasPrefix("A-") {
-            guard let a = store?.attachment(rid.recordName), FileManager.default.fileExists(atPath: a.url.path) else { return nil }
+            // Returning nil drops the pending save; the 60 s resync queues it again once the block expires.
+            guard !attachmentsBlocked, let a = store?.attachment(rid.recordName), FileManager.default.fileExists(atPath: a.url.path) else { return nil }
             let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.attachmentType, recordID: rid)
             rec["note"] = a.noteID.uuidString as CKRecordValue
             rec["name"] = a.name as CKRecordValue
@@ -193,8 +200,13 @@ final class CloudSync: CKSyncEngineDelegate {
             p.systemFields[name] = archive(saved)
             if let d = inflight[name] { p.digests[name] = d }
         }
+        var firstError: CKError?
         for failed in e.failedRecordSaves {
             let rid = failed.record.recordID
+            if failed.record.recordType == Self.attachmentType, Self.isMissingSchema(failed.error) {
+                attachmentsBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
+                continue
+            }
             switch failed.error.code {
             case .serverRecordChanged:
                 guard let server = failed.error.serverRecord else { break }
@@ -215,7 +227,8 @@ final class CloudSync: CKSyncEngineDelegate {
             case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .requestRateLimited, .notAuthenticated:
                 break   // transient: the engine retries
             default:
-                report(failed.error)
+                Self.log.error("CloudKit error \(failed.error.code.rawValue): \(failed.error.localizedDescription, privacy: .public)")
+                if firstError == nil { firstError = failed.error }
             }
         }
         for rid in e.deletedRecordIDs {
@@ -223,6 +236,29 @@ final class CloudSync: CKSyncEngineDelegate {
             p.digests[rid.recordName] = nil
         }
         save()
+        if let firstError {
+            report(firstError)
+        } else if attachmentsBlocked {
+            showingError = true
+            store?.setSyncStatus("Notes sync, but attachments can't: deploy the Attachment record type to the CloudKit Production schema. Retrying every 15 minutes.", active: true)
+        } else if showingError, !e.savedRecords.isEmpty || !e.deletedRecordIDs.isEmpty {
+            showingError = false
+            store?.setSyncStatus("Synced with iCloud", active: true)
+        }
+    }
+
+    private var attachmentsBlocked: Bool {
+        guard let until = attachmentsBlockedUntil else { return false }
+        if Date() < until { return true }
+        attachmentsBlockedUntil = nil
+        return false
+    }
+
+    /// "Cannot create new type Attachment in production schema": CloudKit reports it under several codes, so match the text too.
+    nonisolated static func isMissingSchema(_ error: CKError) -> Bool {
+        guard [.invalidArguments, .serverRejectedRequest, .permissionFailure].contains(error.code) else { return false }
+        let text = error.localizedDescription.lowercased()
+        return text.contains("schema") || text.contains("record type")
     }
 
     /// Surface the real CloudKit error in Settings and the log instead of failing silently.
@@ -232,6 +268,7 @@ final class CloudSync: CKSyncEngineDelegate {
         if error.code == .invalidArguments || error.code == .serverRejectedRequest || error.code == .permissionFailure {
             hint = " (if this is a release build, deploy the CloudKit schema to Production)"
         }
+        showingError = true
         store?.setSyncStatus("Sync error: \(error.localizedDescription)\(hint)", active: false)
     }
 
