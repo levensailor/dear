@@ -42,6 +42,7 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showImport = false
     @State private var showAddIntegration = false
+    @State private var showQuickOpen = false
     @State private var importMessage: String?
 
     var body: some View {
@@ -59,7 +60,12 @@ struct ContentView: View {
             }
         }
         .background(theme.backgroundColor)
+        .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
+        .onChange(of: store.quickOpenTick) { _, _ in showQuickOpen = true }
+        .sheet(isPresented: $showQuickOpen) {
+            ThemedRoot { QuickOpenView(open: open, create: createNamed) }.environment(store).environment(settings)
+        }
         #if DEBUG
         .task { await uiBench() }
         #endif
@@ -148,6 +154,33 @@ struct ContentView: View {
         exit(0)
     }
     #endif
+
+    /// Shows a note: clears the search and, if the current list doesn't include it, switches to one that does.
+    private func open(_ id: UUID) {
+        guard let n = store.note(id) else { return }
+        search = ""
+        query = ""
+        let current = sidebar ?? .all
+        let visible: Bool
+        switch current {
+        case .integration(let cid): visible = integrations.config(cid).map { n.folder == $0.folder } ?? false
+        case .vault: visible = false
+        default: visible = !filter([n], item: current, pinned: store.pinned).isEmpty
+        }
+        if !visible { sidebar = n.isTrashed ? .trash : .all }
+        selection = id
+    }
+
+    /// Quick Open's "create": a note with this title in the current folder.
+    private func createNamed(_ title: String) {
+        var folder = ""
+        switch sidebar {
+        case .folder(let f): folder = f
+        case .integration(let id): folder = integrations.config(id)?.folder ?? ""
+        default: break
+        }
+        if let id = store.createNamed(in: folder, body: "# \(title)\n\n") { open(id) }
+    }
 
     private func newNote() {
         var folder = ""
@@ -446,6 +479,7 @@ struct NoteListView: View {
         .navigationTitle(title ?? item.title)
         .toolbar {
             if let c = integrationID.flatMap(integrations.config) { ToolbarItem { sortMenu(c) } }
+            ToolbarItem { Button { store.quickOpenTick += 1 } label: { Label("Quick Open", systemImage: "magnifyingglass.circle") }.help("Quick Open (⌘O)") }
             ToolbarItem { Button(action: newNote) { Label("New Note", systemImage: "square.and.pencil") } }
         }
         .overlay { if items.isEmpty { Text(search.isEmpty ? "No notes" : "No results").foregroundStyle(theme.secondaryColor) } }
@@ -541,6 +575,8 @@ struct EditorPane: View {
     @Environment(IntegrationStore.self) private var integrations
     @Environment(AppSettings.self) private var settings
     @Environment(\.dearTheme) private var theme
+    @Environment(\.openNote) private var openNote
+    @Environment(\.openURL) private var openURL
     let noteID: UUID
     @State private var stats = TextStats()
     @State private var controller = EditorController()
@@ -549,21 +585,46 @@ struct EditorPane: View {
     var body: some View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
         let store = store, stats = stats, id = noteID
-        MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller) { text in
+        MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+                       onOpenLink: { follow($0) },
+                       titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) }) { text in
             store.update(id, body: text)
             stats.update(text)
         }
         .background(theme.backgroundColor)
+        #if os(macOS)
+        .overlay(alignment: .topLeading) {
+            if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+                GeometryReader { geo in
+                    let r = controller.caretRect
+                    WikiSuggestionList(controller: controller)
+                        .offset(x: max(8, min(r.minX, geo.size.width - 288)),
+                                y: r.maxY + 220 < geo.size.height ? r.maxY + 4 : max(8, r.minY - 220))
+                }
+            }
+        }
+        #endif
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
                 #if os(iOS)
                 // Sits above the keyboard while typing; the navigation bar is too narrow for these.
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
-                        .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
+                    if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+                        HStack(spacing: 8) {
+                            ForEach(controller.wikiSuggestions, id: \.self) { title in
+                                Button(title) { controller.completeWiki(title) }
+                                    .buttonStyle(.bordered).lineLimit(1)
+                            }
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 6)
+                    } else {
+                        HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
+                            .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
+                    }
                 }
                 .background(theme.sidebarColor)
                 #endif
+                BacklinksBar(noteID: noteID)
                 AttachmentBar(noteID: noteID)
                 EditorFooter(noteID: noteID, stats: stats)
             }
@@ -603,6 +664,88 @@ struct EditorPane: View {
     }
 
     private var isPinned: Bool { store.note(noteID).map(store.isPinned) ?? false }
+
+    /// A click on a link: web links open in the browser; `[[Title]]` opens that note, creating it if needed.
+    private func follow(_ target: LinkTarget) {
+        switch target {
+        case .url(let u):
+            openURL(u)
+        case .wiki(let title):
+            if let id = store.resolve(title) { openNote(id); return }
+            let folder = store.note(noteID).map { $0.isTrashed ? "" : $0.folder } ?? ""
+            if let id = store.createNamed(in: folder, body: "# \(title)\n\n") { openNote(id) }
+        case .file(let path):
+            let name = (path as NSString).lastPathComponent
+            if let a = store.attachments[noteID]?.first(where: { $0.name == name }) { openURL(a.url) }
+        }
+    }
+}
+
+/// Mac: note titles matching what's typed after `[[`, under the caret. Arrows choose, Return or Tab inserts, Esc hides.
+struct WikiSuggestionList: View {
+    @Environment(\.dearTheme) private var theme
+    let controller: EditorController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(controller.wikiSuggestions.prefix(8).enumerated()), id: \.offset) { i, title in
+                Button { controller.completeWiki(title) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "doc.text").font(.caption).foregroundStyle(theme.secondaryColor)
+                        Text(title).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(i == controller.wikiSelected ? theme.accentColor.opacity(0.22) : Color.clear)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.vertical, 4)
+        .frame(width: 280, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.25)))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+    }
+}
+
+/// "N backlinks" under the editor, listing the notes that link here.
+struct BacklinksBar: View {
+    @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.openNote) private var openNote
+    let noteID: UUID
+    @State private var expanded = false
+
+    var body: some View {
+        let notes = store.linking(to: noteID)
+        if !notes.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                Button { withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() } } label: {
+                    Label("\(notes.count) \(notes.count == 1 ? "backlink" : "backlinks")", systemImage: expanded ? "chevron.down" : "chevron.right")
+                        .font(.caption).foregroundStyle(theme.secondaryColor)
+                }
+                .buttonStyle(.plain)
+                if expanded {
+                    ForEach(notes.prefix(30)) { n in
+                        Button { openNote(n.id) } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.uturn.backward").font(.caption2)
+                                Text(n.title).lineLimit(1)
+                                if !n.folder.isEmpty { Text(n.folder).font(.caption).foregroundStyle(theme.secondaryColor) }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(theme.accentColor)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.vertical, 6)
+            .background(theme.backgroundColor)
+        }
+    }
 }
 
 /// Markdown formatting controls: heading, bold, italic, code, quote, checklist, table.

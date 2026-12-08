@@ -29,6 +29,17 @@ enum MarkdownFormat {
         }
     }
 
+    /// Checks or unchecks the task whose `[ ]` box contains `index`. Nil when there's no box there.
+    static func toggleTask(in text: NSString, box: NSRange) -> TextEdit? {
+        guard box.length == 3, NSMaxRange(box) <= text.length else { return nil }
+        let inner = NSRange(location: box.location + 1, length: 1)
+        let mark = text.substring(with: inner)
+        guard text.substring(with: NSRange(location: box.location, length: 1)) == "[",
+              text.substring(with: NSRange(location: box.location + 2, length: 1)) == "]" else { return nil }
+        let next = mark == " " ? "x" : " "
+        return TextEdit(range: inner, replacement: next, selection: NSRange(location: NSMaxRange(box), length: 0))
+    }
+
     // MARK: Inline (bold, italic, code)
 
     private static func toggleInline(_ marker: Character, count k: Int, _ text: NSString, _ original: NSRange) -> TextEdit {

@@ -78,6 +78,7 @@ struct DearApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { store.newNoteTick += 1 }.keyboardShortcut("n", modifiers: .command)
+                Button("Quick Open…") { store.quickOpenTick += 1 }.keyboardShortcut("o", modifiers: .command)
             }
             #if os(macOS)
             CommandGroup(after: .appInfo) {

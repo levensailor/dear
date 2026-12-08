@@ -70,6 +70,9 @@ final class NoteStore {
     private(set) var isLoaded = false
     private(set) var importing = false
     var newNoteTick = 0
+    var quickOpenTick = 0
+    /// Notes that link to a title, by `WikiLink.key` (outside the Trash).
+    private(set) var backlinks: [String: [UUID]] = [:]
     /// Derived: all notes, pinned first then newest. Rebuilt once per batch of changes.
     private(set) var ordered: [Note] = []
     /// Derived: sidebar numbers.
@@ -81,6 +84,8 @@ final class NoteStore {
 
     // Internal state, not observed
     @ObservationIgnored private var attachmentIndex: [String: NoteAttachment] = [:]
+    /// Title key to note, for wiki links. Pinned, then newest, wins when titles repeat.
+    @ObservationIgnored private var titleIndex: [String: UUID] = [:]
     @ObservationIgnored private var lastAttachments: [NoteAttachment] = []
     @ObservationIgnored private var position: [UUID: Int] = [:]
     @ObservationIgnored private var ids: [String: UUID] = [:]
@@ -416,9 +421,13 @@ final class NoteStore {
         var c = SidebarCounts()
         var tagCounts: [String: Int] = [:]
         var folderExact: [String: Int] = [:]
+        var titles: [String: UUID] = [:]
+        var links: [String: [UUID]] = [:]
         for k in keyed {
             let n = k.note
             if n.isTrashed { c.trash += 1; continue }
+            if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
+            for l in n.wikiLinks { links[l, default: []].append(n.id) }
             c.all += 1
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
@@ -437,6 +446,51 @@ final class NoteStore {
         c.tags = tagCounts.map { TagCount(tag: $0.key, count: $0.value) }
             .sorted { $0.tag.localizedStandardCompare($1.tag) == .orderedAscending }
         if c != counts { counts = c }
+        titleIndex = titles
+        if links != backlinks { backlinks = links }
+    }
+
+    // MARK: Wiki links and quick open
+
+    /// The note a `[[Title]]` link points to.
+    func resolve(_ title: String) -> UUID? { titleIndex[WikiLink.key(title)] }
+
+    /// Notes linking to this one, newest first.
+    func linking(to id: UUID) -> [Note] {
+        guard let n = note(id) else { return [] }
+        return (backlinks[n.titleKey] ?? []).filter { $0 != id }.compactMap(note)
+    }
+
+    /// Notes whose titles match `query`: prefix first, then word starts, then anywhere, then letters in order.
+    func titleMatches(_ query: String, limit: Int = 50) -> [Note] {
+        let q = WikiLink.key(query)
+        guard !q.isEmpty else { return Array(ordered.lazy.filter { !$0.isTrashed }.prefix(limit)) }
+        var scored: [(score: Int, index: Int, note: Note)] = []
+        for (i, n) in ordered.enumerated() where !n.isTrashed {
+            if let s = Self.matchScore(n.titleKey, q) { scored.append((s, i, n)) }
+        }
+        scored.sort { $0.score != $1.score ? $0.score < $1.score : $0.index < $1.index }
+        return scored.prefix(limit).map(\.note)
+    }
+
+    /// Lower is better; nil when the letters of `q` don't appear in order in `key`.
+    nonisolated static func matchScore(_ key: String, _ q: String) -> Int? {
+        if key == q { return 0 }
+        if key.hasPrefix(q) { return 1 }
+        if key.contains(" " + q) || key.contains("-" + q) { return 2 }
+        if key.contains(q) { return 3 }
+        var it = key.makeIterator()
+        for ch in q where ch != " " {
+            var found = false
+            while let k = it.next() { if k == ch { found = true; break } }
+            if !found { return nil }
+        }
+        return 4
+    }
+
+    /// Recently opened notes, most recent first.
+    func recentlyOpened(limit: Int = 20) -> [Note] {
+        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed }.prefix(limit).map { $0 }
     }
 
     // MARK: Lookup

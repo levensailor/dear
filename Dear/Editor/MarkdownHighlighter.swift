@@ -61,7 +61,8 @@ enum MarkdownHighlighter {
     private static let italicUnder = re("(?<![_\\w])_(?=\\S)([^_\\n]+?)(?<=\\S)_(?![_\\w])")
     private static let strike = re("~~[^~\\n]+~~")
     private static let inlineCode = re("`[^`\\n]+`")
-    private static let link = re("\\[[^\\]\\n]+\\]\\([^)\\n]+\\)|\\[\\[[^\\]\\n]+\\]\\]")
+    private static let mdLink = re("!?\\[([^\\]\\n]*)\\]\\(([^)\\n]+)\\)")
+    private static let tableSeparator = re("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$")
     private static let url = re("https?://[^\\s)>\\]]+")
     private static let tag = re("(?<![\\w#&/])#[\\p{L}][\\p{L}\\p{N}_\\-/]*")
 
@@ -105,7 +106,7 @@ enum MarkdownHighlighter {
         let full = NSRange(location: 0, length: ns.length)
         let target: NSRange = range.map { r in
             let clamped = NSRange(location: min(r.location, ns.length), length: min(r.length, ns.length - min(r.location, ns.length)))
-            return ns.lineRange(for: clamped)
+            return expandToTables(ns, ns.lineRange(for: clamped))
         } ?? full
         guard target.length > 0 || target.location == 0 else { return }
 
@@ -148,6 +149,7 @@ enum MarkdownHighlighter {
                     let box = m.range(at: 2)
                     let done = (s as NSString).substring(with: box).lowercased().contains("x")
                     storage.addAttribute(.foregroundColor, value: accent, range: NSRange(location: line.location + m.range(at: 1).location, length: m.range(at: 1).length + box.length))
+                    storage.addAttribute(.dearTask, value: done, range: NSRange(location: line.location + box.location, length: box.length))
                     if done {
                         let restStart = line.location + m.range.length
                         let rest = NSRange(location: restStart, length: max(0, NSMaxRange(line) - restStart))
@@ -198,17 +200,118 @@ enum MarkdownHighlighter {
             if hasTilde {
                 each(strike) { r in storage.addAttributes([.strikethroughStyle: NSUnderlineStyle.single.rawValue, .foregroundColor: dim], range: r) }
             }
-            if hasBracket {
-                each(link) { r in storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue], range: r) }
-            }
             if hasColon {
-                each(url) { r in storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue], range: r) }
+                each(url) { r in
+                    let target = URL(string: ns.substring(with: r)).map { LinkTarget.url($0).encoded }
+                    storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue], range: r)
+                    if let target { storage.addAttribute(.dearLink, value: target, range: r) }
+                }
+            }
+            if hasBracket {
+                mdLink.enumerateMatches(in: str, range: line) { m, _, _ in
+                    guard let m else { return }
+                    let dest = LinkTarget.destination(ns.substring(with: m.range(at: 2)))
+                    storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue,
+                                           .dearLink: dest.encoded], range: m.range)
+                }
+                WikiLink.regex.enumerateMatches(in: str, range: line) { m, _, _ in
+                    guard let m else { return }
+                    let r = m.range, name = m.range(at: 1), alias = m.range(at: 2)
+                    let title = ns.substring(with: name).trimmingCharacters(in: .whitespaces)
+                    storage.addAttributes([.foregroundColor: linkC, .dearLink: LinkTarget.wiki(title).encoded], range: r)
+                    // Dim the brackets, and the target when a different text is shown.
+                    let shown = alias.location != NSNotFound ? alias : name
+                    storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: r.location, length: shown.location - r.location))
+                    storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: NSMaxRange(shown), length: NSMaxRange(r) - NSMaxRange(shown)))
+                    storage.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: shown)
+                }
             }
             if hasHash {
                 each(tag) { r in storage.addAttribute(.foregroundColor, value: tagC, range: r) }
             }
         }
+        alignTables(in: target, storage: storage, str: str, ns: ns, dim: dim)
         storage.endEditing()
+    }
+
+    // MARK: Tables
+
+    private static func isTableLine(_ ns: NSString, _ line: NSRange) -> Bool {
+        var i = line.location
+        while i < NSMaxRange(line) {
+            let c = ns.character(at: i)
+            if c == 32 || c == 9 { i += 1; continue }
+            return c == 124   // "|"
+        }
+        return false
+    }
+
+    /// Editing one cell changes every row's alignment, so restyle whole tables.
+    private static func expandToTables(_ ns: NSString, _ lines: NSRange) -> NSRange {
+        var r = lines
+        guard r.length > 0 else { return r }
+        if isTableLine(ns, ns.lineRange(for: NSRange(location: r.location, length: 0))) {
+            while r.location > 0 {
+                let prev = ns.lineRange(for: NSRange(location: r.location - 1, length: 0))
+                guard isTableLine(ns, prev) else { break }
+                r = NSUnionRange(prev, r)
+            }
+        }
+        if NSMaxRange(r) > 0, isTableLine(ns, ns.lineRange(for: NSRange(location: NSMaxRange(r) - 1, length: 0))) {
+            while NSMaxRange(r) < ns.length {
+                let next = ns.lineRange(for: NSRange(location: NSMaxRange(r), length: 0))
+                guard isTableLine(ns, next) else { break }
+                r = NSUnionRange(r, next)
+            }
+        }
+        return r
+    }
+
+    /// Lines up the columns of markdown tables by adding space (kerning) before each pipe. The text never changes.
+    private static func alignTables(in target: NSRange, storage: NSTextStorage, str: String, ns: NSString, dim: PlatformColor) {
+        var block: [NSRange] = []
+        func flush() {
+            defer { block = [] }
+            guard block.count >= 2, tableSeparator.firstMatch(in: str, range: block[1]) != nil else { return }
+            align(block, storage: storage, ns: ns, dim: dim)
+        }
+        ns.enumerateSubstrings(in: target, options: [.byLines, .substringNotRequired]) { _, line, _, _ in
+            if line.length > 0 && isTableLine(ns, line) { block.append(line) } else { flush() }
+        }
+        flush()
+    }
+
+    private static func align(_ rows: [NSRange], storage: NSTextStorage, ns: NSString, dim: PlatformColor) {
+        // Pipe positions per row, skipping escaped pipes.
+        let pipes: [[Int]] = rows.map { line in
+            var out: [Int] = []
+            for i in line.location..<NSMaxRange(line) where ns.character(at: i) == 124 && (i == line.location || ns.character(at: i - 1) != 92) {
+                out.append(i)
+            }
+            return out
+        }
+        let columns = pipes.map { max(0, $0.count - 1) }.max() ?? 0
+        guard columns > 0 else { return }
+        var widths = [CGFloat](repeating: 0, count: columns)
+        var cellWidths: [[CGFloat]] = []
+        for p in pipes {
+            var row: [CGFloat] = []
+            for k in 0..<max(0, p.count - 1) {
+                let cell = NSRange(location: p[k] + 1, length: p[k + 1] - p[k] - 1)
+                let w = cell.length > 0 ? ceil(storage.attributedSubstring(from: cell).size().width) : 0
+                row.append(w)
+                widths[k] = max(widths[k], w)
+            }
+            cellWidths.append(row)
+        }
+        for (r, p) in pipes.enumerated() {
+            for i in p { storage.addAttribute(.foregroundColor, value: dim, range: NSRange(location: i, length: 1)) }
+            for (k, w) in cellWidths[r].enumerated() where widths[k] > w {
+                storage.addAttribute(.kern, value: widths[k] - w, range: NSRange(location: p[k + 1] - 1, length: 1))
+            }
+        }
+        // The separator row is structure, not content.
+        storage.addAttribute(.foregroundColor, value: dim, range: rows[1])
     }
 }
 

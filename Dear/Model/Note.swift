@@ -13,6 +13,10 @@ struct Note: Identifiable, Equatable, Hashable {
     private(set) var snippet = ""
     private(set) var tags: [String] = []
     private(set) var hasOpenTodo = false
+    /// The title as wiki links look it up (`WikiLink.key`).
+    private(set) var titleKey = ""
+    /// Keys of the notes this one links to with `[[Title]]` (outside code).
+    private(set) var wikiLinks: [String] = []
     /// Case-folded body, precomputed so search is a byte scan instead of a locale-aware compare per note.
     private(set) var searchKey = ""
 
@@ -48,6 +52,7 @@ struct Note: Identifiable, Equatable, Hashable {
         }
         let rawTitle = (first ?? "").replacingOccurrences(of: "^#+\\s*", with: "", options: .regularExpression)
         title = rawTitle.isEmpty ? "Untitled" : rawTitle
+        titleKey = WikiLink.key(title)
         let snip = rest.joined(separator: " ").unicodeScalars.filter { !Note.mdChars.contains($0) }
         snippet = String(String.UnicodeScalarView(snip).prefix(140))
 
@@ -59,6 +64,15 @@ struct Note: Identifiable, Equatable, Hashable {
             if let m, m.numberOfRanges > 1 { found.insert(stripped.substring(with: m.range(at: 1))) }
         }
         tags = found.sorted()
+        if stripped.range(of: "[[").location != NSNotFound {
+            var links: [String] = []
+            WikiLink.regex.enumerateMatches(in: stripped as String, range: NSRange(location: 0, length: stripped.length)) { m, _, _ in
+                if let m { links.append(WikiLink.key(stripped.substring(with: m.range(at: 1)))) }
+            }
+            wikiLinks = Array(Set(links)).sorted()
+        } else {
+            wikiLinks = []
+        }
         hasOpenTodo = Note.todoRE.firstMatch(in: body, range: full) != nil
         searchKey = Note.fold(body)
     }
