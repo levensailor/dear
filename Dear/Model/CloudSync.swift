@@ -21,6 +21,7 @@ final class CloudSync: CKSyncEngineDelegate {
         var digests: [String: String] = [:]
         /// Per note: hash of the text last agreed with the server (sent or received), to tell real conflicts apart.
         var bodyBase: [String: String] = [:]
+        var restoredHistoricalNotes = false
 
         init() {}
 
@@ -31,6 +32,7 @@ final class CloudSync: CKSyncEngineDelegate {
             systemFields = (try? c.decodeIfPresent([String: Data].self, forKey: .systemFields)) ?? [:]
             digests = (try? c.decodeIfPresent([String: String].self, forKey: .digests)) ?? [:]
             bodyBase = (try? c.decodeIfPresent([String: String].self, forKey: .bodyBase)) ?? [:]
+            restoredHistoricalNotes = (try? c.decodeIfPresent(Bool.self, forKey: .restoredHistoricalNotes)) ?? false
         }
     }
 
@@ -62,6 +64,11 @@ final class CloudSync: CKSyncEngineDelegate {
     private static let schemaRetry: TimeInterval = 15 * 60
     /// True while the status line shows an error, so the next clean send can clear it.
     private var showingError = false
+    private var fetchTask: Task<Void, Never>?
+    #if os(iOS)
+    private var restoringHistory = false
+    private var deletedDuringRestore: Set<CKRecord.ID> = []
+    #endif
 
     init(store: NoteStore) {
         self.store = store
@@ -94,6 +101,9 @@ final class CloudSync: CKSyncEngineDelegate {
 
     func noteDeleted(_ id: UUID) {
         let name = id.uuidString
+        #if os(iOS)
+        if restoringHistory { deletedDuringRestore.insert(recordID(name)) }
+        #endif
         p.systemFields[name] = nil
         p.digests[name] = nil
         p.bodyBase[name] = nil
@@ -129,8 +139,61 @@ final class CloudSync: CKSyncEngineDelegate {
     }
 
     func fetch() {
-        Task { try? await engine.fetchChanges() }
+        guard store?.isLoaded == true, fetchTask == nil else { return }
+        fetchTask = Task { [weak self] in
+            guard let self else { return }
+            defer { fetchTask = nil }
+            do {
+                try await engine.fetchChanges()
+                #if os(iOS)
+                try Task.checkCancellation()
+                if !p.restoredHistoricalNotes { try await restoreHistoricalNotes() }
+                #endif
+            } catch let error as CKError {
+                switch error.code {
+                case .zoneNotFound, .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .requestRateLimited, .notAuthenticated:
+                    break // Startup or a transient failure; the next fetch retries.
+                default: report(error)
+                }
+            } catch is CancellationError {
+                // The iCloud account changed while a fetch was running.
+            } catch {
+                Self.log.error("CloudKit fetch failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
     }
+
+    #if os(iOS)
+    /// An existing sync cursor only returns newer changes. Read the zone from the beginning once,
+    /// without replacing the engine's cursor, queued writes, or conflict metadata for local notes.
+    private func restoreHistoricalNotes() async throws {
+        restoringHistory = true
+        defer { restoringHistory = false; deletedDuringRestore.removeAll() }
+        var token: CKServerChangeToken?
+        while true {
+            let page = try await container.privateCloudDatabase.recordZoneChanges(
+                inZoneWith: zoneID, since: token, desiredKeys: ["path", "body", "modified", "pinned"], resultsLimit: 100)
+            try Task.checkCancellation()
+            guard let store else { return }
+            deletedDuringRestore.formUnion(page.deletions.map(\.recordID))
+            let pendingDeletes = Set(engine.state.pendingRecordZoneChanges.compactMap { change -> CKRecord.ID? in
+                if case .deleteRecord(let id) = change { return id }
+                return nil
+            })
+            for (recordID, result) in page.modificationResultsByID {
+                guard let id = UUID(uuidString: recordID.recordName), store.note(id) == nil,
+                      !pendingDeletes.contains(recordID), !deletedDuringRestore.contains(recordID) else { continue }
+                let record = try result.get().record
+                if record.recordType == Self.recordType { applyRemote(record) }
+            }
+            if !page.moreComing { break }
+            token = page.changeToken
+        }
+        p.restoredHistoricalNotes = true
+        store?.flushIDs()
+        persistNow(wait: true)
+    }
+    #endif
 
     // MARK: CKSyncEngineDelegate
 
@@ -140,6 +203,7 @@ final class CloudSync: CKSyncEngineDelegate {
             p.engine = e.stateSerialization
             save()
         case .accountChange(let e):
+            fetchTask?.cancel()
             switch e.changeType {
             case .signIn:
                 reuploadAll()
@@ -158,6 +222,9 @@ final class CloudSync: CKSyncEngineDelegate {
         case .fetchedRecordZoneChanges(let e):
             for m in e.modifications { applyRemote(m.record) }
             for d in e.deletions {
+                #if os(iOS)
+                if restoringHistory { deletedDuringRestore.insert(d.recordID) }
+                #endif
                 let name = d.recordID.recordName
                 p.systemFields[name] = nil
                 p.digests[name] = nil

@@ -73,7 +73,12 @@ struct DearApp: App {
         .defaultSize(width: 1200, height: 760)
         #endif
         .onChange(of: phase) { _, p in
-            if p != .active { store.flushAll() } else { store.reload() }
+            if p != .active {
+                store.flushAll()
+            } else {
+                store.reload()
+                store.refreshSync()
+            }
         }
         .commands {
             CommandGroup(replacing: .newItem) {

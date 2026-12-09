@@ -135,11 +135,6 @@ final class NoteStore {
         rootURL = root
         loadIDs()
         loadOpened()
-        if CloudSync.isEntitled {
-            sync = CloudSync(store: self)
-        } else {
-            syncStatus = "Local only: this build is not signed for iCloud"
-        }
         reload(firstRun: true)
         #if os(macOS)
         // Rescan only when files change on disk (other editors), instead of polling the whole tree every 5 s.
@@ -450,11 +445,22 @@ final class NoteStore {
         if fl != folders { folders = fl }
         if s.pinned != pinned { pinned = s.pinned; scheduleDerived() }
         setAttachments(s.attachments)
-        if !isLoaded {
+        let initialLoad = !isLoaded
+        if initialLoad {
             isLoaded = true
             history.pruneOrphans(keeping: Set(out.map(\.id)))
+            // Match incoming records to the on-disk note IDs before CloudKit starts delivering changes.
+            if CloudSync.isEntitled {
+                sync = CloudSync(store: self)
+            } else {
+                syncStatus = "Local only: this build is not signed for iCloud"
+            }
         }
         for n in changed { sync?.noteChanged(n, pinned: s.pinned.contains(n.path)) }
+        if initialLoad {
+            resyncAttachments()
+            sync?.fetch()
+        }
         if firstRun && out.isEmpty && folders.isEmpty { createWelcome() }
     }
 
@@ -684,8 +690,12 @@ final class NoteStore {
         for id in Array(Set(pendingWrites.keys).union(drafts.keys)) { flush(id) }
         for id in edited { history.record(id, body: currentBody(id), force: true) }
         edited.removeAll()
-        if idsSaveScheduled { idsSaveScheduled = false; writeIDs() }
+        flushIDs()
         sync?.persistNow(wait: true)
+    }
+
+    func flushIDs() {
+        if idsSaveScheduled { idsSaveScheduled = false; writeIDs() }
     }
 
     private func append(_ note: Note) {
