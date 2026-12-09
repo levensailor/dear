@@ -6,22 +6,43 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await page.goto('/');
   await expect(page.locator('.brand img')).toBeVisible();
   await page.getByRole('button', { name: 'Explore a sample library' }).click();
-  await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Field Notes' })).toBeVisible();
-  const task = page.getByRole('checkbox', { name: 'Task' }).nth(1);
+  const toggle = page.getByRole('button', { name: 'Render Markdown', exact: true });
+  const editor = page.getByRole('textbox', { name: 'Markdown source' });
+  const rendered = page.getByRole('textbox', { name: 'Rendered note' });
+  await expect(editor).toHaveValue(/^# Field Notes/);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(rendered.getByRole('heading', { name: 'Field Notes' })).toBeVisible();
+  // Tick a task and type into the rendered note; the Markdown source follows live.
+  const task = rendered.getByRole('checkbox', { name: 'Task' }).nth(1);
   await task.click();
   await expect(task).toBeChecked();
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
-  const editor = page.getByRole('textbox', { name: 'Markdown source' });
+  await rendered.getByRole('heading', { name: 'Field Notes' }).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' today');
+  await expect(rendered.getByRole('heading', { name: 'Field Notes today' })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+Shift+p');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  const value = await editor.inputValue();
+  expect(value).toMatch(/^# Field Notes today\n/);
+  expect(value).toContain('- [x] Mark the footbridge on the map');
+  // Untouched blocks keep their exact Markdown, including the wiki link and tag.
+  expect(value).toContain('See [[Reading List]] for the book about river birds.\n\n#outside/walks');
   await editor.fill('# In this tab only\n\n![remote](https://example.com/tracker.png)\n\n<button>raw</button>\n\nword');
   await editor.evaluate(element => { const input = element as HTMLTextAreaElement; input.setSelectionRange(input.value.length, input.value.length); });
   await page.getByRole('button', { name: 'Bold', exact: true }).click();
   await expect(editor).toHaveValue(/\*\*word\*\*$/);
   await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/deer.svg');
-  await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'In this tab only' })).toBeVisible();
-  await expect(page.getByText('[Image: remote]')).toBeVisible();
+  await toggle.click();
+  await expect(rendered.getByRole('heading', { name: 'In this tab only' })).toBeVisible();
+  await expect(rendered.getByText('[Image: remote]')).toBeVisible();
+  await expect(page.locator('img[src*="example.com"]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'raw', exact: true })).toHaveCount(0);
+  // Bold in rendered mode writes Markdown, and the image is kept verbatim.
+  await rendered.getByText('word').dblclick();
+  await page.getByRole('button', { name: 'Bold', exact: true }).click();
+  await toggle.click();
+  await expect(editor).toHaveValue('# In this tab only\n\n![remote](https://example.com/tracker.png)\n\n<button>raw</button>\n\nword');
   await page.getByRole('button', { name: 'Library', exact: true }).click();
   const navigation = page.getByRole('navigation', { name: 'Note collections' });
   for (const label of ['All notes', 'Pinned', 'To do', 'Trash', 'Personal', 'books']) {

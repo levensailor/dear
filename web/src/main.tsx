@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance } from './cloud.ts';
 import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
-import { formatMarkdown, toggleTask, type Format } from './format.ts';
+import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
+import { formatMarkdown, type Format } from './format.ts';
 import { conflictCopy, isTrashed, matchesNote, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
 import './style.css';
 
@@ -41,7 +40,10 @@ function App() {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
-  const [source, setSource] = useState(true);
+  const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') === '1');
+  const renderedEditor = useRef<RenderedHandle>(null);
+  const toggleRendered = () => setRendered(value => { localStorage.setItem('dear.renderMarkdown', value ? '0' : '1'); return !value; });
+  const toggleShortcut = useRef(toggleRendered);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [appearance, setAppearance] = useState(defaults);
   const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
@@ -57,6 +59,7 @@ function App() {
   // Version each draft started from, so a refresh that pulls a newer copy cannot be silently overwritten.
   const draftBase = useRef<Record<string, { tag?: string; body: string }>>({});
   const saveShortcut = useRef<() => void>(() => {});
+  const formatShortcut = useRef<(action: Format) => void>(() => {});
   const pendingAppearance = useRef<Appearance | undefined>(undefined);
 
   useEffect(() => {
@@ -218,6 +221,10 @@ function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); setPage('library'); requestAnimationFrame(() => search.current?.focus());
       }
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'p') { event.preventDefault(); toggleShortcut.current(); }
+      if ((event.metaKey || event.ctrlKey) && !event.shiftKey && ['b', 'i'].includes(event.key.toLowerCase()) && (event.target as Element).closest?.('textarea, .rendered-editor')) {
+        event.preventDefault(); formatShortcut.current(event.key.toLowerCase() === 'b' ? 'bold' : 'italic');
+      }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); saveShortcut.current(); }
     };
     window.addEventListener('keydown', shortcut);
@@ -319,12 +326,14 @@ function App() {
     return () => clearTimeout(timer);
   });
   const format = (action: Format) => {
+    if (rendered) { renderedEditor.current?.perform(action); return; }
     const input = editor.current;
     if (!input) return;
     const edit = formatMarkdown(input.value, input.selectionStart, input.selectionEnd, action);
     editDraft(edit.text);
     requestAnimationFrame(() => { if (editor.current === input) { input.focus(); input.setSelectionRange(edit.start, edit.end); } });
   };
+  formatShortcut.current = format;
   saveShortcut.current = () => Object.keys(draftsRef.current).forEach(id => void flush(id));
   const createNote = async () => {
     if (demo || !persist.current) return;
@@ -335,9 +344,9 @@ function App() {
     try {
       await persist.current(note, '');
       if (filter === 'trash' || filter === 'pinned' || filter === 'tasks' || filter.startsWith('tag:')) setFilter('all');
-      setQuery(''); setSource(true); open(note.id);
+      setQuery(''); open(note.id);
       setStatus('Note created in iCloud');
-      requestAnimationFrame(() => editor.current?.focus());
+      requestAnimationFrame(() => (editor.current ?? renderedEditor.current)?.focus());
     } catch { setStatus('Could not create the note in iCloud. Try again.'); }
     finally { setSaving(false); }
   };
@@ -384,41 +393,19 @@ function App() {
         <div id="apple-sign-in-button" /><button onClick={enterDemo}>Explore a sample library</button>
       </section>
       {active && current && <article>
-        <div className="document-tools"><span>{current.path}</span>{!demo && <small aria-live="polite">{saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}<button aria-pressed={!source} onClick={() => setSource(!source)}>{source ? 'Preview' : 'Edit'}</button><button onClick={download}>Download .md</button></div>
-        {source ? <>
-          {demo && <p className="draft-status">Sample draft · edits stay in this tab</p>}
-          <div className="format-toolbar" role="group" aria-label="Markdown formatting">
-            <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
-              <option value="" disabled>Heading</option><option value="0">Body text</option>
-              {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
-            </select>
-            {([['Bold', 'bold'], ['Italic', 'italic'], ['Code', 'code'], ['Quote', 'quote'], ['Checklist', 'checklist'], ['Table', 'table']] as const).map(([label, action]) =>
-              <button key={action} type="button" onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
-          </div>
-          <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} onChange={event => editDraft(event.target.value)} onKeyDown={event => {
-            if ((event.metaKey || event.ctrlKey) && ['b', 'i'].includes(event.key.toLowerCase())) {
-              event.preventDefault(); format(event.key.toLowerCase() === 'b' ? 'bold' : 'italic');
-            }
-          }} />
-        </> : <div className="markdown-body" title="Double-click to edit" onDoubleClick={event => {
-          if ((event.target as Element).closest('a, button')) return;
-          setSource(true); requestAnimationFrame(() => editor.current?.focus());
-        }}>
-          
-          <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
-            img: ({ alt }) => <span>[Image: {alt || 'attachment'}]</span>,
-            a: ({ href, children }) => href && /^(https?:|mailto:)/i.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
-            li: ({ node, children, ...props }) => {
-              const offset = node?.position?.start.offset;
-              const updated = offset === undefined ? body : toggleTask(body, offset);
-              return <li {...props} onClick={event => {
-                const task = (event.target as Element).closest('button[data-task]');
-                if (updated !== body && task?.closest('li') === event.currentTarget) editDraft(updated);
-              }}>{children}</li>;
-            },
-            input: ({ type, checked }) => type === 'checkbox' ?
-              <button type="button" role="checkbox" aria-checked={!!checked} aria-label="Task" className="task-box" data-task="">{checked ? '✓' : ''}</button> : null,
-          }}>{body}</Markdown></div>}
+        <div className="document-tools"><span>{current.path}</span>{!demo && <small aria-live="polite">{saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}<button aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>Render Markdown</button><button onClick={download}>Download .md</button></div>
+        {demo && <p className="draft-status">Sample draft · edits stay in this tab</p>}
+        <div className="format-toolbar" role="group" aria-label="Markdown formatting">
+          <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
+            <option value="" disabled>Heading</option><option value="0">Body text</option>
+            {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
+          </select>
+          {([['Bold', 'bold'], ['Italic', 'italic'], ['Code', 'code'], ['Quote', 'quote'], ['Checklist', 'checklist'], ['Table', 'table']] as const).map(([label, action]) =>
+            <button key={action} type="button" onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
+        </div>
+        {rendered
+          ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
+          : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} onChange={event => editDraft(event.target.value)} />}
         {current.links.length > 0 && <div className="related"><h2>Wiki links</h2>{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
           const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));
           return note ? <button key={target} onClick={() => open(note.id)}>{target}</button> : <span key={target}>{target} (not found)</span>;

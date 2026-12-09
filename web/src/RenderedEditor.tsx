@@ -1,0 +1,252 @@
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import type { Format } from './format.ts';
+
+// Editable rendered Markdown, ported from the Mac app's RenderedEditing.swift. Each top-level block remembers the exact
+// source it came from, so blocks you don't touch are written back byte for byte and only edited blocks are re-serialised.
+
+type Root = { children: { type: string; position?: { start: { offset?: number }; end: { offset?: number } }; properties?: Record<string, unknown> }[] };
+const annotate = () => (tree: Root) => {
+  for (const node of tree.children) {
+    const start = node.position?.start.offset, end = node.position?.end.offset;
+    if (node.type === 'element' && start !== undefined && end !== undefined) node.properties = { ...node.properties, dataStart: start, dataEnd: end };
+  }
+};
+const safeLink = (href = '') => /^(https?:|mailto:)/i.test(href);
+
+export function renderHTML(markdown: string): string {
+  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml components={{
+    // Pictures never load (no tracking); the chip keeps the original Markdown so edits around it don't lose it.
+    img: ({ alt, src }) => <span className="image-chip" contentEditable={false} data-markdown={`![${(alt ?? '').replace(/[\\[\]]/g, '\\$&')}](${src ?? ''})`}>[Image: {alt || 'attachment'}]</span>,
+    a: ({ href, children }) => <a href={safeLink(href) ? href : undefined} data-destination={href}>{children}</a>,
+    input: ({ type, checked }) => type === 'checkbox' ? <input type="checkbox" aria-label="Task" defaultChecked={!!checked} /> : null,
+  }}>{markdown}</Markdown>);
+}
+
+const tag = (node: Node) => (node as Element).localName ?? '';
+const kids = (node: Node) => Array.from(node.childNodes);
+const unescapeWiki = (text: string) => text.replace(/\\\[\\\[(.*?)\\\]\\\]/g, (_, inner: string) => `[[${inner.replace(/\\([\\*_`~[\]<>])/g, '$1')}]]`);
+const literal = (text: string) => unescapeWiki(text.replace(/\u00a0/g, ' ').replace(/[\\*_`~[\]<>]/g, '\\$&'));
+const plain = (text: string) => text.replace(/\u00a0/g, ' ');
+const escapeLabel = (text: string) => text.replace(/[\\[\]]/g, '\\$&');
+const protectLine = (line: string) => line.replace(/^(\s*)(#{1,6}\s|[-+>](?:\s|$)|\|)/, '$1\\$2')
+  .replace(/^(\s*\d{1,9})([.)])(?=\s)/, '$1\\$2').replace(/^(\s*)(-(?:\s*-){2,}\s*)$/, '$1\\$2');
+const marks = (marker: string, text: string) => text.replace(/\S(?:.*\S)?/g, part => marker + part + marker);
+const blockTags = /^(p|div|h[1-6]|pre|hr|blockquote|ul|ol|table)$/;
+
+function inlineNodes(nodes: Node[]): string {
+  const end = tag(nodes.at(-1) ?? document.createTextNode('')) === 'br' ? -1 : nodes.length;   // caret placeholder
+  return nodes.slice(0, end).map(inline).join('');
+}
+
+function inline(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return literal((node as Text).data);
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const element = node as HTMLElement, name = tag(node), text = () => inlineNodes(kids(node));
+  if (element.dataset.markdown) return element.dataset.markdown;
+  if (name === 'br') return '\n';
+  if (name === 'strong' || name === 'b') return marks('**', text());
+  if (name === 'em' || name === 'i') return marks('*', text());
+  if (name === 'del' || name === 's' || name === 'strike') return marks('~~', text());
+  if (name === 'code') {
+    const value = plain(element.textContent ?? '');
+    const ticks = '`'.repeat(1 + Math.max(0, ...Array.from(value.matchAll(/`+/g), m => m[0].length)));
+    return value ? ticks + (value.startsWith('`') || value.endsWith('`') ? ` ${value} ` : value) + ticks : '';
+  }
+  if (name === 'a') {
+    const label = plain(element.textContent ?? ''), dest = element.dataset.destination;
+    if (!dest) return text();
+    return label === dest ? dest : `[${text()}](${dest})`;
+  }
+  if (name === 'input') return '';
+  if (name === 'span') {
+    let value = text();
+    if (/^(bold|[6-9]00)$/.test(element.style.fontWeight)) value = marks('**', value);
+    if (element.style.fontStyle === 'italic') value = marks('*', value);
+    if (element.style.textDecorationLine.includes('line-through')) value = marks('~~', value);
+    return value;
+  }
+  return text();
+}
+
+const paragraph = (nodes: Node[]) => inlineNodes(nodes).split('\n').map(protectLine).join('\n');
+
+function block(node: HTMLElement, depth = 0): string {
+  const name = tag(node);
+  if (/^h[1-6]$/.test(name)) {
+    const value = inlineNodes(kids(node)).replace(/\s+(#+)\s*$/, part => part.replace(/#/g, '\\#'));
+    return value ? '#'.repeat(Number(name[1])) + ' ' + value : '';
+  }
+  if (name === 'pre') {
+    const lang = node.firstElementChild?.className.match(/language-([\w+#.-]+)/)?.[1] ?? '';
+    const value = plain(node.innerText).replace(/\n$/, '');
+    const fence = '`'.repeat(1 + Math.max(2, ...Array.from(value.matchAll(/`+/g), m => m[0].length)));
+    return `${fence}${lang}\n${value}\n${fence}`;
+  }
+  if (name === 'hr') return '---';
+  if (name === 'blockquote') return flow(kids(node)).split('\n').map(line => line ? '> ' + line : '>').join('\n');
+  if (name === 'ul' || name === 'ol') {
+    return Array.from(node.children).filter(li => tag(li) === 'li').map((li, index) => {
+      const nodes = kids(li);
+      const nested = nodes.filter(n => ['ul', 'ol'].includes(tag(n))) as HTMLElement[];
+      const rest = nodes.filter(n => !nested.includes(n as HTMLElement));
+      const task = li.querySelector<HTMLInputElement>(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+      const marker = name === 'ol' ? `${(node as HTMLOListElement).start + index}. ` : '- ';
+      const indent = '  '.repeat(depth);
+      const value = flow(rest).trim().split('\n').join('\n' + indent + '  ');
+      if (!value && !task && !nested.length) return '';
+      return indent + marker + (task ? (task.checked ? '[x] ' : '[ ] ') : '') + value + nested.map(list => '\n' + block(list, depth + 1)).join('');
+    }).filter(Boolean).join('\n');
+  }
+  if (name === 'table') {
+    const rows = Array.from((node as HTMLTableElement).rows);
+    if (!rows.length) return '';
+    const align = Array.from(rows[0].cells, cell => ({ left: ':---', center: ':---:', right: '---:' } as Record<string, string>)[cell.style.textAlign] ?? '---');
+    const row = (values: string[]) => '| ' + values.join(' | ') + ' |';
+    const values = (r: HTMLTableRowElement) => Array.from(r.cells, cell => inlineNodes(kids(cell)).replace(/\n/g, ' ').replace(/\|/g, '\\|'));
+    return [row(values(rows[0])), row(align), ...rows.slice(1).map(r => row(values(r)))].join('\n');
+  }
+  return flow(kids(node));
+}
+
+type Original = { html: string; source: string; before: string };
+function flow(nodes: Node[], originals?: Map<string, Original>): string {
+  const parts: { text: string; original?: Original; unchanged?: boolean }[] = [];
+  let run: Node[] = [];
+  const flushRun = () => { if (run.length) parts.push({ text: paragraph(run) }); run = []; };
+  for (const node of nodes) {
+    if (!blockTags.test(tag(node))) { run.push(node); continue; }
+    // Ignore the renderer's structural whitespace, not the user's inline spaces.
+    if (run.every(n => n.nodeType === Node.TEXT_NODE && /^\s*$/.test((n as Text).data))) run = [];
+    flushRun();
+    const element = node as HTMLElement;
+    const original = originals?.get(element.dataset.start ?? '');
+    const unchanged = !!original && original.html === element.outerHTML;
+    parts.push({ text: unchanged ? original!.source : block(element), original, unchanged });
+  }
+  if (run.every(n => n.nodeType === Node.TEXT_NODE && /^\s*$/.test((n as Text).data))) run = [];
+  flushRun();
+  const used = new Set<Original>();
+  return parts.filter(part => part.text !== '').map(({ text, original, unchanged }, i, kept) => {
+    // Return can clone a block's attributes onto the new half; only the first keeps the original spacing.
+    const before = original && !used.has(original) ? original.before : null;
+    if (original) used.add(original);
+    if (!i) return (before ?? '') + text;
+    return (before && (before !== '\n' || unchanged && kept[i - 1].unchanged) ? before : '\n\n') + text;
+  }).join('');
+}
+
+const escapeHTML = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+
+export type RenderedHandle = { perform(action: Format): void; focus(): void };
+
+export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChange(text: string): void }>(function RenderedEditor({ body, onChange }, ref) {
+  const doc = useRef<HTMLDivElement>(null);
+  const state = useRef({ last: '', originals: new Map<string, Original>(), trailing: '', composing: false, onChange });
+  state.current.onChange = onChange;
+
+  const source = () => {
+    const s = state.current;
+    return flow(kids(doc.current!), s.originals) + s.trailing;
+  };
+  const commit = () => {
+    const s = state.current;
+    if (s.composing || !doc.current) return;
+    const text = source();
+    if (text === s.last) return;
+    s.last = text;
+    s.onChange(text);
+  };
+
+  // Re-render only when the text changed somewhere else (source mode, another device), never for our own edits.
+  useLayoutEffect(() => {
+    const s = state.current, root = doc.current!;
+    if (body === s.last && root.childNodes.length) return;
+    root.innerHTML = renderHTML(body);
+    s.originals = new Map();
+    let end = 0;
+    for (const element of Array.from(root.children) as HTMLElement[]) {
+      const start = Number(element.dataset.start), stop = Number(element.dataset.end);
+      if (!Number.isFinite(start) || !Number.isFinite(stop)) continue;
+      s.originals.set(String(start), { html: element.outerHTML, source: body.slice(start, stop), before: body.slice(end, start) });
+      end = stop;
+    }
+    s.trailing = body.slice(end);
+    s.last = body;
+  }, [body]);
+
+  useEffect(() => {
+    const root = doc.current!;
+    const s = state.current;
+    const onInput = (event: Event) => { if (!(event as InputEvent).isComposing) commit(); };
+    const onStart = () => { s.composing = true; };
+    const onEnd = () => { s.composing = false; commit(); };
+    const onPaste = (event: ClipboardEvent) => {   // never insert HTML or remote images from the clipboard
+      event.preventDefault();
+      const text = event.clipboardData?.getData('text/plain');
+      if (text) document.execCommand('insertText', false, text);
+    };
+    const onDrop = (event: DragEvent) => { if (Array.from(event.dataTransfer?.types ?? []).some(t => t !== 'text/plain')) event.preventDefault(); };
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement;
+      if (target instanceof HTMLInputElement && target.type === 'checkbox') {
+        // Reflect the state in the attribute so the block counts as edited.
+        requestAnimationFrame(() => { target.toggleAttribute('checked', target.checked); commit(); });
+        return;
+      }
+      const link = target.closest('a');
+      if (!link) return;
+      event.preventDefault();
+      if ((event.metaKey || event.ctrlKey) && link.getAttribute('href')) window.open(link.getAttribute('href')!, '_blank', 'noopener,noreferrer');
+    };
+    root.addEventListener('input', onInput);
+    root.addEventListener('compositionstart', onStart);
+    root.addEventListener('compositionend', onEnd);
+    root.addEventListener('paste', onPaste);
+    root.addEventListener('drop', onDrop);
+    root.addEventListener('click', onClick);
+    document.execCommand('defaultParagraphSeparator', false, 'p');
+    return () => {
+      root.removeEventListener('input', onInput);
+      root.removeEventListener('compositionstart', onStart);
+      root.removeEventListener('compositionend', onEnd);
+      root.removeEventListener('paste', onPaste);
+      root.removeEventListener('drop', onDrop);
+      root.removeEventListener('click', onClick);
+    };
+  }, []);
+
+  useImperativeHandle(ref, () => ({
+    focus: () => doc.current?.focus(),
+    perform(action) {
+      const root = doc.current!;
+      root.focus();
+      const selection = getSelection()!;
+      if (!root.contains(selection.anchorNode)) selection.collapse(root, 0);
+      const within = (selector: string) => selection.anchorNode?.parentElement?.closest(selector);
+      if (action === 'bold' || action === 'italic') document.execCommand(action);
+      else if (/^[0-6]$/.test(action)) document.execCommand('formatBlock', false, action === '0' ? 'p' : `h${action}`);
+      else if (action === 'quote') document.execCommand('formatBlock', false, within('blockquote') ? 'p' : 'blockquote');
+      else if (action === 'code') document.execCommand('insertHTML', false, `<code>${escapeHTML(selection.toString() || 'code')}</code>`);
+      else if (action === 'table') document.execCommand('insertHTML', false, '<table><thead><tr><th>Column 1</th><th>Column 2</th></tr></thead><tbody><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>');
+      else if (action === 'checklist') {
+        if (!within('li')) {
+          if (within('h1,h2,h3,h4,h5,h6,pre')) document.execCommand('formatBlock', false, 'p');
+          document.execCommand('insertUnorderedList');
+        }
+        const item = within('li');
+        if (item && !item.querySelector(':scope > input')) {
+          const caret = selection.getRangeAt(0).cloneRange();
+          selection.collapse(item, 0);
+          document.execCommand('insertHTML', false, '<input type="checkbox" aria-label="Task"> ');
+          selection.removeAllRanges(); selection.addRange(caret);
+        }
+      }
+      commit();
+    },
+  }), []);
+
+  return <div ref={doc} className="markdown-body rendered-editor" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Rendered note" spellCheck />;
+});

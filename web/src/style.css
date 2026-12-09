@@ -103,3 +103,8 @@ textarea { font-size: var(--editor-size); line-height: calc(1.3em + var(--editor
 .appearance-panel summary { cursor: pointer; }
 .appearance-panel label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .3rem 0; }
 .appearance-panel input { accent-color: var(--dear-accent); max-width: 100%; }
+.rendered-editor { min-height: 55vh; margin-top: 1rem; outline: none; caret-color: var(--dear-accent); }
+.rendered-editor:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--dear-accent) 30%, transparent); border-radius: 4px; }
+.rendered-editor li:has(> input[type=checkbox]), .rendered-editor li:has(> p > input[type=checkbox]) { list-style: none; margin-left: -1.3em; }
+.rendered-editor input[type=checkbox] { accent-color: var(--dear-accent); margin-right: .4em; }
+.rendered-editor .image-chip { color: var(--muted); }
