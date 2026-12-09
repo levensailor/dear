@@ -20,6 +20,7 @@ None of the planned milestones needs a CloudKit schema change.
 |---|---|---|
 | v0.7 | Structure | YAML frontmatter; folder templates (Recipes, House Projects); Prompts with one-tap copy and `{{variables}}`; scheduler with recurring tasks, reminders and a Due list (Home Maintenance) |
 | v0.8 | Storage | Choose where notes live on the Mac |
+| staged | Dear Web | Validate existing notes via Apple CloudKit sign-in; deploy read-only beta on Vercel, then add write sync, attachments, rendered editing, imports, and browser equivalents for integrations and Vault |
 | blocked | Work | Read-only pull of projects and notes from the internal projects site. Needs its API: base URL, auth (token or Vercel bypass header), endpoints, content format |
 
 ## Later
@@ -34,4 +35,4 @@ Ordered by how many competitors have it and how well it fits the positioning.
 7. **Note health:** a view of stale, duplicate, empty, untagged and broken-link notes, reversible actions with a log, a weekly resurfacing digest.
 8. **If asked for:** Mermaid and LaTeX, Safari web clipper, drawing, audio with transcripts, OCR search, publishing and share links, shared notes.
 
-**Not planned:** graph view, Notion-style databases, real-time collaboration, a web app.
+**Not planned:** graph view, Notion-style databases, real-time collaboration.

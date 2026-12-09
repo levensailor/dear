@@ -26,6 +26,16 @@ Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflow
 
 Docs: [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md). Icon source: `tools/deer-icon.svg`, render with `tools/render-icons.swift`.
 
+## Dear Web
+
+Run `npm ci`, `npm test`, and `npm run dev` from `web/`. With no CloudKit configuration, the site offers a sample library. The first beta reads Production notes when deployed on `https://dearnotes.app` with CloudKit configured. It does not write to iCloud or fetch attachments yet.
+
+1. In Vercel, import `levensailor/dear` with root directory `web`, framework Vite, and production branch `main`.
+2. First deploy to a stable staging hostname with a Development CloudKit API token restricted to that exact origin. Set `VITE_CLOUDKIT_API_TOKEN`, `VITE_CLOUDKIT_ENVIRONMENT=development`, and optionally `VITE_CLOUDKIT_CONTAINER` for a test container. Leave ordinary preview deployments unconfigured. Verify a real Apple Account can read a known older note in the `Notes` zone and sign out. Do not use an Apple OAuth key, a server-to-server key, or a user's web auth token here.
+3. Once validated, attach `dearnotes.app` to the Vercel project and verify ownership and TLS. Configure a separate Production CloudKit API token restricted to `https://dearnotes.app` and set `VITE_CLOUDKIT_ENVIRONMENT=production` only in Vercel's Production environment. Use Apple CloudKit JS's default sign-in flow. Validate with a disposable Apple Account before sharing the beta.
+
+The browser contacts Apple directly; no note content is stored by Vercel. Google OAuth and Sign in with Apple identity tokens do not authorize the user's private CloudKit database.
+
 ## Releases
 Every push to `main` builds on the self-hosted `dear-mac` runner. The workflow increments the latest `vMAJOR.MINOR.PATCH` tag's patch number, tags the pushed commit after the build succeeds, and publishes `Dear-<version>.dmg` on GitHub. To choose a version explicitly, push a new version tag. To build `main` again without pushing, run `gh workflow run release.yml --ref main`. Run `scripts/build-dmg.sh` for a local build without publishing.
 

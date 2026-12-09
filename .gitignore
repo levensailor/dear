@@ -3,3 +3,9 @@ build/
 DerivedData/
 .DS_Store
 Vendor/
+/web/node_modules/
+/web/dist/
+/web/.vercel/
+/web/test-results/
+/web/.env*
+!/web/.env.example
