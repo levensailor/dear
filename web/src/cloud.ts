@@ -6,7 +6,7 @@ type Zone = { records?: RecordData[]; errors?: unknown[]; moreComing?: boolean; 
 type Changes = { zones?: Zone[]; hasErrors?: boolean; errors?: unknown[] };
 type Records = { records?: RecordData[]; errors?: unknown[]; hasErrors?: boolean };
 export type Database = { fetchRecordZoneChanges(options: { zoneID: { zoneName: string }; syncToken?: string; desiredRecordTypes: string[] }[]): Promise<Changes> };
-type PrivateDatabase = Database & { fetchRecords(ids: string): Promise<Records>; saveRecords(record: RecordData): Promise<Records> };
+export type PrivateDatabase = Database & { fetchRecords(ids: string): Promise<Records>; saveRecords(record: RecordData, options?: { zoneID: { zoneName: string } }): Promise<Records> };
 type Identity = { userRecordName?: string };
 type Container = {
   privateCloudDatabase: PrivateDatabase;
@@ -49,6 +49,19 @@ export async function saveAppearance(database: PrivateDatabase, value: Appearanc
     ...(tag ? { recordChangeTag: tag } : {}), fields: { payload: { value: payload } } }));
 }
 
+// Saves on top of the version the user edited; a newer server copy fails with CONFLICT instead of being overwritten.
+export async function saveNote(database: PrivateDatabase, note: Note, body: string, modified = Date.now()): Promise<Note> {
+  const result = await database.saveRecords({ recordName: note.id, recordType: 'Note', ...(note.changeTag ? { recordChangeTag: note.changeTag } : {}),
+    fields: { path: { value: note.path }, body: { value: body }, modified: { value: modified }, pinned: { value: note.pinned ? 1 : 0 } } },
+    { zoneID: { zoneName: 'Notes' } });
+  const record = result.records?.[0];
+  const failure = result.errors?.[0];
+  if (failure) throw failure;
+  if (record?.serverErrorCode) throw record;
+  if (result.hasErrors || record?.recordName !== note.id || !record.recordChangeTag) throw new Error('Invalid CloudKit save response');
+  return noteFromFields(note.id, note.path, body, modified, note.pinned, record.recordChangeTag);
+}
+
 export function errorCode(error: unknown): string {
   if (error && typeof error === 'object') {
     for (const key of ['serverErrorCode', 'ckErrorCode', 'code'] as const) {
@@ -83,7 +96,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       }
       notes.set(record.recordName, noteFromFields(record.recordName, path.value, body.value,
         typeof modified?.value === 'number' && Number.isFinite(modified.value) ? modified.value : 0,
-        pinned?.value === 1 || pinned?.value === '1'));
+        pinned?.value === 1 || pinned?.value === '1', record.recordChangeTag));
     }
     if (!zone.moreComing) return { notes, token: zone.syncToken };
     if (!zone.syncToken || token === zone.syncToken) throw new Error('CloudKit cursor did not advance');

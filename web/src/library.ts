@@ -1,13 +1,13 @@
-export type Note = { id: string; path: string; body: string; modified: number; pinned: boolean; title: string; folder: string; tags: string[]; links: string[] };
+export type Note = { id: string; path: string; body: string; modified: number; pinned: boolean; title: string; folder: string; tags: string[]; links: string[]; changeTag?: string };
 
 export const titleKey = (value: string) => value.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 export const wikiPattern = () => /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
 
-export function noteFromFields(id: string, path: string, body: string, modified: number, pinned: boolean): Note {
+export function noteFromFields(id: string, path: string, body: string, modified: number, pinned: boolean, changeTag?: string): Note {
   const title = body.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') || 'Untitled';
   const prose = body.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/g, ' ');
   return {
-    id, path, body, modified, pinned, title,
+    id, path, body, modified, pinned, title, ...(changeTag ? { changeTag } : {}),
     folder: path.split('/').slice(0, -1).join('/'),
     tags: [...new Set([...prose.matchAll(/(?:^|\s)#(\p{L}[\p{L}\p{N}_/-]*)/gu)].map(match => match[1]))].sort(),
     links: [...new Set([...prose.matchAll(wikiPattern())].map(match => titleKey(match[1])))],

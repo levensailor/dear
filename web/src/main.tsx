@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, type CloudAppearance } from './cloud.ts';
+import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, saveNote, type CloudAppearance } from './cloud.ts';
 import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { formatMarkdown, toggleTask, type Format } from './format.ts';
@@ -50,6 +50,11 @@ function App() {
   const search = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
+  const persist = useRef<((note: Note, body: string) => Promise<void>) | undefined>(undefined);
+  const [saving, setSaving] = useState(false);
+  // Version each draft started from, so a refresh that pulls a newer copy cannot be silently overwritten.
+  const draftBase = useRef<Record<string, string | undefined>>({});
+  const saveShortcut = useRef<() => void>(() => {});
   const pendingAppearance = useRef<Appearance | undefined>(undefined);
 
   useEffect(() => {
@@ -84,7 +89,7 @@ function App() {
       snapshot = emptySnapshot();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
-      setNotes([]); setSelected(''); setDrafts({}); setPage('library'); setFilter('all'); setQuery('');
+      setNotes([]); setSelected(''); setDrafts({}); draftBase.current = {}; draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
       setConnected(false);
     };
     const onWake = () => refresh.current();
@@ -156,6 +161,14 @@ function App() {
         }
       };
       refresh.current = () => { void update(); };
+      persist.current = async (note, body) => {
+        if (!session) throw new Error('Not signed in');
+        const generation = epoch;
+        const saved = await saveNote(container.privateCloudDatabase, note, body);
+        if (stopped || generation !== epoch) return;
+        snapshot = { ...snapshot, notes: new Map(snapshot.notes).set(saved.id, saved) };
+        setNotes([...snapshot.notes.values()]);
+      };
       interval = window.setInterval(onWake, 30_000);
       const signedIn = () => {
         if (stopped) return;
@@ -200,6 +213,7 @@ function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); setPage('library'); requestAnimationFrame(() => search.current?.focus());
       }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); saveShortcut.current(); }
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
@@ -242,9 +256,10 @@ function App() {
   }, [appearance, connected]);
   const editDraft = (value: string) => {
     if (!current) return;
+    if (!Object.hasOwn(drafts, current.id)) draftBase.current[current.id] = current.changeTag;
     setDrafts(previous => {
       const next = { ...previous };
-      if (value === current.body) delete next[current.id];
+      if (value === current.body) { delete next[current.id]; delete draftBase.current[current.id]; }
       else next[current.id] = value;
       return next;
     });
@@ -256,6 +271,25 @@ function App() {
     editDraft(edit.text);
     requestAnimationFrame(() => { if (editor.current === input) { input.focus(); input.setSelectionRange(edit.start, edit.end); } });
   };
+  const save = async () => {
+    if (!current || !hasDraft || demo || saving || !persist.current) return;
+    const note = { ...current, changeTag: draftBase.current[current.id] }, text = drafts[note.id];
+    setSaving(true); setStatus('Saving to iCloud...');
+    try {
+      await persist.current(note, text);
+      setDrafts(previous => {
+        if (previous[note.id] !== text) return previous;
+        const next = { ...previous }; delete next[note.id]; delete draftBase.current[note.id]; return next;
+      });
+      setStatus('Saved to iCloud');
+    } catch (error) {
+      const code = errorCode(error);
+      setStatus(code === 'CONFLICT' ? 'This note changed on another device. Your draft is kept; refresh, then reapply your edits.'
+        : ['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED'].includes(code) ? 'iCloud session expired. Download your draft, then reload to sign in again.'
+        : 'Could not save to iCloud. Your draft is kept; try again.');
+    } finally { setSaving(false); }
+  };
+  saveShortcut.current = () => void save();
   const download = () => {
     if (!current) return;
     const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
@@ -295,13 +329,13 @@ function App() {
       </header>
       <section className="welcome" hidden={active}>
         <p className="eyebrow">YOUR NOTES, ON THE WEB</p><h1>A quiet place<br />for your thoughts.</h1>
-        <p>Read the Dear notes you already keep in iCloud. Your library stays in your Apple Account, not on our servers.</p>
+        <p>Read and edit the Dear notes you already keep in iCloud. Your library stays in your Apple Account, not on our servers.</p>
         <div id="apple-sign-in-button" /><button onClick={enterDemo}>Explore a sample library</button>
       </section>
       {active && current && <article>
-        <div className="document-tools"><span>{current.path}</span><button aria-pressed={source} onClick={() => setSource(!source)}>{source ? 'Render Markdown' : 'Markdown source'}</button><button onClick={download}>Download .md</button></div>
+        <div className="document-tools"><span>{current.path}</span><button aria-pressed={source} onClick={() => setSource(!source)}>{source ? 'Render Markdown' : 'Markdown source'}</button>{!demo && <button onClick={() => void save()} disabled={!hasDraft || saving}>{saving ? 'Saving...' : 'Save'}</button>}<button onClick={download}>Download .md</button></div>
         {source ? <>
-          <p className="draft-status">{demo ? 'Sample draft' : 'Local draft only. Download to keep your edits; notes in iCloud are not changed.'}</p>
+          <p className="draft-status">{demo ? 'Sample draft' : hasDraft ? 'Unsaved changes. Save (⌘S) to update iCloud.' : 'Edits save to iCloud when you press Save (⌘S).'}</p>
           <div className="format-toolbar" role="group" aria-label="Markdown formatting">
             <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
               <option value="" disabled>Heading</option><option value="0">Body text</option>
@@ -316,7 +350,7 @@ function App() {
             }
           }} />
         </> : <div className="markdown-body">
-          {hasDraft && <p className="draft-status">Viewing a local draft. Download to keep it.</p>}
+          {hasDraft && <p className="draft-status">{demo ? 'Viewing a local draft.' : 'Unsaved changes. Save (⌘S) to update iCloud.'}</p>}
           <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
             img: ({ alt }) => <span>[Image: {alt || 'attachment'}]</span>,
             a: ({ href, children }) => href && /^(https?:|mailto:)/i.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,

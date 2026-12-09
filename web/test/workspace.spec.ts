@@ -49,12 +49,17 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
       privateCloudDatabase: { async fetchRecords(id) {
         if (id !== 'Dear-Appearance-v1') throw Error('Unexpected record');
         return { records: [appearance] };
-      }, async saveRecords(record) {
+      }, async saveRecords(record, options) {
+        if (record.recordType === 'Note') {
+          if (options?.zoneID?.zoneName !== 'Notes' || record.recordChangeTag !== 'n1') return { records: [{ recordName: record.recordName, serverErrorCode: 'CONFLICT' }] };
+          window.savedNote = record.fields.body.value;
+          return { records: [{ ...record, recordChangeTag: 'n2' }] };
+        }
         if (record.recordChangeTag !== appearance.recordChangeTag) throw Error('Missing change tag');
         appearance = { ...record, recordChangeTag: 'second' }; return { records: [appearance] };
       }, async fetchRecordZoneChanges([options]) {
         if (options.syncToken) return { zones: [{ records: [], syncToken: 'next' }] };
-        return { zones: [{ syncToken: 'initial', records: [{ recordName: 'OLD', recordType: 'Note', fields: {
+        return { zones: [{ syncToken: 'initial', records: [{ recordName: 'OLD', recordType: 'Note', recordChangeTag: 'n1', fields: {
           path: { value: 'Archive/Older.md' }, body: { value: '# Older private note' }, modified: { value: 1000 }
         } }] }] };
       } },
@@ -67,7 +72,13 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await page.getByRole('button', { name: /Older private note/ }).click();
   await expect(page.getByRole('heading', { name: 'Older private note' })).toBeVisible();
   await page.getByRole('button', { name: 'Markdown source' }).click();
-  await expect(page.getByText('Local draft only.', { exact: false })).toBeVisible();
+  const editor = page.getByRole('textbox', { name: 'Markdown source' });
+  await editor.fill('# Older private note\n\nEdited on the web');
+  await expect(page.getByText('Unsaved changes.', { exact: false })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+s');
+  await expect(page.locator('header > small[role=status]')).toContainText('Saved to iCloud');
+  expect(await page.evaluate(() => (window as unknown as { savedNote: string }).savedNote)).toContain('Edited on the web');
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
   await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('nord');
   await page.getByLabel('Theme', { exact: true }).selectOption('forest');
