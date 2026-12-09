@@ -13,6 +13,11 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await expect(page.getByText('[Image: remote]')).toBeVisible();
   await expect(page.getByRole('button', { name: 'raw', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Library', exact: true }).click();
+  const navigation = page.getByRole('navigation', { name: 'Note collections' });
+  for (const label of ['All notes', 'Pinned', 'To do', 'Trash', 'Personal', 'books']) {
+    await expect(navigation.getByRole('button', { name: label, exact: true }).locator('svg')).toBeVisible();
+  }
+  await expect(page.getByRole('button', { name: /Pinned: Field Notes/ }).locator('svg')).toBeVisible();
   await page.getByRole('searchbox').fill('peregrine');
   await expect(page.getByRole('button', { name: /Reading List/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /Field Notes/ })).toHaveCount(0);

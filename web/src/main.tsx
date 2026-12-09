@@ -17,6 +17,19 @@ const demoNotes = [
   noteFromFields('project', 'Projects/Studio.md', '# Studio\n\nIdeas for making the workspace a little quieter.\n\n| Next | Later |\n| --- | --- |\n| Desk lamp | Shelves |\n\n#projects', Date.UTC(2026, 0, 12), false),
 ];
 
+const iconPaths = {
+  all: 'M4 16l3-8h10l3 8v4H4z M4 16h5l1 2h4l1-2h5 M8 4h8',
+  pinned: 'M9 3h6l-1 5 3 4v2H7v-2l3-4z M12 14v7',
+  tasks: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M8 12l3 3 5-6',
+  trash: 'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
+  folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
+  tag: 'M3 4h8l10 10-7 7L3 10z M7 8h.01',
+};
+
+function LibraryIcon({ name }: { name: keyof typeof iconPaths }) {
+  return <svg className="library-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]} /></svg>;
+}
+
 function App() {
   const [demo, setDemo] = useState(false);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -156,23 +169,23 @@ function App() {
     anchor.href = url; anchor.download = current.path.split('/').at(-1) || 'Note.md';
     anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
-  const nav = (id: string, label: string, glyph = '') => <button key={id} type="button" className="nav" aria-pressed={filter === id} onClick={() => show(id)}><span aria-hidden="true">{glyph}</span>{label}</button>;
+  const nav = (id: string, label: string, icon: keyof typeof iconPaths) => <button key={id} type="button" className="nav" aria-pressed={filter === id} onClick={() => show(id)}><LibraryIcon name={icon} />{label}</button>;
 
   return <div className="shell" data-page={page}>
     <aside className="sidebar">
       <div className="brand"><div className="monogram" aria-hidden="true">D</div><div>Dear<span>NOTES</span></div></div>
       {active && <nav aria-label="Note collections">
         <h2>Library</h2>
-        {nav('all', 'All notes', '◫')}{nav('pinned', 'Pinned', '◇')}{nav('tasks', 'To do', '☐')}{nav('trash', 'Trash', '×')}
-        {!!folders.length && <h2>Folders</h2>}{folders.map(folder => nav(`folder:${folder}`, folder, '▱'))}
-        {!!tags.length && <h2>Tags</h2>}{tags.map(tag => nav(`tag:${tag}`, tag, '#'))}
+        {nav('all', 'All notes', 'all')}{nav('pinned', 'Pinned', 'pinned')}{nav('tasks', 'To do', 'tasks')}{nav('trash', 'Trash', 'trash')}
+        {!!folders.length && <h2>Folders</h2>}{folders.map(folder => nav(`folder:${folder}`, folder, 'folder'))}
+        {!!tags.length && <h2>Tags</h2>}{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}
       </nav>}
       <footer>{demo ? <button onClick={() => { setDemo(false); setPage('library'); setDraft(undefined); }}>Exit sample library</button> : 'iCloud read-only beta'}</footer>
     </aside>
     <div className="list" hidden={!active}>
       <label className="search"><span className="sr-only">Search notes</span><input ref={search} type="search" value={query} placeholder="Search notes" onChange={event => setQuery(event.target.value)} /><kbd aria-hidden="true">⌘ K</kbd></label>
       <div className="list-heading"><span>{visible.length} {visible.length === 1 ? 'note' : 'notes'}</span>{!demo && <button onClick={() => refresh.current()}>Refresh</button>}</div>
-      {visible.map(note => <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} onClick={() => open(note.id)}><strong>{note.pinned && <span aria-label="Pinned">◇ </span>}{note.title}</strong><small>{note.folder || 'Library'}</small><span>{note.body.split(/\r?\n/).filter(line => line.trim()).slice(1).join(' ').slice(0, 90)}</span></button>)}
+      {visible.map(note => <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} onClick={() => open(note.id)}><strong>{note.pinned && <><LibraryIcon name="pinned" /><span className="sr-only">Pinned: </span></>}{note.title}</strong><small>{note.folder || 'Library'}</small><span>{note.body.split(/\r?\n/).filter(line => line.trim()).slice(1).join(' ').slice(0, 90)}</span></button>)}
       {!visible.length && <p className="empty">No matching notes.</p>}
     </div>
     <main>

@@ -13,8 +13,9 @@ button:hover { background: #eae0cc; }
 .brand span { display: block; margin-top: .2rem; font: 600 .55rem/1 system-ui, sans-serif; letter-spacing: .2em; }
 .monogram { display: grid; place-items: center; width: 2.55rem; aspect-ratio: 1; color: #fff7e4; background: #82462a; border-radius: 52% 52% 47% 41%; }
 nav h2 { color: #675744; margin: .9rem .45rem .25rem; font-size: .72rem; text-transform: uppercase; letter-spacing: .12em; }
-.nav { display: flex; width: 100%; gap: .55rem; align-items: baseline; text-align: left; overflow-wrap: anywhere; border: 0; background: transparent; }
-.nav span { color: #82462a; width: 1rem; flex: none; }
+.nav { display: flex; width: 100%; gap: .55rem; align-items: center; text-align: left; overflow-wrap: anywhere; border: 0; background: transparent; }
+.library-icon { color: #82462a; width: 1rem; height: 1rem; flex: none; }
+.note-row .library-icon { width: .85rem; height: .85rem; margin-right: .3rem; vertical-align: -.1em; }
 .nav[aria-pressed=true] { background: #e2d2b6; font-weight: 650; }
 .sidebar footer { margin-top: auto; padding-top: 1.5rem; color: #675744; font-size: .75rem; }
 .list { padding: 1rem .72rem; background: #f5eddd; border-right: 1px solid #dfd2ba; }
