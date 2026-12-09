@@ -6,7 +6,7 @@ import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, 
 import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { formatMarkdown, toggleTask, type Format } from './format.ts';
-import { isTrashed, matchesNote, noteFromFields, titleKey, wikiPattern, type Note } from './library.ts';
+import { isTrashed, matchesNote, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
 import './style.css';
 
 const apiToken = import.meta.env.VITE_CLOUDKIT_API_TOKEN?.trim();
@@ -290,6 +290,21 @@ function App() {
     } finally { setSaving(false); }
   };
   saveShortcut.current = () => void save();
+  const createNote = async () => {
+    if (demo || saving || !persist.current) return;
+    const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    // Upper-case UUID record names match the native apps' note IDs; no change tag means CloudKit creates, never overwrites.
+    const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(library, folder), '', Date.now(), false);
+    setSaving(true); setStatus('Creating note...');
+    try {
+      await persist.current(note, '');
+      if (filter === 'trash' || filter === 'pinned' || filter === 'tasks' || filter.startsWith('tag:')) setFilter('all');
+      setQuery(''); setSource(true); open(note.id);
+      setStatus('Note created in iCloud');
+      requestAnimationFrame(() => editor.current?.focus());
+    } catch { setStatus('Could not create the note in iCloud. Try again.'); }
+    finally { setSaving(false); }
+  };
   const download = () => {
     if (!current) return;
     const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
@@ -312,7 +327,7 @@ function App() {
     </aside>
     <div className="list" hidden={!active}>
       <label className="search"><span className="sr-only">Search notes</span><input ref={search} type="search" value={query} placeholder="Search notes" onChange={event => setQuery(event.target.value)} /><kbd aria-hidden="true">⌘ K</kbd></label>
-      <div className="list-heading"><span>{visible.length} {visible.length === 1 ? 'note' : 'notes'}</span>{!demo && <button onClick={() => refresh.current()}>Refresh</button>}</div>
+      <div className="list-heading"><span>{visible.length} {visible.length === 1 ? 'note' : 'notes'}</span>{!demo && <span><button onClick={() => void createNote()} disabled={saving}>New note</button> <button onClick={() => refresh.current()}>Refresh</button></span>}</div>
       {visible.map(note => <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} onClick={() => open(note.id)}><strong>{note.pinned && <><LibraryIcon name="pinned" /><span className="sr-only">Pinned: </span></>}{note.title}</strong><small>{note.folder || 'Library'}</small><span>{note.body.split(/\r?\n/).filter(line => line.trim()).slice(1).join(' ').slice(0, 90)}</span></button>)}
       {!visible.length && <p className="empty">No matching notes.</p>}
     </div>
@@ -333,7 +348,7 @@ function App() {
         <div id="apple-sign-in-button" /><button onClick={enterDemo}>Explore a sample library</button>
       </section>
       {active && current && <article>
-        <div className="document-tools"><span>{current.path}</span><button aria-pressed={source} onClick={() => setSource(!source)}>{source ? 'Render Markdown' : 'Markdown source'}</button>{!demo && <button onClick={() => void save()} disabled={!hasDraft || saving}>{saving ? 'Saving...' : 'Save'}</button>}<button onClick={download}>Download .md</button></div>
+        <div className="document-tools"><span>{current.path}</span><button aria-pressed={source} onClick={() => setSource(!source)}>{source ? 'Done' : 'Edit'}</button>{!demo && <button onClick={() => void save()} disabled={!hasDraft || saving}>{saving ? 'Saving...' : 'Save'}</button>}<button onClick={download}>Download .md</button></div>
         {source ? <>
           <p className="draft-status">{demo ? 'Sample draft' : hasDraft ? 'Unsaved changes. Save (⌘S) to update iCloud.' : 'Edits save to iCloud when you press Save (⌘S).'}</p>
           <div className="format-toolbar" role="group" aria-label="Markdown formatting">
@@ -349,7 +364,10 @@ function App() {
               event.preventDefault(); format(event.key.toLowerCase() === 'b' ? 'bold' : 'italic');
             }
           }} />
-        </> : <div className="markdown-body">
+        </> : <div className="markdown-body" title="Double-click to edit" onDoubleClick={event => {
+          if ((event.target as Element).closest('a, button')) return;
+          setSource(true); requestAnimationFrame(() => editor.current?.focus());
+        }}>
           {hasDraft && <p className="draft-status">{demo ? 'Viewing a local draft.' : 'Unsaved changes. Save (⌘S) to update iCloud.'}</p>}
           <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
             img: ({ alt }) => <span>[Image: {alt || 'attachment'}]</span>,

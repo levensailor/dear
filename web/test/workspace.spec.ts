@@ -10,14 +10,14 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   const task = page.getByRole('checkbox', { name: 'Task' }).nth(1);
   await task.click();
   await expect(task).toBeChecked();
-  await page.getByRole('button', { name: 'Markdown source' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   await editor.fill('# In this tab only\n\n![remote](https://example.com/tracker.png)\n\n<button>raw</button>\n\nword');
   await editor.evaluate(element => { const input = element as HTMLTextAreaElement; input.setSelectionRange(input.value.length, input.value.length); });
   await page.getByRole('button', { name: 'Bold', exact: true }).click();
   await expect(editor).toHaveValue(/\*\*word\*\*$/);
   await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/deer.svg');
-  await page.getByRole('button', { name: 'Render Markdown' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'In this tab only' })).toBeVisible();
   await expect(page.getByText('[Image: remote]')).toBeVisible();
   await expect(page.getByRole('button', { name: 'raw', exact: true })).toHaveCount(0);
@@ -50,8 +50,12 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
         if (id !== 'Dear-Appearance-v1') throw Error('Unexpected record');
         return { records: [appearance] };
       }, async saveRecords(record, options) {
+        if (record.recordType === 'Note' && !record.recordChangeTag) {
+          window.created = record;
+          return { records: [{ ...record, recordChangeTag: 'c1' }] };
+        }
         if (record.recordType === 'Note') {
-          if (options?.zoneID?.zoneName !== 'Notes' || record.recordChangeTag !== 'n1') return { records: [{ recordName: record.recordName, serverErrorCode: 'CONFLICT' }] };
+          if (options?.zoneID?.zoneName !== 'Notes' || !['n1', 'c1'].includes(record.recordChangeTag)) return { records: [{ recordName: record.recordName, serverErrorCode: 'CONFLICT' }] };
           window.savedNote = record.fields.body.value;
           return { records: [{ ...record, recordChangeTag: 'n2' }] };
         }
@@ -71,7 +75,7 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await page.goto('/');
   await page.getByRole('button', { name: /Older private note/ }).click();
   await expect(page.getByRole('heading', { name: 'Older private note' })).toBeVisible();
-  await page.getByRole('button', { name: 'Markdown source' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   await editor.fill('# Older private note\n\nEdited on the web');
   await expect(page.getByText('Unsaved changes.', { exact: false })).toBeVisible();
@@ -79,6 +83,15 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await expect(page.locator('header > small[role=status]')).toContainText('Saved to iCloud');
   expect(await page.evaluate(() => (window as unknown as { savedNote: string }).savedNote)).toContain('Edited on the web');
   await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'New note' }).click();
+  await expect(editor).toBeFocused();
+  const created = await page.evaluate(() => (window as unknown as { created: { recordName: string; fields: { path: { value: string } } } }).created);
+  expect(created.fields.path.value).toBe('Untitled.md');
+  expect(created.recordName).toMatch(/^[0-9A-F-]{36}$/);
+  await editor.fill('# Written on the web');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.locator('header > small[role=status]')).toContainText('Saved to iCloud');
+  await expect(page.getByRole('button', { name: /Written on the web/ })).toBeVisible();
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
   await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('nord');
   await page.getByLabel('Theme', { exact: true }).selectOption('forest');

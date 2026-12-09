@@ -14,6 +14,15 @@ export function noteFromFields(id: string, path: string, body: string, modified:
   };
 }
 
+// Matches the native NoteStore.uniquePath: "Untitled.md", then "Untitled 2.md", compared case-insensitively.
+export function uniquePath(notes: Note[], folder: string, base = 'Untitled'): string {
+  const taken = new Set(notes.map(note => note.path.toLowerCase()));
+  const path = (name: string) => folder ? `${folder}/${name}.md` : `${name}.md`;
+  let candidate = path(base);
+  for (let n = 2; taken.has(candidate.toLowerCase()); n++) candidate = path(`${base} ${n}`);
+  return candidate;
+}
+
 export const isTrashed = (note: Note) => note.path.startsWith('_Trash/');
 
 export function matchesNote(note: Note, filter: string, query: string): boolean {
