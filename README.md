@@ -27,7 +27,7 @@ Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflow
 Docs: [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md). Icon source: `tools/deer-icon.svg`, render with `tools/render-icons.swift`.
 
 ## Releases
-Push a tag to build and publish a versioned DMG: `git tag v0.1.1 && git push origin v0.1.1`. The workflow in `.github/workflows/release.yml` attaches `Dear-<version>.dmg` to a GitHub release. Run `scripts/build-dmg.sh` locally to build one.
+Every push to `main` builds on the self-hosted `dear-mac` runner. The workflow increments the latest `vMAJOR.MINOR.PATCH` tag's patch number, tags the pushed commit after the build succeeds, and publishes `Dear-<version>.dmg` on GitHub. To choose a version explicitly, push a new version tag. To build `main` again without pushing, run `gh workflow run release.yml --ref main`. Run `scripts/build-dmg.sh` for a local build without publishing.
 
 ### Signing and notarization
 With these repo secrets set, the DMG is signed (Developer ID, hardened runtime), notarized and stapled. Without them it falls back to an ad-hoc build (right-click > Open on first launch).

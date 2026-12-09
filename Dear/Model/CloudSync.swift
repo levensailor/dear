@@ -65,7 +65,14 @@ final class CloudSync: CKSyncEngineDelegate {
 
     init(store: NoteStore) {
         self.store = store
-        fileURL = NoteStore.supportDir.appendingPathComponent("sync-state.json")
+        var stateName = "sync-state.json"
+        #if os(iOS)
+        // Don't carry change tokens or record metadata from the old Development database into Production.
+        if Bundle.main.object(forInfoDictionaryKey: "DearCloudKitEnvironment") as? String == "Production" {
+            stateName = "sync-state-production.json"
+        }
+        #endif
+        fileURL = NoteStore.supportDir.appendingPathComponent(stateName)
         p = (try? JSONDecoder().decode(Persisted.self, from: Data(contentsOf: fileURL))) ?? Persisted()
         var config = CKSyncEngine.Configuration(database: container.privateCloudDatabase,
                                                 stateSerialization: p.engine, delegate: self)

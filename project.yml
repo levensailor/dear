@@ -21,6 +21,7 @@ targets:
       - path: Dear
         excludes:
           - Resources/Info.plist
+          - Resources/Info-iOS.plist
     dependencies:
       # Auto update. scripts/fetch-sparkle.sh downloads it (run it once before building).
       - framework: Vendor/Sparkle/Sparkle.framework
@@ -33,7 +34,10 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: YES
         # Sparkle (auto update) keys; merged with the generated Info.plist.
-        INFOPLIST_FILE: Dear/Resources/Info.plist
+        "INFOPLIST_FILE[sdk=macosx*]": Dear/Resources/Info.plist
+        "INFOPLIST_FILE[sdk=iphone*]": Dear/Resources/Info-iOS.plist
+        # Device builds sync with the released Mac app. Override with Development for schema work.
+        "DEAR_CLOUDKIT_ENVIRONMENT[sdk=iphone*]": Production
         INFOPLIST_KEY_NSFaceIDUsageDescription: Dear uses Face ID to unlock the Vault.
         INFOPLIST_KEY_CFBundleDisplayName: Dear
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity

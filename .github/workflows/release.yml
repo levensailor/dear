@@ -1,16 +1,32 @@
 name: Release
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  workflow_dispatch:
 permissions:
   contents: write
 jobs:
   dmg:
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: [self-hosted, macOS, ARM64, dear-mac]
     env:
       DEVELOPER_ID_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
     steps:
       - uses: actions/checkout@v4
+      - name: Choose release version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          else
+            latest=$(git ls-remote --refs --tags --sort=-version:refname origin 'refs/tags/v*' |
+              awk '!found && $2 ~ /^refs\/tags\/v[0-9]+\.[0-9]+\.[0-9]+$/ { sub(/^refs\/tags\//, "", $2); print $2; found=1 }')
+            IFS=. read -r major minor patch <<< "${latest:-v0.0.0}"
+            tag="$major.$minor.$((10#$patch + 1))"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - run: command -v xcodegen >/dev/null || brew install xcodegen
       - name: Import signing certificate
         if: env.DEVELOPER_ID_IDENTITY != ''
@@ -35,6 +51,7 @@ jobs:
       - name: Build, sign, notarize
         env:
           BUILD_NUMBER: ${{ github.run_number }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
           DEVELOPER_ID_PROVISIONING_PROFILE: ${{ secrets.DEVELOPER_ID_PROVISIONING_PROFILE }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
@@ -43,14 +60,18 @@ jobs:
           AC_API_ISSUER_ID: ${{ secrets.AC_API_ISSUER_ID }}
           AC_API_KEY_P8: ${{ secrets.AC_API_KEY_P8 }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
-        run: scripts/build-dmg.sh "${GITHUB_REF_NAME}"
+        run: scripts/build-dmg.sh "$RELEASE_TAG"
       - name: Remove temporary keychain
         if: always()
         run: security delete-keychain "$RUNNER_TEMP/build.keychain-db" 2>/dev/null || true
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: |
-          assets=(build/Dear-*.dmg)
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            git push origin "$GITHUB_SHA:refs/tags/$RELEASE_TAG"
+          fi
+          assets=("build/Dear-${RELEASE_TAG#v}.dmg")
           [ -f build/appcast.xml ] && assets+=(build/appcast.xml)
-          gh release create "$GITHUB_REF_NAME" "${assets[@]}" --title "Dear $GITHUB_REF_NAME" --generate-notes
+          gh release create "$RELEASE_TAG" "${assets[@]}" --verify-tag --title "Dear $RELEASE_TAG" --generate-notes
