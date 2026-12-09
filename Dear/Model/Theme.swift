@@ -110,7 +110,7 @@ enum SortDirection: String, CaseIterable, Identifiable {
 @MainActor @Observable
 final class AppSettings {
     static let systemThemeID = "system"
-    static let fontChoices = ["System", "Serif", "Mono", "Avenir Next", "Helvetica Neue", "Georgia", "Palatino", "Menlo"]
+    nonisolated static let fontChoices = ["System", "Serif", "Mono", "Avenir Next", "Helvetica Neue", "Georgia", "Palatino", "Menlo"]
 
     var themeID: String { didSet { persist() } }
     var customThemes: [Theme] { didSet { persist() } }
@@ -128,12 +128,14 @@ final class AppSettings {
 
     @ObservationIgnored private let kv = NSUbiquitousKeyValueStore.default
     @ObservationIgnored private var applyingRemote = false
+    @ObservationIgnored var useCloudAppearance = false
 
     init() {
         let d = UserDefaults.standard
         let kv = NSUbiquitousKeyValueStore.default
-        func string(_ k: String) -> String? { kv.string(forKey: k) ?? d.string(forKey: k) }
-        func double(_ k: String) -> Double? { (kv.object(forKey: k) as? Double) ?? (d.object(forKey: k) as? Double) }
+        let migrated = d.string(forKey: "dear.cloudAppearanceOwner") != nil
+        func string(_ k: String) -> String? { migrated ? d.string(forKey: k) : kv.string(forKey: k) ?? d.string(forKey: k) }
+        func double(_ k: String) -> Double? { (migrated ? d.object(forKey: k) : kv.object(forKey: k) ?? d.object(forKey: k)) as? Double }
         themeID = string("themeID") ?? Self.systemThemeID
         fontName = string("fontName") ?? "System"
         #if os(macOS)
@@ -149,8 +151,9 @@ final class AppSettings {
         autoArchive = d.object(forKey: "autoArchive") as? Bool ?? false
         archiveAfterMonths = d.object(forKey: "archiveAfterMonths") as? Int ?? 24
         organizeOnStartup = d.object(forKey: "organizeOnStartup") as? Bool ?? true
-        if let data = (kv.data(forKey: "customThemes") ?? d.data(forKey: "customThemes")),
+        if let data = (migrated ? d.data(forKey: "customThemes") : kv.data(forKey: "customThemes") ?? d.data(forKey: "customThemes")),
            let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t } else { customThemes = [] }
+        useCloudAppearance = migrated
         kv.synchronize()
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
                                                object: kv, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.pullRemote() } }
@@ -160,7 +163,7 @@ final class AppSettings {
         guard !applyingRemote else { return }
         let d = UserDefaults.standard
         let themes = try? JSONEncoder().encode(customThemes)
-        for store in [d as AnyObject, kv] {
+        for store in useCloudAppearance ? [d as AnyObject] : [d as AnyObject, kv] {
             if let s = store as? UserDefaults {
                 s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
                 s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing"); s.set(themes, forKey: "customThemes")
@@ -172,6 +175,7 @@ final class AppSettings {
     }
 
     private func pullRemote() {
+        guard !useCloudAppearance else { return }
         applyingRemote = true
         defer { applyingRemote = false }
         if let v = kv.string(forKey: "themeID") { themeID = v }
@@ -179,6 +183,27 @@ final class AppSettings {
         if let v = kv.object(forKey: "fontSize") as? Double { fontSize = v }
         if let v = kv.object(forKey: "lineSpacing") as? Double { lineSpacing = v }
         if let data = kv.data(forKey: "customThemes"), let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t }
+    }
+
+    var editorAppearance: EditorAppearance {
+        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing)
+    }
+
+    func applyEditorAppearance(_ value: EditorAppearance) {
+        let wasMigrated = useCloudAppearance
+        useCloudAppearance = true
+        if editorAppearance == value {
+            if !wasMigrated { persist() }
+            return
+        }
+        applyingRemote = true
+        themeID = value.themeID
+        customThemes = value.customThemes
+        fontName = value.fontName
+        fontSize = value.fontSize
+        lineSpacing = value.lineSpacing
+        applyingRemote = false
+        persist()
     }
 
     var allThemes: [Theme] { Theme.builtIn + customThemes }

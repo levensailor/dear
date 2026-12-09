@@ -4,10 +4,19 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/');
+  await expect(page.locator('.brand img')).toBeVisible();
   await page.getByRole('button', { name: 'Explore a sample library' }).click();
   await expect(page.getByRole('heading', { name: 'Field Notes' })).toBeVisible();
+  const task = page.getByRole('checkbox', { name: 'Task' }).nth(1);
+  await task.click();
+  await expect(task).toBeChecked();
   await page.getByRole('button', { name: 'Markdown source' }).click();
-  await page.getByRole('textbox', { name: 'Markdown source' }).fill('# In this tab only\n\n![remote](https://example.com/tracker.png)\n\n<button>raw</button>');
+  const editor = page.getByRole('textbox', { name: 'Markdown source' });
+  await editor.fill('# In this tab only\n\n![remote](https://example.com/tracker.png)\n\n<button>raw</button>\n\nword');
+  await editor.evaluate(element => { const input = element as HTMLTextAreaElement; input.setSelectionRange(input.value.length, input.value.length); });
+  await page.getByRole('button', { name: 'Bold', exact: true }).click();
+  await expect(editor).toHaveValue(/\*\*word\*\*$/);
+  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/deer.svg');
   await page.getByRole('button', { name: 'Render Markdown' }).click();
   await expect(page.getByRole('heading', { name: 'In this tab only' })).toBeVisible();
   await expect(page.getByText('[Image: remote]')).toBeVisible();
@@ -37,21 +46,34 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
       },
       whenUserSignsIn: () => new Promise(() => {}),
       whenUserSignsOut: () => new Promise(resolve => { signOut = resolve; }),
-      privateCloudDatabase: { async fetchRecordZoneChanges([options]) {
+      privateCloudDatabase: { async fetchRecords(id) {
+        if (id !== 'Dear-Appearance-v1') throw Error('Unexpected record');
+        return { records: [appearance] };
+      }, async saveRecords(record) {
+        if (record.recordChangeTag !== appearance.recordChangeTag) throw Error('Missing change tag');
+        appearance = { ...record, recordChangeTag: 'second' }; return { records: [appearance] };
+      }, async fetchRecordZoneChanges([options]) {
         if (options.syncToken) return { zones: [{ records: [], syncToken: 'next' }] };
         return { zones: [{ syncToken: 'initial', records: [{ recordName: 'OLD', recordType: 'Note', fields: {
           path: { value: 'Archive/Older.md' }, body: { value: '# Older private note' }, modified: { value: 1000 }
         } }] }] };
       } },
     };
+    let appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'first', fields: { payload: { value:
+      JSON.stringify({themeID:'nord',customThemes:[],fontName:'Serif',fontSize:20,lineSpacing:6}) } } };
     window.CloudKit = { configure() {}, getDefaultContainer: () => container };
   ` }));
   await page.goto('/');
   await page.getByRole('button', { name: /Older private note/ }).click();
   await expect(page.getByRole('heading', { name: 'Older private note' })).toBeVisible();
   await page.getByRole('button', { name: 'Markdown source' }).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown source' })).not.toBeEditable();
+  await expect(page.getByText('Local draft only.', { exact: false })).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'Appearance' }).click();
+  await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('nord');
+  await page.getByLabel('Theme', { exact: true }).selectOption('forest');
+  await expect(page.getByRole('status', { name: 'Appearance sync' })).toContainText('Appearance synced with iCloud');
+  await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(27, 36, 30)');
   await page.getByRole('button', { name: 'Fixture sign out' }).click();
   await expect(page.getByText('Older private note')).toHaveCount(0);
-  await expect(page.getByRole('status')).toContainText('Sign in with the Apple Account');
+  await expect(page.locator('header > small[role=status]')).toContainText('Sign in with the Apple Account');
 });

@@ -1,12 +1,15 @@
 import { noteFromFields, type Note } from './library.ts';
+import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
-type RecordData = { recordName: string; recordType?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
+type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
 type Zone = { records?: RecordData[]; errors?: unknown[]; moreComing?: boolean; syncToken?: string; serverErrorCode?: string };
 type Changes = { zones?: Zone[]; hasErrors?: boolean; errors?: unknown[] };
+type Records = { records?: RecordData[]; errors?: unknown[]; hasErrors?: boolean };
 export type Database = { fetchRecordZoneChanges(options: { zoneID: { zoneName: string }; syncToken?: string; desiredRecordTypes: string[] }[]): Promise<Changes> };
+type PrivateDatabase = Database & { fetchRecords(ids: string): Promise<Records>; saveRecords(record: RecordData): Promise<Records> };
 type Identity = { userRecordName?: string };
 type Container = {
-  privateCloudDatabase: Database;
+  privateCloudDatabase: PrivateDatabase;
   setUpAuth(): Promise<Identity | null>;
   whenUserSignsIn(): Promise<Identity>;
   whenUserSignsOut(): Promise<unknown>;
@@ -18,6 +21,33 @@ type SDK = {
 
 export type Snapshot = { notes: Map<string, Note>; token?: string };
 export const emptySnapshot = (): Snapshot => ({ notes: new Map() });
+
+export type CloudAppearance = { value: Appearance; tag: string };
+function readAppearance(result: Records): CloudAppearance {
+  const record = result.records?.[0];
+  const failure = result.errors?.[0];
+  if (failure) throw failure;
+  if (record?.serverErrorCode) throw record;
+  if (result.hasErrors || record?.recordName !== appearanceID || !record.recordChangeTag || typeof record.fields?.payload?.value !== 'string') {
+    throw new Error('Invalid CloudKit appearance response');
+  }
+  return { value: parseAppearance(record.fields.payload.value), tag: record.recordChangeTag };
+}
+
+export async function fetchAppearance(database: PrivateDatabase): Promise<CloudAppearance | undefined> {
+  try { return readAppearance(await database.fetchRecords(appearanceID)); }
+  catch (error) {
+    if (errorCode(error) === 'NOT_FOUND' || errorCode(error) === 'UNKNOWN_ITEM') return;
+    throw error;
+  }
+}
+
+export async function saveAppearance(database: PrivateDatabase, value: Appearance, tag?: string): Promise<CloudAppearance> {
+  const payload = JSON.stringify(value);
+  parseAppearance(payload);
+  return readAppearance(await database.saveRecords({ recordName: appearanceID, recordType: appearanceType,
+    ...(tag ? { recordChangeTag: tag } : {}), fields: { payload: { value: payload } } }));
+}
 
 export function errorCode(error: unknown): string {
   if (error && typeof error === 'object') {

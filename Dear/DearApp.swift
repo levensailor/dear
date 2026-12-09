@@ -19,6 +19,7 @@ struct ThemedRoot<Content: View>: View {
 struct DearApp: App {
     @State private var store = NoteStore()
     @State private var settings = AppSettings()
+    @State private var appearanceSync = AppearanceSync()
     @State private var integrations = IntegrationStore()
     #if os(macOS)
     @State private var updater = Updater()
@@ -31,6 +32,13 @@ struct DearApp: App {
                 .environment(store)
                 .environment(settings)
                 .environment(integrations)
+                .task(id: phase) {
+                    guard phase == .active else { return }
+                    while !Task.isCancelled {
+                        await appearanceSync.refresh(settings)
+                        try? await Task.sleep(for: .seconds(20))
+                    }
+                }
                 .task {
                     store.start()
                     integrations.start(notes: store)

@@ -1,0 +1,90 @@
+import CloudKit
+import Foundation
+
+struct EditorAppearance: Codable, Equatable {
+    var themeID: String
+    var customThemes: [Theme]
+    var fontName: String
+    var fontSize: Double
+    var lineSpacing: Double
+
+    var isValid: Bool {
+        guard AppSettings.fontChoices.contains(fontName), (11...28).contains(fontSize), (0...14).contains(lineSpacing),
+              customThemes.count <= 100 else { return false }
+        var ids = Set(["system"] + Theme.builtIn.map(\.id))
+        for theme in customThemes {
+            guard theme.isCustom, theme.id.range(of: #"^custom-[A-Za-z0-9_-]{1,64}$"#, options: .regularExpression) != nil,
+                  ids.insert(theme.id).inserted, !theme.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  theme.name.utf16.count <= 100 else { return false }
+            let colors = [theme.background, theme.sidebar, theme.text, theme.secondary, theme.accent, theme.heading,
+                          theme.code, theme.codeBackground, theme.quote, theme.link, theme.tag]
+            guard colors.allSatisfy({ $0.range(of: #"^#[A-Fa-f0-9]{6}$"#, options: .regularExpression) != nil }) else { return false }
+        }
+        return ids.contains(themeID)
+    }
+}
+
+/// A separate default-zone record keeps settings out of the note cursor and away from filesystem writes.
+@MainActor
+final class AppearanceSync {
+    private let id = CKRecord.ID(recordName: "Dear-Appearance-v1")
+    private var lastSynced: EditorAppearance?
+    private var running = false
+
+    func refresh(_ settings: AppSettings) async {
+        guard CloudSync.isEntitled, !running else { return }
+        running = true
+        defer { running = false }
+        let container = CKContainer(identifier: CloudSync.containerID)
+        let database = container.privateCloudDatabase
+        do {
+            let account = try await container.userRecordID()
+            let ownerKey = "dear.cloudAppearanceOwner"
+            let baselineKey = "dear.cloudAppearanceBaseline"
+            let previousOwner = UserDefaults.standard.string(forKey: ownerKey)
+            let accountChanged = previousOwner != nil && previousOwner != account.recordName
+            if accountChanged { lastSynced = nil }
+            else if lastSynced == nil, let data = UserDefaults.standard.data(forKey: baselineKey) {
+                lastSynced = try? JSONDecoder().decode(EditorAppearance.self, from: data)
+            }
+            let before = settings.editorAppearance
+            let record: CKRecord
+            let remote: EditorAppearance?
+            do {
+                record = try await database.record(for: id)
+                guard let json = record["payload"] as? String, json.utf16.count <= 64_000,
+                      let value = try? JSONDecoder().decode(EditorAppearance.self, from: Data(json.utf8)), value.isValid else { return }
+                remote = value
+            } catch let error as CKError where error.code == .unknownItem {
+                // Never seed a newly switched account with the previous account's settings.
+                guard !accountChanged else { return }
+                record = CKRecord(recordType: "DearAppearance", recordID: id)
+                remote = nil
+            }
+            try Task.checkCancellation()
+            guard try await container.userRecordID() == account else { return }
+            try Task.checkCancellation()
+            let local = settings.editorAppearance
+            if let remote, accountChanged || (local == before && (lastSynced == nil || lastSynced == local)) {
+                settings.applyEditorAppearance(remote)
+                lastSynced = remote
+                UserDefaults.standard.set(account.recordName, forKey: ownerKey)
+                UserDefaults.standard.set(try JSONEncoder().encode(remote), forKey: baselineKey)
+                return
+            }
+            guard local.isValid, let json = String(data: try JSONEncoder().encode(local), encoding: .utf8), json.utf16.count <= 64_000 else { return }
+            if remote != local {
+                record["payload"] = json
+                let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
+                guard let saved = result.saveResults[id] else { return }
+                _ = try saved.get()
+            }
+            lastSynced = local
+            if local == settings.editorAppearance { settings.applyEditorAppearance(local) }
+            UserDefaults.standard.set(account.recordName, forKey: ownerKey)
+            UserDefaults.standard.set(try JSONEncoder().encode(local), forKey: baselineKey)
+        } catch {
+            // A missing production schema, unavailability, or cancellation must not disrupt local editing.
+        }
+    }
+}

@@ -69,3 +69,37 @@ textarea { display: block; width: 100%; min-height: 55vh; margin-top: 1rem; padd
   .nav { width: auto; padding: .2rem .4rem; }
   .sidebar footer { padding-top: .6rem; }
 }
+
+.shell {
+  --line: color-mix(in srgb, var(--dear-text) 19%, var(--dear-background));
+  --muted: color-mix(in srgb, var(--dear-secondary) 65%, var(--dear-text));
+  --selected: color-mix(in srgb, var(--dear-accent) 18%, var(--dear-sidebar));
+  color: var(--dear-text); background: var(--dear-background);
+}
+.shell button, .shell select { border-color: var(--line); background: var(--dear-sidebar); color: inherit; }
+.shell button:hover, .shell .nav[aria-pressed=true], .shell .note-row[aria-current=true] { background: var(--selected); }
+.shell .nav:not([aria-pressed=true]):not(:hover), .shell .note-row:not([aria-current=true]):not(:hover) { background: transparent; }
+.sidebar, .list { background: var(--dear-sidebar); border-color: var(--line); }
+.list { background: color-mix(in srgb, var(--dear-sidebar) 60%, var(--dear-background)); }
+.search, textarea { color: inherit; background: var(--dear-background); border-color: var(--line); }
+.topbar, .related, article th, article td { border-color: var(--line); }
+nav h2, .sidebar footer, .list-heading, .document-tools, .topbar, .note-row small, .note-row > span, .empty, kbd, .draft-status { color: var(--muted); }
+.library-icon, .eyebrow { color: var(--dear-accent); }
+.monogram { display: block; background: none; border-radius: 0; height: auto; }
+.shell :focus-visible { outline-color: var(--dear-accent); }
+.shell a { color: var(--dear-link); }
+.markdown-body { font-family: var(--editor-font); font-size: var(--editor-size); line-height: calc(1.3em + var(--editor-spacing)); }
+.markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4, .markdown-body h5, .markdown-body h6 { color: var(--dear-heading); font-family: inherit; }
+.markdown-body blockquote { color: var(--dear-quote); border-color: var(--dear-quote); }
+.markdown-body code, .markdown-body pre { background: var(--dear-codeBackground); color: var(--dear-code); }
+textarea { font-size: var(--editor-size); line-height: calc(1.3em + var(--editor-spacing)); font-family: var(--editor-font); }
+.format-toolbar { display: flex; flex-wrap: wrap; gap: .35rem; }
+.format-toolbar select, .appearance-panel select { border: 1px solid var(--line); border-radius: 5px; padding: .25rem; font: inherit; }
+.draft-status { font-size: .82rem; }
+.shell .task-box { display: inline-grid; place-items: center; width: 1em; height: 1em; padding: 0; font-size: inherit; line-height: 1; vertical-align: -.08em; }
+.task-box[aria-checked=true] { color: var(--dear-accent); }
+.appearance-panel { position: relative; z-index: 1; }
+.appearance-panel[open] { min-width: min(18rem, 100%); padding: .5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--dear-background); }
+.appearance-panel summary { cursor: pointer; }
+.appearance-panel label { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: .3rem 0; }
+.appearance-panel input { accent-color: var(--dear-accent); max-width: 100%; }

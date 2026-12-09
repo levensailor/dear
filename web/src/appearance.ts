@@ -1,0 +1,45 @@
+export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', 'heading', 'code', 'codeBackground', 'quote', 'link', 'tag'] as const;
+export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
+export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number };
+export const appearanceID = 'Dear-Appearance-v1';
+export const appearanceType = 'DearAppearance';
+export const fonts = ['System', 'Serif', 'Mono', 'Avenir Next', 'Helvetica Neue', 'Georgia', 'Palatino', 'Menlo'];
+export const defaults: Appearance = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
+
+const builtIn = (id: string, name: string, isDark: boolean, hex: string) => ({ id, name, isDark, isCustom: false,
+  ...Object.fromEntries(colors.map((key, i) => [key, `#${hex.split(' ')[i]}`])),
+}) as Theme;
+
+// Match the palettes in Dear/Model/Theme.swift, in the order of `colors` above.
+export const themes = [
+  builtIn('dear-light', 'Dear Light', false, 'FBF9F5 F1ECE3 2B2723 9A9187 B5532A A8441F 8A3B12 EFE8DC 7A7269 2F6F8F 7A5AA6'),
+  builtIn('dear-dark', 'Dear Dark', true, '1E1B18 171512 E8E2D9 8F877C E0764A F0A27A E8B88A 2A2622 A39A8D 7DB6D4 B79CE0'),
+  builtIn('paper', 'Paper', false, 'FFFFFF F4F4F5 1C1C1E 8E8E93 007AFF 000000 C7254E F2F2F4 6C6C70 007AFF AF52DE'),
+  builtIn('solarized-light', 'Solarized Light', false, 'FDF6E3 EEE8D5 586E75 93A1A1 CB4B16 B58900 2AA198 EEE8D5 839496 268BD2 6C71C4'),
+  builtIn('solarized-dark', 'Solarized Dark', true, '002B36 00212B 93A1A1 586E75 CB4B16 B58900 2AA198 073642 839496 268BD2 6C71C4'),
+  builtIn('dracula', 'Dracula', true, '282A36 21222C F8F8F2 6272A4 FF79C6 BD93F9 50FA7B 343746 8B9BC9 8BE9FD FFB86C'),
+  builtIn('nord', 'Nord', true, '2E3440 272C36 D8DEE9 7B88A1 88C0D0 81A1C1 A3BE8C 3B4252 9AA5BB 88C0D0 B48EAD'),
+  builtIn('forest', 'Forest', true, '1B241E 151C17 DCE5DA 7F917F 8FBF6A B5D98F E0C27A 243028 9BAE9A 7FC4B0 D49A6A'),
+  builtIn('midnight', 'Midnight', true, '0D1117 090C10 C9D1D9 6E7681 58A6FF 79C0FF FFA657 161B22 8B949E 58A6FF D2A8FF'),
+];
+
+export function parseAppearance(payload: string): Appearance {
+  if (payload.length > 64_000) throw new Error('Oversized appearance');
+  const value = JSON.parse(payload) as Appearance;
+  if (!value || !Array.isArray(value.customThemes) || value.customThemes.length > 100 ||
+    !fonts.includes(value.fontName) || !Number.isFinite(value.fontSize) || value.fontSize < 11 || value.fontSize > 28 ||
+    !Number.isFinite(value.lineSpacing) || value.lineSpacing < 0 || value.lineSpacing > 14) throw new Error('Invalid appearance');
+  const ids = new Set(['system', ...themes.map(t => t.id)]);
+  for (const theme of value.customThemes) {
+    if (!theme || typeof theme.id !== 'string' || !/^custom-[\w-]{1,64}$/.test(theme.id) || ids.has(theme.id) ||
+      typeof theme.name !== 'string' || theme.name.length > 100 || !theme.name.trim() || typeof theme.isDark !== 'boolean' || theme.isCustom !== true ||
+      colors.some(key => typeof theme[key] !== 'string' || !/^#[\da-f]{6}$/i.test(theme[key]))) throw new Error('Invalid custom theme');
+    ids.add(theme.id);
+  }
+  if (!ids.has(value.themeID)) throw new Error('Unknown theme');
+  return value;
+}
+
+export function resolveTheme(appearance: Appearance, dark: boolean): Theme {
+  return [...themes, ...appearance.customThemes].find(theme => theme.id === appearance.themeID) ?? themes[dark ? 1 : 0];
+}

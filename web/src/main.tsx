@@ -1,8 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { connectCloud, emptySnapshot, errorCode, refreshNotes } from './cloud.ts';
+import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, type CloudAppearance } from './cloud.ts';
+import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
+import { AppearancePanel } from './AppearancePanel.tsx';
+import { formatMarkdown, toggleTask, type Format } from './format.ts';
 import { isTrashed, matchesNote, noteFromFields, titleKey, wikiPattern, type Note } from './library.ts';
 import './style.css';
 
@@ -39,16 +42,37 @@ function App() {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
   const [source, setSource] = useState(false);
-  const [draft, setDraft] = useState<{ id: string; body: string }>();
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [appearance, setAppearance] = useState(defaults);
+  const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
+  const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   const [page, setPage] = useState<'library' | 'note'>('library');
   const search = useRef<HTMLInputElement>(null);
+  const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
+  const pendingAppearance = useRef<Appearance | undefined>(undefined);
+
+  useEffect(() => {
+    const preference = matchMedia('(prefers-color-scheme: dark)');
+    const update = () => setDark(preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    if (!Object.keys(drafts).length) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [drafts]);
 
   useEffect(() => {
     if (!cloudAvailable) return;
     let stopped = false, running = false, epoch = 0, nextFetch = 0, failures = 0;
     let session: AbortController | undefined;
     let snapshot = emptySnapshot();
+    let cloudAppearance: CloudAppearance | undefined;
+    let appearanceLoaded = false;
     let interval: number | undefined;
     const clear = () => {
       epoch++;
@@ -58,7 +82,9 @@ function App() {
       failures = 0;
       nextFetch = 0;
       snapshot = emptySnapshot();
-      setNotes([]); setSelected(''); setDraft(undefined); setPage('library'); setFilter('all'); setQuery('');
+      cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
+      setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
+      setNotes([]); setSelected(''); setDrafts({}); setPage('library'); setFilter('all'); setQuery('');
       setConnected(false);
     };
     const onWake = () => refresh.current();
@@ -93,6 +119,38 @@ function App() {
             nextFetch = Date.now() + Math.min(120_000, 5_000 * 2 ** failures);
             setStatus('Could not complete iCloud sync. Try refreshing in a moment.');
           }
+        }
+        if (stopped || generation !== epoch) return;
+        try {
+          const pending = pendingAppearance.current;
+          const database = container.privateCloudDatabase;
+          const previous = cloudAppearance;
+          const remote = await fetchAppearance(database);
+          if (stopped || generation !== epoch) return;
+          cloudAppearance = remote;
+          if (pending && pending === pendingAppearance.current) {
+            if (appearanceLoaded && previous?.tag !== remote?.tag) {
+              pendingAppearance.current = undefined;
+              setAppearance(remote?.value ?? defaults);
+              setAppearanceStatus('Appearance changed on another device. Your unsynced change was not saved.');
+            } else {
+              const saved = await saveAppearance(database, pending, remote?.tag);
+              if (stopped || generation !== epoch) return;
+              cloudAppearance = saved;
+              if (pendingAppearance.current === pending) {
+                pendingAppearance.current = undefined;
+                setAppearanceStatus('Appearance synced with iCloud');
+              }
+            }
+          } else if (!pendingAppearance.current && remote) {
+            setAppearance(remote.value);
+            setAppearanceStatus('Appearance synced with iCloud');
+          } else if (!pendingAppearance.current) {
+            setAppearanceStatus('Appearance can sync with iCloud once configured.');
+          }
+          appearanceLoaded = true;
+        } catch {
+          if (!stopped && generation === epoch) setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.');
         } finally {
           if (generation === epoch) running = false;
         }
@@ -105,6 +163,7 @@ function App() {
         setDemo(false);
         session = new AbortController();
         setConnected(true);
+        setAppearanceStatus('Checking iCloud appearance...');
         void update();
         void container.whenUserSignsOut().then(() => {
           if (stopped) return;
@@ -161,7 +220,42 @@ function App() {
   const open = (id: string) => { setSelected(id); setPage('note'); };
   const show = (id: string) => { setFilter(id); setQuery(''); setPage('library'); };
   const enterDemo = () => { setDemo(true); setFilter('all'); setQuery(''); open(demoNotes[0].id); };
-  const body = current ? draft?.id === current.id ? draft.body : current.body : '';
+  const hasDraft = !!current && Object.hasOwn(drafts, current.id);
+  const body = current ? hasDraft ? drafts[current.id] : current.body : '';
+  const theme = resolveTheme(appearance, dark);
+  const style = {
+    ...Object.fromEntries(colors.map(key => [`--dear-${key}`, theme[key]])),
+    '--editor-font': ({ System: 'system-ui', Serif: 'Georgia, serif', Mono: 'ui-monospace, monospace' } as Record<string, string>)[appearance.fontName] ?? `"${appearance.fontName}", system-ui`,
+    '--editor-size': `${appearance.fontSize}px`, '--editor-spacing': `${appearance.lineSpacing}px`,
+    colorScheme: theme.isDark ? 'dark' : 'light',
+  } as CSSProperties;
+  const changeAppearance = (value: Appearance) => {
+    setAppearance(value);
+    if (!connected) return;
+    pendingAppearance.current = value;
+    setAppearanceStatus('Saving appearance...');
+  };
+  useEffect(() => {
+    if (!pendingAppearance.current || !connected) return;
+    const timer = setTimeout(() => refresh.current(), 400);
+    return () => clearTimeout(timer);
+  }, [appearance, connected]);
+  const editDraft = (value: string) => {
+    if (!current) return;
+    setDrafts(previous => {
+      const next = { ...previous };
+      if (value === current.body) delete next[current.id];
+      else next[current.id] = value;
+      return next;
+    });
+  };
+  const format = (action: Format) => {
+    const input = editor.current;
+    if (!input) return;
+    const edit = formatMarkdown(input.value, input.selectionStart, input.selectionEnd, action);
+    editDraft(edit.text);
+    requestAnimationFrame(() => { if (editor.current === input) { input.focus(); input.setSelectionRange(edit.start, edit.end); } });
+  };
   const download = () => {
     if (!current) return;
     const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
@@ -171,16 +265,16 @@ function App() {
   };
   const nav = (id: string, label: string, icon: keyof typeof iconPaths) => <button key={id} type="button" className="nav" aria-pressed={filter === id} onClick={() => show(id)}><LibraryIcon name={icon} />{label}</button>;
 
-  return <div className="shell" data-page={page}>
+  return <div className="shell" data-page={page} style={style}>
     <aside className="sidebar">
-      <div className="brand"><div className="monogram" aria-hidden="true">D</div><div>Dear<span>NOTES</span></div></div>
+      <div className="brand"><img className="monogram" src="/deer.svg" alt="" width="40" height="40" /><div>Dear<span>NOTES</span></div></div>
       {active && <nav aria-label="Note collections">
         <h2>Library</h2>
         {nav('all', 'All notes', 'all')}{nav('pinned', 'Pinned', 'pinned')}{nav('tasks', 'To do', 'tasks')}{nav('trash', 'Trash', 'trash')}
         {!!folders.length && <h2>Folders</h2>}{folders.map(folder => nav(`folder:${folder}`, folder, 'folder'))}
         {!!tags.length && <h2>Tags</h2>}{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}
       </nav>}
-      <footer>{demo ? <button onClick={() => { setDemo(false); setPage('library'); setDraft(undefined); }}>Exit sample library</button> : 'iCloud read-only beta'}</footer>
+      <footer>{demo ? <button onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setPage('library'); setDrafts({}); }}>Exit sample library</button> : 'iCloud beta'}</footer>
     </aside>
     <div className="list" hidden={!active}>
       <label className="search"><span className="sr-only">Search notes</span><input ref={search} type="search" value={query} placeholder="Search notes" onChange={event => setQuery(event.target.value)} /><kbd aria-hidden="true">⌘ K</kbd></label>
@@ -192,7 +286,12 @@ function App() {
       <header className="topbar">
         {active && <button className="back" onClick={() => setPage('library')}><span aria-hidden="true">‹ </span>Library</button>}
         <small role="status">{demo ? 'Sample library · draft edits stay in this tab' : status}</small>
-        <div id="apple-sign-out-button" />
+        {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} change={changeAppearance} />}
+        <div id="apple-sign-out-button" onClickCapture={event => {
+          if (Object.keys(drafts).length && !confirm('Sign out and discard local drafts? Download them first to keep your edits.')) {
+            event.preventDefault(); event.stopPropagation();
+          }
+        }} />
       </header>
       <section className="welcome" hidden={active}>
         <p className="eyebrow">YOUR NOTES, ON THE WEB</p><h1>A quiet place<br />for your thoughts.</h1>
@@ -201,11 +300,37 @@ function App() {
       </section>
       {active && current && <article>
         <div className="document-tools"><span>{current.path}</span><button aria-pressed={source} onClick={() => setSource(!source)}>{source ? 'Render Markdown' : 'Markdown source'}</button><button onClick={download}>Download .md</button></div>
-        {source ? <textarea aria-label="Markdown source" readOnly={!demo} value={body} spellCheck={false} onChange={event => setDraft({ id: current.id, body: event.target.value })} /> :
+        {source ? <>
+          <p className="draft-status">{demo ? 'Sample draft' : 'Local draft only. Download to keep your edits; notes in iCloud are not changed.'}</p>
+          <div className="format-toolbar" role="group" aria-label="Markdown formatting">
+            <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
+              <option value="" disabled>Heading</option><option value="0">Body text</option>
+              {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
+            </select>
+            {([['Bold', 'bold'], ['Italic', 'italic'], ['Code', 'code'], ['Quote', 'quote'], ['Checklist', 'checklist'], ['Table', 'table']] as const).map(([label, action]) =>
+              <button key={action} type="button" onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
+          </div>
+          <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} onChange={event => editDraft(event.target.value)} onKeyDown={event => {
+            if ((event.metaKey || event.ctrlKey) && ['b', 'i'].includes(event.key.toLowerCase())) {
+              event.preventDefault(); format(event.key.toLowerCase() === 'b' ? 'bold' : 'italic');
+            }
+          }} />
+        </> : <div className="markdown-body">
+          {hasDraft && <p className="draft-status">Viewing a local draft. Download to keep it.</p>}
           <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
             img: ({ alt }) => <span>[Image: {alt || 'attachment'}]</span>,
             a: ({ href, children }) => href && /^(https?:|mailto:)/i.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
-          }}>{body}</Markdown>}
+            li: ({ node, children, ...props }) => {
+              const offset = node?.position?.start.offset;
+              const updated = offset === undefined ? body : toggleTask(body, offset);
+              return <li {...props} onClick={event => {
+                const task = (event.target as Element).closest('button[data-task]');
+                if (updated !== body && task?.closest('li') === event.currentTarget) editDraft(updated);
+              }}>{children}</li>;
+            },
+            input: ({ type, checked }) => type === 'checkbox' ?
+              <button type="button" role="checkbox" aria-checked={!!checked} aria-label="Task" className="task-box" data-task="">{checked ? '✓' : ''}</button> : null,
+          }}>{body}</Markdown></div>}
         {current.links.length > 0 && <div className="related"><h2>Wiki links</h2>{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
           const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));
           return note ? <button key={target} onClick={() => open(note.id)}>{target}</button> : <span key={target}>{target} (not found)</span>;
