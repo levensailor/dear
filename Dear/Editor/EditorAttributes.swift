@@ -59,7 +59,7 @@ extension EnvironmentValues {
 
 /// `[[Title]]` and `[[Title|shown text]]`.
 enum WikiLink {
-    static let regex = try! NSRegularExpression(pattern: "\\[\\[([^\\]|\\n]+)(?:\\|([^\\]\\n]*))?\\]\\]")
+    static let regex = try! NSRegularExpression(pattern: #"\[\[([^\]|\n]+)(?:\|((?:\\[^\n]|[^\]\\\n])*))?\]\]"#)
 
     /// The key a title is looked up by: case and accent insensitive, outer spaces ignored.
     static func key(_ title: String) -> String {

@@ -49,8 +49,10 @@ final class EditorController {
 
     #if canImport(AppKit)
     @ObservationIgnored weak var textView: NSTextView?
+    @ObservationIgnored weak var renderedEditor: RenderedMarkdownEditor.Coordinator?
 
     func perform(_ action: MarkdownAction) {
+        if let renderedEditor { renderedEditor.perform(action); return }
         guard let tv = textView else { return }
         EditorEdits.apply(MarkdownFormat.edit(action, in: tv.string as NSString, selection: tv.selectedRange()), to: tv)
     }
@@ -63,7 +65,9 @@ final class EditorController {
 
     /// Inserts markdown for attached files at the caret, each on its own line.
     func insertAttachments(_ parts: [String]) {
-        guard let tv = textView, !parts.isEmpty else { return }
+        guard !parts.isEmpty else { return }
+        if let renderedEditor { renderedEditor.insertAttachments(parts); return }
+        guard let tv = textView else { return }
         EditorEdits.apply(EditorEdits.attachmentInsertion(parts, in: tv.string as NSString, selection: tv.selectedRange()), to: tv)
     }
     #else
@@ -275,8 +279,6 @@ struct MarkdownEditor: NSViewRepresentable {
     /// The note's image files by lowercased name, drawn under their `![](…)` lines.
     var images: [String: URL] = [:]
     var onAttach: (([AttachmentSource]) -> Void)? = nil
-    /// False while the preview covers the editor, so keys and format buttons can't change hidden text.
-    var editable = true
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -331,11 +333,6 @@ struct MarkdownEditor: NSViewRepresentable {
         let c = context.coordinator
         c.parent = self
         guard let tv = c.textView else { return }
-        if tv.isEditable != editable {
-            tv.isEditable = editable
-            if !editable, tv.window?.firstResponder === tv { tv.window?.makeFirstResponder(nil) }
-            if editable { tv.window?.makeFirstResponder(tv) }
-        }
         // Only an outside edit replaces the text; typing never round-trips through SwiftUI.
         if revision != c.revision {
             c.revision = revision
@@ -540,7 +537,6 @@ struct MarkdownEditor: UIViewRepresentable {
     var titleCompletions: ((String) -> [String])? = nil
     var images: [String: URL] = [:]
     var onAttach: (([AttachmentSource]) -> Void)? = nil
-    var editable = true
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }

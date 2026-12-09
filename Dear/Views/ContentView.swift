@@ -583,33 +583,17 @@ struct EditorPane: View {
     @State private var showHistory = false
     @State private var attachError: String?
     #if os(macOS)
-    @AppStorage("showPreview") private var showPreview = false
-    #else
-    private let showPreview = false
+    @AppStorage("showPreview") private var renderMarkdown = false
     #endif
 
     var body: some View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
-        let store = store, stats = stats, id = noteID
-        let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-        MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
-                       onOpenLink: { follow($0) },
-                       titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
-                       images: images, onAttach: { attach($0) }, editable: !showPreview) { text in
-            store.update(id, body: text)
-            stats.update(text)
-        }
+        let id = noteID
+        editor(style: style)
         .background(theme.backgroundColor)
         #if os(macOS)
-        .overlay {
-            // Over the editor rather than instead of it, so its undo history and scroll position stay.
-            if showPreview {
-                let files = Dictionary((store.attachments[id] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-                MarkdownPreview(text: store.currentBody(id), style: style, files: files, onOpenLink: { follow($0) })
-            }
-        }
         .overlay(alignment: .topLeading) {
-            if !showPreview && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+            if !renderMarkdown && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
                 GeometryReader { geo in
                     let r = controller.caretRect
                     WikiSuggestionList(controller: controller)
@@ -665,18 +649,24 @@ struct EditorPane: View {
             }
             #if os(macOS)
             ToolbarItem {
-                Button { showPreview.toggle() } label: {
-                    Label(showPreview ? "Edit" : "Preview", systemImage: showPreview ? "pencil" : "eye")
+                Toggle(isOn: $renderMarkdown) {
+                    Label("Render Markdown", systemImage: "doc.richtext")
                 }
-                .help(showPreview ? "Back to Editing (Shift-Command-P)" : "Preview (Shift-Command-P)")
+                .toggleStyle(.button)
+                .help(renderMarkdown ? "Show Markdown Source (Shift-Command-P)" : "Render Markdown (Shift-Command-P)")
             }
-            ToolbarItemGroup { FormatButtons(perform: controller.perform).disabled(showPreview) }
+            ToolbarItemGroup { FormatButtons(perform: controller.perform) }
             #endif
         }
         .onAppear {
             stats.update(store.currentBody(id), delay: .zero)
             store.markOpened(id)
         }
+        #if os(macOS)
+        .onChange(of: renderMarkdown) { _, rendered in
+            if rendered { controller.setWiki(nil, suggestions: []) }
+        }
+        #endif
         .onChange(of: store.externalRevision[id] ?? 0) { _, _ in stats.update(store.currentBody(id), delay: .zero) }
         .onDisappear { store.snapshot(id) }
         .sheet(isPresented: $showHistory) {
@@ -687,6 +677,33 @@ struct EditorPane: View {
         } message: {
             Text(attachError ?? "")
         }
+    }
+
+    @ViewBuilder private func editor(style: EditorStyle) -> some View {
+        #if os(macOS)
+        if renderMarkdown {
+            let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
+            RenderedMarkdownEditor(text: store.currentBody(noteID), revision: store.externalRevision[noteID] ?? 0,
+                                   style: style, controller: controller, files: files, onOpenLink: follow, onChange: changed)
+        } else {
+            sourceEditor(style: style)
+        }
+        #else
+        sourceEditor(style: style)
+        #endif
+    }
+
+    private func sourceEditor(style: EditorStyle) -> some View {
+        let id = noteID
+        let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
+        return MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+                              onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
+                              images: images, onAttach: attach, onChange: changed)
+    }
+
+    private func changed(_ text: String) {
+        store.update(noteID, body: text)
+        stats.update(text)
     }
 
     /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.

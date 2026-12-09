@@ -1,17 +1,33 @@
 import Foundation
 
-/// Renders a note's markdown as HTML for the preview. Everything from the note is escaped; links are kept only
+/// Renders a note's markdown as HTML. Everything from the note is escaped; links are kept only
 /// for web and mail addresses, `[[wiki links]]` (as `dear-note:`) and attachments (as `dear-asset:`).
 /// Pictures on the web are not loaded, so opening a note never contacts a server.
 enum MarkdownHTML {
     static let noteScheme = "dear-note"
     static let assetScheme = "dear-asset"
 
-    static func render(_ markdown: String) -> String {
+    static func fragment(_ markdown: String) -> String {
+        var html = ""
+        renderBlocks(markdown.components(separatedBy: "\n")[...], into: &html)
+        return html
+    }
+
+    static func editableBody(_ markdown: String) -> (html: String, trailing: String) {
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var out = ""
-        renderBlocks(lines[...], into: &out)
-        return out
+        var end = 0
+        renderBlocks(lines[...], into: &out) { range, html in
+            let before = lines[end..<range.lowerBound].joined(separator: "\n")
+                + (range.lowerBound > end ? "\n" : "") + (end > 0 ? "\n" : "")
+            let source = lines[range].joined(separator: "\n")
+            let attributes = " data-block=\"\(range.lowerBound)\" data-before=\"\(attr(before))\" data-source=\"\(attr(source))\""
+            let tagEnd = html.firstIndex { $0 == " " || $0 == ">" }!
+            end = range.upperBound
+            return html[..<tagEnd] + attributes + html[tagEnd...].dropLast()
+        }
+        let trailing = lines[end...].joined(separator: "\n")
+        return (out, end > 0 && end < lines.count ? "\n" + trailing : trailing)
     }
 
     // MARK: Blocks
@@ -41,18 +57,22 @@ enum MarkdownHTML {
         return isTableRow(l) && i + 1 < lines.endIndex && match(separatorRE, lines[i + 1]) != nil
     }
 
-    private static func renderBlocks(_ lines: ArraySlice<String>, into out: inout String) {
+    private static func renderBlocks(_ lines: ArraySlice<String>, into result: inout String,
+                                     wrap: ((Range<Int>, String) -> String)? = nil) {
         var i = lines.startIndex
         while i < lines.endIndex {
             let line = lines[i]
             if isBlank(line) { i += 1; continue }
+            let start = i
+            var out = ""
+            defer { result += wrap?(start..<i, out) ?? out }
 
             if let f = match(fenceRE, line) {
                 let marker = f[1]
                 var code: [String] = []
                 i += 1
                 while i < lines.endIndex, !lines[i].trimmingCharacters(in: .whitespaces).hasPrefix(marker) { code.append(lines[i]); i += 1 }
-                i += 1
+                if i < lines.endIndex { i += 1 }
                 let lang = f[2].isEmpty ? "" : " class=\"language-\(attr(f[2]))\""
                 out += "<pre><code\(lang)>\(escape(code.joined(separator: "\n")))</code></pre>\n"
                 continue
@@ -92,7 +112,7 @@ enum MarkdownHTML {
             while i < lines.endIndex, !isBlank(lines[i]), para.isEmpty || !startsBlock(lines, at: i) {
                 para.append(lines[i].trimmingCharacters(in: .whitespaces)); i += 1
             }
-            out += "<p>\(para.map(inline).joined(separator: "<br>\n"))</p>\n"
+            out += "<p>\(para.map(inline).joined(separator: "<br>"))</p>\n"
         }
     }
 
@@ -175,6 +195,7 @@ enum MarkdownHTML {
             switch (c.hasPrefix(":"), c.hasSuffix(":")) {
             case (true, true): " style=\"text-align:center\""
             case (false, true): " style=\"text-align:right\""
+            case (true, false): " style=\"text-align:left\""
             default: ""
             }
         }
@@ -187,13 +208,15 @@ enum MarkdownHTML {
 
     // MARK: Inline
 
-    private enum Kind { case code, image, wiki, link, url, bold, italic, strike, tag }
+    private enum Kind { case escaped, code, image, wiki, link, url, boldItalic, bold, italic, strike, tag }
     private static let inlineRules: [(Kind, NSRegularExpression)] = [
-        (.code, re("`([^`\\n]+)`")),
-        (.image, re("!\\[([^\\]\\n]*)\\]\\(([^)\\n]+)\\)")),
+        (.escaped, re(#"\\([[:punct:]])"#)),
+        (.code, re(#"(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)"#)),
+        (.image, re(#"!\[((?:\\[^\n]|[^\]\\\n])*)\]\(([^)\n]+)\)"#)),
         (.wiki, WikiLink.regex),
-        (.link, re("\\[([^\\]\\n]*)\\]\\(([^)\\n]+)\\)")),
+        (.link, re(#"\[((?:\\[^\n]|[^\]\\\n])*)\]\(([^)\n]+)\)"#)),
         (.url, re("\\bhttps?://[^\\s<>()\\[\\]]+[^\\s<>()\\[\\].,;:!?'\"]")),
+        (.boldItalic, re(#"\*{3}(?=\S)(.+?)(?<=\S)\*{3}"#)),
         (.bold, re("\\*\\*(?=\\S)(.+?)(?<=\\S)\\*\\*|(?<![\\p{L}\\p{N}])__(?=\\S)(.+?)(?<=\\S)__(?![\\p{L}\\p{N}])")),
         (.strike, re("~~(?=\\S)(.+?)(?<=\\S)~~")),
         (.italic, re("\\*(?=[^\\s*])([^*\\n]+?)(?<=\\S)\\*|(?<![\\p{L}\\p{N}_])_(?=[^\\s_])([^_\\n]+?)(?<=\\S)_(?![\\p{L}\\p{N}_])")),
@@ -223,36 +246,47 @@ enum MarkdownHTML {
         i < m.numberOfRanges && m.range(at: i).location != NSNotFound ? ns.substring(with: m.range(at: i)) : nil
     }
 
+    private static func unescapeLabel(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\\([\[\]\\])"#, with: "$1", options: .regularExpression)
+    }
+
     private static func render(_ kind: Kind, _ m: NSTextCheckingResult, _ ns: NSString) -> String {
         let whole = ns.substring(with: m.range)
         switch kind {
+        case .escaped:
+            return escape(String(whole.dropFirst()))
         case .code:
-            return "<code>\(escape(group(m, ns, 1) ?? ""))</code>"
+            var code = group(m, ns, 2) ?? ""
+            if code.hasPrefix(" "), code.hasSuffix(" "), !isBlank(code) { code = String(code.dropFirst().dropLast()) }
+            return "<code>\(escape(code))</code>"
         case .image:
-            let alt = group(m, ns, 1) ?? "", src = group(m, ns, 2) ?? ""
+            let alt = unescapeLabel(group(m, ns, 1) ?? "")
+            let src = group(m, ns, 2) ?? ""
             switch LinkTarget.destination(src) {
             case .file(let path):
-                return "<img src=\"\(attr(assetURL(path)))\" alt=\"\(attr(alt))\">"
+                return "<img src=\"\(attr(assetURL(path)))\" alt=\"\(attr(alt))\" data-destination=\"\(attr(src))\">"
             case .url(let u):
-                // Not loaded: a link instead, so the preview never fetches from the web.
-                return "<a href=\"\(attr(u.absoluteString))\" class=\"remote-image\">\(escape(alt.isEmpty ? u.absoluteString : alt))</a>"
+                // Not loaded: a link instead, so the editor never fetches images from the web.
+                return "<a href=\"\(attr(u.absoluteString))\" class=\"remote-image\" data-destination=\"\(attr(src))\" data-alt=\"\(attr(alt))\">\(escape(alt.isEmpty ? u.absoluteString : alt))</a>"
             case .wiki:
                 return escape(whole)
             }
         case .wiki:
             let title = (group(m, ns, 1) ?? "").trimmingCharacters(in: .whitespaces)
-            let shown = group(m, ns, 2).map { $0.trimmingCharacters(in: .whitespaces) }.flatMap { $0.isEmpty ? nil : $0 } ?? title
-            return "<a href=\"\(attr(noteURL(title)))\" class=\"wiki\">\(escape(shown))</a>"
+            let shown = group(m, ns, 2).map { unescapeLabel($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.isEmpty ? nil : $0 } ?? title
+            return "<a href=\"\(attr(noteURL(title)))\" class=\"wiki\" data-destination=\"\(attr(title))\">\(escape(shown))</a>"
         case .link:
             let label = inline(group(m, ns, 1) ?? ""), dest = group(m, ns, 2) ?? ""
             switch LinkTarget.destination(dest) {
-            case .url(let u): return "<a href=\"\(attr(u.absoluteString))\">\(label)</a>"
-            case .file(let path): return "<a href=\"\(attr(assetURL(path)))\" class=\"file\">\(label)</a>"
+            case .url(let u): return "<a href=\"\(attr(u.absoluteString))\" data-destination=\"\(attr(dest))\">\(label)</a>"
+            case .file(let path): return "<a href=\"\(attr(assetURL(path)))\" data-destination=\"\(attr(dest))\">\(label)</a>"
             case .wiki: return escape(whole)
             }
         case .url:
             guard let u = URL(string: whole) else { return escape(whole) }
-            return "<a href=\"\(attr(u.absoluteString))\">\(escape(whole))</a>"
+            return "<a href=\"\(attr(u.absoluteString))\" data-destination=\"\(attr(whole))\" data-autolink>\(escape(whole))</a>"
+        case .boldItalic:
+            return "<strong><em>\(inline(group(m, ns, 1) ?? ""))</em></strong>"
         case .bold:
             return "<strong>\(inline(group(m, ns, 1) ?? group(m, ns, 2) ?? ""))</strong>"
         case .italic:
@@ -280,7 +314,7 @@ enum MarkdownHTML {
         "\(noteScheme):" + (title.addingPercentEncoding(withAllowedCharacters: pathAllowed) ?? "")
     }
 
-    /// The link a preview click asks for, or nil for anything else.
+    /// The link a rendered-editor click asks for, or nil for anything else.
     static func target(of url: URL) -> LinkTarget? {
         switch url.scheme?.lowercased() {
         case "http", "https", "mailto": return .url(url)

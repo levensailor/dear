@@ -3,14 +3,16 @@ import SwiftUI
 import WebKit
 import UniformTypeIdentifiers
 
-/// The note rendered read-only (View > Show Preview, Cmd-Shift-P). Pictures come from the note's attachments;
-/// page scripts are off and nothing loads from the web.
-struct MarkdownPreview: NSViewRepresentable {
+/// Edits the styled document in WebKit and saves the resulting Markdown through the note store.
+struct RenderedMarkdownEditor: NSViewRepresentable {
     var text: String
+    var revision: Int
     var style: EditorStyle
+    var controller: EditorController
     /// The note's attachments by lowercased file name.
     var files: [String: URL]
     var onOpenLink: (LinkTarget) -> Void
+    var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -20,61 +22,100 @@ struct MarkdownPreview: NSViewRepresentable {
         config.setURLSchemeHandler(c.assets, forURLScheme: MarkdownHTML.assetScheme)
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(c, contentWorld: Coordinator.world, name: "renderedEditor")
+        config.userContentController.addUserScript(WKUserScript(source: RenderedEditing.script, injectionTime: .atDocumentEnd,
+                                                                forMainFrameOnly: true, in: Coordinator.world))
         let wv = WKWebView(frame: .zero, configuration: config)
         wv.navigationDelegate = c
         wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
         c.webView = wv
         c.assets.files = files
-        c.load(text: text, style: style)
+        controller.renderedEditor = c
+        c.load()
         return wv
     }
 
     func updateNSView(_ wv: WKWebView, context: Context) {
         let c = context.coordinator
+        let previous = c.parent
         c.parent = self
-        if style != c.style || files != c.assets.files {
-            // New colors, fonts or files: a fresh page (a picture that failed before is asked for again).
-            c.assets.files = files
+        let filesChanged = files != c.assets.files
+        if filesChanged { c.assets.files = files }
+        if revision != previous.revision {
+            c.load()
+            return
+        }
+        if style != previous.style {
             wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
-            c.load(text: text, style: style)
-        } else if text != c.text {
-            c.update(text)
+            c.run("document.querySelector('style').textContent = css", arguments: ["css": RenderedPage.css(style)])
+        }
+        if filesChanged {
+            c.run("for (const image of document.images) { if (!image.naturalWidth) image.src = image.getAttribute('src'); }")
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        var parent: MarkdownPreview
+    static func dismantleNSView(_ wv: WKWebView, coordinator: Coordinator) {
+        wv.configuration.userContentController.removeScriptMessageHandler(forName: "renderedEditor", contentWorld: Coordinator.world)
+        if coordinator.parent.controller.renderedEditor === coordinator { coordinator.parent.controller.renderedEditor = nil }
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+        static let world = WKContentWorld.world(name: "DearRenderedEditor")
+        var parent: RenderedMarkdownEditor
         weak var webView: WKWebView?
         let assets = AssetSchemeHandler()
-        private(set) var text = ""
-        private(set) var style: EditorStyle?
-        private var pending: DispatchWorkItem?
-        init(_ p: MarkdownPreview) { parent = p }
+        private var generation = ""
+        private var windowsNewlines = false
+        init(_ p: RenderedMarkdownEditor) { parent = p }
 
-        func load(text: String, style: EditorStyle) {
-            pending?.cancel()
-            self.text = text
-            self.style = style
-            webView?.loadHTMLString(PreviewPage.html(body: MarkdownHTML.render(text), style: style), baseURL: nil)
+        func load() {
+            generation = UUID().uuidString
+            windowsNewlines = parent.text.contains("\r\n") && !parent.text.replacingOccurrences(of: "\r\n", with: "").contains("\n")
+            webView?.loadHTMLString(RenderedPage.html(text: parent.text, style: parent.style, generation: generation), baseURL: nil)
         }
 
-        /// Swaps in the new body after a short pause, keeping the scroll position.
-        func update(_ text: String) {
-            self.text = text
-            pending?.cancel()
-            let work = DispatchWorkItem { [weak self] in
-                guard let self, let wv = self.webView else { return }
-                let html = MarkdownHTML.render(self.text)
-                guard let data = try? JSONEncoder().encode([html]), let json = String(data: data, encoding: .utf8) else { return }
-                wv.evaluateJavaScript("document.getElementById('doc').innerHTML = \(json)[0]; 0")
+        func run(_ script: String, arguments: [String: Any] = [:]) {
+            webView?.callAsyncJavaScript(script, arguments: arguments, in: nil, in: Self.world, completionHandler: nil)
+        }
+
+        private func edit(_ command: String, _ value: String = "") {
+            guard let wv = webView else { return }
+            if let window = wv.window, (window.firstResponder as? NSView)?.isDescendant(of: wv) != true {
+                window.makeFirstResponder(wv)
             }
-            pending = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15, execute: work)
+            run("window.dearEdit?.(command, value, generation)", arguments: ["command": command, "value": value, "generation": generation])
+        }
+
+        func perform(_ action: MarkdownAction) {
+            switch action {
+            case .bold: edit("bold")
+            case .italic: edit("italic")
+            case .heading(let level): edit("formatBlock", level == 0 ? "p" : "h\(level)")
+            case .code: edit("formatBlock", "pre")
+            case .quote: edit("formatBlock", "blockquote")
+            case .checklist: edit("checklist")
+            case .table:
+                edit("insertHTML", "<table><thead><tr><th>Column 1</th><th>Column 2</th></tr></thead><tbody><tr><td><br></td><td><br></td></tr></tbody></table><p><br></p>")
+            }
+        }
+
+        func insertAttachments(_ parts: [String]) {
+            edit("insertHTML", MarkdownHTML.fragment(parts.joined(separator: "\n\n")) + "<p><br></p>")
+        }
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.frameInfo.isMainFrame, let payload = message.body as? [String: String],
+                  payload["generation"] == generation else { return }
+            if let text = payload["text"] {
+                parent.onChange(windowsNewlines ? text.replacingOccurrences(of: "\n", with: "\r\n") : text)
+            } else if let link = payload["link"], let url = URL(string: link), let target = MarkdownHTML.target(of: url) {
+                parent.onOpenLink(target)
+            }
         }
 
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
             let url = action.request.url
-            // Only the page Dear loads itself; every click is handled here instead.
+            // Allow only the document Dear loads; never navigate the editing surface.
             if action.navigationType == .other, url == nil || url?.absoluteString == "about:blank" {
                 decisionHandler(.allow)
                 return
@@ -96,7 +137,7 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
             return
         }
         let id = ObjectIdentifier(task)
-        DispatchQueue.global(qos: .userInitiated).async {
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let data = try? Data(contentsOf: file)
             DispatchQueue.main.async { [weak self] in
                 guard let self, self.stopped.remove(id) == nil else { return }
@@ -112,8 +153,8 @@ final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { stopped.insert(ObjectIdentifier(task)) }
 }
 
-/// The preview's page: theme colors and the editor's font as CSS, then the rendered note.
-enum PreviewPage {
+/// Theme colors and the editor's font as CSS, then the editable document.
+enum RenderedPage {
     private static func color(_ hex: String, _ fallback: String) -> String {
         hex.range(of: "^#[0-9A-Fa-f]{3,8}$", options: .regularExpression) != nil ? hex : fallback
     }
@@ -127,13 +168,20 @@ enum PreviewPage {
         }
     }
 
-    static func html(body: String, style: EditorStyle) -> String {
-        let t = style.theme
+    static func html(text: String, style: EditorStyle, generation: String) -> String {
+        let body = MarkdownHTML.editableBody(text)
         return """
         <!DOCTYPE html>
         <html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(MarkdownHTML.assetScheme):; style-src 'unsafe-inline'">
-        <style>
+        <style>\(css(style))</style></head>
+        <body><article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
+        """
+    }
+
+    static func css(_ style: EditorStyle) -> String {
+        let t = style.theme
+        return """
         :root {
           color-scheme: \(t.isDark ? "dark" : "light");
           --bg: \(color(t.background, "#FFFFFF")); --text: \(color(t.text, "#222222")); --secondary: \(color(t.secondary, "#888888"));
@@ -144,7 +192,7 @@ enum PreviewPage {
         html { background: var(--bg); }
         body { margin: 0; padding: 28px 37px 64px; color: var(--text); font-family: \(fontFamily(style.fontName));
                font-size: \(Int(style.fontSize))px; line-height: calc(1.3em + \(Int(style.lineSpacing))px); -webkit-font-smoothing: antialiased; }
-        article { max-width: 46em; overflow-wrap: break-word; }
+        article { max-width: 46em; min-height: calc(100vh - 92px); overflow-wrap: break-word; outline: none; caret-color: var(--accent); }
         h1, h2, h3, h4, h5, h6 { color: var(--heading); line-height: 1.25; margin: 1.1em 0 .45em; }
         article > :first-child { margin-top: 0; }
         h1 { font-size: 1.65em; } h2 { font-size: 1.4em; } h3 { font-size: 1.2em; } h4 { font-size: 1.1em; } h5 { font-size: 1.05em; } h6 { font-size: 1em; }
@@ -160,22 +208,21 @@ enum PreviewPage {
         th, td { border: 1px solid color-mix(in srgb, var(--secondary) 45%, transparent); padding: 4px 10px; vertical-align: top; }
         th { background: var(--code-bg); text-align: left; }
         ul, ol { padding-left: 1.6em; }
-        li.task { list-style: none; } li.task > input { margin: 0 .45em 0 -1.35em; accent-color: var(--accent); opacity: 1; }
-        li.done { color: var(--secondary); } li.done > span { text-decoration: line-through; }
+        li:has(> input[type=checkbox]) { list-style: none; }
+        li > input[type=checkbox] { margin: 0 .45em 0 -1.35em; accent-color: var(--accent); }
+        li:has(> input:checked) { color: var(--secondary); } li:has(> input:checked) > span { text-decoration: line-through; }
         .tag { color: var(--tag); } del { color: var(--secondary); }
         hr { border: 0; border-top: 1px solid var(--secondary); opacity: .5; margin: 1.4em 0; }
         ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
-        </style></head>
-        <body><article id="doc">\(body)</article></body></html>
         """
     }
 }
 
-/// View > Show Preview.
-struct PreviewToggle: View {
-    @AppStorage("showPreview") private var showPreview = false
+/// View > Render Markdown. Keep the stored key so existing mode preferences carry over.
+struct RenderMarkdownToggle: View {
+    @AppStorage("showPreview") private var renderMarkdown = false
     var body: some View {
-        Toggle("Show Preview", isOn: $showPreview).keyboardShortcut("p", modifiers: [.command, .shift])
+        Toggle("Render Markdown", isOn: $renderMarkdown).keyboardShortcut("p", modifiers: [.command, .shift])
     }
 }
 #endif

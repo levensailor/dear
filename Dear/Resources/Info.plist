@@ -2,16 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Auto update (Sparkle). Merged with the Info.plist Xcode generates. -->
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUEnableInstallerLauncherService</key>
+	<true/>
 	<key>SUFeedURL</key>
 	<string>https://github.com/levensailor/dear/releases/latest/download/appcast.xml</string>
 	<key>SUPublicEDKey</key>
 	<string>8wKs8u8/OyGqaEfWI5WbbOKGAcTCDbE0q2rSwtsuZyQ=</string>
-	<key>SUEnableAutomaticChecks</key>
-	<true/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>3600</integer>
-	<key>SUEnableInstallerLauncherService</key>
-	<true/>
 </dict>
 </plist>
