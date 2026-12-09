@@ -23,6 +23,15 @@ export function uniquePath(notes: Note[], folder: string, base = 'Untitled'): st
   return candidate;
 }
 
+// Same as native Conflict.copyBody: the first non-blank line gets " (conflict copy)".
+export function conflictCopy(body: string): string {
+  const lines = body.split('\n');
+  const i = lines.findIndex(line => line.trim());
+  if (i < 0) return '# Untitled (conflict copy)\n';
+  lines[i] = `${lines[i].trim()} (conflict copy)`;
+  return lines.join('\n');
+}
+
 export const isTrashed = (note: Note) => note.path.startsWith('_Trash/');
 
 export function matchesNote(note: Note, filter: string, query: string): boolean {

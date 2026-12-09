@@ -62,6 +62,18 @@ export async function saveNote(database: PrivateDatabase, note: Note, body: stri
   return noteFromFields(note.id, note.path, body, modified, note.pinned, record.recordChangeTag);
 }
 
+export async function fetchNote(database: PrivateDatabase, id: string): Promise<Note | undefined> {
+  const result = await database.fetchRecords(id);
+  const record = result.records?.[0];
+  if (record?.serverErrorCode === 'NOT_FOUND' || record?.serverErrorCode === 'UNKNOWN_ITEM') return;
+  if (result.errors?.[0]) throw result.errors[0];
+  if (record?.serverErrorCode) throw record;
+  const { path, body, modified, pinned } = record?.fields ?? {};
+  if (!record || typeof path?.value !== 'string' || typeof body?.value !== 'string') throw new Error('Incomplete Dear note record');
+  return noteFromFields(record.recordName, path.value, body.value, typeof modified?.value === 'number' ? modified.value : 0,
+    pinned?.value === 1 || pinned?.value === '1', record.recordChangeTag);
+}
+
 export function errorCode(error: unknown): string {
   if (error && typeof error === 'object') {
     for (const key of ['serverErrorCode', 'ckErrorCode', 'code'] as const) {

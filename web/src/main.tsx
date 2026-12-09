@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, saveNote, type CloudAppearance } from './cloud.ts';
+import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance } from './cloud.ts';
 import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { formatMarkdown, toggleTask, type Format } from './format.ts';
-import { isTrashed, matchesNote, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
+import { conflictCopy, isTrashed, matchesNote, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
 import './style.css';
 
 const apiToken = import.meta.env.VITE_CLOUDKIT_API_TOKEN?.trim();
@@ -41,7 +41,7 @@ function App() {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
-  const [source, setSource] = useState(false);
+  const [source, setSource] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [appearance, setAppearance] = useState(defaults);
   const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
@@ -50,10 +50,12 @@ function App() {
   const search = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
-  const persist = useRef<((note: Note, body: string) => Promise<void>) | undefined>(undefined);
+  const persist = useRef<((note: Note, body: string) => Promise<Note | undefined>) | undefined>(undefined);
+  const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
+  const draftsRef = useRef<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   // Version each draft started from, so a refresh that pulls a newer copy cannot be silently overwritten.
-  const draftBase = useRef<Record<string, string | undefined>>({});
+  const draftBase = useRef<Record<string, { tag?: string; body: string }>>({});
   const saveShortcut = useRef<() => void>(() => {});
   const pendingAppearance = useRef<Appearance | undefined>(undefined);
 
@@ -89,7 +91,7 @@ function App() {
       snapshot = emptySnapshot();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
-      setNotes([]); setSelected(''); setDrafts({}); draftBase.current = {}; draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
+      setNotes([]); setSelected(''); draftsRef.current = {}; setDrafts({}); draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
       setConnected(false);
     };
     const onWake = () => refresh.current();
@@ -101,7 +103,7 @@ function App() {
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         const generation = epoch;
         running = true;
-        setStatus(snapshot.token ? 'Refreshing iCloud...' : 'Reading your iCloud library...');
+        if (!snapshot.token) setStatus('Reading your iCloud library...');
         try {
           const next = await refreshNotes(container.privateCloudDatabase, snapshot, session.signal);
           if (stopped || generation !== epoch) return;
@@ -168,8 +170,11 @@ function App() {
         if (stopped || generation !== epoch) return;
         snapshot = { ...snapshot, notes: new Map(snapshot.notes).set(saved.id, saved) };
         setNotes([...snapshot.notes.values()]);
+        return saved;
       };
-      interval = window.setInterval(onWake, 30_000);
+      load.current = id => fetchNote(container.privateCloudDatabase, id);
+      // Near-real-time: an incremental zone fetch is cheap, so poll often while the tab is visible.
+      interval = window.setInterval(onWake, 4_000);
       const signedIn = () => {
         if (stopped) return;
         clear();
@@ -220,6 +225,7 @@ function App() {
   }, []);
 
   const library = demo ? demoNotes : notes;
+  const notesRef = useRef(library); notesRef.current = library;
   const active = demo || connected;
   const current = library.find(note => note.id === selected);
   const visible = library.filter(note => matchesNote(note, filter, query)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified);
@@ -256,14 +262,62 @@ function App() {
   }, [appearance, connected]);
   const editDraft = (value: string) => {
     if (!current) return;
-    if (!Object.hasOwn(drafts, current.id)) draftBase.current[current.id] = current.changeTag;
-    setDrafts(previous => {
-      const next = { ...previous };
-      if (value === current.body) { delete next[current.id]; delete draftBase.current[current.id]; }
-      else next[current.id] = value;
-      return next;
-    });
+    if (!Object.hasOwn(draftsRef.current, current.id)) draftBase.current[current.id] ??= { tag: current.changeTag, body: current.body };
+    const next = { ...draftsRef.current };
+    if (value === draftBase.current[current.id]?.body && !flushing.current.has(current.id)) { delete next[current.id]; delete draftBase.current[current.id]; }
+    else next[current.id] = value;
+    draftsRef.current = next; setDrafts(next);
   };
+  const flushing = useRef(new Set<string>());
+  const dropDraft = (id: string, text: string) => {
+    if (draftsRef.current[id] !== text) return false;
+    const next = { ...draftsRef.current }; delete next[id]; delete draftBase.current[id];
+    draftsRef.current = next; setDrafts(next);
+    return true;
+  };
+  // Autosave one note. Mirrors the native Conflict rules: if only this tab changed, send it; if another device also
+  // changed the text, keep what is being typed here and save the other device's version as a "(conflict copy)" note.
+  const flush = async (id: string) => {
+    if (demo || !persist.current || flushing.current.has(id)) return;
+    flushing.current.add(id);
+    setSaving(true);
+    try {
+      for (let attempt = 0; attempt < 5 && Object.hasOwn(draftsRef.current, id); attempt++) {
+        const text = draftsRef.current[id], base = draftBase.current[id];
+        const note = notesRef.current.find(candidate => candidate.id === id);
+        if (!note || !base) return;
+        try {
+          const saved = await persist.current({ ...note, changeTag: base.tag }, text);
+          if (!saved) return;
+          if (!dropDraft(id, text)) draftBase.current[id] = { tag: saved.changeTag, body: text };
+          setStatus('Saved to iCloud');
+          continue;
+        } catch (error) {
+          if (errorCode(error) !== 'CONFLICT') throw error;
+        }
+        const server = await load.current?.(id);
+        if (!server) { setStatus('This note was deleted on another device. Download your text to keep it.'); return; }
+        if (server.body !== base.body && server.body !== text) {
+          const copy = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(notesRef.current, server.folder, `${server.title.replace(/[/:\\?*"<>|]/g, '-').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60) || 'Untitled'} (conflict copy)`),
+            '', Date.now(), false);
+          await persist.current(copy, conflictCopy(server.body));
+          setStatus('Also edited on another device: that version was saved as a conflict copy.');
+        }
+        draftBase.current[id] = { tag: server.changeTag, body: server.body };
+      }
+    } catch (error) {
+      const code = errorCode(error);
+      setStatus(['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED'].includes(code)
+        ? 'iCloud session expired. Download your edits, then reload to sign in again.' : 'Could not save to iCloud. Retrying when you edit again.');
+    } finally { flushing.current.delete(id); setSaving(flushing.current.size > 0); }
+  };
+  useEffect(() => {
+    if (demo || !connected) return;
+    const ids = Object.keys(drafts).filter(id => !flushing.current.has(id));
+    if (!ids.length) return;
+    const timer = setTimeout(() => ids.forEach(id => void flush(id)), 700);
+    return () => clearTimeout(timer);
+  });
   const format = (action: Format) => {
     const input = editor.current;
     if (!input) return;
@@ -271,27 +325,9 @@ function App() {
     editDraft(edit.text);
     requestAnimationFrame(() => { if (editor.current === input) { input.focus(); input.setSelectionRange(edit.start, edit.end); } });
   };
-  const save = async () => {
-    if (!current || !hasDraft || demo || saving || !persist.current) return;
-    const note = { ...current, changeTag: draftBase.current[current.id] }, text = drafts[note.id];
-    setSaving(true); setStatus('Saving to iCloud...');
-    try {
-      await persist.current(note, text);
-      setDrafts(previous => {
-        if (previous[note.id] !== text) return previous;
-        const next = { ...previous }; delete next[note.id]; delete draftBase.current[note.id]; return next;
-      });
-      setStatus('Saved to iCloud');
-    } catch (error) {
-      const code = errorCode(error);
-      setStatus(code === 'CONFLICT' ? 'This note changed on another device. Your draft is kept; refresh, then reapply your edits.'
-        : ['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED'].includes(code) ? 'iCloud session expired. Download your draft, then reload to sign in again.'
-        : 'Could not save to iCloud. Your draft is kept; try again.');
-    } finally { setSaving(false); }
-  };
-  saveShortcut.current = () => void save();
+  saveShortcut.current = () => Object.keys(draftsRef.current).forEach(id => void flush(id));
   const createNote = async () => {
-    if (demo || saving || !persist.current) return;
+    if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     // Upper-case UUID record names match the native apps' note IDs; no change tag means CloudKit creates, never overwrites.
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(library, folder), '', Date.now(), false);
@@ -323,7 +359,7 @@ function App() {
         {!!folders.length && <h2>Folders</h2>}{folders.map(folder => nav(`folder:${folder}`, folder, 'folder'))}
         {!!tags.length && <h2>Tags</h2>}{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}
       </nav>}
-      <footer>{demo ? <button onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setPage('library'); setDrafts({}); }}>Exit sample library</button> : 'iCloud beta'}</footer>
+      <footer>{demo ? <button onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button> : 'iCloud beta'}</footer>
     </aside>
     <div className="list" hidden={!active}>
       <label className="search"><span className="sr-only">Search notes</span><input ref={search} type="search" value={query} placeholder="Search notes" onChange={event => setQuery(event.target.value)} /><kbd aria-hidden="true">⌘ K</kbd></label>
@@ -348,9 +384,9 @@ function App() {
         <div id="apple-sign-in-button" /><button onClick={enterDemo}>Explore a sample library</button>
       </section>
       {active && current && <article>
-        <div className="document-tools"><span>{current.path}</span><button aria-pressed={source} onClick={() => setSource(!source)}>{source ? 'Done' : 'Edit'}</button>{!demo && <button onClick={() => void save()} disabled={!hasDraft || saving}>{saving ? 'Saving...' : 'Save'}</button>}<button onClick={download}>Download .md</button></div>
+        <div className="document-tools"><span>{current.path}</span>{!demo && <small aria-live="polite">{saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}<button aria-pressed={!source} onClick={() => setSource(!source)}>{source ? 'Preview' : 'Edit'}</button><button onClick={download}>Download .md</button></div>
         {source ? <>
-          <p className="draft-status">{demo ? 'Sample draft' : hasDraft ? 'Unsaved changes. Save (⌘S) to update iCloud.' : 'Edits save to iCloud when you press Save (⌘S).'}</p>
+          {demo && <p className="draft-status">Sample draft · edits stay in this tab</p>}
           <div className="format-toolbar" role="group" aria-label="Markdown formatting">
             <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
               <option value="" disabled>Heading</option><option value="0">Body text</option>
@@ -368,7 +404,7 @@ function App() {
           if ((event.target as Element).closest('a, button')) return;
           setSource(true); requestAnimationFrame(() => editor.current?.focus());
         }}>
-          {hasDraft && <p className="draft-status">{demo ? 'Viewing a local draft.' : 'Unsaved changes. Save (⌘S) to update iCloud.'}</p>}
+          
           <Markdown remarkPlugins={[remarkGfm]} skipHtml components={{
             img: ({ alt }) => <span>[Image: {alt || 'attachment'}]</span>,
             a: ({ href, children }) => href && /^(https?:|mailto:)/i.test(href) ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : <span>{children}</span>,
