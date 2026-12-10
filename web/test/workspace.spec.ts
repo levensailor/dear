@@ -172,3 +172,40 @@ test('large note list preserves full title, excerpt, and date rows without shrin
   expect(sizes.excerpt).toBeGreaterThan(12);
   expect(sizes.meta).toBeGreaterThan(10);
 });
+
+test('renders synced and default unified folder icons and syncs folder icon edits', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    let appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'dear-light', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: { 'My Songs': 'mic' } }) } } };
+    const records = [
+      { recordName: 'R1', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'My Songs/Chorus.md' }, body: { value: '# Chorus' }, modified: { value: 2000 } } },
+      { recordName: 'R2', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'GitLab/API.md' }, body: { value: '# API' }, modified: { value: 1000 } } },
+    ];
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => {
+          appearance = { ...record, recordChangeTag: 'a2' };
+          window.savedAppearance = JSON.parse(record.fields.payload.value);
+          return { records: [appearance] };
+        },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  await expect(nav.getByRole('button', { name: 'My Songs', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'mic');
+  await expect(nav.getByRole('button', { name: 'GitLab', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'git-branch');
+  await nav.getByRole('button', { name: 'My Songs', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Appearance' }).click();
+  await page.getByLabel('Folder icon', { exact: true }).selectOption('music');
+  await expect(nav.getByRole('button', { name: 'My Songs', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'music');
+  await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
+  const saved = await page.evaluate(() => (window as unknown as { savedAppearance: { folderIcons: Record<string, string> } }).savedAppearance);
+  expect(saved.folderIcons['My Songs']).toBe('music');
+});

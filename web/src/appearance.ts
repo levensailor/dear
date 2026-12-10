@@ -1,10 +1,12 @@
+import { isValidFolderIconID } from './folderIcons.ts';
+
 export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', 'heading', 'code', 'codeBackground', 'quote', 'link', 'tag'] as const;
 export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
-export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number };
+export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string> };
 export const appearanceID = 'Dear-Appearance-v1';
 export const appearanceType = 'DearAppearance';
 export const fonts = ['System', 'Serif', 'Mono', 'Avenir Next', 'Helvetica Neue', 'Georgia', 'Palatino', 'Menlo'];
-export const defaults: Appearance = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
+export const defaults: Appearance = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {} };
 
 const builtIn = (id: string, name: string, isDark: boolean, hex: string) => ({ id, name, isDark, isCustom: false,
   ...Object.fromEntries(colors.map((key, i) => [key, `#${hex.split(' ')[i]}`])),
@@ -37,7 +39,17 @@ export function parseAppearance(payload: string): Appearance {
     ids.add(theme.id);
   }
   if (!ids.has(value.themeID)) throw new Error('Unknown theme');
-  return value;
+  const folderIcons: Record<string, string> = {};
+  if (value.folderIcons !== undefined) {
+    if (!value.folderIcons || typeof value.folderIcons !== 'object' || Array.isArray(value.folderIcons)) throw new Error('Invalid folder icons');
+    const entries = Object.entries(value.folderIcons);
+    if (entries.length > 500) throw new Error('Too many folder icons');
+    for (const [folder, icon] of entries) {
+      if (!folder.trim() || folder.length > 200 || !isValidFolderIconID(icon)) throw new Error('Invalid folder icon entry');
+      folderIcons[folder] = icon;
+    }
+  }
+  return { ...value, folderIcons };
 }
 
 export function resolveTheme(appearance: Appearance, dark: boolean): Theme {

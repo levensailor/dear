@@ -7,10 +7,38 @@ struct EditorAppearance: Codable, Equatable {
     var fontName: String
     var fontSize: Double
     var lineSpacing: Double
+    var folderIcons: [String: String] = [:]
+
+    enum CodingKeys: String, CodingKey {
+        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons
+    }
+
+    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:]) {
+        self.themeID = themeID
+        self.customThemes = customThemes
+        self.fontName = fontName
+        self.fontSize = fontSize
+        self.lineSpacing = lineSpacing
+        self.folderIcons = folderIcons
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        themeID = try c.decode(String.self, forKey: .themeID)
+        customThemes = try c.decode([Theme].self, forKey: .customThemes)
+        fontName = try c.decode(String.self, forKey: .fontName)
+        fontSize = try c.decode(Double.self, forKey: .fontSize)
+        lineSpacing = try c.decode(Double.self, forKey: .lineSpacing)
+        folderIcons = try c.decodeIfPresent([String: String].self, forKey: .folderIcons) ?? [:]
+    }
 
     var isValid: Bool {
         guard AppSettings.fontChoices.contains(fontName), (11...28).contains(fontSize), (0...14).contains(lineSpacing),
-              customThemes.count <= 100 else { return false }
+              customThemes.count <= 100, folderIcons.count <= 500 else { return false }
+        for (folder, icon) in folderIcons {
+            guard !folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, folder.utf16.count <= 200,
+                  FolderIcons.isValidID(icon) else { return false }
+        }
         var ids = Set(["system"] + Theme.builtIn.map(\.id))
         for theme in customThemes {
             guard theme.isCustom, theme.id.range(of: #"^custom-[A-Za-z0-9_-]{1,64}$"#, options: .regularExpression) != nil,

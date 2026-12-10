@@ -258,6 +258,7 @@ struct SidebarView: View {
                         .contextMenu {
                             Button("Sync Now") { integrations.sync(c.id) }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
+                            if !c.folder.isEmpty { iconMenu(for: c.folder, defaultIcon: c.kind.icon) }
                             Button("Remove Integration…", role: .destructive) { removing = c }
                         }
                 }
@@ -281,7 +282,9 @@ struct SidebarView: View {
                 Section("Folders") {
                     ForEach(folders, id: \.self) { f in
                         let depth = f.filter { $0 == "/" }.count
-                        row((f as NSString).lastPathComponent, icon(for: f), .folder(f)).padding(.leading, CGFloat(depth) * 12)
+                        folderRow((f as NSString).lastPathComponent, iconID: settings.icon(for: f), item: .folder(f))
+                            .padding(.leading, CGFloat(depth) * 12)
+                            .contextMenu { iconMenu(for: f, defaultIcon: nil) }
                     }
                 }
             }
@@ -344,8 +347,10 @@ struct SidebarView: View {
     @ViewBuilder
     private func integrationRow(_ c: IntegrationConfig) -> some View {
         let n = c.folder.isEmpty ? 0 : (store.counts.folders[c.folder] ?? 0)
-        HStack {
-            Label(c.name, systemImage: c.kind.icon)
+        let iconID = c.folder.isEmpty ? c.kind.icon : (settings.folderIcons[c.folder] ?? c.kind.icon)
+        HStack(spacing: 6) {
+            FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
+            Text(c.name)
             Spacer()
             if integrations.syncing.contains(c.id) {
                 ProgressView().controlSize(.mini)
@@ -357,8 +362,39 @@ struct SidebarView: View {
         .tag(SidebarItem.integration(c.id))
     }
 
-    private func icon(for folder: String) -> String {
-        NoteStore.starterFolders.first { $0.name == folder }?.icon ?? "folder"
+    @ViewBuilder
+    private func folderRow(_ title: String, iconID: String, item: SidebarItem, count: Int? = nil) -> some View {
+        let n = count ?? self.count(item)
+        HStack(spacing: 6) {
+            FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
+            Text(title)
+            Spacer()
+            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(theme.secondaryColor) }
+        }.tag(item)
+    }
+
+    @ViewBuilder
+    private func iconMenu(for folder: String, defaultIcon: String?) -> some View {
+        Menu("Folder Icon") {
+            let current = settings.folderIcons[folder] ?? defaultIcon ?? settings.icon(for: folder)
+            ForEach(FolderIcons.all) { spec in
+                Button {
+                    settings.setFolderIcon(spec.id, for: folder)
+                } label: {
+                    if current == spec.id {
+                        Text("✓ \(spec.label)")
+                    } else {
+                        Text(spec.label)
+                    }
+                }
+            }
+            if settings.folderIcons[folder] != nil {
+                Divider()
+                Button("Reset to Default") {
+                    settings.setFolderIcon(defaultIcon, for: folder)
+                }
+            }
+        }
     }
 
     @ViewBuilder

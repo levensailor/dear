@@ -39,9 +39,13 @@ struct DearApp: App {
                         try? await Task.sleep(for: .seconds(20))
                     }
                 }
+                .task(id: settings.folderIcons) {
+                    guard phase == .active else { return }
+                    await appearanceSync.refresh(settings)
+                }
                 .task {
                     store.start()
-                    integrations.start(notes: store)
+                    integrations.start(notes: store, settings: settings)
                     if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {
                         Task {
                             while !store.isLoaded { try? await Task.sleep(for: .milliseconds(250)) }

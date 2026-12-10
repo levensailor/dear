@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance } from './cloud.ts';
 import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
+import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { conflictCopy, formatModified, isTrashed, matchesNote, noteExcerpt, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
@@ -36,6 +37,12 @@ const iconPaths = {
 
 function LibraryIcon({ name, className = 'library-icon' }: { name: keyof typeof iconPaths; className?: string }) {
   return <svg className={className} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]} /></svg>;
+}
+
+function FolderIcon({ iconID }: { iconID: string }) {
+  return <svg className="library-icon" data-icon={iconID} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+    {folderIconPaths(iconID).map((d, i) => <path key={i} d={d} />)}
+  </svg>;
 }
 
 function App() {
@@ -401,6 +408,14 @@ function App() {
       {count !== undefined && count > 0 && <span className="nav-count" aria-hidden="true">{count}</span>}
     </button>
   );
+  const folderNav = (folder: string) => {
+    const iconID = resolveFolderIconID(folder, appearance.folderIcons);
+    return <button key={`folder:${folder}`} type="button" className="nav" aria-pressed={filter === `folder:${folder}`} onClick={() => show(`folder:${folder}`)}>
+      <FolderIcon iconID={iconID} />
+      <span className="nav-label">{folder}</span>
+    </button>;
+  };
+  const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const pathParts = current ? current.path.split('/') : [];
 
   return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} style={style}>
@@ -414,7 +429,7 @@ function App() {
           {nav('tasks', 'To do', 'tasks', counts.tasks)}
           {nav('trash', 'Trash', 'trash', counts.trash)}
         </div>
-        {!!folders.length && <><h2>Folders</h2><div className="nav-group">{folders.map(folder => nav(`folder:${folder}`, folder, 'folder'))}</div></>}
+        {!!folders.length && <><h2>Folders</h2><div className="nav-group">{folders.map(folderNav)}</div></>}
         {!!tags.length && <><h2>Tags</h2><div className="nav-group">{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}</div></>}
       </nav>}
       <footer>{demo
@@ -470,7 +485,7 @@ function App() {
           {demo ? 'Sample library · draft edits stay in this tab' : status}
         </small>
         <div className="topbar-end">
-          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} change={changeAppearance} />}
+          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} />}
           <div id="apple-sign-out-button" onClickCapture={event => {
             if (Object.keys(drafts).length && !confirm('Sign out and discard local drafts? Download them first to keep your edits.')) {
               event.preventDefault(); event.stopPropagation();

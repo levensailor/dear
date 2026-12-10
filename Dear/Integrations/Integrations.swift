@@ -18,12 +18,13 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .crutch: "Crutch"
         }
     }
+    /// Canonical Lucide icon ID (shared with `shared/folder-icons.json` and Dear Web).
     var icon: String {
         switch self {
-        case .github: "chevron.left.forwardslash.chevron.right"
-        case .gitlab: "point.3.connected.trianglepath.dotted"
-        case .dev: "laptopcomputer"
-        case .crutch: "music.mic"
+        case .github: "code"
+        case .gitlab: "git-branch"
+        case .dev: "laptop"
+        case .crutch: "mic"
         }
     }
     var summary: String {
@@ -198,6 +199,7 @@ final class IntegrationStore {
     var pendingDeletes: PendingDeletes?
 
     @ObservationIgnored private weak var notes: NoteStore?
+    @ObservationIgnored private weak var settings: AppSettings?
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var lastRun: [UUID: Date] = [:]
     @ObservationIgnored private var saveScheduled = false
@@ -217,15 +219,21 @@ final class IntegrationStore {
 
     // MARK: Lifecycle
 
-    func start(notes: NoteStore) {
+    func start(notes: NoteStore, settings: AppSettings? = nil) {
         guard self.notes == nil else { return }
         self.notes = notes
+        self.settings = settings
         if let d = try? Data(contentsOf: Self.fileURL), let p = try? JSONDecoder().decode(Loaded.self, from: d) {
             configs = (p.configs ?? []).compactMap(\.value)
             let ids = Set(configs.map(\.id))
             links = Dictionary(uniqueKeysWithValues: (p.links ?? [:]).compactMap { k, v in
                 UUID(uuidString: k).flatMap { ids.contains(v.integration) ? ($0, v) : nil }
             })
+        }
+        if let settings {
+            for c in configs where !c.folder.isEmpty && settings.folderIcons[c.folder] == nil {
+                settings.setFolderIcon(c.kind.icon, for: c.folder)
+            }
         }
         // Reading each token once moves any saved by an older version to this-device-only storage.
         for c in configs where c.kind.usesToken { _ = Keychain.get(c.id.uuidString) }
@@ -300,6 +308,7 @@ final class IntegrationStore {
     func add(_ config: IntegrationConfig, token: String?, items fetched: [RemoteItem]? = nil) {
         if let token, !token.isEmpty { Keychain.set(token, for: config.id.uuidString) }
         configs.append(config)
+        if !config.folder.isEmpty { settings?.setFolderIcon(config.kind.icon, for: config.folder) }
         if let fetched { items[config.id] = fetched }
         save()
         sync(config.id)

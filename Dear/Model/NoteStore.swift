@@ -53,17 +53,17 @@ final class NoteStore {
     nonisolated static let metaFile = "_dear.json"
     nonisolated static let attachmentsFolder = "_Attachments"
     static let starterFolders: [StarterFolder] = [
-        .init(name: "Repositories", icon: "chevron.left.forwardslash.chevron.right",
+        .init(name: "Repositories", icon: "code",
               seed: "# Repositories\n\nTo get a note for each GitHub or GitLab repository, add the integration with the + next to Integrations in the sidebar.\n"),
         .init(name: "Work", icon: "briefcase",
               seed: "# Work\n\nWork projects and notes.\n"),
-        .init(name: "Prompts", icon: "text.bubble",
+        .init(name: "Prompts", icon: "message-square",
               seed: "# Prompts\n\nRepeatable AI skills and prompts. One note per prompt, with the prompt in a fenced code block.\n"),
-        .init(name: "Recipes", icon: "fork.knife", seed: "# Recipes\n\nTag by meal: #dinner #baking\n"),
+        .init(name: "Recipes", icon: "utensils", seed: "# Recipes\n\nTag by meal: #dinner #baking\n"),
         .init(name: "House Projects", icon: "hammer", seed: "# House Projects\n\n- [ ] First project\n"),
         .init(name: "Home Maintenance", icon: "bell",
               seed: "# Home Maintenance\n\nRecurring chores with reminders. (Planned: scheduler.)\n\n- [ ] Clean the fridge\n- [ ] Replace air filters\n- [ ] Water plants\n"),
-        .init(name: "Band", icon: "guitars", seed: "# Band\n\nSetlists and gig notes. To sync lyrics with Crutch, add the Crutch integration with the + next to Integrations.\n"),
+        .init(name: "Band", icon: "music", seed: "# Band\n\nSetlists and gig notes. To sync lyrics with Crutch, add the Crutch integration with the + next to Integrations.\n"),
     ]
 
     // Observed state

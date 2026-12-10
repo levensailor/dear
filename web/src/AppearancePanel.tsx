@@ -1,10 +1,19 @@
 import { useEffect, useRef } from 'react';
 import { colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
+import { folderIconCatalog, resolveFolderIconID } from './folderIcons.ts';
 
-export function AppearancePanel({ value, theme, status, change }: { value: Appearance; theme: Theme; status: string; change: (value: Appearance) => void }) {
+export function AppearancePanel({ value, theme, status, activeFolder, change }: {
+  value: Appearance; theme: Theme; status: string; activeFolder?: string; change: (value: Appearance) => void;
+}) {
   const details = useRef<HTMLDetailsElement>(null);
   const update = (delta: Partial<Appearance>) => change({ ...value, ...delta });
   const customize = (delta: Partial<Theme>) => update({ customThemes: value.customThemes.map(item => item.id === theme.id ? { ...item, ...delta } : item) });
+  const setFolderIcon = (folder: string, iconID: string) => {
+    const next = { ...(value.folderIcons ?? {}) };
+    if (!iconID) delete next[folder];
+    else next[folder] = iconID;
+    update({ folderIcons: next });
+  };
 
   useEffect(() => {
     const close = (event: MouseEvent) => {
@@ -62,6 +71,12 @@ export function AppearancePanel({ value, theme, status, change }: { value: Appea
             <output className="num">{value.lineSpacing}</output>
           </span>
         </label>
+        {activeFolder && <label>
+          <span>Folder icon</span>
+          <select aria-label="Folder icon" value={resolveFolderIconID(activeFolder, value.folderIcons)} onChange={event => setFolderIcon(activeFolder, event.target.value)}>
+            {folderIconCatalog.map(spec => <option key={spec.id} value={spec.id}>{spec.label}</option>)}
+          </select>
+        </label>}
       </div>
       <div className="appearance-actions">
         <button type="button" className="btn-subtle" disabled={value.customThemes.length >= 100} onClick={() => {

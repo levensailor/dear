@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
+import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
 import { noteExcerpt } from '../src/library.ts';
 
@@ -29,4 +31,39 @@ test('validates shared appearance, rejects invalid CSS and resolves system mode'
 test('strips Markdown syntax noise from note list excerpts', () => {
   const sample = '# Studio\n\nIdeas for *making* the workspace quieter.\n\n| Next | Later |\n| --- | --- |\n| Desk lamp | Shelves |\n\nSee [[Reading List|Books]].';
   assert.equal(noteExcerpt(sample), 'Ideas for making the workspace quieter. Next Later Desk lamp Shelves See Books.');
+});
+
+test('keeps unified folder icon catalog in exact parity across JSON, Web, and Swift', () => {
+  const shared = JSON.parse(readFileSync(new URL('../../shared/folder-icons.json', import.meta.url), 'utf8')) as {
+    defaults: Record<string, string>;
+    icons: { id: string; label: string; paths: string[] }[];
+  };
+  assert.deepEqual(folderIconDefaults, shared.defaults);
+  assert.deepEqual(folderIconCatalog, shared.icons);
+
+  const swift = readFileSync(new URL('../../Dear/Model/FolderIcon.swift', import.meta.url), 'utf8');
+  for (const [folder, icon] of Object.entries(shared.defaults)) {
+    assert.ok(swift.includes(`"${folder}": "${icon}"`), `Missing Swift default for ${folder}`);
+  }
+  for (const spec of shared.icons) {
+    assert.ok(swift.includes(`id: "${spec.id}", label: "${spec.label}"`), `Missing Swift icon ${spec.id}`);
+    for (const d of spec.paths) {
+      assert.ok(swift.includes(`"${d}"`), `Missing Swift path for ${spec.id}: ${d}`);
+    }
+  }
+});
+
+test('resolves and validates synced folder icons with safe fallbacks', () => {
+  assert.equal(resolveFolderIconID('Crutch'), 'mic');
+  assert.equal(resolveFolderIconID('GitLab'), 'git-branch');
+  assert.equal(resolveFolderIconID('GitHub'), 'code');
+  assert.equal(resolveFolderIconID('Dev'), 'laptop');
+  assert.equal(resolveFolderIconID('My Songs', { 'My Songs': 'mic' }), 'mic');
+  assert.equal(resolveFolderIconID('Future', { Future: 'future-icon-v9' }), 'folder');
+
+  const withIcons = { ...defaults, folderIcons: { 'My Songs': 'mic', GitLab: 'git-branch' } };
+  assert.deepEqual(parseAppearance(JSON.stringify(withIcons)), withIcons);
+  const withoutIcons = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
+  assert.deepEqual(parseAppearance(JSON.stringify(withoutIcons)).folderIcons, {});
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, folderIcons: { Bad: 'INVALID ICON!' } })));
 });

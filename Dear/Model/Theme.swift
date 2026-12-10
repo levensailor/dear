@@ -117,6 +117,8 @@ final class AppSettings {
     var fontName: String { didSet { persist() } }
     var fontSize: Double { didSet { persist() } }
     var lineSpacing: Double { didSet { persist() } }
+    /// Canonical Lucide icon IDs keyed by folder path (synced across macOS, iOS, and Web via `DearAppearance`).
+    var folderIcons: [String: String] { didSet { persist() } }
 
     // Note lists and organization (this device only).
     var sortDirection: SortDirection { didSet { UserDefaults.standard.set(sortDirection.rawValue, forKey: "sortDirection") } }
@@ -153,6 +155,8 @@ final class AppSettings {
         organizeOnStartup = d.object(forKey: "organizeOnStartup") as? Bool ?? true
         if let data = (migrated ? d.data(forKey: "customThemes") : kv.data(forKey: "customThemes") ?? d.data(forKey: "customThemes")),
            let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t } else { customThemes = [] }
+        if let data = (migrated ? d.data(forKey: "folderIcons") : kv.data(forKey: "folderIcons") ?? d.data(forKey: "folderIcons")),
+           let map = try? JSONDecoder().decode([String: String].self, from: data) { folderIcons = map } else { folderIcons = [:] }
         useCloudAppearance = migrated
         kv.synchronize()
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
@@ -163,13 +167,16 @@ final class AppSettings {
         guard !applyingRemote else { return }
         let d = UserDefaults.standard
         let themes = try? JSONEncoder().encode(customThemes)
+        let icons = try? JSONEncoder().encode(folderIcons)
         for store in useCloudAppearance ? [d as AnyObject] : [d as AnyObject, kv] {
             if let s = store as? UserDefaults {
                 s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
-                s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing"); s.set(themes, forKey: "customThemes")
+                s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
+                s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
             } else if let s = store as? NSUbiquitousKeyValueStore {
                 s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
-                s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing"); s.set(themes, forKey: "customThemes")
+                s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
+                s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
             }
         }
     }
@@ -183,10 +190,11 @@ final class AppSettings {
         if let v = kv.object(forKey: "fontSize") as? Double { fontSize = v }
         if let v = kv.object(forKey: "lineSpacing") as? Double { lineSpacing = v }
         if let data = kv.data(forKey: "customThemes"), let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t }
+        if let data = kv.data(forKey: "folderIcons"), let map = try? JSONDecoder().decode([String: String].self, from: data) { folderIcons = map }
     }
 
     var editorAppearance: EditorAppearance {
-        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing)
+        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons)
     }
 
     func applyEditorAppearance(_ value: EditorAppearance) {
@@ -202,8 +210,23 @@ final class AppSettings {
         fontName = value.fontName
         fontSize = value.fontSize
         lineSpacing = value.lineSpacing
+        folderIcons = value.folderIcons
         applyingRemote = false
         persist()
+    }
+
+    func icon(for folder: String) -> String {
+        FolderIcons.resolve(folder: folder, overrides: folderIcons)
+    }
+
+    func setFolderIcon(_ iconID: String?, for folder: String) {
+        let trimmed = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        if let iconID, FolderIcons.isValidID(iconID) {
+            if folderIcons[trimmed] != iconID { folderIcons[trimmed] = iconID }
+        } else {
+            folderIcons.removeValue(forKey: trimmed)
+        }
     }
 
     var allThemes: [Theme] { Theme.builtIn + customThemes }

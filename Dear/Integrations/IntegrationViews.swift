@@ -38,7 +38,7 @@ struct AddIntegrationSheet: View {
                     let taken = !k.allowsMultiple && integrations.isAdded(k)
                     Button { kind = k } label: {
                         HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: k.icon).font(.title2).frame(width: 32)
+                            FolderIconView(iconID: k.icon, size: 20, lineWidth: 1.75).foregroundStyle(.tint).frame(width: 32, height: 28)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(k.title).font(.headline)
                                 Text(taken ? "Already added." : k.summary).font(.callout).foregroundStyle(.secondary)
