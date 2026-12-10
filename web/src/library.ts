@@ -3,8 +3,11 @@ export type Note = { id: string; path: string; body: string; modified: number; p
 export const titleKey = (value: string) => value.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 export const wikiPattern = () => /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
 
+const frontMatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
+
 export function noteFromFields(id: string, path: string, body: string, modified: number, pinned: boolean, changeTag?: string): Note {
-  const title = body.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') || 'Untitled';
+  const titled = body.replace(frontMatter, '');
+  const title = titled.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') || 'Untitled';
   const prose = body.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/g, ' ');
   return {
     id, path, body, modified, pinned, title, ...(changeTag ? { changeTag } : {}),
@@ -93,6 +96,21 @@ export function rangeIDs(ids: readonly string[], anchor: string, target: string)
 
 export function isIntegrationNote(note: Note, folders: readonly string[] = []): boolean {
   return folders.some(folder => folder && (note.folder === folder || note.folder.startsWith(`${folder}/`)));
+}
+
+export function isSkillsFolder(folder: string | undefined, integrationFolders: readonly string[]): boolean {
+  if (!folder) return false;
+  const top = folder.split('/')[0];
+  return integrationFolders.includes(top) && /^Skills(?: \d+)?$/.test(top);
+}
+
+/** Top-level `icon:` in a skill's front matter, when the author set one. */
+export function skillIcon(body: string): string | undefined {
+  const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const line = block?.[1].match(/^icon:[ \t]*(.*)$/m);
+  const value = line?.[1].trim().replace(/^['"]|['"]$/g, '');
+  if (!value || value === '>' || value === '|') return undefined;
+  return value;
 }
 
 export function matchesNote(note: Note, filter: string, query: string): boolean {

@@ -13,8 +13,35 @@ enum SkillsSync {
         return slug.isEmpty ? scaffoldName : String(slug.prefix(80))
     }
 
-    static func scaffold(named name: String) -> String {
-        let title = name.replacingOccurrences(of: "-", with: " ").capitalized
+    static func field(_ key: String, in body: String) -> String? {
+        guard let block = body.range(of: #"\A---\r?\n([\s\S]*?)\r?\n---"#, options: .regularExpression) else { return nil }
+        let start = body.index(block.lowerBound, offsetBy: body[block.lowerBound...].hasPrefix("---\r\n") ? 5 : 4)
+        let lines = body[start..<block.upperBound].split(whereSeparator: \.isNewline).dropLast()
+        let prefix = key + ":"
+        for line in lines {
+            let text = String(line)
+            guard text.hasPrefix(prefix) else { continue }
+            var value = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            if (value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2) || (value.hasPrefix("'") && value.hasSuffix("'") && value.count >= 2) {
+                value = value.dropFirst().dropLast()
+            }
+            if value.isEmpty || value == ">" || value == "|" { return nil }
+            return String(value)
+        }
+        return nil
+    }
+
+    enum Mark: Equatable { case icon(String), glyph(String) }
+
+    static func mark(in body: String) -> Mark? {
+        guard let icon = field("icon", in: body) else { return nil }
+        if FolderIcons.byID[icon] != nil { return .icon(icon) }
+        if icon.count <= 2 { return .glyph(icon) }
+        return nil
+    }
+
+    static func scaffold(named name: String, title: String? = nil) -> String {
+        let heading = title ?? name.replacingOccurrences(of: "-", with: " ").capitalized
         return """
         ---
         name: \(name)
@@ -26,7 +53,7 @@ enum SkillsSync {
           version: "1.0.0"
         ---
 
-        # \(title)
+        # \(heading)
 
         ## Objective
 

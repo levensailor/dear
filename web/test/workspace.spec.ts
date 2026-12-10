@@ -230,6 +230,63 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   expect(saved.folderIcons['My Songs']).toBe('music');
 });
 
+test('skills are tall tiles with the skill name and an optional icon', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore a sample library' }).click();
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
+  await expect(page.getByPlaceholder('Search skills')).toBeVisible();
+  await expect(page.locator('.list-heading .num')).toHaveText('2 skills');
+  const tiles = page.locator('.skill-tile');
+  await expect(tiles).toHaveCount(2);
+  await expect(page.locator('.note-row')).toHaveCount(0);
+  await expect(tiles.nth(0)).toHaveAccessibleName('Review');
+  await expect(tiles.nth(0).locator('svg')).toHaveAttribute('data-icon', 'music');
+  await expect(tiles.nth(1)).toHaveAccessibleName('Field Guide');
+  await expect(tiles.nth(1).locator('svg')).toHaveCount(0);
+  const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
+    const box = node.getBoundingClientRect();
+    return { x: box.x, y: box.y, width: box.width, height: box.height };
+  }));
+  expect(boxes[0].height).toBeGreaterThan(boxes[0].width);
+  expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(2);
+  expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
+  await tiles.nth(0).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/name: review/);
+  await expect(page.getByRole('button', { name: 'Copy', exact: true })).toHaveAttribute('title', 'Copy skill');
+});
+
+test('a new skill starts from the SKILL.md template', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['Skills'] }) } } };
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => {
+          window.created = record;
+          return { records: [{ ...record, recordChangeTag: 't1' }] };
+        },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: [] }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
+  await page.getByRole('button', { name: 'New skill' }).click();
+  const editor = page.getByRole('textbox', { name: 'Markdown source' });
+  await expect(editor).toHaveValue(/^---\nname: new-skill\n/);
+  await expect(editor).toHaveValue(/# New Skill\n\n## Objective/);
+  await expect(page.locator('.skill-tile')).toHaveAccessibleName('New Skill');
+  const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
+  expect(created.fields.path.value).toBe('Skills/New Skill.md');
+  expect(created.fields.body.value).toContain('name: new-skill');
+});
+
 test('a refresh shows the cached library before iCloud reports changes', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
     let release = () => {};

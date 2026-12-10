@@ -55,14 +55,14 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
         } detail: {
             if detailSelection.count > 1 {
-                MultiNoteSelection(count: detailSelection.count, permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
+                MultiNoteSelection(count: detailSelection.count, item: skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                     store.deleteNotes(detailSelection)
                     selection = []
                 }
             } else if let id = detailSelection.first {
                 EditorPane(noteID: id).id(id)
             } else {
-                EmptyState()
+                EmptyState(item: skillsOpen ? "skill" : "note")
             }
         }
         .background(theme.backgroundColor)
@@ -118,6 +118,11 @@ struct ContentView: View {
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
 
+    private var skillsOpen: Bool {
+        if case .integration(let id) = sidebar { return integrations.config(id)?.kind == .skills }
+        return false
+    }
+
     @ViewBuilder private var contentColumn: some View {
         switch sidebar {
         case .vault:
@@ -135,7 +140,7 @@ struct ContentView: View {
 
     private func notesList(_ item: SidebarItem, title: String? = nil, integration: UUID? = nil) -> some View {
         NoteListView(item: item, title: title, integrationID: integration, search: query, selection: $selection, newNote: newNote)
-            .searchable(text: $search, prompt: "Search")
+            .searchable(text: $search, prompt: integration.flatMap { integrations.config($0)?.kind == .skills } == true ? "Search skills" : "Search")
             .task(id: search) {
                 // Debounce: filter once per pause, not per keypress. Clearing is immediate.
                 if !search.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
@@ -184,10 +189,25 @@ struct ContentView: View {
         var folder = ""
         switch sidebar {
         case .folder(let f): folder = f
-        case .integration(let id): folder = integrations.config(id)?.folder ?? ""
+        case .integration(let id):
+            if integrations.config(id)?.kind == .skills {
+                newSkill(in: integrations.config(id)?.folder ?? "", title: title)
+                return
+            }
+            folder = integrations.config(id)?.folder ?? ""
         default: break
         }
         if let id = store.createNamed(in: folder, body: "# \(title)\n\n") { open(id) }
+    }
+
+    private func newSkill(in folder: String, title: String = "New Skill") {
+        let body = SkillsSync.scaffold(named: SkillsSync.slug(title), title: title)
+        guard let id = store.createNamed(in: folder, body: body) else { return }
+        if let note = store.note(id) {
+            let file = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            if file != title { store.replaceBody(id, with: SkillsSync.scaffold(named: SkillsSync.slug(file), title: file)) }
+        }
+        open(id)
     }
 
     private func newNote() {
@@ -196,7 +216,11 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f): folder = f
         case .tag(let t): body = "\n\n#\(t)"
-        case .integration(let id): folder = integrations.config(id)?.folder ?? ""
+        case .integration(let id):
+            if let config = integrations.config(id) {
+                if config.kind == .skills { newSkill(in: config.folder); return }
+                folder = config.folder
+            }
         default: break
         }
         if let id = store.create(in: folder, body: body) {
@@ -209,12 +233,13 @@ struct ContentView: View {
 struct MultiNoteSelection: View {
     @Environment(\.dearTheme) private var theme
     let count: Int
+    var item = "notes"
     let permanent: Bool
     let delete: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
-            Text("\(count) notes selected").font(.title3)
+            Text("\(count) \(item) selected").font(.title3)
             Button(permanent ? "Delete Forever" : "Move to Trash", role: .destructive, action: delete)
                 .buttonStyle(.borderedProminent)
         }
@@ -225,10 +250,11 @@ struct MultiNoteSelection: View {
 
 struct EmptyState: View {
     @Environment(\.dearTheme) var theme
+    var item = "note"
     var body: some View {
         VStack(spacing: 14) {
             Image("DeerMark").resizable().scaledToFit().frame(width: 96, height: 96).opacity(0.35)
-            Text("No note selected").foregroundStyle(theme.secondaryColor)
+            Text("No \(item) selected").foregroundStyle(theme.secondaryColor)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.backgroundColor)
@@ -492,6 +518,10 @@ struct NoteListView: View {
     #endif
     let newNote: () -> Void
 
+    private var skills: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .skills }
+    private var noun: String { skills ? "skill" : "note" }
+    private var nouns: String { skills ? "skills" : "notes" }
+
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
     private func filteredItems() -> [Note] {
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: settings.excludedIntegrationFolders.union(integrations.ownedFolders))
@@ -551,22 +581,9 @@ struct NoteListView: View {
 
     var body: some View {
         let items = filteredItems()
-        List(selection: $selection) {
-            ForEach(items) { n in
-                NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
-                    .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
-                    .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
-            }
+        Group {
+            if skills { skillGrid(items) } else { noteRows(items) }
         }
-        .onDeleteCommand { discard(selection) }
-        #if os(iOS)
-        .modifier(IOSSelectionMode(active: choosing))
-        #endif
-        // When the contents change wholesale, build a fresh list instead of diffing. On macOS a diff that inserts
-        // thousands of rows makes the table measure every inserted row (seconds); a fresh list measures only visible rows.
-        .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
-        .scrollContentBackground(.hidden)
-        .background(theme.backgroundColor)
         .navigationTitle(title ?? item.title)
         .toolbar {
             if let c = integrationID.flatMap(integrations.config) { ToolbarItem { sortMenu(c) } }
@@ -584,9 +601,63 @@ struct NoteListView: View {
                 }
             }
             ToolbarItem { Button { store.quickOpenTick += 1 } label: { Label("Quick Open", systemImage: "magnifyingglass.circle") }.help("Quick Open (⌘O)") }
-            ToolbarItem { Button(action: newNote) { Label("New Note", systemImage: "square.and.pencil") } }
+            ToolbarItem { Button(action: newNote) { Label(skills ? "New Skill" : "New Note", systemImage: "square.and.pencil") } }
         }
-        .overlay { if items.isEmpty { Text(search.isEmpty ? "No notes" : "No results").foregroundStyle(theme.secondaryColor) } }
+        .overlay { if items.isEmpty { Text(search.isEmpty ? "No \(nouns)" : "No results").foregroundStyle(theme.secondaryColor) } }
+    }
+
+    private func noteRows(_ items: [Note]) -> some View {
+        List(selection: $selection) {
+            ForEach(items) { n in
+                NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
+                    .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
+                    .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
+            }
+        }
+        .onDeleteCommand { discard(selection) }
+        #if os(iOS)
+        .modifier(IOSSelectionMode(active: choosing))
+        #endif
+        // When the contents change wholesale, build a fresh list instead of diffing. On macOS a diff that inserts
+        // thousands of rows makes the table measure every inserted row (seconds); a fresh list measures only visible rows.
+        .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
+        .scrollContentBackground(.hidden)
+        .background(theme.backgroundColor)
+    }
+
+    private func skillGrid(_ items: [Note]) -> some View {
+        ScrollView {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                ForEach(items) { n in
+                    SkillTile(note: n, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)))
+                        .onTapGesture { choose(n.id, in: items) }
+                        .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
+                }
+            }
+            .padding(12)
+        }
+        .onDeleteCommand { discard(selection) }
+        .background(theme.backgroundColor)
+    }
+
+    private func choose(_ id: UUID, in items: [Note]) {
+        #if os(iOS)
+        if choosing {
+            if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+            return
+        }
+        #else
+        let flags = NSEvent.modifierFlags
+        if flags.contains(.command) {
+            if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
+            return
+        }
+        if flags.contains(.shift), let anchor = selection.first, let from = items.firstIndex(where: { $0.id == anchor }), let to = items.firstIndex(where: { $0.id == id }) {
+            selection = Set(items[min(from, to)...max(from, to)].map(\.id))
+            return
+        }
+        #endif
+        selection = [id]
     }
 
     private func deleteTitle(_ ids: Set<UUID>) -> String {
@@ -605,7 +676,7 @@ struct NoteListView: View {
         let many = ids.count > 1
         let trashed = ids.allSatisfy { store.note($0)?.isTrashed == true }
         if trashed {
-            Button(many ? "Restore \(ids.count) Notes" : "Restore") { for id in ids { store.restore(id) } }
+            Button(many ? "Restore \(ids.count) \(nouns.capitalized)" : "Restore") { for id in ids { store.restore(id) } }
             Button(many ? "Delete \(ids.count) Forever" : "Delete Forever", role: .destructive) { discard(ids) }
         } else {
             if !many {
@@ -660,6 +731,35 @@ struct NoteRow: View {
             }.foregroundStyle(theme.secondaryColor)
         }
         .padding(.vertical, 3)
+    }
+}
+
+struct SkillTile: View {
+    @Environment(\.dearTheme) private var theme
+    let note: Note
+    let selected: Bool
+    let mark: SkillsSync.Mark?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            switch mark {
+            case .icon(let id):
+                FolderIconView(iconID: id, size: 28, lineWidth: 1.75).foregroundStyle(theme.accentColor)
+            case .glyph(let glyph):
+                Text(glyph).font(.title2)
+            case nil:
+                EmptyView()
+            }
+            Spacer(minLength: 0)
+            Text(note.title).font(.headline).foregroundStyle(theme.textColor).lineLimit(3).multilineTextAlignment(.leading)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .aspectRatio(0.75, contentMode: .fit)
+        .background(selected ? theme.accentColor.opacity(0.16) : theme.backgroundColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(selected ? theme.accentColor : theme.secondaryColor.opacity(0.35), lineWidth: selected ? 2 : 1))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -768,11 +868,11 @@ struct EditorPane: View {
             }
             ToolbarItem {
                 Button { copyNote() } label: { Label(copied ? "Copied" : "Copy", systemImage: "doc.on.doc") }
-                    .help("Copy Note")
+                    .help("Copy \(documentNoun)")
             }
             ToolbarItem {
                 Button { shareNote() } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                    .help("Share Note")
+                    .help("Share \(documentNoun)")
             }
             ToolbarItem {
                 TypingCaret(active: controller.typing)
@@ -852,6 +952,12 @@ struct EditorPane: View {
         controller.noteTyping()
         store.update(noteID, body: text)
         stats.update(text)
+    }
+
+    private var documentNoun: String {
+        guard let folder = store.note(noteID)?.folder, !folder.isEmpty else { return "Note" }
+        let skill = integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
+        return skill ? "Skill" : "Note"
     }
 
     private func copyNote() {

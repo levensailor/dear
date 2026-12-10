@@ -4,11 +4,11 @@ import { clearLegacyCloudCookie, connectCloud, deleteNote, emptySnapshot, errorC
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
-import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
+import { folderIconCatalog, folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, formatModified, isIntegrationNote, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, titleKey, trashPath, uniquePath, wikiPattern, type Note } from './library.ts';
-import { openShare, publishShare } from './share.ts';
+import { byRecent, conflictCopy, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, titleKey, trashPath, uniquePath, wikiPattern, type Note } from './library.ts';
+import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
 import 'skullet/styles.css';
@@ -23,6 +23,8 @@ const demoNotes = [
   noteFromFields('field', 'Personal/Field Notes.md', '# Field Notes\n\nAn evening walk, the river after rain, and a few things worth keeping.\n\n## Before the next walk\n\n- [x] Clean the binoculars\n- [ ] Mark the footbridge on the map\n- [ ] Bring a pencil\n\nSee [[Reading List]] for the book about river birds.\n\n#outside/walks', Date.UTC(2026, 0, 14), true),
   noteFromFields('reading', 'Personal/Reading List.md', '# Reading List\n\n- *The Living Mountain*, Nan Shepherd\n- *The Peregrine*, J. A. Baker\n\n#books', Date.UTC(2026, 0, 13), false),
   noteFromFields('project', 'Projects/Studio.md', '# Studio\n\nIdeas for making the workspace a little quieter.\n\n| Next | Later |\n| --- | --- |\n| Desk lamp | Shelves |\n\n#projects', Date.UTC(2026, 0, 12), false),
+  noteFromFields('review-skill', 'Skills/Review.md', skillScaffold('review', 'Review', 'music'), Date.UTC(2026, 0, 11), false),
+  noteFromFields('guide-skill', 'Skills/Field Guide.md', skillScaffold('field-guide', 'Field Guide'), Date.UTC(2026, 0, 10), false),
 ];
 
 const iconPaths = {
@@ -44,10 +46,18 @@ function LibraryIcon({ name, className = 'library-icon' }: { name: keyof typeof 
   return <svg className={className} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]} /></svg>;
 }
 
-function FolderIcon({ iconID }: { iconID: string }) {
-  return <svg className="library-icon" data-icon={iconID} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+function FolderIcon({ iconID, className = 'library-icon' }: { iconID: string; className?: string }) {
+  return <svg className={className} data-icon={iconID} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
     {folderIconPaths(iconID).map((d, i) => <path key={i} d={d} />)}
   </svg>;
+}
+
+function SkillMark({ body }: { body: string }) {
+  const icon = skillIcon(body);
+  if (!icon) return null;
+  if (folderIconCatalog.some(item => item.id === icon)) return <FolderIcon iconID={icon} className="skill-icon" />;
+  if ([...icon].length <= 2) return <span className="skill-glyph" aria-hidden="true">{icon}</span>;
+  return null;
 }
 
 const ROW_ESTIMATE = 96;
@@ -128,6 +138,20 @@ function SampleNotes() {
     <strong>{title}</strong>
     <span className="note-excerpt">Loading the rest of the library.</span>
     <small className="note-meta"><span className="num">Today</span></small>
+  </button>)}</div>;
+}
+
+function SkillTiles({ notes, selected, picked, onOpen, watch }: {
+  notes: Note[];
+  selected: string;
+  picked: readonly string[];
+  onOpen: (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void;
+  watch: { current: (ids: string[]) => void };
+}) {
+  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
+  return <div className="skill-grid">{notes.map(note => <button className="skill-tile" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
+    <SkillMark body={note.body} />
+    <strong>{note.title}</strong>
   </button>)}</div>;
 }
 
@@ -601,7 +625,10 @@ function App() {
   watchRows.current = ids => { visibleIds.current = ids; wakeBodies.current(); };
   const active = demo || connected;
   const current = library.find(note => note.id === selected);
-  const integrationFolders = appearance.integrationFolders ?? [];
+  const integrationFolders = useMemo(() => {
+    const synced = appearance.integrationFolders ?? [];
+    return demo ? [...new Set(['Skills', ...synced])] : synced;
+  }, [demo, appearance.integrationFolders]);
   const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || !isIntegrationNote(note, integrationFolders))).sort(byRecent), [library, filter, query, integrationFolders]);
   const folders = useMemo(() => [...new Set(library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
     const parts = folder ? folder.split('/') : [];
@@ -755,16 +782,20 @@ function App() {
   const createNote = async () => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    const skills = isSkillsFolder(folder, integrationFolders);
+    const path = uniquePath(library, folder, skills ? 'New Skill' : 'Untitled');
+    const file = path.split('/').pop()?.replace(/\.md$/i, '') || 'Untitled';
+    const text = skills ? skillScaffold(skillSlug(file), file) : '';
     // Upper-case UUID record names match the native apps' note IDs; no change tag means CloudKit creates, never overwrites.
-    const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(library, folder), '', Date.now(), false);
-    setSaving(true); setStatus('Creating note...');
+    const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+    setSaving(true); setStatus(skills ? 'Creating skill...' : 'Creating note...');
     try {
-      await persist.current(note, '');
+      await persist.current(note, text);
       if (filter === 'trash' || filter === 'pinned' || filter === 'tasks' || filter.startsWith('tag:')) setFilter('all');
       setQuery(''); open(note.id);
-      setStatus('Note created in iCloud');
+      setStatus(skills ? 'Skill created in iCloud' : 'Note created in iCloud');
       requestAnimationFrame(() => (editor.current ?? renderedEditor.current)?.focus());
-    } catch { setStatus('Could not create the note in iCloud. Try again.'); }
+    } catch { setStatus(skills ? 'Could not create the skill in iCloud. Try again.' : 'Could not create the note in iCloud. Try again.'); }
     finally { setSaving(false); }
   };
   const download = () => {
@@ -819,8 +850,13 @@ function App() {
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
   }), [library, integrationFolders]);
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
+  const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
+  const skills = isSkillsFolder(activeFolder, integrationFolders);
+  const noun = skills ? 'skill' : 'note';
+  const nouns = skills ? 'skills' : 'notes';
+  const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
   const pickedNotes = library.filter(note => picked.includes(note.id));
-  const selectionDeleteLabel = `${pickedNotes.length > 0 && pickedNotes.every(isTrashed) ? 'Delete' : 'Trash'} ${picked.length} ${picked.length === 1 ? 'note' : 'notes'}`;
+  const selectionDeleteLabel = `${pickedNotes.length > 0 && pickedNotes.every(isTrashed) ? 'Delete' : 'Trash'} ${picked.length} ${picked.length === 1 ? noun : nouns}`;
   const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
     : /saved|up to date|created/i.test(status) ? 'ok' : 'idle';
   const nav = (id: string, label: string, icon: keyof typeof iconPaths, count?: number) => (
@@ -837,7 +873,6 @@ function App() {
       <span className="nav-label">{folder}</span>
     </button>;
   };
-  const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const pathParts = current ? current.path.split('/') : [];
 
   return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} style={style}>
@@ -863,19 +898,19 @@ function App() {
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
-          <span className="sr-only">Search notes</span>
-          <input ref={search} type="search" value={query} placeholder="Search notes" onChange={event => setQuery(event.target.value)} />
+          <span className="sr-only">Search {nouns}</span>
+          <input ref={search} type="search" value={query} placeholder={`Search ${nouns}`} onChange={event => setQuery(event.target.value)} />
           <kbd aria-hidden="true">⌘K</kbd>
         </label>
         <div className="list-heading">
-          <span className="num">{loadingLibrary && !visible.length ? 'Loading…' : `${visible.length} ${visible.length === 1 ? 'note' : 'notes'}`}</span>
+          <span className="num">{loadingLibrary && !visible.length ? 'Loading…' : `${visible.length} ${visible.length === 1 ? noun : nouns}`}</span>
           <span className="list-actions">
             {picked.length > 0 && <button type="button" className="btn-ghost btn-icon-label" onClick={() => deleteShortcut.current()}>
               <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
             </button>}
             {!demo && <>
               <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
-                <LibraryIcon name="plus" className="ui-icon" />New note
+                <LibraryIcon name="plus" className="ui-icon" />New {noun}
               </button>
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
                 <LibraryIcon name="refresh" className="ui-icon" />
@@ -886,12 +921,14 @@ function App() {
       </div>
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
-          <Skeleton loading={loadingLibrary && !visible.length} label="Loading notes" id="note-list">
-            {loadingLibrary && !visible.length ? <SampleNotes /> : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
+          <Skeleton loading={loadingLibrary && !visible.length} label={`Loading ${nouns}`} id="note-list">
+            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : <SampleNotes />) : skills
+              ? <SkillTiles key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} />
+              : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
           </Skeleton>
         </SkulletProvider>
         {!visible.length && <div className="empty">
-          <p>{loadingLibrary ? 'Loading notes…' : 'No matching notes.'}</p>
+          <p>{loadingLibrary ? `Loading ${nouns}…` : `No matching ${nouns}.`}</p>
           {query && !loadingLibrary && <button type="button" className="btn-subtle" onClick={() => setQuery('')}>Clear search</button>}
         </div>}
       </div>
@@ -937,10 +974,10 @@ function App() {
               <div className="doc-actions">
                 {!demo && <small className="save-pill" aria-live="polite">{current.partial ? 'Loading…' : saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
                 <span className="typing-caret" aria-hidden="true"><TextMorph>{typing && caretOn ? '▌' : ''}</TextMorph></span>
-                <button type="button" className="btn-ghost" title="Copy note" onClick={() => void copyNote()} disabled={!!current.partial}>
+                <button type="button" className="btn-ghost" title={openSkill ? 'Copy skill' : 'Copy note'} onClick={() => void copyNote()} disabled={!!current.partial}>
                   <TextMorph>{copied ? 'Copied' : 'Copy'}</TextMorph>
                 </button>
-                <button type="button" className="btn-ghost" title="Share a one-time link" onClick={() => void shareNote()} disabled={!!current.partial}>
+                <button type="button" className="btn-ghost" title={openSkill ? 'Share skill' : 'Share a one-time link'} onClick={() => void shareNote()} disabled={!!current.partial}>
                   <TextMorph>{shared}</TextMorph>
                 </button>
                 <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
@@ -973,7 +1010,7 @@ function App() {
           </div>
           <div className="editor-surface">
             {current.partial
-              ? <p className="note-loading">Loading note…</p>
+              ? <p className="note-loading">Loading {openSkill ? 'skill' : 'note'}…</p>
               : rendered
                 ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
                 : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
@@ -989,11 +1026,11 @@ function App() {
         </article>}
         {active && !current && <section className="welcome welcome-empty">
           <p className="eyebrow">DEAR NOTES</p>
-          <h1>Open a note.</h1>
-          <p className="welcome-lead">Choose a note from your library, or search by title, tag, or text.</p>
+          <h1>Open a {noun}.</h1>
+          <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
           {!demo && <div className="welcome-actions">
             <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
-              <LibraryIcon name="plus" className="ui-icon" />Create a note
+              <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>
           </div>}
         </section>}

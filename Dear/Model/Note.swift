@@ -39,6 +39,7 @@ struct Note: Identifiable, Equatable, Hashable {
     private static let tagRE = try! NSRegularExpression(pattern: "(?:^|\\s)#([\\p{L}][\\p{L}\\p{N}_\\-/]*)", options: [.anchorsMatchLines])
     private static let todoRE = try! NSRegularExpression(pattern: "^\\s*[-*+]\\s\\[ \\]", options: [.anchorsMatchLines])
     private static let mdChars = CharacterSet(charactersIn: "#*_`>[]~")
+    private static let frontMatterRE = try! NSRegularExpression(pattern: "\\A---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n?")
     private static let imageRE = try! NSRegularExpression(pattern: "!\\[[^\\]\\n]*\\]\\([^)\\n]*\\)")
     private static let linkRE = try! NSRegularExpression(pattern: "\\[([^\\]\\n]*)\\]\\([^)\\n]*\\)")
 
@@ -54,7 +55,7 @@ struct Note: Identifiable, Equatable, Hashable {
     private mutating func derive() {
         var first: String?
         var rest: [String] = []
-        body.enumerateLines { line, stop in
+        Note.withoutFrontMatter(body).enumerateLines { line, stop in
             let t = line.trimmingCharacters(in: .whitespaces)
             if t.isEmpty { return }
             if first == nil { first = t; return }
@@ -88,6 +89,13 @@ struct Note: Identifiable, Equatable, Hashable {
         }
         hasOpenTodo = Note.todoRE.firstMatch(in: body, range: full) != nil
         searchKey = Note.fold(body)
+    }
+
+    private static func withoutFrontMatter(_ body: String) -> String {
+        let ns = body as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        guard let match = frontMatterRE.firstMatch(in: body, range: full), match.range.location == 0 else { return body }
+        return ns.substring(from: match.range.location + match.range.length)
     }
 
     static func fold(_ s: String) -> String { s.folding(options: .caseInsensitive, locale: .current) }

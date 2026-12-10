@@ -69,9 +69,19 @@ export async function openShare(database: ShareDB, token: string): Promise<{ tit
   return { title, body };
 }
 
-export const skillScaffold = (name: string) => `---
+export function skillSlug(name: string): string {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  return slug || 'new-skill';
+}
+
+export function skillHeading(name: string): string {
+  const words = name.split('-').filter(Boolean).map(word => word.slice(0, 1).toUpperCase() + word.slice(1));
+  return words.join(' ') || 'New Skill';
+}
+
+export const skillScaffold = (name: string, title = skillHeading(name), icon?: string) => `---
 name: ${name}
-description: >
+${icon ? `icon: ${icon}\n` : ''}description: >
   Describe what this skill accomplishes, when an agent
   should use it, and which tasks should trigger it.
 metadata:
@@ -79,7 +89,7 @@ metadata:
   version: "1.0.0"
 ---
 
-# ${name}
+# ${title}
 
 ## Objective
 
