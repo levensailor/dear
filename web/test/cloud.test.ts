@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
 import { isIntegrationNote, matchesNote, noteFromFields } from '../src/library.ts';
-import { shareState } from '../src/share.ts';
+import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
 const record = (id: string, path = 'Folder/Older.md') => ({ recordName: id, recordType: 'Note', fields: {
   path: { value: path }, body: { value: '# Earlier note\n\n#nested/topic\n\n- [ ] Follow up\n\n[[Later]]' },
@@ -156,6 +156,11 @@ test('integration notes stay out of All Notes and share links expire', () => {
   assert.equal(shareState(Date.now() + 1000, false), 'ok');
   assert.equal(shareState(Date.now() - 1, false), 'expired');
   assert.equal(shareState(Date.now() + 1000, true), 'used');
+  const field = shareExpiresField(1_000);
+  assert.equal(field.type, 'TIMESTAMP');
+  assert.equal(field.value, 1_000 + 7 * 24 * 60 * 60 * 1000);
+  assert.equal(readShareExpires(field.value), field.value);
+  assert.equal(readShareExpires(new Date(field.value)), field.value);
 });
 
 test('iCloud session store round-trips tokens the cookie writer would mangle', () => {

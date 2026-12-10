@@ -15,10 +15,25 @@ export function shareState(expires: number, used: boolean, now = Date.now()): 'o
   return 'ok';
 }
 
+type ShareField = { value: string | number; type?: 'TIMESTAMP' | 'INT64' | 'STRING' };
 type ShareDB = {
-  fetchRecords(id: string): Promise<{ records?: { recordName: string; fields?: Record<string, { value?: unknown }>; recordChangeTag?: string }[] }>;
-  saveRecords(record: { recordType: string; recordName: string; recordChangeTag?: string; fields: Record<string, { value: string | number }> }): Promise<unknown>;
+  fetchRecords(id: string): Promise<{ records?: { recordName: string; fields?: Record<string, { value?: unknown; type?: string }>; recordChangeTag?: string }[] }>;
+  saveRecords(record: { recordType: string; recordName: string; recordChangeTag?: string; fields: Record<string, ShareField> }): Promise<unknown>;
 };
+
+export function shareExpiresField(now = Date.now()): { value: number; type: 'TIMESTAMP' } {
+  return { value: now + shareLifetime, type: 'TIMESTAMP' };
+}
+
+export function readShareExpires(value: unknown): number {
+  if (value instanceof Date) return value.getTime();
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string') {
+    const parsed = Date.parse(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return Number.NaN;
+}
 
 export async function publishShare(database: Pick<ShareDB, 'saveRecords'>, note: { title: string; body: string }, origin?: string): Promise<string> {
   const token = shareToken();
@@ -26,10 +41,10 @@ export async function publishShare(database: Pick<ShareDB, 'saveRecords'>, note:
     recordType: shareType,
     recordName: token,
     fields: {
-      title: { value: note.title },
-      body: { value: note.body },
-      expires: { value: Date.now() + shareLifetime },
-      used: { value: 0 },
+      title: { value: note.title, type: 'STRING' },
+      body: { value: note.body, type: 'STRING' },
+      expires: shareExpiresField(),
+      used: { value: 0, type: 'INT64' },
     },
   });
   return shareURL(token, origin);
@@ -41,7 +56,7 @@ export async function openShare(database: ShareDB, token: string): Promise<{ tit
   if (!record?.fields) return 'missing';
   const title = String(record.fields.title?.value ?? 'Shared note');
   const body = String(record.fields.body?.value ?? '');
-  const expires = Number(record.fields.expires?.value);
+  const expires = readShareExpires(record.fields.expires?.value);
   const used = record.fields.used?.value === 1 || record.fields.used?.value === '1';
   const state = shareState(expires, used);
   if (state !== 'ok') return state;
@@ -49,7 +64,7 @@ export async function openShare(database: ShareDB, token: string): Promise<{ tit
     recordType: shareType,
     recordName: token,
     ...(record.recordChangeTag ? { recordChangeTag: record.recordChangeTag } : {}),
-    fields: { title: { value: title }, body: { value: body }, expires: { value: expires }, used: { value: 1 } },
+    fields: { title: { value: title }, body: { value: body }, expires: { value: expires, type: 'TIMESTAMP' }, used: { value: 1, type: 'INT64' } },
   });
   return { title, body };
 }
