@@ -141,11 +141,12 @@ function SampleNotes() {
   </button>)}</div>;
 }
 
-function SkillTiles({ notes, drafts, selected, picked, onOpen, onIcon, watch }: {
+function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIcon, watch }: {
   notes: Note[];
   drafts: Record<string, string>;
   selected: string;
   picked: readonly string[];
+  themeStyle: CSSProperties;
   onOpen: (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void;
   onIcon: (note: Note, iconID: string) => void;
   watch: { current: (ids: string[]) => void };
@@ -179,7 +180,7 @@ function SkillTiles({ notes, drafts, selected, picked, onOpen, onIcon, watch }: 
       <strong>{name}</strong>
     </div>;
   })}
-  {menu && openMenu && createPortal(<div className="skill-icon-menu" role="menu" aria-label="Skill icons" style={{ top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
+  {menu && openMenu && createPortal(<div className="skill-icon-menu" role="menu" aria-label="Skill icons" style={{ ...themeStyle, top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
     {folderIconCatalog.map(spec => <button key={spec.id} type="button" role="menuitemradio" aria-checked={spec.id === openMark.iconID && !openMark.glyph} aria-label={spec.label} onClick={() => { onIcon(openMenu, spec.id); setMenu(null); }}>
       <FolderIcon iconID={spec.id} className="skill-icon" />
     </button>)}
@@ -976,7 +977,7 @@ function App() {
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
           <Skeleton loading={loadingLibrary && !visible.length} label={`Loading ${nouns}`} id="note-list">
             {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : <SampleNotes />) : skills
-              ? <SkillTiles key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} />
+              ? <SkillTiles key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} themeStyle={style} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} />
               : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
           </Skeleton>
         </SkulletProvider>

@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 
 test('shift-click selects several notes and deletes them', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
@@ -230,6 +230,31 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   expect(saved.folderIcons['My Songs']).toBe('music');
 });
 
+function contrast(foreground: string, background: string) {
+  const channels = (color: string) => (color.match(/\d+(?:\.\d+)?/g) ?? []).slice(0, 3).map(Number);
+  const linear = (value: number) => {
+    const channel = value / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (color: string) => {
+    const [r, g, b] = channels(color).map(linear);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [lighter, darker] = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+async function iconContrast(icon: Locator) {
+  const colors = await icon.evaluate(element => {
+    const surface = element.closest('.skill-tile, .skill-icon-menu');
+    return {
+      foreground: getComputedStyle(element).color,
+      background: surface ? getComputedStyle(surface).backgroundColor : '',
+    };
+  });
+  return contrast(colors.foreground, colors.background);
+}
+
 test('skills are tall tiles with the skill name and an optional icon', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/');
@@ -244,7 +269,10 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   await expect(tiles.nth(0).locator('.skill-icon')).toHaveAttribute('data-icon', 'music');
   await expect(tiles.nth(1)).toContainText('field-guide');
   await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'file-text');
+  expect(await iconContrast(tiles.nth(0).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);
   await tiles.nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
+  const menuIcon = page.getByRole('menu', { name: 'Skill icons' }).locator('.skill-icon').first();
+  expect(await iconContrast(menuIcon)).toBeGreaterThanOrEqual(3);
   await page.getByRole('menuitemradio', { name: 'Lightbulb' }).click();
   await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'lightbulb');
   await tiles.nth(1).click();
@@ -259,6 +287,10 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   await tiles.nth(0).click();
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/name: review/);
   await expect(page.getByRole('button', { name: 'Copy', exact: true })).toHaveAttribute('title', 'Copy skill');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect.poll(() => iconContrast(tiles.nth(1).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);
+  await tiles.nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
+  await expect.poll(() => iconContrast(page.getByRole('menu', { name: 'Skill icons' }).locator('.skill-icon').first())).toBeGreaterThanOrEqual(3);
 });
 
 test('a new skill starts from the SKILL.md template', async ({ page }) => {

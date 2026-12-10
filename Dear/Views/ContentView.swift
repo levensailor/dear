@@ -829,7 +829,7 @@ struct SkillTile: View {
                         FolderIconView(iconID: currentID, size: 28, lineWidth: 1.75)
                     }
                 }
-                .foregroundStyle(theme.accentColor)
+                .foregroundStyle(theme.textColor)
                 .frame(width: 32, height: 32)
             }
             #if os(macOS)

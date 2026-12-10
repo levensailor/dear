@@ -31,8 +31,10 @@ body { margin: 0; }
 button, input, textarea, select { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
-/* Semantic tokens derived from the active synced Dear theme */
-.shell {
+/* Semantic tokens derived from the active synced Dear theme.
+   The icon menu is portaled onto document.body, so it carries the same tokens. */
+.shell,
+.skill-icon-menu {
   --surface-canvas: var(--dear-background);
   --surface-sidebar: var(--dear-sidebar);
   --surface-list: color-mix(in srgb, var(--dear-sidebar) 52%, var(--dear-background));
@@ -52,11 +54,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
   --shadow-popover: 0 12px 32px -8px color-mix(in srgb, #000 18%, transparent),
                     0 2px 8px -2px color-mix(in srgb, #000 10%, transparent);
 
+  color: var(--text);
+}
+
+.shell {
   display: grid;
   grid-template-columns: 14.25rem 18.5rem minmax(0, 1fr);
   height: 100dvh;
   overflow: hidden;
-  color: var(--text);
   background: var(--surface-canvas);
 }
 
@@ -562,11 +567,13 @@ kbd {
   text-align: left;
 }
 
-.skill-icon-button {
+.shell .skill-icon-button,
+.shell .skill-icon-button:hover:not(:disabled) {
   border: 0;
   padding: 0;
+  min-height: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -601,7 +608,7 @@ kbd {
 .skill-icon-menu button:hover,
 .skill-icon-menu button[aria-checked=true] {
   background: var(--surface-active);
-  color: var(--accent);
+  color: var(--text);
 }
 
 .skill-icon-menu .skill-icon { width: 1.15rem; height: 1.15rem; }
@@ -619,10 +626,14 @@ kbd {
   overflow: hidden;
 }
 
+.shell .skill-tile .skill-icon,
+.skill-icon-menu .skill-icon {
+  color: var(--text);
+}
+
 .shell .skill-tile .skill-icon {
   width: 1.7rem;
   height: 1.7rem;
-  color: var(--accent);
 }
 
 .skill-glyph {
