@@ -28,7 +28,7 @@ type Container = {
 };
 type TokenStore = { putToken(id: string, value: string | null): void; getToken(id: string): string | null };
 type SDK = {
-  configure(config: { authTokenStore?: TokenStore; containers: { containerIdentifier: string; environment: string; apiTokenAuth: { apiToken: string; persist: boolean } }[] }): void;
+  configure(config: { services?: { authTokenStore?: TokenStore }; containers: { containerIdentifier: string; environment: string; apiTokenAuth: { apiToken: string; persist: boolean } }[] }): void;
   getDefaultContainer(): Container;
 };
 type SessionJar = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
@@ -60,11 +60,38 @@ function browserStorage(): SessionJar | null {
   catch { return null; }
 }
 
-export function clearLegacyCloudCookie(containerID: string) {
-  if (typeof document === 'undefined') return;
+type CookieDocument = { cookie: string };
+
+// CloudKit's own writer stores ckSession as `name=token; expires=...; <host>; path=`
+// with no encoding. A token that contains ";" becomes extra cookies, and an expired
+// one is sent again the next time the sign-in button is used.
+export function clearLegacyCloudCookie(containerID: string, target?: CookieDocument, host = typeof location === 'undefined' ? '' : location.hostname) {
+  const doc = target ?? (typeof document === 'undefined' ? undefined : document);
+  if (!doc) return;
+  const names = new Set<string>();
+  if (containerID) names.add(containerID);
+  for (const part of doc.cookie.split(';')) {
+    const name = part.split('=')[0]?.trim();
+    if (name) names.add(name);
+  }
+  for (const name of names) {
+    for (const write of cookieExpiryWrites(name, host)) doc.cookie = write;
+  }
+}
+
+function cookieExpiryWrites(name: string, host: string) {
   const expire = 'expires=Thu, 01 Jan 1970 00:00:00 GMT';
-  document.cookie = `${containerID}=; ${expire}; path=/`;
-  document.cookie = `${containerID}=; ${expire}`;
+  const dotted = host.includes('.') ? host : '';
+  const writes = [
+    `${name}=; ${expire}; ${dotted}; path=`,
+    `${name}=; ${expire}; path=/`,
+    `${name}=; ${expire}`,
+  ];
+  if (dotted) {
+    writes.push(`${name}=; ${expire}; path=/; domain=${dotted}`);
+    writes.push(`${name}=; ${expire}; path=; domain=${dotted}`);
+  }
+  return writes;
 }
 
 const sessionStore = cloudSessionStore();
@@ -309,6 +336,13 @@ export async function fetchRecentNotes(database: Database, signal: AbortSignal):
   return sorted || found.size ? [...found.values()] : [];
 }
 
+export function cloudKitConfig(apiToken: string, environment: string, containerIdentifier: string) {
+  return {
+    services: { authTokenStore: sessionStore },
+    containers: [{ containerIdentifier, environment, apiTokenAuth: { apiToken, persist: true } }],
+  };
+}
+
 export async function connectCloud(apiToken: string, environment: string, containerIdentifier: string): Promise<Container> {
   if (environment !== 'development' && environment !== 'production') throw new Error('Invalid CloudKit environment');
   await new Promise<void>((resolve, reject) => {
@@ -321,6 +355,6 @@ export async function connectCloud(apiToken: string, environment: string, contai
   const sdk = (window as Window & { CloudKit?: SDK }).CloudKit;
   if (!sdk) throw new Error('CloudKit SDK unavailable');
   clearLegacyCloudCookie(containerIdentifier);
-  sdk.configure({ authTokenStore: sessionStore, containers: [{ containerIdentifier, environment, apiTokenAuth: { apiToken, persist: true } }] });
+  sdk.configure(cloudKitConfig(apiToken, environment, containerIdentifier));
   return sdk.getDefaultContainer();
 }

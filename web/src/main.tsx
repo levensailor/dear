@@ -1,6 +1,6 @@
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
@@ -255,6 +255,8 @@ function App() {
     };
     const onWake = () => refresh.current();
     const onVisible = () => { if (!document.hidden) onWake(); };
+    const onSignInClick = () => { clearLegacyCloudCookie(containerID); };
+    document.getElementById('apple-sign-in-button')?.addEventListener('click', onSignInClick, true);
     void connectCloud(apiToken!, environment, containerID).then(container => {
       if (stopped) return;
       const database = container.privateCloudDatabase;
@@ -395,7 +397,9 @@ function App() {
           const code = errorCode(error);
           if (['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED'].includes(code)) {
             clear();
-            setStatus('iCloud session expired. Reload this page to sign in again.');
+            forgetCloudSession(containerID);
+            setStatus('Sign in with the Apple Account you use for Dear.');
+            void watchAuth();
           } else if (code === 'ZONE_NOT_FOUND') {
             zoneSnap = emptySnapshot();
             bodies.clear();
@@ -442,7 +446,7 @@ function App() {
           void watchAuth();
         }).catch(authFailed);
       };
-      const authFailed = () => { if (!stopped) { clear(); setStatus('iCloud sign-in could not be completed. Reload to try again.'); } };
+      const authFailed = () => { if (!stopped) { forgetCloudSession(containerID); clear(); setStatus('iCloud sign-in could not be completed. Reload to try again.'); } };
       const waitForSignIn = async () => {
         while (!stopped) {
           try {
@@ -459,9 +463,19 @@ function App() {
       };
       const watchAuth = async () => {
         try {
-          const identity = await container.setUpAuth();
+          // The sign-in button reads whatever ckSession cookie is already set.
+          // Drop it before asking CloudKit, and again once the button is shown,
+          // so the login does not reuse an expired token.
+          clearLegacyCloudCookie(containerID);
+          let identity = await container.setUpAuth();
           if (stopped) return;
+          if (!identity) {
+            forgetCloudSession(containerID);
+            identity = await container.setUpAuth();
+            if (stopped) return;
+          }
           if (identity) { signedIn(); return; }
+          clearLegacyCloudCookie(containerID);
           setStatus('Sign in with the Apple Account you use for Dear.');
           await waitForSignIn();
         } catch { authFailed(); }
@@ -473,6 +487,7 @@ function App() {
     document.addEventListener('visibilitychange', onVisible);
     return () => {
       stopped = true; session?.abort(); wake(); clearInterval(interval);
+      document.getElementById('apple-sign-in-button')?.removeEventListener('click', onSignInClick, true);
       window.removeEventListener('focus', onWake);
       window.removeEventListener('online', onWake);
       document.removeEventListener('visibilitychange', onVisible);

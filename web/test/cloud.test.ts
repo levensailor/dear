@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
+import { clearLegacyCloudCookie, cloudKitConfig, cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
 import { isIntegrationNote, matchesNote, noteFromFields } from '../src/library.ts';
 import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
@@ -161,6 +161,30 @@ test('integration notes stay out of All Notes and share links expire', () => {
   assert.equal(field.value, 1_000 + 7 * 24 * 60 * 60 * 1000);
   assert.equal(readShareExpires(field.value), field.value);
   assert.equal(readShareExpires(new Date(field.value)), field.value);
+});
+
+test('sign-in clears the expired CloudKit cookie, including pieces split on a semicolon', () => {
+  const writes: string[] = [];
+  const jar = {
+    cookie: 'iCloud.com.levensailor.dear=expired-token; fragment=from-token',
+  };
+  Object.defineProperty(jar, 'cookie', {
+    get: () => 'iCloud.com.levensailor.dear=expired-token; fragment=from-token',
+    set: (value: string) => { writes.push(value); },
+  });
+  clearLegacyCloudCookie('iCloud.com.levensailor.dear', jar, 'dearnotes.app');
+  const expired = writes.filter(write => write.startsWith('iCloud.com.levensailor.dear=;'));
+  assert.ok(expired.some(write => write.includes('dearnotes.app; path=')));
+  assert.ok(expired.some(write => write.includes('path=/')));
+  assert.ok(writes.some(write => write.startsWith('fragment=;')));
+});
+
+test('CloudKit config keeps the session out of the cookie store', () => {
+  const config = cloudKitConfig('token', 'development', 'iCloud.com.levensailor.dear');
+  assert.equal(Object.hasOwn(config, 'authTokenStore'), false);
+  config.services.authTokenStore.putToken('iCloud.com.levensailor.dear', 'a+b/c=;not-split');
+  assert.equal(config.services.authTokenStore.getToken('iCloud.com.levensailor.dear'), 'a+b/c=;not-split');
+  config.services.authTokenStore.putToken('iCloud.com.levensailor.dear', null);
 });
 
 test('iCloud session store round-trips tokens the cookie writer would mangle', () => {
