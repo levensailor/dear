@@ -199,14 +199,26 @@ function App() {
         }).catch(authFailed);
       };
       const authFailed = () => { if (!stopped) { clear(); setStatus('iCloud sign-in could not be completed. Reload to try again.'); } };
+      const waitForSignIn = async () => {
+        while (!stopped) {
+          try {
+            await container.whenUserSignsIn();
+            if (!stopped) signedIn();
+            return;
+          } catch {
+            if (stopped) return;
+            clear();
+            setStatus('iCloud sign-in did not complete. Try again or clear apple-cloudkit.com cookies.');
+          }
+        }
+      };
       const watchAuth = async () => {
         try {
           const identity = await container.setUpAuth();
           if (stopped) return;
           if (identity) { signedIn(); return; }
           setStatus('Sign in with the Apple Account you use for Dear.');
-          await container.whenUserSignsIn();
-          signedIn();
+          await waitForSignIn();
         } catch { authFailed(); }
       };
       void watchAuth();

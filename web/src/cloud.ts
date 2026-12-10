@@ -135,6 +135,6 @@ export async function connectCloud(apiToken: string, environment: string, contai
   });
   const sdk = (window as Window & { CloudKit?: SDK }).CloudKit;
   if (!sdk) throw new Error('CloudKit SDK unavailable');
-  sdk.configure({ containers: [{ containerIdentifier, environment, apiTokenAuth: { apiToken, persist: false } }] });
+  sdk.configure({ containers: [{ containerIdentifier, environment, apiTokenAuth: { apiToken, persist: true } }] });
   return sdk.getDefaultContainer();
 }
