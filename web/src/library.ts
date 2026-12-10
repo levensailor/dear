@@ -104,13 +104,22 @@ export function isSkillsFolder(folder: string | undefined, integrationFolders: r
   return integrationFolders.includes(top) && /^Skills(?: \d+)?$/.test(top);
 }
 
-/** Top-level `icon:` in a skill's front matter, when the author set one. */
-export function skillIcon(body: string): string | undefined {
+function frontField(body: string, key: string): string | undefined {
   const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  const line = block?.[1].match(/^icon:[ \t]*(.*)$/m);
+  const line = block?.[1].match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'));
   const value = line?.[1].trim().replace(/^['"]|['"]$/g, '');
   if (!value || value === '>' || value === '|') return undefined;
   return value;
+}
+
+/** Top-level `icon:` in a skill's front matter, when the author set one. */
+export function skillIcon(body: string): string | undefined {
+  return frontField(body, 'icon');
+}
+
+/** The skill's `name` key, which is also the folder under ~/.agents/skills. */
+export function skillName(body: string): string | undefined {
+  return frontField(body, 'name');
 }
 
 export function matchesNote(note: Note, filter: string, query: string): boolean {

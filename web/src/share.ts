@@ -70,12 +70,11 @@ export async function openShare(database: ShareDB, token: string): Promise<{ tit
 }
 
 export function skillSlug(name: string): string {
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
-  return slug || 'new-skill';
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 80);
 }
 
 export function skillHeading(name: string): string {
-  const words = name.split('-').filter(Boolean).map(word => word.slice(0, 1).toUpperCase() + word.slice(1));
+  const words = name.split(/[_-]+/).filter(Boolean).map(word => word.slice(0, 1).toUpperCase() + word.slice(1));
   return words.join(' ') || 'New Skill';
 }
 

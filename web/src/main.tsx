@@ -7,7 +7,7 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, titleKey, trashPath, uniquePath, wikiPattern, type Note } from './library.ts';
+import { byRecent, conflictCopy, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, skillName, titleKey, trashPath, uniquePath, wikiPattern, type Note } from './library.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -151,7 +151,7 @@ function SkillTiles({ notes, selected, picked, onOpen, watch }: {
   useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
   return <div className="skill-grid">{notes.map(note => <button className="skill-tile" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
     <SkillMark body={note.body} />
-    <strong>{note.title}</strong>
+    <strong>{skillName(note.body) || note.title}</strong>
   </button>)}</div>;
 }
 
@@ -192,6 +192,9 @@ function App() {
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
+  const [skillAsk, setSkillAsk] = useState(false);
+  const [skillDraft, setSkillDraft] = useState('');
+  const [skillError, setSkillError] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') === '1');
   const renderedEditor = useRef<RenderedHandle>(null);
@@ -779,13 +782,21 @@ function App() {
   };
   formatShortcut.current = format;
   saveShortcut.current = () => Object.keys(draftsRef.current).forEach(id => void flush(id));
-  const createNote = async () => {
+  const createNote = async (requested?: string) => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     const skills = isSkillsFolder(folder, integrationFolders);
-    const path = uniquePath(library, folder, skills ? 'New Skill' : 'Untitled');
-    const file = path.split('/').pop()?.replace(/\.md$/i, '') || 'Untitled';
-    const text = skills ? skillScaffold(skillSlug(file), file) : '';
+    let path = uniquePath(library, folder);
+    let text = '';
+    if (skills) {
+      const slug = skillSlug(requested ?? '');
+      if (!slug) { setSkillError('Enter a name.'); return; }
+      const taken = library.some(note => !isTrashed(note) && isSkillsFolder(note.folder, integrationFolders) && (skillName(note.body) === slug || note.path.split('/').pop()?.replace(/\.md$/i, '').toLowerCase() === slug));
+      if (taken) { setSkillError('A skill with this name already exists.'); return; }
+      path = uniquePath(library, folder, slug);
+      text = skillScaffold(slug, slug);
+      setSkillAsk(false);
+    }
     // Upper-case UUID record names match the native apps' note IDs; no change tag means CloudKit creates, never overwrites.
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
     setSaving(true); setStatus(skills ? 'Creating skill...' : 'Creating note...');
@@ -798,6 +809,8 @@ function App() {
     } catch { setStatus(skills ? 'Could not create the skill in iCloud. Try again.' : 'Could not create the note in iCloud. Try again.'); }
     finally { setSaving(false); }
   };
+  const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
+  const skillFolderName = skillSlug(skillDraft);
   const download = () => {
     if (!current || current.partial) return;
     const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
@@ -909,7 +922,7 @@ function App() {
               <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
             </button>}
             {!demo && <>
-              <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
+              <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
               </button>
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
@@ -1029,13 +1042,26 @@ function App() {
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
           {!demo && <div className="welcome-actions">
-            <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
+            <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>
           </div>}
         </section>}
       </div>
     </main>
+    {skillAsk && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-name-title" onSubmit={event => { event.preventDefault(); void createNote(skillDraft); }} onKeyDown={event => { if (event.key === 'Escape') setSkillAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setSkillAsk(false); }}>
+      <div className="skill-name-card">
+        <h2 id="skill-name-title">Name this skill</h2>
+        <p>The name is the folder the skill is stored in.</p>
+        <input autoFocus aria-label="Skill name" value={skillDraft} placeholder="research and analysis" onChange={event => { setSkillDraft(event.target.value); setSkillError(''); }} />
+        <p className="skill-name-path">~/.agents/skills/{skillFolderName || '…'}/SKILL.md</p>
+        {skillError && <p className="skill-name-error" role="alert">{skillError}</p>}
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setSkillAsk(false)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft" disabled={saving || !skillFolderName}>Create skill</button>
+        </div>
+      </div>
+    </form>}
   </div>;
 }
 

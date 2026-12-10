@@ -240,9 +240,9 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   const tiles = page.locator('.skill-tile');
   await expect(tiles).toHaveCount(2);
   await expect(page.locator('.note-row')).toHaveCount(0);
-  await expect(tiles.nth(0)).toHaveAccessibleName('Review');
+  await expect(tiles.nth(0)).toHaveAccessibleName('review');
   await expect(tiles.nth(0).locator('svg')).toHaveAttribute('data-icon', 'music');
-  await expect(tiles.nth(1)).toHaveAccessibleName('Field Guide');
+  await expect(tiles.nth(1)).toHaveAccessibleName('field-guide');
   await expect(tiles.nth(1).locator('svg')).toHaveCount(0);
   const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
@@ -278,13 +278,19 @@ test('a new skill starts from the SKILL.md template', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
   await page.getByRole('button', { name: 'New skill' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Name this skill' });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveCount(0);
+  await dialog.getByLabel('Skill name').fill('research and analysis');
+  await expect(dialog.getByText('~/.agents/skills/research_and_analysis/SKILL.md')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Create skill' }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
-  await expect(editor).toHaveValue(/^---\nname: new-skill\n/);
-  await expect(editor).toHaveValue(/# New Skill\n\n## Objective/);
-  await expect(page.locator('.skill-tile')).toHaveAccessibleName('New Skill');
+  await expect(editor).toHaveValue(/^---\nname: research_and_analysis\n/);
+  await expect(editor).toHaveValue(/# research_and_analysis\n\n## Objective/);
+  await expect(page.locator('.skill-tile')).toHaveAccessibleName('research_and_analysis');
   const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
-  expect(created.fields.path.value).toBe('Skills/New Skill.md');
-  expect(created.fields.body.value).toContain('name: new-skill');
+  expect(created.fields.path.value).toBe('Skills/research_and_analysis.md');
+  expect(created.fields.body.value).toContain('name: research_and_analysis');
 });
 
 test('a refresh shows the cached library before iCloud reports changes', async ({ page }) => {

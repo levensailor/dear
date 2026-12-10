@@ -3,14 +3,15 @@ import Foundation
 /// Mirrors notes in a Skills integration with `~/.agents/skills/<name>/SKILL.md` on the Mac.
 @MainActor
 enum SkillsSync {
-    static let scaffoldName = "new-skill"
+    static let scaffoldName = "new_skill"
 
+    /// "research and analysis" becomes the folder `research_and_analysis`.
     static func slug(_ name: String) -> String {
         let cleaned = name.lowercased().map { ch -> Character in
-            ch.isLetter || ch.isNumber ? ch : "-"
+            ch.isLetter || ch.isNumber ? ch : "_"
         }
-        let slug = String(cleaned).split(separator: "-").joined(separator: "-")
-        return slug.isEmpty ? scaffoldName : String(slug.prefix(80))
+        let slug = String(cleaned).split(separator: "_").joined(separator: "_")
+        return String(slug.prefix(80))
     }
 
     static func field(_ key: String, in body: String) -> String? {
@@ -41,7 +42,7 @@ enum SkillsSync {
     }
 
     static func scaffold(named name: String, title: String? = nil) -> String {
-        let heading = title ?? name.replacingOccurrences(of: "-", with: " ").capitalized
+        let heading = title ?? name.replacingOccurrences(of: "_", with: " ").replacingOccurrences(of: "-", with: " ").capitalized
         return """
         ---
         name: \(name)
@@ -144,8 +145,11 @@ enum SkillsSync {
         }
         let owned = notes.notes.filter { $0.folder == config.folder && !$0.isTrashed }
         for note in owned {
-            let name = integrations.links[note.id]?.externalID ?? slug(note.title)
             let text = notes.currentBody(note.id)
+            let fromFile = slug(field("name", in: text) ?? "")
+            let linked = integrations.links[note.id]?.externalID ?? ""
+            let derived = !fromFile.isEmpty ? fromFile : (!linked.isEmpty ? linked : slug(note.title))
+            let name = derived.isEmpty ? scaffoldName : derived
             let body = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? scaffold(named: name) : text
             let dir = root.appendingPathComponent(name, isDirectory: true)
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)

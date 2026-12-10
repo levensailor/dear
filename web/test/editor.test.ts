@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { isSkillsFolder, noteExcerpt, noteFromFields, skillIcon, uniquePath } from '../src/library.ts';
+import { isSkillsFolder, noteExcerpt, noteFromFields, skillIcon, skillName, uniquePath } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
@@ -29,24 +29,24 @@ test('validates shared appearance, rejects invalid CSS and resolves system mode'
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, fontSize: 999 })));
 });
 
-test('a skill title skips front matter and a new skill starts from the template', () => {
-  const body = skillScaffold('new-skill');
-  assert.match(body, /^---\nname: new-skill\n/);
-  assert.match(body, /^# New Skill$/m);
+test('a skill name becomes the folder, the name key, and the tile label', () => {
+  assert.equal(skillSlug('research and analysis'), 'research_and_analysis');
+  assert.equal(skillSlug('Research & Analysis'), 'research_analysis');
+  assert.equal(skillSlug('   '), '');
+  const body = skillScaffold('research_and_analysis', 'research_and_analysis');
+  assert.match(body, /^name: research_and_analysis$/m);
+  assert.match(body, /^# research_and_analysis$/m);
   assert.match(body, /^## Objective$/m);
-  assert.equal(noteFromFields('S', 'Skills/New Skill.md', body, 1, false).title, 'New Skill');
+  assert.equal(skillName(body), 'research_and_analysis');
+  assert.equal(noteFromFields('S', 'Skills/research_and_analysis.md', body, 1, false).title, 'research_and_analysis');
   assert.equal(skillIcon(body), undefined);
-  assert.equal(skillIcon(skillScaffold('review', 'Review', 'music')), 'music');
+  assert.equal(skillIcon(skillScaffold('review', 'review', 'music')), 'music');
   assert.equal(skillIcon('---\nicon: "✨"\n---\n# Spark\n'), '✨');
-  const first = uniquePath([], 'Skills', 'New Skill');
-  const second = uniquePath([noteFromFields('S', first, body, 1, false)], 'Skills', 'New Skill');
-  assert.equal(first, 'Skills/New Skill.md');
-  assert.equal(second, 'Skills/New Skill 2.md');
-  assert.equal(skillSlug('New Skill 2'), 'new-skill-2');
   assert.equal(isSkillsFolder('Skills', ['Skills']), true);
   assert.equal(isSkillsFolder('Skills 2', ['Skills 2']), true);
   assert.equal(isSkillsFolder('GitHub', ['GitHub']), false);
   assert.equal(isSkillsFolder('Skills', []), false);
+  assert.equal(uniquePath([], 'Skills', 'research_and_analysis'), 'Skills/research_and_analysis.md');
 });
 
 test('strips Markdown syntax noise from note list excerpts', () => {

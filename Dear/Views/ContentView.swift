@@ -45,6 +45,7 @@ struct ContentView: View {
     @State private var showAddIntegration = false
     @State private var showQuickOpen = false
     @State private var importMessage: String?
+    @State private var namingSkill = false
 
     var body: some View {
         NavigationSplitView {
@@ -71,6 +72,17 @@ struct ContentView: View {
         .onChange(of: store.quickOpenTick) { _, _ in showQuickOpen = true }
         .sheet(isPresented: $showQuickOpen) {
             ThemedRoot { QuickOpenView(open: open, create: createNamed) }.environment(store).environment(settings)
+        }
+        .sheet(isPresented: $namingSkill) {
+            ThemedRoot {
+                SkillNameSheet(taken: skillSlugs) { slug in
+                    namingSkill = false
+                    if case .integration(let id) = sidebar, let folder = integrations.config(id)?.folder {
+                        newSkill(in: folder, name: slug)
+                    }
+                } cancel: { namingSkill = false }
+            }
+            .environment(settings)
         }
         #if DEBUG
         .task { await uiBench() }
@@ -191,7 +203,7 @@ struct ContentView: View {
         case .folder(let f): folder = f
         case .integration(let id):
             if integrations.config(id)?.kind == .skills {
-                newSkill(in: integrations.config(id)?.folder ?? "", title: title)
+                newSkill(in: integrations.config(id)?.folder ?? "", name: title)
                 return
             }
             folder = integrations.config(id)?.folder ?? ""
@@ -200,13 +212,21 @@ struct ContentView: View {
         if let id = store.createNamed(in: folder, body: "# \(title)\n\n") { open(id) }
     }
 
-    private func newSkill(in folder: String, title: String = "New Skill") {
-        let body = SkillsSync.scaffold(named: SkillsSync.slug(title), title: title)
+    private var skillSlugs: Set<String> {
+        guard case .integration(let id) = sidebar, let config = integrations.config(id), config.kind == .skills else { return [] }
+        return Set(store.notes.compactMap { note -> String? in
+            guard !note.isTrashed, note.folder == config.folder || note.folder.hasPrefix(config.folder + "/") else { return nil }
+            let named = SkillsSync.slug(SkillsSync.field("name", in: store.currentBody(note.id)) ?? "")
+            let slug = named.isEmpty ? SkillsSync.slug(note.title) : named
+            return slug.isEmpty ? nil : slug
+        })
+    }
+
+    private func newSkill(in folder: String, name: String) {
+        let slug = SkillsSync.slug(name)
+        guard !slug.isEmpty, !skillSlugs.contains(slug) else { return }
+        let body = SkillsSync.scaffold(named: slug, title: slug)
         guard let id = store.createNamed(in: folder, body: body) else { return }
-        if let note = store.note(id) {
-            let file = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
-            if file != title { store.replaceBody(id, with: SkillsSync.scaffold(named: SkillsSync.slug(file), title: file)) }
-        }
         open(id)
     }
 
@@ -218,7 +238,7 @@ struct ContentView: View {
         case .tag(let t): body = "\n\n#\(t)"
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .skills { newSkill(in: config.folder); return }
+                if config.kind == .skills { namingSkill = true; return }
                 folder = config.folder
             }
         default: break
@@ -629,7 +649,7 @@ struct NoteListView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(items) { n in
-                    SkillTile(note: n, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)))
+                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)))
                         .onTapGesture { choose(n.id, in: items) }
                         .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                 }
@@ -734,9 +754,49 @@ struct NoteRow: View {
     }
 }
 
+struct SkillNameSheet: View {
+    @Environment(\.dearTheme) private var theme
+    let taken: Set<String>
+    let create: (String) -> Void
+    let cancel: () -> Void
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private var slug: String { SkillsSync.slug(draft) }
+    private var duplicate: Bool { !slug.isEmpty && taken.contains(slug) }
+    private var canCreate: Bool { !slug.isEmpty && !duplicate }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Name this skill").font(.title2)
+            Text("The name is the folder the skill is stored in.")
+                .font(.callout).foregroundStyle(theme.secondaryColor)
+            TextField("Skill name", text: $draft)
+                .textFieldStyle(.roundedBorder)
+                .focused($focused)
+                .onSubmit { if canCreate { create(slug) } }
+            Text("~/.agents/skills/\(slug.isEmpty ? "…" : slug)/SKILL.md")
+                .font(.callout.monospaced()).foregroundStyle(theme.secondaryColor)
+                .lineLimit(2)
+            if duplicate { Text("A skill with this name already exists.").font(.callout).foregroundStyle(.red) }
+            HStack {
+                Button("Cancel", action: cancel)
+                Spacer()
+                Button("Create skill") { create(slug) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!canCreate)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 420)
+        .background(theme.backgroundColor)
+        .onAppear { focused = true }
+    }
+}
+
 struct SkillTile: View {
     @Environment(\.dearTheme) private var theme
-    let note: Note
+    let title: String
     let selected: Bool
     let mark: SkillsSync.Mark?
 
@@ -751,7 +811,7 @@ struct SkillTile: View {
                 EmptyView()
             }
             Spacer(minLength: 0)
-            Text(note.title).font(.headline).foregroundStyle(theme.textColor).lineLimit(3).multilineTextAlignment(.leading)
+            Text(title).font(.headline).foregroundStyle(theme.textColor).lineLimit(3).multilineTextAlignment(.leading)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
