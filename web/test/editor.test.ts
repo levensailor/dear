@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
+import { noteExcerpt } from '../src/library.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
   const first = formatMarkdown('alpha beta', 2, 2, 'bold');
@@ -23,4 +24,9 @@ test('validates shared appearance, rejects invalid CSS and resolves system mode'
   assert.deepEqual(parseAppearance(JSON.stringify(payload)), payload);
   assert.throws(() => parseAppearance(JSON.stringify({ ...payload, customThemes: [{ ...custom, accent: 'url(https://example.com)' }] })));
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, fontSize: 999 })));
+});
+
+test('strips Markdown syntax noise from note list excerpts', () => {
+  const sample = '# Studio\n\nIdeas for *making* the workspace quieter.\n\n| Next | Later |\n| --- | --- |\n| Desk lamp | Shelves |\n\nSee [[Reading List|Books]].';
+  assert.equal(noteExcerpt(sample), 'Ideas for making the workspace quieter. Next Later Desk lamp Shelves See Books.');
 });

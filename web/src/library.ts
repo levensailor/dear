@@ -32,6 +32,39 @@ export function conflictCopy(body: string): string {
   return lines.join('\n');
 }
 
+// Plain prose preview for the note list, stripped of Markdown syntax noise.
+export function noteExcerpt(body: string): string {
+  return body
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean)
+    .slice(1)
+    .filter(line => !/^\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(line) && !/^[-*_]{3,}$/.test(line) && !/^```|^~~~/.test(line))
+    .map(line => line
+      .replace(/^#+\s+/, '')
+      .replace(/^>\s?/, '')
+      .replace(/^(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '')
+      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target: string, label?: string) => label || target)
+      .replace(/(?:^|\s)#\p{L}[\p{L}\p{N}_/-]*/gu, ' ')
+      .replace(/\|/g, ' ')
+      .replace(/[*_~`]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim())
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 140);
+}
+
+export function formatModified(timestamp: number): string {
+  if (!timestamp || !Number.isFinite(timestamp)) return '';
+  const date = new Date(timestamp);
+  const now = new Date();
+  const sameYear = date.getFullYear() === now.getFullYear();
+  return date.toLocaleDateString(undefined, sameYear ? { month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
 export const isTrashed = (note: Note) => note.path.startsWith('_Trash/');
 
 export function matchesNote(note: Note, filter: string, query: string): boolean {

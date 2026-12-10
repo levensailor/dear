@@ -5,7 +5,7 @@ import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { conflictCopy, isTrashed, matchesNote, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
+import { conflictCopy, formatModified, isTrashed, matchesNote, noteExcerpt, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
 import './style.css';
 
 const apiToken = import.meta.env.VITE_CLOUDKIT_API_TOKEN?.trim();
@@ -26,10 +26,16 @@ const iconPaths = {
   trash: 'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
   folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   tag: 'M3 4h8l10 10-7 7L3 10z M7 8h.01',
+  search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M21 21l-4.35-4.35',
+  plus: 'M12 5v14 M5 12h14',
+  refresh: 'M21 12a9 9 0 1 1-2.64-6.36L21 8 M21 3v5h-5',
+  render: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z M7 9h6 M7 13h10 M7 16h8',
+  download: 'M12 3v12 M7 10l5 5 5-5 M5 20h14',
+  link: 'M10 13a5 5 0 0 0 7.07 0l2.12-2.12a5 5 0 0 0-7.07-7.07L10.5 5.43 M14 11a5 5 0 0 0-7.07 0L4.81 13.1a5 5 0 0 0 7.07 7.07l1.6-1.6',
 };
 
-function LibraryIcon({ name }: { name: keyof typeof iconPaths }) {
-  return <svg className="library-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]} /></svg>;
+function LibraryIcon({ name, className = 'library-icon' }: { name: keyof typeof iconPaths; className?: string }) {
+  return <svg className={className} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={iconPaths[name]} /></svg>;
 }
 
 function App() {
@@ -357,62 +363,181 @@ function App() {
     anchor.href = url; anchor.download = current.path.split('/').at(-1) || 'Note.md';
     anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
-  const nav = (id: string, label: string, icon: keyof typeof iconPaths) => <button key={id} type="button" className="nav" aria-pressed={filter === id} onClick={() => show(id)}><LibraryIcon name={icon} />{label}</button>;
+  useEffect(() => {
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    if (meta) meta.content = theme.background;
+  }, [theme.background]);
+  useEffect(() => {
+    const input = editor.current;
+    if (!input || rendered) return;
+    input.style.height = 'auto';
+    input.style.height = `${Math.max(input.scrollHeight, 360)}px`;
+  }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
-  return <div className="shell" data-page={page} style={style}>
+  const counts = {
+    all: library.filter(note => matchesNote(note, 'all', '')).length,
+    pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
+    tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
+    trash: library.filter(note => matchesNote(note, 'trash', '')).length,
+  };
+  const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
+    : /saved|up to date|created/i.test(status) ? 'ok' : 'idle';
+  const nav = (id: string, label: string, icon: keyof typeof iconPaths, count?: number) => (
+    <button key={id} type="button" className="nav" aria-pressed={filter === id} onClick={() => show(id)}>
+      <LibraryIcon name={icon} />
+      <span className="nav-label">{label}</span>
+      {count !== undefined && count > 0 && <span className="nav-count" aria-hidden="true">{count}</span>}
+    </button>
+  );
+  const pathParts = current ? current.path.split('/') : [];
+
+  return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} style={style}>
     <aside className="sidebar">
-      <div className="brand"><img className="monogram" src="/deer.svg" alt="" width="40" height="40" /><div>Dear<span>NOTES</span></div></div>
+      <div className="brand"><img className="monogram" src="/deer.svg" alt="" width="38" height="38" /><div>Dear<span>NOTES</span></div></div>
       {active && <nav aria-label="Note collections">
         <h2>Library</h2>
-        {nav('all', 'All notes', 'all')}{nav('pinned', 'Pinned', 'pinned')}{nav('tasks', 'To do', 'tasks')}{nav('trash', 'Trash', 'trash')}
-        {!!folders.length && <h2>Folders</h2>}{folders.map(folder => nav(`folder:${folder}`, folder, 'folder'))}
-        {!!tags.length && <h2>Tags</h2>}{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}
+        <div className="nav-group">
+          {nav('all', 'All notes', 'all', counts.all)}
+          {nav('pinned', 'Pinned', 'pinned', counts.pinned)}
+          {nav('tasks', 'To do', 'tasks', counts.tasks)}
+          {nav('trash', 'Trash', 'trash', counts.trash)}
+        </div>
+        {!!folders.length && <><h2>Folders</h2><div className="nav-group">{folders.map(folder => nav(`folder:${folder}`, folder, 'folder'))}</div></>}
+        {!!tags.length && <><h2>Tags</h2><div className="nav-group">{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}</div></>}
       </nav>}
-      <footer>{demo ? <button onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button> : 'iCloud beta'}</footer>
+      <footer>{demo
+        ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
+        : <span className="sidebar-badge">iCloud Notes</span>}</footer>
     </aside>
     <div className="list" hidden={!active}>
-      <label className="search"><span className="sr-only">Search notes</span><input ref={search} type="search" value={query} placeholder="Search notes" onChange={event => setQuery(event.target.value)} /><kbd aria-hidden="true">⌘ K</kbd></label>
-      <div className="list-heading"><span>{visible.length} {visible.length === 1 ? 'note' : 'notes'}</span>{!demo && <span><button onClick={() => void createNote()} disabled={saving}>New note</button> <button onClick={() => refresh.current()}>Refresh</button></span>}</div>
-      {visible.map(note => <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} onClick={() => open(note.id)}><strong>{note.pinned && <><LibraryIcon name="pinned" /><span className="sr-only">Pinned: </span></>}{note.title}</strong><small>{note.folder || 'Library'}</small><span>{note.body.split(/\r?\n/).filter(line => line.trim()).slice(1).join(' ').slice(0, 90)}</span></button>)}
-      {!visible.length && <p className="empty">No matching notes.</p>}
+      <div className="list-top">
+        <label className="search">
+          <LibraryIcon name="search" className="ui-icon search-icon" />
+          <span className="sr-only">Search notes</span>
+          <input ref={search} type="search" value={query} placeholder="Search notes" onChange={event => setQuery(event.target.value)} />
+          <kbd aria-hidden="true">⌘K</kbd>
+        </label>
+        <div className="list-heading">
+          <span className="num">{visible.length} {visible.length === 1 ? 'note' : 'notes'}</span>
+          {!demo && <span className="list-actions">
+            <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
+              <LibraryIcon name="plus" className="ui-icon" />New note
+            </button>
+            <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
+              <LibraryIcon name="refresh" className="ui-icon" />
+            </button>
+          </span>}
+        </div>
+      </div>
+      <div className="list-items">
+        {visible.map(note => {
+          const excerpt = noteExcerpt(note.body);
+          const modified = formatModified(note.modified);
+          return <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} onClick={() => open(note.id)}>
+            <strong>{note.pinned && <><LibraryIcon name="pinned" /><span className="sr-only">Pinned: </span></>}{note.title}</strong>
+            <small className="note-meta">
+              <span>{note.folder || 'Library'}</span>
+              {modified && <span className="num">{modified}</span>}
+            </small>
+            {excerpt && <span className="note-excerpt">{excerpt}</span>}
+          </button>;
+        })}
+        {!visible.length && <div className="empty">
+          <p>No matching notes.</p>
+          {query && <button type="button" className="btn-subtle" onClick={() => setQuery('')}>Clear search</button>}
+        </div>}
+      </div>
     </div>
     <main>
       <header className="topbar">
-        {active && <button className="back" onClick={() => setPage('library')}><span aria-hidden="true">‹ </span>Library</button>}
-        <small role="status">{demo ? 'Sample library · draft edits stay in this tab' : status}</small>
-        {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} change={changeAppearance} />}
-        <div id="apple-sign-out-button" onClickCapture={event => {
-          if (Object.keys(drafts).length && !confirm('Sign out and discard local drafts? Download them first to keep your edits.')) {
-            event.preventDefault(); event.stopPropagation();
-          }
-        }} />
-      </header>
-      <section className="welcome" hidden={active}>
-        <p className="eyebrow">YOUR NOTES, ON THE WEB</p><h1>A quiet place<br />for your thoughts.</h1>
-        <p>Read and edit the Dear notes you already keep in iCloud. Your library stays in your Apple Account, not on our servers.</p>
-        <div id="apple-sign-in-button" /><button onClick={enterDemo}>Explore a sample library</button>
-      </section>
-      {active && current && <article>
-        <div className="document-tools"><span>{current.path}</span>{!demo && <small aria-live="polite">{saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}<button aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>Render Markdown</button><button onClick={download}>Download .md</button></div>
-        {demo && <p className="draft-status">Sample draft · edits stay in this tab</p>}
-        <div className="format-toolbar" role="group" aria-label="Markdown formatting">
-          <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
-            <option value="" disabled>Heading</option><option value="0">Body text</option>
-            {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
-          </select>
-          {([['Bold', 'bold'], ['Italic', 'italic'], ['Code', 'code'], ['Quote', 'quote'], ['Checklist', 'checklist'], ['Table', 'table']] as const).map(([label, action]) =>
-            <button key={action} type="button" onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
+        {active && <button type="button" className="back btn-ghost" onClick={() => setPage('library')}><span aria-hidden="true">‹</span> Library</button>}
+        <small role="status" className="sync-status" data-tone={demo ? 'demo' : statusTone}>
+          <span className="status-dot" aria-hidden="true" />
+          {demo ? 'Sample library · draft edits stay in this tab' : status}
+        </small>
+        <div className="topbar-end">
+          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} change={changeAppearance} />}
+          <div id="apple-sign-out-button" onClickCapture={event => {
+            if (Object.keys(drafts).length && !confirm('Sign out and discard local drafts? Download them first to keep your edits.')) {
+              event.preventDefault(); event.stopPropagation();
+            }
+          }} />
         </div>
-        {rendered
-          ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
-          : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} onChange={event => editDraft(event.target.value)} />}
-        {current.links.length > 0 && <div className="related"><h2>Wiki links</h2>{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
-          const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));
-          return note ? <button key={target} onClick={() => open(note.id)}>{target}</button> : <span key={target}>{target} (not found)</span>;
-        })}</div>}
-        {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2>{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note => <button key={note.id} onClick={() => open(note.id)}>{note.title}</button>)}</div>}
-      </article>}
-      {active && !current && <section className="welcome"><p className="eyebrow">DEAR NOTES</p><h1>Open a note.</h1><p>Choose a note from your library, or search by title, tag, or text.</p></section>}
+      </header>
+      <div className="main-scroll">
+        <section className="welcome" hidden={active}>
+          <p className="eyebrow">YOUR NOTES, ON THE WEB</p>
+          <h1>A quiet place<br />for your thoughts.</h1>
+          <p className="welcome-lead">Read and edit the Dear notes you already keep in iCloud. Your library stays in your Apple Account, not on our servers.</p>
+          <div className="welcome-actions">
+            <div id="apple-sign-in-button" />
+            <button type="button" className="btn-welcome" onClick={enterDemo}>Explore a sample library</button>
+          </div>
+          <dl className="welcome-points">
+            <div><dt>Private iCloud</dt><dd>Direct CloudKit sync with your Apple Account.</dd></div>
+            <div><dt>Source or rendered</dt><dd>Write Markdown or edit the rendered page live.</dd></div>
+            <div><dt>Synced themes</dt><dd>Shares your Mac &amp; iOS typography and palette.</dd></div>
+          </dl>
+        </section>
+        {active && current && <article>
+          <div className="document-header">
+            <div className="document-tools">
+              <span className="doc-path" title={current.path}>
+                {pathParts.slice(0, -1).map((part, i) => <span key={i} className="path-seg">{part} <span aria-hidden="true">/</span> </span>)}
+                <span className="path-file">{pathParts.at(-1)}</span>
+              </span>
+              <div className="doc-actions">
+                {!demo && <small className="save-pill" aria-live="polite">{saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
+                <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
+                  <LibraryIcon name="render" className="ui-icon" />Render Markdown
+                </button>
+                <button type="button" className="btn-ghost" title="Download Markdown file" onClick={download}>
+                  <LibraryIcon name="download" className="ui-icon" />Download .md
+                </button>
+              </div>
+            </div>
+            <div className="format-toolbar" role="group" aria-label="Markdown formatting">
+              <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
+                <option value="" disabled>Heading</option><option value="0">Body text</option>
+                {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
+              </select>
+              <span className="toolbar-sep" aria-hidden="true" />
+              {([
+                ['Bold', 'bold', '⌘B'],
+                ['Italic', 'italic', '⌘I'],
+                ['Code', 'code', ''],
+                ['Quote', 'quote', ''],
+                ['Checklist', 'checklist', ''],
+                ['Table', 'table', ''],
+              ] as const).map(([label, action, shortcut]) =>
+                <button key={action} type="button" className="format-btn" title={shortcut ? `${label} (${shortcut})` : label} onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
+            </div>
+          </div>
+          <div className="editor-surface">
+            {rendered
+              ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
+              : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
+          </div>
+          {current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
+            const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));
+            return note
+              ? <button type="button" className="related-chip" key={target} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{target}</button>
+              : <span className="related-missing" key={target}>{target} (not found)</span>;
+          })}</div></div>}
+          {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2><div className="related-list">{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note =>
+            <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
+        </article>}
+        {active && !current && <section className="welcome welcome-empty">
+          <p className="eyebrow">DEAR NOTES</p>
+          <h1>Open a note.</h1>
+          <p className="welcome-lead">Choose a note from your library, or search by title, tag, or text.</p>
+          {!demo && <div className="welcome-actions">
+            <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
+              <LibraryIcon name="plus" className="ui-icon" />Create a note
+            </button>
+          </div>}
+        </section>}
+      </div>
     </main>
   </div>;
 }
