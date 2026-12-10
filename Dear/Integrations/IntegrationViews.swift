@@ -433,7 +433,7 @@ struct LaunchButton: View {
 struct VaultView: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
-    @Binding var selection: UUID?
+    @Binding var selection: Set<UUID>
     @State private var model = VaultModel()
 
     var body: some View {
@@ -506,7 +506,7 @@ struct VaultView: View {
                 .buttonStyle(.borderless).help(shown ? "Hide" : "Show for 15 seconds")
             Button { model.copy(f) } label: { Image(systemName: "doc.on.doc") }
                 .buttonStyle(.borderless).help("Copy (cleared from the clipboard after a minute)")
-            Button { selection = f.noteID } label: { Image(systemName: "arrow.right.circle") }
+            Button { selection = [f.noteID] } label: { Image(systemName: "arrow.right.circle") }
                 .buttonStyle(.borderless).help("Open the note")
         }
         .padding(.vertical, 2)

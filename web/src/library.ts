@@ -78,6 +78,19 @@ export function formatModified(timestamp: number): string {
 
 export const isTrashed = (note: Note) => note.path.startsWith('_Trash/');
 
+export function trashPath(notes: Note[], note: Note): string {
+  const base = note.path.split('/').pop()?.replace(/\.md$/i, '') || 'Untitled';
+  return uniquePath(notes, '_Trash', base);
+}
+
+export function rangeIDs(ids: readonly string[], anchor: string, target: string): string[] {
+  const start = ids.indexOf(anchor);
+  const end = ids.indexOf(target);
+  if (start < 0 || end < 0) return [target];
+  const [lo, hi] = start < end ? [start, end] : [end, start];
+  return ids.slice(lo, hi + 1);
+}
+
 export function isIntegrationNote(note: Note, folders: readonly string[] = []): boolean {
   return folders.some(folder => folder && (note.folder === folder || note.folder.startsWith(`${folder}/`)));
 }

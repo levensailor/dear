@@ -1,12 +1,12 @@
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { clearLegacyCloudCookie, connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, formatModified, isIntegrationNote, isTrashed, matchesNote, noteExcerpt, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
+import { byRecent, conflictCopy, formatModified, isIntegrationNote, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, titleKey, trashPath, uniquePath, wikiPattern, type Note } from './library.ts';
 import { openShare, publishShare } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -51,10 +51,11 @@ function FolderIcon({ iconID }: { iconID: string }) {
 
 const ROW_ESTIMATE = 96;
 
-function NoteRows({ notes, selected, onOpen, watch, scroller }: {
+function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
   notes: Note[];
   selected: string;
-  onOpen: (id: string) => void;
+  picked: readonly string[];
+  onOpen: (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void;
   watch: { current: (ids: string[]) => void };
   scroller: { current: HTMLDivElement | null };
 }) {
@@ -100,7 +101,7 @@ function NoteRows({ notes, selected, onOpen, watch, scroller }: {
       const excerpt = note.partial ? '' : noteExcerpt(note.body);
       const modified = formatModified(note.modified);
       const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
-      return <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-busy={note.partial || undefined} onClick={() => onOpen(note.id)}>
+      return <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
         <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
         {excerpt && <span className="note-excerpt">{excerpt}</span>}
         {(note.pinned || modified || folderName) && <small className="note-meta">
@@ -158,16 +159,20 @@ function SharePage({ token }: { token: string }) {
 
 function App() {
   const [demo, setDemo] = useState(false);
+  const [gone, setGone] = useState<string[]>([]);
+  const [trashedDemo, setTrashedDemo] = useState<string[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [connected, setConnected] = useState(false);
   const [status, setStatus] = useState(cloudAvailable ? 'Connecting to iCloud...' : 'iCloud is not configured for this deployment.');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') === '1');
   const renderedEditor = useRef<RenderedHandle>(null);
   const toggleRendered = () => setRendered(value => { localStorage.setItem('dear.renderMarkdown', value ? '0' : '1'); return !value; });
   const toggleShortcut = useRef(toggleRendered);
+  const deleteShortcut = useRef(() => {});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [appearance, setAppearance] = useState(() => readCachedAppearance() ?? defaults);
   const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
@@ -177,6 +182,7 @@ function App() {
   const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
   const persist = useRef<((note: Note, body: string) => Promise<Note | undefined>) | undefined>(undefined);
+  const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
   const draftsRef = useRef<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -193,6 +199,8 @@ function App() {
   const visibleIds = useRef<string[]>([]);
   const wakeBodies = useRef(() => {});
   const selectedRef = useRef('');
+  const anchorRef = useRef('');
+  const pickedRef = useRef<string[]>([]);
   const filterRef = useRef('all');
   const queryRef = useRef('');
   const listRef = useRef<HTMLDivElement>(null);
@@ -247,7 +255,7 @@ function App() {
       bodies.clear(); localSaves.clear(); missing.clear(); inflight.clear();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
-      setNotes([]); notesRef.current = []; setSelected(''); selectedRef.current = ''; filterRef.current = 'all'; queryRef.current = ''; visibleIds.current = [];
+      setNotes([]); notesRef.current = []; setSelected(''); selectedRef.current = ''; setPicked([]); pickedRef.current = []; anchorRef.current = ''; filterRef.current = 'all'; queryRef.current = ''; visibleIds.current = [];
       draftsRef.current = {}; setDrafts({}); draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
       setSyncing(false);
       setConnected(false);
@@ -427,6 +435,18 @@ function App() {
         publish();
         return saved;
       };
+      erase.current = async id => {
+        if (!session) throw new Error('Not signed in');
+        const generation = epoch;
+        await deleteNote(database, id);
+        if (stopped || generation !== epoch) return;
+        const notes = new Map(zoneSnap.notes);
+        notes.delete(id);
+        zoneSnap = { ...zoneSnap, notes };
+        localSaves.delete(id);
+        bodies.delete(id);
+        publish();
+      };
       load.current = id => fetchNote(database, id);
       shareDB.current = container.publicCloudDatabase;
       wakeBodies.current = wake;
@@ -504,15 +524,22 @@ function App() {
         event.preventDefault(); formatShortcut.current(event.key.toLowerCase() === 'b' ? 'bold' : 'italic');
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); saveShortcut.current(); }
+      const editing = (event.target as Element | null)?.closest?.('textarea, input, .rendered-editor, [contenteditable="true"]');
+      if (!editing && (event.key === 'Delete' || event.key === 'Backspace')) { event.preventDefault(); deleteShortcut.current(); }
     };
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, []);
 
-  const library = demo ? demoNotes : notes;
+  const library = useMemo(() => {
+    const source = (demo ? demoNotes : notes).filter(note => !gone.includes(note.id));
+    if (!demo || !trashedDemo.length) return source;
+    return source.map(note => trashedDemo.includes(note.id) && !isTrashed(note) ? { ...note, path: `_Trash/${note.path.split('/').pop()}` } : note);
+  }, [demo, notes, gone, trashedDemo]);
   const notesRef = useRef(library); notesRef.current = library;
-  useEffect(() => { listRef.current?.scrollTo(0, 0); }, [filter, query]);
+  useEffect(() => { listRef.current?.scrollTo(0, 0); setPicked([]); anchorRef.current = ''; }, [filter, query]);
   selectedRef.current = selected;
+  pickedRef.current = picked;
   filterRef.current = filter;
   queryRef.current = query;
   watchRows.current = ids => { visibleIds.current = ids; wakeBodies.current(); };
@@ -528,7 +555,53 @@ function App() {
     const parts = tag.split('/');
     return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
   })))].sort(), [library]);
+  const choose = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
+    if (event.metaKey || event.ctrlKey) {
+      setPicked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
+      anchorRef.current = id;
+      return;
+    }
+    const ids = event.shiftKey && anchorRef.current ? rangeIDs(visible.map(note => note.id), anchorRef.current, id) : [id];
+    if (!event.shiftKey) anchorRef.current = id;
+    setPicked(ids);
+    if (!event.shiftKey) open(id);
+  };
   const open = (id: string) => { selectedRef.current = id; setSelected(id); setPage('note'); wakeBodies.current(); };
+  const removeNotes = async (ids: string[]) => {
+    const unique = [...new Set(ids)].filter(Boolean);
+    const targets = unique.flatMap(id => {
+      const note = notesRef.current.find(item => item.id === id);
+      return note ? [note] : [];
+    });
+    if (!targets.length) return;
+    const forever = targets.every(isTrashed);
+    try {
+      if (demo) {
+        if (forever) setGone(current => [...new Set([...current, ...targets.map(note => note.id)])]);
+        else setTrashedDemo(current => [...new Set([...current, ...targets.filter(note => !isTrashed(note)).map(note => note.id)])]);
+      } else if (forever) {
+        for (const note of targets) await erase.current?.(note.id);
+      } else {
+        const working = [...notesRef.current];
+        for (const note of targets) {
+          if (isTrashed(note)) continue;
+          const loaded = note.partial ? await load.current?.(note.id) : note;
+          if (!loaded) continue;
+          const path = trashPath(working, loaded);
+          const index = working.findIndex(item => item.id === loaded.id);
+          if (index >= 0) working[index] = { ...working[index], path };
+          await persist.current?.({ ...loaded, path }, loaded.body);
+        }
+      }
+      setPicked(current => current.filter(id => !unique.includes(id)));
+      if (unique.includes(selectedRef.current)) { selectedRef.current = ''; setSelected(''); setPage('library'); }
+      const count = targets.length;
+      setStatus(forever ? (count === 1 ? 'Deleted' : `Deleted ${count} notes`) : (count === 1 ? 'Moved to Trash' : `Moved ${count} notes to Trash`));
+    } catch {
+      setStatus(forever ? 'Could not delete the notes. Try again.' : 'Could not move the notes to Trash. Try again.');
+    }
+  };
+  deleteShortcut.current = () => { void removeNotes(picked.length ? picked : selected ? [selected] : []); };
   const show = (id: string) => { setFilter(id); setQuery(''); setPage('library'); };
   const enterDemo = () => { setDemo(true); setFilter('all'); setQuery(''); open(demoNotes[0].id); };
   const hasDraft = !!current && Object.hasOwn(drafts, current.id);
@@ -690,6 +763,8 @@ function App() {
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
   }), [library, integrationFolders]);
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
+  const pickedNotes = library.filter(note => picked.includes(note.id));
+  const selectionDeleteLabel = `${pickedNotes.length > 0 && pickedNotes.every(isTrashed) ? 'Delete' : 'Trash'} ${picked.length} ${picked.length === 1 ? 'note' : 'notes'}`;
   const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
     : /saved|up to date|created/i.test(status) ? 'ok' : 'idle';
   const nav = (id: string, label: string, icon: keyof typeof iconPaths, count?: number) => (
@@ -725,7 +800,7 @@ function App() {
         {!!tags.length && <><h2>Tags</h2><div className="nav-group">{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}</div></>}
       </nav>}
       <footer>{demo
-        ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
+        ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setGone([]); setTrashedDemo([]); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
         : <span className="sidebar-badge">iCloud Notes</span>}</footer>
     </aside>
     <div className="list" hidden={!active}>
@@ -738,20 +813,25 @@ function App() {
         </label>
         <div className="list-heading">
           <span className="num">{loadingLibrary && !visible.length ? 'Loading…' : `${visible.length} ${visible.length === 1 ? 'note' : 'notes'}`}</span>
-          {!demo && <span className="list-actions">
-            <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
-              <LibraryIcon name="plus" className="ui-icon" />New note
-            </button>
-            <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
-              <LibraryIcon name="refresh" className="ui-icon" />
-            </button>
-          </span>}
+          <span className="list-actions">
+            {picked.length > 0 && <button type="button" className="btn-ghost btn-icon-label" onClick={() => deleteShortcut.current()}>
+              <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
+            </button>}
+            {!demo && <>
+              <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
+                <LibraryIcon name="plus" className="ui-icon" />New note
+              </button>
+              <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
+                <LibraryIcon name="refresh" className="ui-icon" />
+              </button>
+            </>}
+          </span>
         </div>
       </div>
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
           <Skeleton loading={loadingLibrary && !visible.length} label="Loading notes" id="note-list">
-            {loadingLibrary && !visible.length ? <SampleNotes /> : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} onOpen={open} watch={watchRows} scroller={listRef} />}
+            {loadingLibrary && !visible.length ? <SampleNotes /> : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
           </Skeleton>
         </SkulletProvider>
         {!visible.length && <div className="empty">
@@ -809,6 +889,9 @@ function App() {
                 </button>
                 <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
                   <LibraryIcon name="render" className="ui-icon" />Render Markdown
+                </button>
+                <button type="button" className="btn-ghost" title={current && isTrashed(current) ? 'Delete forever' : 'Move to Trash'} onClick={() => void removeNotes(current ? [current.id] : [])}>
+                  <LibraryIcon name="trash" className="ui-icon" />{current && isTrashed(current) ? 'Delete' : 'Trash'}
                 </button>
                 <button type="button" className="btn-ghost" title="Download Markdown file" onClick={download}>
                   <LibraryIcon name="download" className="ui-icon" />Download .md

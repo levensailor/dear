@@ -17,6 +17,7 @@ export type Database = {
 export type PrivateDatabase = Database & {
   fetchRecords(ids: string | string[], options?: { zoneID?: { zoneName: string } | string }): Promise<Records>;
   saveRecords(record: RecordData, options?: { zoneID: { zoneName: string } }): Promise<Records>;
+  deleteRecords?(records: { recordName: string; zoneID?: { zoneName: string } }[]): Promise<Records>;
 };
 type Identity = { userRecordName?: string };
 type Container = {
@@ -185,6 +186,13 @@ export async function saveNote(database: PrivateDatabase, note: Note, body: stri
   if (record?.serverErrorCode) throw record;
   if (result.hasErrors || record?.recordName !== note.id || !record.recordChangeTag) throw new Error('Invalid CloudKit save response');
   return noteFromFields(note.id, note.path, body, modified, note.pinned, record.recordChangeTag);
+}
+
+export async function deleteNote(database: PrivateDatabase, id: string): Promise<void> {
+  if (!database.deleteRecords) throw new Error('CloudKit cannot delete records');
+  const result = await database.deleteRecords([{ recordName: id, zoneID: { zoneName: 'Notes' } }]);
+  const failure = result.errors?.[0] ?? result.records?.find(record => record.serverErrorCode);
+  if (failure) throw failure;
 }
 
 export async function fetchNote(database: PrivateDatabase, id: string): Promise<Note | undefined> {

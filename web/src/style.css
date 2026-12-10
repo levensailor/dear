@@ -448,6 +448,10 @@ kbd {
   background: var(--accent);
 }
 
+.shell .note-row[aria-selected="true"] {
+  background: var(--surface-active);
+}
+
 .note-row strong {
   font-size: 0.93rem;
   font-weight: 650;

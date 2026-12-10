@@ -1,5 +1,25 @@
 import { expect, test } from '@playwright/test';
 
+test('shift-click selects several notes and deletes them', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore a sample library' }).click();
+  const rows = page.locator('.note-row');
+  await rows.nth(0).click();
+  await rows.nth(2).click({ modifiers: ['Shift'] });
+  await expect(rows).toHaveCount(3);
+  for (const index of [0, 1, 2]) await expect(rows.nth(index)).toHaveAttribute('aria-selected', 'true');
+  await page.locator('.list-actions').getByRole('button', { name: 'Trash 3 notes' }).click();
+  await expect(page.locator('.note-row')).toHaveCount(0);
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: /^Trash/ }).click();
+  await expect(page.locator('.note-row')).toHaveCount(3);
+  await page.locator('.note-row').nth(0).click({ modifiers: ['Meta'] });
+  await page.locator('.note-row').nth(1).click({ modifiers: ['Meta'] });
+  await page.locator('.note-row').nth(2).click({ modifiers: ['Meta'] });
+  await page.locator('.list-actions').getByRole('button', { name: 'Delete 3 notes' }).click();
+  await expect(page.locator('.note-row')).toHaveCount(0);
+});
+
 test('sample workspace supports mobile navigation, Markdown, and search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clearLegacyCloudCookie, cloudKitConfig, cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
-import { isIntegrationNote, matchesNote, noteFromFields } from '../src/library.ts';
+import { isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
 import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
 const record = (id: string, path = 'Folder/Older.md') => ({ recordName: id, recordType: 'Note', fields: {
@@ -185,6 +185,19 @@ test('CloudKit config keeps the session out of the cookie store', () => {
   config.services.authTokenStore.putToken('iCloud.com.levensailor.dear', 'a+b/c=;not-split');
   assert.equal(config.services.authTokenStore.getToken('iCloud.com.levensailor.dear'), 'a+b/c=;not-split');
   config.services.authTokenStore.putToken('iCloud.com.levensailor.dear', null);
+});
+
+test('a shift-click range and a trash path stay unique', () => {
+  assert.deepEqual(rangeIDs(['a', 'b', 'c', 'd'], 'b', 'd'), ['b', 'c', 'd']);
+  assert.deepEqual(rangeIDs(['a', 'b', 'c'], 'c', 'a'), ['a', 'b', 'c']);
+  assert.deepEqual(rangeIDs(['a'], 'missing', 'a'), ['a']);
+  const notes = [
+    noteFromFields('a', 'Personal/Field Notes.md', '# A', 1, false),
+    noteFromFields('b', 'Projects/Field Notes.md', '# B', 1, false),
+  ];
+  assert.equal(trashPath(notes, notes[0]), '_Trash/Field Notes.md');
+  const moved = [...notes.slice(1), noteFromFields('a', '_Trash/Field Notes.md', '# A', 1, false)];
+  assert.equal(trashPath(moved, notes[1]), '_Trash/Field Notes 2.md');
 });
 
 test('iCloud session store round-trips tokens the cookie writer would mangle', () => {

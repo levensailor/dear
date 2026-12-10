@@ -801,6 +801,17 @@ final class NoteStore {
         onTrash?(id)
     }
 
+    /// Moves the notes to the Trash. Notes that are already there are deleted permanently.
+    func deleteNotes(_ ids: some Sequence<UUID>) {
+        let targets = ids.compactMap { note($0) }
+        guard !targets.isEmpty else { return }
+        if targets.allSatisfy(\.isTrashed) {
+            for note in targets { deleteForever(note.id) }
+        } else {
+            for note in targets where !note.isTrashed { trash(note.id) }
+        }
+    }
+
     func restore(_ id: UUID) {
         moveNote(id, toFolder: "")
         onRestore?(id)

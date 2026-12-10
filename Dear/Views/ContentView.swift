@@ -37,7 +37,7 @@ struct ContentView: View {
     @Environment(\.dearTheme) private var theme
 
     @State private var sidebar: SidebarItem? = .all
-    @State private var selection: UUID?
+    @State private var selection: Set<UUID> = []
     @State private var search = ""
     @State private var query = ""       // search text after the user pauses typing
     @State private var showSettings = false
@@ -54,7 +54,12 @@ struct ContentView: View {
             contentColumn
                 .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
         } detail: {
-            if let id = selection, store.note(id) != nil {
+            if detailSelection.count > 1 {
+                MultiNoteSelection(count: detailSelection.count, permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
+                    store.deleteNotes(detailSelection)
+                    selection = []
+                }
+            } else if let id = detailSelection.first {
                 EditorPane(noteID: id).id(id)
             } else {
                 EmptyState()
@@ -110,6 +115,8 @@ struct ContentView: View {
     }
 
     private var deleteTitle: String { "Delete \(integrations.pendingDeletes?.items.count ?? 0) songs from Crutch?" }
+
+    private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
 
     @ViewBuilder private var contentColumn: some View {
         switch sidebar {
@@ -169,7 +176,7 @@ struct ContentView: View {
         default: visible = !filter([n], item: current, pinned: store.pinned).isEmpty
         }
         if !visible { sidebar = n.isTrashed ? .trash : .all }
-        selection = id
+        selection = [id]
     }
 
     /// Quick Open's "create": a note with this title in the current folder.
@@ -194,8 +201,25 @@ struct ContentView: View {
         }
         if let id = store.create(in: folder, body: body) {
             if case .trash = sidebar { sidebar = .all }
-            selection = id
+            selection = [id]
         }
+    }
+}
+
+struct MultiNoteSelection: View {
+    @Environment(\.dearTheme) private var theme
+    let count: Int
+    let permanent: Bool
+    let delete: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("\(count) notes selected").font(.title3)
+            Button(permanent ? "Delete Forever" : "Move to Trash", role: .destructive, action: delete)
+                .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.backgroundColor)
     }
 }
 
@@ -462,7 +486,10 @@ struct NoteListView: View {
     /// Set when listing an integration's folder, which has its own sort.
     var integrationID: UUID? = nil
     let search: String
-    @Binding var selection: UUID?
+    @Binding var selection: Set<UUID>
+    #if os(iOS)
+    @State private var choosing = false
+    #endif
     let newNote: () -> Void
 
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
@@ -527,10 +554,14 @@ struct NoteListView: View {
         List(selection: $selection) {
             ForEach(items) { n in
                 NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
-                    .contextMenu { menu(n) }
+                    .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }
         }
+        .onDeleteCommand { discard(selection) }
+        #if os(iOS)
+        .modifier(IOSSelectionMode(active: choosing))
+        #endif
         // When the contents change wholesale, build a fresh list instead of diffing. On macOS a diff that inserts
         // thousands of rows makes the table measure every inserted row (seconds); a fresh list measures only visible rows.
         .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
@@ -539,30 +570,69 @@ struct NoteListView: View {
         .navigationTitle(title ?? item.title)
         .toolbar {
             if let c = integrationID.flatMap(integrations.config) { ToolbarItem { sortMenu(c) } }
+            #if os(iOS)
+            ToolbarItem {
+                Button(choosing ? "Done" : "Select") {
+                    choosing.toggle()
+                    if !choosing, selection.count > 1 { selection = [] }
+                }
+            }
+            #endif
+            if !selection.isEmpty {
+                ToolbarItem {
+                    Button(deleteTitle(selection), role: .destructive) { discard(selection) }
+                }
+            }
             ToolbarItem { Button { store.quickOpenTick += 1 } label: { Label("Quick Open", systemImage: "magnifyingglass.circle") }.help("Quick Open (⌘O)") }
             ToolbarItem { Button(action: newNote) { Label("New Note", systemImage: "square.and.pencil") } }
         }
         .overlay { if items.isEmpty { Text(search.isEmpty ? "No notes" : "No results").foregroundStyle(theme.secondaryColor) } }
     }
 
-    @ViewBuilder private func menu(_ n: Note) -> some View {
-        if n.isTrashed {
-            Button("Restore") { store.restore(n.id) }
-            Button("Delete Forever", role: .destructive) { store.deleteForever(n.id) }
+    private func deleteTitle(_ ids: Set<UUID>) -> String {
+        let notes = ids.compactMap { store.note($0) }
+        let permanent = !notes.isEmpty && notes.allSatisfy(\.isTrashed)
+        if notes.count > 1 { return permanent ? "Delete \(notes.count)" : "Trash \(notes.count)" }
+        return permanent ? "Delete" : "Trash"
+    }
+
+    private func discard(_ ids: Set<UUID>) {
+        store.deleteNotes(ids)
+        selection.subtract(ids)
+    }
+
+    @ViewBuilder private func menu(_ n: Note, ids: Set<UUID>) -> some View {
+        let many = ids.count > 1
+        let trashed = ids.allSatisfy { store.note($0)?.isTrashed == true }
+        if trashed {
+            Button(many ? "Restore \(ids.count) Notes" : "Restore") { for id in ids { store.restore(id) } }
+            Button(many ? "Delete \(ids.count) Forever" : "Delete Forever", role: .destructive) { discard(ids) }
         } else {
-            Button(store.pinned.contains(n.path) ? "Unpin" : "Pin") { store.togglePin(n.id) }
-            Menu("Move to") {
-                Button("No Folder") { store.moveNote(n.id, toFolder: "") }
-                ForEach(store.folders.filter { $0 != Note.trashFolder }, id: \.self) { f in Button(f) { store.moveNote(n.id, toFolder: f) } }
+            if !many {
+                Button(store.pinned.contains(n.path) ? "Unpin" : "Pin") { store.togglePin(n.id) }
+                Menu("Move to") {
+                    Button("No Folder") { store.moveNote(n.id, toFolder: "") }
+                    ForEach(store.folders.filter { $0 != Note.trashFolder }, id: \.self) { f in Button(f) { store.moveNote(n.id, toFolder: f) } }
+                }
+                if let c = integrations.repoIntegration(for: n.id) {
+                    Button("Remove from \(c.name)") { integrations.removeFromIntegration(n.id) }
+                }
+                Divider()
             }
-            if let c = integrations.repoIntegration(for: n.id) {
-                Button("Remove from \(c.name)") { integrations.removeFromIntegration(n.id) }
-            }
-            Divider()
-            Button("Move to Trash", role: .destructive) { store.trash(n.id) }
+            Button(many ? "Move \(ids.count) to Trash" : "Move to Trash", role: .destructive) { discard(ids) }
         }
     }
 }
+
+#if os(iOS)
+private struct IOSSelectionMode: ViewModifier {
+    let active: Bool
+    func body(content: Content) -> some View {
+        if active { content.environment(\.editMode, .constant(.active)) }
+        else { content }
+    }
+}
+#endif
 
 private struct ListIdentity: Hashable {
     let item: SidebarItem
@@ -717,7 +787,12 @@ struct EditorPane: View {
                     .help("Version History")
             }
             ToolbarItem {
-                Button(role: .destructive) { store.trash(noteID) } label: { Image(systemName: "trash") }
+                let permanent = store.note(noteID)?.isTrashed == true
+                Button(role: .destructive) {
+                    if permanent { store.deleteForever(noteID) } else { store.trash(noteID) }
+                } label: { Image(systemName: "trash") }
+                .accessibilityLabel(permanent ? "Delete Forever" : "Move to Trash")
+                .help(permanent ? "Delete Forever" : "Move to Trash")
             }
             #if os(macOS)
             ToolbarItem {
