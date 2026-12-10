@@ -445,13 +445,15 @@ function App() {
         {visible.map(note => {
           const excerpt = noteExcerpt(note.body);
           const modified = formatModified(note.modified);
+          const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
           return <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} onClick={() => open(note.id)}>
-            <strong>{note.pinned && <><LibraryIcon name="pinned" /><span className="sr-only">Pinned: </span></>}{note.title}</strong>
-            <small className="note-meta">
-              <span>{note.folder || 'Library'}</span>
-              {modified && <span className="num">{modified}</span>}
-            </small>
+            <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
             {excerpt && <span className="note-excerpt">{excerpt}</span>}
+            {(note.pinned || modified || folderName) && <small className="note-meta">
+              {note.pinned && <LibraryIcon name="pinned" />}
+              {modified && <span className="num">{modified}</span>}
+              {folderName && <span className="note-folder">· {folderName}</span>}
+            </small>}
           </button>;
         })}
         {!visible.length && <div className="empty">

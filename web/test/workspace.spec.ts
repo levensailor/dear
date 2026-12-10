@@ -137,3 +137,38 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await expect(page.getByText('Older private note')).toHaveCount(0);
   await expect(page.locator('header > small[role=status]')).toContainText('Sign in with the Apple Account');
 });
+
+test('large note list preserves full title, excerpt, and date rows without shrinking', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const records = Array.from({ length: 80 }, (_, i) => ({
+      recordName: 'N' + i, recordType: 'Note', recordChangeTag: 't1',
+      fields: {
+        path: { value: (i % 2 ? 'Gitlab/' : '') + 'Note ' + i + '.md' },
+        body: { value: '# Note Title ' + i + '\\n\\nPreview body for note ' + i },
+        modified: { value: Date.UTC(2026, 9, 28) - i * 86400000 },
+        pinned: { value: i === 0 ? 1 : 0 },
+      },
+    }));
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [{ serverErrorCode: 'NOT_FOUND' }] }),
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  const first = page.locator('.note-row').first();
+  await expect(first).toBeVisible();
+  const sizes = await first.evaluate(row => ({
+    title: row.querySelector('strong')!.getBoundingClientRect().height,
+    excerpt: row.querySelector('.note-excerpt')!.getBoundingClientRect().height,
+    meta: row.querySelector('.note-meta')!.getBoundingClientRect().height,
+  }));
+  expect(sizes.title).toBeGreaterThan(12);
+  expect(sizes.excerpt).toBeGreaterThan(12);
+  expect(sizes.meta).toBeGreaterThan(10);
+});
