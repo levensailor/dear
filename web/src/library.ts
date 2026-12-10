@@ -1,4 +1,4 @@
-export type Note = { id: string; path: string; body: string; modified: number; pinned: boolean; title: string; folder: string; tags: string[]; links: string[]; changeTag?: string };
+export type Note = { id: string; path: string; body: string; modified: number; pinned: boolean; title: string; folder: string; tags: string[]; links: string[]; changeTag?: string; partial?: boolean };
 
 export const titleKey = (value: string) => value.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 export const wikiPattern = () => /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
@@ -13,6 +13,17 @@ export function noteFromFields(id: string, path: string, body: string, modified:
     links: [...new Set([...prose.matchAll(wikiPattern())].map(match => titleKey(match[1])))],
   };
 }
+
+// A list shell from path, date, and pin. Body, tags, and links arrive later.
+export function catalogNote(id: string, path: string, modified: number, pinned: boolean, changeTag?: string): Note {
+  const file = path.split('/').pop()?.replace(/\.md$/i, '') || 'Untitled';
+  return {
+    id, path, body: '', modified, pinned, partial: true, title: file || 'Untitled', ...(changeTag ? { changeTag } : {}),
+    folder: path.split('/').slice(0, -1).join('/'), tags: [], links: [],
+  };
+}
+
+export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
 // Matches the native NoteStore.uniquePath: "Untitled.md", then "Untitled 2.md", compared case-insensitively.
 export function uniquePath(notes: Note[], folder: string, base = 'Untitled'): string {

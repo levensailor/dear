@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { connectCloud, emptySnapshot, errorCode, fetchAppearance, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance } from './cloud.ts';
+import { connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type Snapshot } from './cloud.ts';
 import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { conflictCopy, formatModified, isTrashed, matchesNote, noteExcerpt, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
+import { byRecent, conflictCopy, formatModified, isTrashed, matchesNote, noteExcerpt, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
 import './style.css';
 
 const apiToken = import.meta.env.VITE_CLOUDKIT_API_TOKEN?.trim();
@@ -45,6 +45,71 @@ function FolderIcon({ iconID }: { iconID: string }) {
   </svg>;
 }
 
+const ROW_ESTIMATE = 96;
+
+function NoteRows({ notes, selected, onOpen, watch, scroller }: {
+  notes: Note[];
+  selected: string;
+  onOpen: (id: string) => void;
+  watch: { current: (ids: string[]) => void };
+  scroller: { current: HTMLDivElement | null };
+}) {
+  const [range, setRange] = useState({ start: 0, end: 0 });
+  const [ready, setReady] = useState(false);
+  const measure = () => {
+    const el = scroller.current;
+    if (!el || !notes.length) return;
+    const style = getComputedStyle(el);
+    const selfScroll = style.overflowY !== 'visible' && el.clientHeight > 0;
+    const startPx = selfScroll ? el.scrollTop : Math.max(0, -el.getBoundingClientRect().top);
+    const view = selfScroll ? el.clientHeight : window.innerHeight;
+    if (view <= 0) { setReady(false); return; }
+    const start = Math.max(0, Math.floor(startPx / ROW_ESTIMATE) - 8);
+    const end = Math.min(notes.length, Math.ceil((startPx + view) / ROW_ESTIMATE) + 8);
+    setReady(true);
+    setRange(prev => prev.start === start && prev.end === end ? prev : { start, end });
+  };
+  useEffect(() => {
+    measure();
+    const el = scroller.current;
+    const onScroll = () => measure();
+    el?.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('resize', onScroll);
+    const observer = new ResizeObserver(onScroll);
+    if (el) observer.observe(el);
+    return () => {
+      el?.removeEventListener('scroll', onScroll);
+      window.removeEventListener('scroll', onScroll);
+      window.removeEventListener('resize', onScroll);
+      observer.disconnect();
+    };
+  }, [notes.length, scroller]);
+  const shown = ready ? range : { start: 0, end: Math.min(notes.length, 30) };
+  useEffect(() => {
+    watch.current(notes.slice(shown.start, Math.min(notes.length, shown.end + 20)).map(note => note.id));
+  }, [notes, shown.start, shown.end, watch]);
+  if (!notes.length) return null;
+  return <div className="list-window">
+    <div style={{ height: shown.start * ROW_ESTIMATE }} />
+    {notes.slice(shown.start, shown.end).map(note => {
+      const excerpt = note.partial ? '' : noteExcerpt(note.body);
+      const modified = formatModified(note.modified);
+      const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
+      return <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-busy={note.partial || undefined} onClick={() => onOpen(note.id)}>
+        <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
+        {excerpt && <span className="note-excerpt">{excerpt}</span>}
+        {(note.pinned || modified || folderName) && <small className="note-meta">
+          {note.pinned && <LibraryIcon name="pinned" />}
+          {modified && <span className="num">{modified}</span>}
+          {folderName && <span className="note-folder">· {folderName}</span>}
+        </small>}
+      </button>;
+    })}
+    <div style={{ height: Math.max(0, notes.length - shown.end) * ROW_ESTIMATE }} />
+  </div>;
+}
+
 function App() {
   const [demo, setDemo] = useState(false);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -69,11 +134,19 @@ function App() {
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
   const draftsRef = useRef<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   // Version each draft started from, so a refresh that pulls a newer copy cannot be silently overwritten.
   const draftBase = useRef<Record<string, { tag?: string; body: string }>>({});
   const saveShortcut = useRef<() => void>(() => {});
   const formatShortcut = useRef<(action: Format) => void>(() => {});
   const pendingAppearance = useRef<Appearance | undefined>(undefined);
+  const visibleIds = useRef<string[]>([]);
+  const wakeBodies = useRef(() => {});
+  const selectedRef = useRef('');
+  const filterRef = useRef('all');
+  const queryRef = useRef('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const watchRows = useRef<(ids: string[]) => void>(() => {});
 
   useEffect(() => {
     const preference = matchMedia('(prefers-color-scheme: dark)');
@@ -91,12 +164,25 @@ function App() {
 
   useEffect(() => {
     if (!cloudAvailable) return;
-    let stopped = false, running = false, epoch = 0, nextFetch = 0, failures = 0;
+    let stopped = false, running = false, epoch = 0, nextFetch = 0, failures = 0, firstPaint = true;
     let session: AbortController | undefined;
-    let snapshot = emptySnapshot();
+    let zoneSnap = emptySnapshot();
+    const bodies = new Map<string, Note>();
+    const localSaves = new Map<string, Note>();
+    const missing = new Set<string>();
+    const inflight = new Set<string>();
+    let bodyWake: (() => void) | undefined;
     let cloudAppearance: CloudAppearance | undefined;
     let appearanceLoaded = false;
     let interval: number | undefined;
+    const wake = () => { const fn = bodyWake; bodyWake = undefined; fn?.(); };
+    const publish = () => {
+      if (zoneSnap.complete) for (const id of [...bodies.keys()]) if (!zoneSnap.notes.has(id) && !localSaves.has(id)) bodies.delete(id);
+      const list = [...overlayNotes(zoneSnap, bodies.values(), localSaves.values()).values()];
+      notesRef.current = list;
+      if (firstPaint || list.length <= 80) { firstPaint = false; setNotes(list); }
+      else startTransition(() => setNotes(list));
+    };
     const clear = () => {
       epoch++;
       session?.abort();
@@ -104,49 +190,126 @@ function App() {
       running = false;
       failures = 0;
       nextFetch = 0;
-      snapshot = emptySnapshot();
+      firstPaint = true;
+      zoneSnap = emptySnapshot();
+      bodies.clear(); localSaves.clear(); missing.clear(); inflight.clear();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
-      setNotes([]); setSelected(''); draftsRef.current = {}; setDrafts({}); draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
+      setNotes([]); notesRef.current = []; setSelected(''); selectedRef.current = ''; filterRef.current = 'all'; queryRef.current = ''; visibleIds.current = [];
+      draftsRef.current = {}; setDrafts({}); draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
+      setSyncing(false);
       setConnected(false);
+      wake();
     };
     const onWake = () => refresh.current();
     const onVisible = () => { if (!document.hidden) onWake(); };
     void connectCloud(apiToken!, environment, containerID).then(container => {
       if (stopped) return;
+      const database = container.privateCloudDatabase;
+      const needsBody = (id: string) => {
+        if (missing.has(id) || inflight.has(id)) return false;
+        const zoneNote = zoneSnap.notes.get(id);
+        const loaded = bodies.get(id) ?? localSaves.get(id);
+        if (!zoneNote?.partial) return false;
+        return !(loaded && !loaded.partial && (!zoneNote.changeTag || loaded.changeTag === zoneNote.changeTag));
+      };
+      const settleStatus = () => {
+        if (!zoneSnap.complete) return;
+        const hot = [...zoneSnap.notes.values()].sort(byRecent).slice(0, 40).some(note => needsBody(note.id));
+        const visible = visibleIds.current.some(needsBody) || (!!selectedRef.current && needsBody(selectedRef.current));
+        if (!hot && !visible) setStatus(current => /^(Loading|Reading)/.test(current) ? 'Up to date with iCloud' : current);
+      };
+      const waitBodies = (ms: number) => new Promise<void>(resolve => {
+        const timer = window.setTimeout(() => { if (bodyWake === finish) bodyWake = undefined; resolve(); }, ms);
+        const finish = () => { clearTimeout(timer); resolve(); };
+        bodyWake = finish;
+      });
+      const pump = async (generation: number) => {
+        while (!stopped && generation === epoch) {
+          if (document.hidden) { await waitBodies(1_000); continue; }
+          const ids: string[] = [];
+          const push = (id: string) => { if (needsBody(id) && !ids.includes(id)) ids.push(id); };
+          if (selectedRef.current) push(selectedRef.current);
+          for (const id of visibleIds.current) push(id);
+          const ranked = [...zoneSnap.notes.values()].sort(byRecent);
+          for (const note of ranked.slice(0, 40)) push(note.id);
+          const eager = !!queryRef.current.trim() || filterRef.current === 'tasks' || filterRef.current.startsWith('tag:');
+          if (ids.length < 8 && (eager || zoneSnap.complete)) for (const note of ranked) { push(note.id); if (ids.length >= 8) break; }
+          if (!ids.length) { await waitBodies(400); continue; }
+          const batch = ids.slice(0, 12);
+          const priority = visibleIds.current.some(id => batch.includes(id)) || batch.includes(selectedRef.current) || ranked.slice(0, 40).some(note => batch.includes(note.id));
+          batch.forEach(id => inflight.add(id));
+          try {
+            const loaded = await fetchNoteBodies(database, batch, session!.signal);
+            if (stopped || generation !== epoch) return;
+            for (const note of loaded) bodies.set(note.id, note);
+            if (batch.length === 1 && !loaded.length) missing.add(batch[0]);
+            publish();
+            settleStatus();
+          } catch {
+            if (stopped || generation !== epoch || session?.signal.aborted) return;
+            await waitBodies(1_500);
+          } finally {
+            batch.forEach(id => inflight.delete(id));
+          }
+          if (!priority) await waitBodies(120);
+        }
+      };
       const update = async () => {
         if (!session || stopped || running || document.hidden || Date.now() < nextFetch) return;
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         const generation = epoch;
+        const activeSession = session;
         running = true;
-        if (!snapshot.token) setStatus('Reading your iCloud library...');
-        try {
-          const next = await refreshNotes(container.privateCloudDatabase, snapshot, session.signal);
+        const cold = !zoneSnap.token;
+        if (cold) { setSyncing(true); setStatus('Reading your iCloud library...'); }
+        const accept = (page: Snapshot) => {
           if (stopped || generation !== epoch) return;
-          snapshot = next;
-          failures = 0;
-          setNotes([...next.notes.values()]);
-          setStatus('Up to date with iCloud');
-        } catch (error) {
-          if (stopped || generation !== epoch) return;
-          const code = errorCode(error);
-          if (['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED'].includes(code)) {
-            clear();
-            setStatus('iCloud session expired. Reload this page to sign in again.');
-          } else if (code === 'ZONE_NOT_FOUND') {
-            snapshot = emptySnapshot();
-            setNotes([]);
-            setStatus('No Dear library found in this iCloud environment. Check that the native app has synced.');
-          } else {
-            failures++;
-            nextFetch = Date.now() + Math.min(120_000, 5_000 * 2 ** failures);
-            setStatus('Could not complete iCloud sync. Try refreshing in a moment.');
+          const notes = new Map(page.notes);
+          for (const [id, saved] of localSaves) {
+            const remote = notes.get(id);
+            if (remote && !remote.partial && remote.changeTag && remote.changeTag !== saved.changeTag) {
+              localSaves.delete(id);
+              bodies.delete(id);
+              continue;
+            }
+            if (remote?.changeTag === saved.changeTag && !remote.partial) localSaves.delete(id);
+            else notes.set(id, saved);
           }
-        }
-        if (stopped || generation !== epoch) return;
-        try {
+          zoneSnap = { ...page, notes };
+          publish();
+          wake();
+          if (!page.complete) {
+            const count = zoneSnap.notes.size;
+            setStatus(`Loading library… ${count} ${count === 1 ? 'note' : 'notes'}`);
+          }
+        };
+        const notesJob = (async () => {
+          if (cold) void fetchRecentNotes(database, activeSession.signal).then(recent => {
+            if (stopped || generation !== epoch) return;
+            for (const note of recent) bodies.set(note.id, note);
+            publish();
+            wake();
+          }).catch(() => {});
+          let painted = false;
+          const next = await refreshNotes(database, { notes: zoneSnap.notes, token: zoneSnap.token }, activeSession.signal, {
+            onReset: () => { zoneSnap = emptySnapshot(); bodies.clear(); missing.clear(); publish(); },
+            onPage: async page => {
+              accept(page);
+              if (!painted) {
+                painted = true;
+                await new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+              }
+            },
+          });
+          if (stopped || generation !== epoch) return;
+          accept(next);
+          failures = 0;
+          setStatus(next.notes.size && [...next.notes.values()].some(note => note.partial) ? 'Loading recent notes…' : 'Up to date with iCloud');
+          wake();
+        })();
+        const appearanceJob = (async () => {
           const pending = pendingAppearance.current;
-          const database = container.privateCloudDatabase;
           const previous = cloudAppearance;
           const remote = await fetchAppearance(database);
           if (stopped || generation !== epoch) return;
@@ -172,23 +335,43 @@ function App() {
             setAppearanceStatus('Appearance can sync with iCloud once configured.');
           }
           appearanceLoaded = true;
-        } catch {
-          if (!stopped && generation === epoch) setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.');
-        } finally {
-          if (generation === epoch) running = false;
+        })();
+        try { await notesJob; }
+        catch (error) {
+          if (stopped || generation !== epoch) return;
+          const code = errorCode(error);
+          if (['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED'].includes(code)) {
+            clear();
+            setStatus('iCloud session expired. Reload this page to sign in again.');
+          } else if (code === 'ZONE_NOT_FOUND') {
+            zoneSnap = emptySnapshot();
+            bodies.clear();
+            setNotes([]);
+            setStatus('No Dear library found in this iCloud environment. Check that the native app has synced.');
+          } else {
+            failures++;
+            nextFetch = Date.now() + Math.min(120_000, 5_000 * 2 ** failures);
+            setStatus('Could not complete iCloud sync. Try refreshing in a moment.');
+          }
         }
+        try { await appearanceJob; }
+        catch { if (!stopped && generation === epoch) setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.'); }
+        finally { if (generation === epoch) { running = false; setSyncing(false); } }
       };
       refresh.current = () => { void update(); };
       persist.current = async (note, body) => {
         if (!session) throw new Error('Not signed in');
         const generation = epoch;
-        const saved = await saveNote(container.privateCloudDatabase, note, body);
+        const saved = await saveNote(database, note, body);
         if (stopped || generation !== epoch) return;
-        snapshot = { ...snapshot, notes: new Map(snapshot.notes).set(saved.id, saved) };
-        setNotes([...snapshot.notes.values()]);
+        localSaves.set(saved.id, saved);
+        bodies.set(saved.id, saved);
+        zoneSnap = { ...zoneSnap, notes: new Map(zoneSnap.notes).set(saved.id, saved) };
+        publish();
         return saved;
       };
-      load.current = id => fetchNote(container.privateCloudDatabase, id);
+      load.current = id => fetchNote(database, id);
+      wakeBodies.current = wake;
       // Near-real-time: an incremental zone fetch is cheap, so poll often while the tab is visible.
       interval = window.setInterval(onWake, 4_000);
       const signedIn = () => {
@@ -198,6 +381,7 @@ function App() {
         session = new AbortController();
         setConnected(true);
         setAppearanceStatus('Checking iCloud appearance...');
+        void pump(epoch);
         void update();
         void container.whenUserSignsOut().then(() => {
           if (stopped) return;
@@ -234,7 +418,7 @@ function App() {
     window.addEventListener('online', onWake);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      stopped = true; session?.abort(); clearInterval(interval);
+      stopped = true; session?.abort(); wake(); clearInterval(interval);
       window.removeEventListener('focus', onWake);
       window.removeEventListener('online', onWake);
       document.removeEventListener('visibilitychange', onVisible);
@@ -258,18 +442,23 @@ function App() {
 
   const library = demo ? demoNotes : notes;
   const notesRef = useRef(library); notesRef.current = library;
+  useEffect(() => { listRef.current?.scrollTo(0, 0); }, [filter, query]);
+  selectedRef.current = selected;
+  filterRef.current = filter;
+  queryRef.current = query;
+  watchRows.current = ids => { visibleIds.current = ids; wakeBodies.current(); };
   const active = demo || connected;
   const current = library.find(note => note.id === selected);
-  const visible = library.filter(note => matchesNote(note, filter, query)).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified);
-  const folders = [...new Set(library.filter(note => !isTrashed(note)).flatMap(({ folder }) => {
+  const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query)).sort(byRecent), [library, filter, query]);
+  const folders = useMemo(() => [...new Set(library.filter(note => !isTrashed(note)).flatMap(({ folder }) => {
     const parts = folder ? folder.split('/') : [];
     return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
-  }))].sort();
-  const tags = [...new Set(library.filter(note => !isTrashed(note)).flatMap(note => note.tags.flatMap(tag => {
+  }))].sort(), [library]);
+  const tags = useMemo(() => [...new Set(library.filter(note => !isTrashed(note)).flatMap(note => note.tags.flatMap(tag => {
     const parts = tag.split('/');
     return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
-  })))].sort();
-  const open = (id: string) => { setSelected(id); setPage('note'); };
+  })))].sort(), [library]);
+  const open = (id: string) => { selectedRef.current = id; setSelected(id); setPage('note'); wakeBodies.current(); };
   const show = (id: string) => { setFilter(id); setQuery(''); setPage('library'); };
   const enterDemo = () => { setDemo(true); setFilter('all'); setQuery(''); open(demoNotes[0].id); };
   const hasDraft = !!current && Object.hasOwn(drafts, current.id);
@@ -293,7 +482,7 @@ function App() {
     return () => clearTimeout(timer);
   }, [appearance, connected]);
   const editDraft = (value: string) => {
-    if (!current) return;
+    if (!current || current.partial) return;
     if (!Object.hasOwn(draftsRef.current, current.id)) draftBase.current[current.id] ??= { tag: current.changeTag, body: current.body };
     const next = { ...draftsRef.current };
     if (value === draftBase.current[current.id]?.body && !flushing.current.has(current.id)) { delete next[current.id]; delete draftBase.current[current.id]; }
@@ -317,7 +506,7 @@ function App() {
       for (let attempt = 0; attempt < 5 && Object.hasOwn(draftsRef.current, id); attempt++) {
         const text = draftsRef.current[id], base = draftBase.current[id];
         const note = notesRef.current.find(candidate => candidate.id === id);
-        if (!note || !base) return;
+        if (!note || note.partial || !base) return;
         try {
           const saved = await persist.current({ ...note, changeTag: base.tag }, text);
           if (!saved) return;
@@ -351,6 +540,7 @@ function App() {
     return () => clearTimeout(timer);
   });
   const format = (action: Format) => {
+    if (!current || current.partial) return;
     if (rendered) { renderedEditor.current?.perform(action); return; }
     const input = editor.current;
     if (!input) return;
@@ -376,7 +566,7 @@ function App() {
     finally { setSaving(false); }
   };
   const download = () => {
-    if (!current) return;
+    if (!current || current.partial) return;
     const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url; anchor.download = current.path.split('/').at(-1) || 'Note.md';
@@ -393,12 +583,13 @@ function App() {
     input.style.height = `${Math.max(input.scrollHeight, 360)}px`;
   }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
-  const counts = {
+  const counts = useMemo(() => ({
     all: library.filter(note => matchesNote(note, 'all', '')).length,
     pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
     tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
-  };
+  }), [library]);
+  const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
     : /saved|up to date|created/i.test(status) ? 'ok' : 'idle';
   const nav = (id: string, label: string, icon: keyof typeof iconPaths, count?: number) => (
@@ -445,7 +636,7 @@ function App() {
           <kbd aria-hidden="true">⌘K</kbd>
         </label>
         <div className="list-heading">
-          <span className="num">{visible.length} {visible.length === 1 ? 'note' : 'notes'}</span>
+          <span className="num">{loadingLibrary && !visible.length ? 'Loading…' : `${visible.length} ${visible.length === 1 ? 'note' : 'notes'}`}</span>
           {!demo && <span className="list-actions">
             <button type="button" className="btn-primary-soft" onClick={() => void createNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />New note
@@ -456,24 +647,11 @@ function App() {
           </span>}
         </div>
       </div>
-      <div className="list-items">
-        {visible.map(note => {
-          const excerpt = noteExcerpt(note.body);
-          const modified = formatModified(note.modified);
-          const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
-          return <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} onClick={() => open(note.id)}>
-            <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
-            {excerpt && <span className="note-excerpt">{excerpt}</span>}
-            {(note.pinned || modified || folderName) && <small className="note-meta">
-              {note.pinned && <LibraryIcon name="pinned" />}
-              {modified && <span className="num">{modified}</span>}
-              {folderName && <span className="note-folder">· {folderName}</span>}
-            </small>}
-          </button>;
-        })}
+      <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
+        <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} onOpen={open} watch={watchRows} scroller={listRef} />
         {!visible.length && <div className="empty">
-          <p>No matching notes.</p>
-          {query && <button type="button" className="btn-subtle" onClick={() => setQuery('')}>Clear search</button>}
+          <p>{loadingLibrary ? 'Loading notes…' : 'No matching notes.'}</p>
+          {query && !loadingLibrary && <button type="button" className="btn-subtle" onClick={() => setQuery('')}>Clear search</button>}
         </div>}
       </div>
     </div>
@@ -516,7 +694,7 @@ function App() {
                 <span className="path-file">{pathParts.at(-1)}</span>
               </span>
               <div className="doc-actions">
-                {!demo && <small className="save-pill" aria-live="polite">{saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
+                {!demo && <small className="save-pill" aria-live="polite">{current.partial ? 'Loading…' : saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
                 <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
                   <LibraryIcon name="render" className="ui-icon" />Render Markdown
                 </button>
@@ -543,11 +721,13 @@ function App() {
             </div>
           </div>
           <div className="editor-surface">
-            {rendered
-              ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
-              : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
+            {current.partial
+              ? <p className="note-loading">Loading note…</p>
+              : rendered
+                ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
+                : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
           </div>
-          {current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
+          {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
             const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));
             return note
               ? <button type="button" className="related-chip" key={target} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{target}</button>

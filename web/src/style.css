@@ -391,6 +391,12 @@ kbd {
   flex-direction: column;
 }
 
+.list-window {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
 .shell .note-row {
   position: relative;
   flex: none;
@@ -493,6 +499,11 @@ kbd {
 }
 
 .empty p { margin: 0 0 0.75rem; }
+
+.note-loading {
+  margin: 2.5rem 0;
+  color: var(--muted);
+}
 
 /* Pane 3: Main writing surface */
 main {

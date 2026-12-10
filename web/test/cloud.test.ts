@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptySnapshot, fetchNotes, refreshNotes, type Database } from '../src/cloud.ts';
-import { matchesNote } from '../src/library.ts';
+import { emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
+import { matchesNote, noteFromFields } from '../src/library.ts';
 
 const record = (id: string, path = 'Folder/Older.md') => ({ recordName: id, recordType: 'Note', fields: {
   path: { value: path }, body: { value: '# Earlier note\n\n#nested/topic\n\n- [ ] Follow up\n\n[[Later]]' },
@@ -54,6 +54,108 @@ test('an expired cursor rebuilds from the start and a repeated page token fails'
   await assert.rejects(fetchNotes({ async fetchRecordZoneChanges() {
     return { zones: [{ records: [], moreComing: true, syncToken: 'expired' }] };
   } }, before, signal()), /did not advance/);
+});
+
+test('cold sync publishes shells before the rest of a large page', async () => {
+  const sizes: number[] = [];
+  const keys: unknown[] = [];
+  const records = Array.from({ length: 45 }, (_, i) => ({ recordName: 'N' + i, recordType: 'Note', fields: {
+    path: { value: `Inbox/N${i}.md` }, modified: { value: i }, pinned: { value: 0 },
+  } }));
+  const db: Database = { async fetchRecordZoneChanges([options]) {
+    keys.push(options.desiredKeys);
+    assert.equal(options.zoneID.zoneName, 'Notes');
+    return { zones: [{ records, syncToken: 'done' }] };
+  } };
+  const snap = await refreshNotes(db, emptySnapshot(), signal(), { onPage: page => { sizes.push(page.notes.size); } });
+  assert.deepEqual(keys, [['path', 'modified', 'pinned']]);
+  assert.equal(sizes[0], 40);
+  assert.equal(sizes.at(-1), 45);
+  assert.equal(snap.complete, true);
+  const shell = snap.notes.get('N0')!;
+  assert.equal(shell.partial, true);
+  assert.equal(shell.title, 'N0');
+  assert.equal(shell.folder, 'Inbox');
+  assert(matchesNote(shell, 'folder:Inbox', 'N0'));
+  assert(!matchesNote(shell, 'tasks', ''));
+});
+
+test('incremental sync still requests full records', async () => {
+  let keys: unknown;
+  const db: Database = { async fetchRecordZoneChanges([options]) {
+    keys = options.desiredKeys;
+    return { zones: [{ records: [record('OLD')], syncToken: 'next' }] };
+  } };
+  const snap = await refreshNotes(db, { notes: new Map(), token: 'prev' }, signal());
+  assert.equal(keys, undefined);
+  assert.equal(snap.notes.get('OLD')?.partial, undefined);
+  assert.equal(snap.notes.get('OLD')?.title, 'Earlier note');
+});
+
+test('a rejected shell request falls back to full records', async () => {
+  let calls = 0;
+  const db: Database = { async fetchRecordZoneChanges([options]) {
+    calls++;
+    if (options.desiredKeys) throw { serverErrorCode: 'BAD_REQUEST' };
+    return { zones: [{ records: [record('OLD')], syncToken: 'done' }] };
+  } };
+  const snap = await refreshNotes(db, emptySnapshot(), signal());
+  assert.equal(calls, 2);
+  assert.equal(snap.notes.get('OLD')?.body.startsWith('# Earlier'), true);
+});
+
+test('a later shell does not discard note text already loaded', async () => {
+  const db: Database = { async fetchRecordZoneChanges([options]) {
+    if (!options.syncToken) return { zones: [{ records: [record('OLD')], moreComing: true, syncToken: 'page' }] };
+    return { zones: [{ records: [{ recordName: 'OLD', recordType: 'Note', fields: {
+      path: { value: 'Moved/Older.md' }, modified: { value: 2000 }, pinned: { value: 0 },
+    } }], syncToken: 'done' }] };
+  } };
+  const snap = await fetchNotes(db, emptySnapshot(), signal(), { allowPartial: true, desiredKeys: ['path', 'modified', 'pinned'] });
+  const note = snap.notes.get('OLD')!;
+  assert.equal(note.body.startsWith('# Earlier'), true);
+  assert.equal(note.path, 'Moved/Older.md');
+  assert.equal(note.folder, 'Moved');
+  assert.equal(note.modified, 2000);
+  assert.equal(note.partial, undefined);
+});
+
+test('recent notes and pinned notes are queried without blocking the zone scan', async () => {
+  const queries: string[] = [];
+  const db: Database = {
+    async fetchRecordZoneChanges() { throw new Error('unused'); },
+    async performQuery(query) {
+      queries.push(query.sortBy?.[0]?.fieldName ?? query.filterBy?.[0]?.fieldName ?? '');
+      if (query.sortBy?.[0]?.fieldName === 'modified') return { records: [record('NEW', 'Inbox/New.md')] };
+      if (query.sortBy) return { records: [] };
+      return { records: [record('PIN', 'Inbox/Pin.md')] };
+    },
+  };
+  const notes = await fetchRecentNotes(db, signal());
+  assert.deepEqual(queries, ['modified', 'pinned']);
+  assert.equal(notes.length, 2);
+  const zone = { notes: new Map([['NEW', notes[0]]]), complete: false };
+  const shown = overlayNotes(zone, notes);
+  assert.equal(shown.size, 2);
+  assert.equal(overlayNotes({ ...zone, complete: true }, notes).size, 1);
+});
+
+test('a newer zone copy replaces a cached save', () => {
+  const saved = noteFromFields('OLD', 'Folder/Older.md', 'local', 5_000, false, 't1');
+  const remote = noteFromFields('OLD', 'Folder/Older.md', 'remote', 1_000, false, 't2');
+  const shown = overlayNotes({ notes: new Map([['OLD', remote]]), complete: true }, [saved], [saved]);
+  assert.equal(shown.get('OLD')?.body, 'remote');
+});
+
+test('note text is fetched from the Notes zone', async () => {
+  let requested: unknown;
+  const notes = await fetchNoteBodies({ async fetchRecords(ids, options) {
+    requested = { ids, options };
+    return { records: [record('A', 'Inbox/A.md')] };
+  } }, ['A'], signal());
+  assert.deepEqual(requested, { ids: ['A'], options: { zoneID: { zoneName: 'Notes' } } });
+  assert.equal(notes[0]?.folder, 'Inbox');
+  assert.equal(notes[0]?.partial, undefined);
 });
 
 test('account change discards an in-flight response', async () => {

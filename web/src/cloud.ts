@@ -1,12 +1,23 @@
-import { noteFromFields, type Note } from './library.ts';
+import { catalogNote, noteFromFields, type Note } from './library.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
 type Zone = { records?: RecordData[]; errors?: unknown[]; moreComing?: boolean; syncToken?: string; serverErrorCode?: string };
 type Changes = { zones?: Zone[]; hasErrors?: boolean; errors?: unknown[] };
 type Records = { records?: RecordData[]; errors?: unknown[]; hasErrors?: boolean };
-export type Database = { fetchRecordZoneChanges(options: { zoneID: { zoneName: string }; syncToken?: string; desiredRecordTypes: string[] }[]): Promise<Changes> };
-export type PrivateDatabase = Database & { fetchRecords(ids: string): Promise<Records>; saveRecords(record: RecordData, options?: { zoneID: { zoneName: string } }): Promise<Records> };
+export type Query = {
+  recordType: string;
+  sortBy?: { fieldName: string; ascending: boolean }[];
+  filterBy?: { comparator: string; fieldName: string; fieldValue: { value: number; type?: string } }[];
+};
+export type Database = {
+  fetchRecordZoneChanges(options: { zoneID: { zoneName: string }; syncToken?: string; desiredRecordTypes: string[]; desiredKeys?: string[] }[]): Promise<Changes>;
+  performQuery?(query: Query, options?: { zoneID?: { zoneName: string }; resultsLimit?: number; desiredKeys?: string[] }): Promise<Records>;
+};
+export type PrivateDatabase = Database & {
+  fetchRecords(ids: string | string[], options?: { zoneID?: { zoneName: string } | string }): Promise<Records>;
+  saveRecords(record: RecordData, options?: { zoneID: { zoneName: string } }): Promise<Records>;
+};
 type Identity = { userRecordName?: string };
 type Container = {
   privateCloudDatabase: PrivateDatabase;
@@ -19,8 +30,52 @@ type SDK = {
   getDefaultContainer(): Container;
 };
 
-export type Snapshot = { notes: Map<string, Note>; token?: string };
+export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean };
 export const emptySnapshot = (): Snapshot => ({ notes: new Map() });
+export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; desiredKeys?: string[]; allowPartial?: boolean };
+
+const shellKeys = ['path', 'modified', 'pinned'];
+
+function isFatal(error: unknown) {
+  return ['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED', 'ZONE_NOT_FOUND'].includes(errorCode(error))
+    || (error instanceof Error && error.name === 'AbortError');
+}
+
+function fieldsToNote(record: RecordData, allowPartial: boolean): Note {
+  const { path, body, modified, pinned } = record.fields ?? {};
+  if (!record.recordName || typeof path?.value !== 'string') throw new Error('Incomplete Dear note record');
+  const modifiedAt = typeof modified?.value === 'number' && Number.isFinite(modified.value) ? modified.value : 0;
+  const pinnedNote = pinned?.value === 1 || pinned?.value === '1';
+  if (typeof body?.value === 'string') return noteFromFields(record.recordName, path.value, body.value, modifiedAt, pinnedNote, record.recordChangeTag);
+  if (allowPartial) return catalogNote(record.recordName, path.value, modifiedAt, pinnedNote, record.recordChangeTag);
+  throw new Error('Incomplete Dear note record');
+}
+
+// Zone records win for path and dates. Loaded text fills a shell unless the server copy moved on.
+export function overlayNotes(zone: Snapshot, loaded: Iterable<Note>, saved: Iterable<Note> = []): Map<string, Note> {
+  const notes = new Map(zone.notes);
+  for (const note of loaded) {
+    if (note.partial) continue;
+    const current = notes.get(note.id);
+    if (!current) {
+      if (!zone.complete) notes.set(note.id, note);
+      continue;
+    }
+    if (!current.partial) {
+      if (current.changeTag && note.changeTag && current.changeTag !== note.changeTag) continue;
+      if (note.modified >= current.modified) notes.set(note.id, note);
+      continue;
+    }
+    if (current.changeTag && note.changeTag && current.changeTag !== note.changeTag) continue;
+    notes.set(note.id, { ...note, path: current.path, folder: current.folder, modified: current.modified, pinned: current.pinned, ...(current.changeTag ? { changeTag: current.changeTag } : {}) });
+  }
+  for (const note of saved) {
+    const current = notes.get(note.id);
+    if (current && !current.partial && current.changeTag && current.changeTag !== note.changeTag) continue;
+    notes.set(note.id, note);
+  }
+  return notes;
+}
 
 export type CloudAppearance = { value: Appearance; tag: string };
 function readAppearance(result: Records): CloudAppearance {
@@ -63,15 +118,38 @@ export async function saveNote(database: PrivateDatabase, note: Note, body: stri
 }
 
 export async function fetchNote(database: PrivateDatabase, id: string): Promise<Note | undefined> {
-  const result = await database.fetchRecords(id);
+  const result = await database.fetchRecords(id, { zoneID: { zoneName: 'Notes' } });
   const record = result.records?.[0];
   if (record?.serverErrorCode === 'NOT_FOUND' || record?.serverErrorCode === 'UNKNOWN_ITEM') return;
   if (result.errors?.[0]) throw result.errors[0];
   if (record?.serverErrorCode) throw record;
-  const { path, body, modified, pinned } = record?.fields ?? {};
-  if (!record || typeof path?.value !== 'string' || typeof body?.value !== 'string') throw new Error('Incomplete Dear note record');
-  return noteFromFields(record.recordName, path.value, body.value, typeof modified?.value === 'number' ? modified.value : 0,
-    pinned?.value === 1 || pinned?.value === '1', record.recordChangeTag);
+  if (!record) throw new Error('Incomplete Dear note record');
+  return fieldsToNote(record, false);
+}
+
+export async function fetchNoteBodies(database: { fetchRecords(ids: string | string[], options?: { zoneID?: { zoneName: string } | string }): Promise<Records> }, ids: string[], signal: AbortSignal): Promise<Note[]> {
+  if (!ids.length) return [];
+  signal.throwIfAborted();
+  const read = (result: Records) => {
+    const notes: Note[] = [];
+    for (const record of result.records ?? []) {
+      if (record.serverErrorCode || record.deleted || (record.recordType && record.recordType !== 'Note')) continue;
+      notes.push(fieldsToNote(record, false));
+    }
+    return notes;
+  };
+  try {
+    const result = await database.fetchRecords(ids, { zoneID: { zoneName: 'Notes' } });
+    signal.throwIfAborted();
+    const notes = read(result);
+    if (!notes.length && result.errors?.[0]) throw result.errors[0];
+    return notes;
+  } catch (error) {
+    if (ids.length === 1 || signal.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+    const notes: Note[] = [];
+    for (const id of ids) notes.push(...await fetchNoteBodies(database, [id], signal));
+    return notes;
+  }
 }
 
 export function errorCode(error: unknown): string {
@@ -84,13 +162,17 @@ export function errorCode(error: unknown): string {
   return '';
 }
 
-export async function fetchNotes(database: Database, previous: Snapshot, signal: AbortSignal): Promise<Snapshot> {
+export async function fetchNotes(database: Database, previous: Snapshot, signal: AbortSignal, options?: FetchOptions): Promise<Snapshot> {
   const notes = new Map(previous.notes);
   let token = previous.token;
+  const allowPartial = options?.allowPartial === true;
+  const publish = async (complete: boolean, pageToken = token) => {
+    await options?.onPage?.({ notes: new Map(notes), token: pageToken, complete });
+  };
   for (;;) {
     signal.throwIfAborted();
     const result = await database.fetchRecordZoneChanges([
-      { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: ['Note'], ...(token ? { syncToken: token } : {}) },
+      { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: ['Note'], ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
     ]);
     signal.throwIfAborted();
     const zone = result.zones?.[0];
@@ -98,30 +180,90 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
     if (failure) throw failure;
     if (zone?.serverErrorCode) throw zone;
     if (result.hasErrors || !zone || !Array.isArray(zone.records)) throw new Error('Invalid CloudKit zone response');
+    let applied = 0;
     for (const record of zone.records) {
       if (record.serverErrorCode) throw record;
       if (record.deleted) { notes.delete(record.recordName); continue; }
       if (record.recordType !== 'Note') continue;
-      const { path, body, modified, pinned } = record.fields ?? {};
-      if (!record.recordName || typeof path?.value !== 'string' || typeof body?.value !== 'string') {
-        throw new Error('Incomplete Dear note record');
+      const existing = notes.get(record.recordName);
+      const incoming = fieldsToNote(record, allowPartial);
+      if (existing && !existing.partial && incoming.partial && (!incoming.changeTag || !existing.changeTag || incoming.changeTag === existing.changeTag)) {
+        notes.set(record.recordName, { ...existing, path: incoming.path, folder: incoming.folder, modified: incoming.modified, pinned: incoming.pinned, ...(incoming.changeTag ? { changeTag: incoming.changeTag } : {}) });
+      } else notes.set(record.recordName, incoming);
+      applied++;
+      if (!token && applied % 40 === 0) {
+        await publish(false);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        signal.throwIfAborted();
       }
-      notes.set(record.recordName, noteFromFields(record.recordName, path.value, body.value,
-        typeof modified?.value === 'number' && Number.isFinite(modified.value) ? modified.value : 0,
-        pinned?.value === 1 || pinned?.value === '1', record.recordChangeTag));
     }
-    if (!zone.moreComing) return { notes, token: zone.syncToken };
+    if (!zone.moreComing) {
+      const done = { notes: new Map(notes), token: zone.syncToken, complete: true };
+      await options?.onPage?.(done);
+      return done;
+    }
     if (!zone.syncToken || token === zone.syncToken) throw new Error('CloudKit cursor did not advance');
     token = zone.syncToken;
+    await publish(false);
   }
 }
 
-export async function refreshNotes(database: Database, previous: Snapshot, signal: AbortSignal): Promise<Snapshot> {
-  try { return await fetchNotes(database, previous, signal); }
+export async function refreshNotes(database: Database, previous: Snapshot, signal: AbortSignal, options?: FetchOptions): Promise<Snapshot> {
+  const resume = async (start: Snapshot) => {
+    if (start.token) return fetchNotes(database, start, signal, options);
+    let published = false;
+    try {
+      return await fetchNotes(database, start, signal, {
+        ...options,
+        desiredKeys: shellKeys,
+        allowPartial: true,
+        onPage: async page => { published = true; await options?.onPage?.(page); },
+      });
+    } catch (error) {
+      if (published || signal.aborted || isFatal(error)) throw error;
+      return fetchNotes(database, start, signal, options);
+    }
+  };
+  try { return await resume(previous); }
   catch (error) {
-    if (previous.token && errorCode(error) === 'CHANGE_TOKEN_EXPIRED') return fetchNotes(database, emptySnapshot(), signal);
+    if (previous.token && errorCode(error) === 'CHANGE_TOKEN_EXPIRED') {
+      options?.onReset?.();
+      return resume(emptySnapshot());
+    }
     throw error;
   }
+}
+
+// Pinned and recently modified notes, so the list can show useful text before the zone scan finishes.
+export async function fetchRecentNotes(database: Database, signal: AbortSignal): Promise<Note[]> {
+  if (!database.performQuery) return [];
+  const found = new Map<string, Note>();
+  const pull = async (query: Query, limit: number) => {
+    signal.throwIfAborted();
+    const result = await database.performQuery!(query, { zoneID: { zoneName: 'Notes' }, resultsLimit: limit, desiredKeys: ['path', 'body', 'modified', 'pinned'] });
+    signal.throwIfAborted();
+    if (result.errors?.[0] && !result.records?.length) throw result.errors[0];
+    for (const record of result.records ?? []) {
+      if (record.serverErrorCode || record.deleted || (record.recordType && record.recordType !== 'Note')) continue;
+      try { found.set(record.recordName, fieldsToNote(record, false)); } catch { /* skip a malformed hit */ }
+    }
+  };
+  let sorted = false;
+  for (const fieldName of ['modified', 'modifiedTimestamp']) {
+    try {
+      await pull({ recordType: 'Note', sortBy: [{ fieldName, ascending: false }] }, 40);
+      sorted = true;
+      break;
+    } catch (error) {
+      if (signal.aborted || isFatal(error)) throw error;
+    }
+  }
+  try {
+    await pull({ recordType: 'Note', filterBy: [{ comparator: 'EQUALS', fieldName: 'pinned', fieldValue: { value: 1, type: 'INT64' } }] }, 80);
+  } catch (error) {
+    if (signal.aborted || isFatal(error)) throw error;
+  }
+  return sorted || found.size ? [...found.values()] : [];
 }
 
 export async function connectCloud(apiToken: string, environment: string, containerIdentifier: string): Promise<Container> {
