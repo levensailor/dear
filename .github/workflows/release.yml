@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    paths-ignore:
+      - "web/**"
+      - "docs/**"
+      - "*.md"
   workflow_dispatch:
 permissions:
   contents: write
@@ -40,11 +44,11 @@ jobs:
           echo "$CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
           curl -fsSL "$DEVELOPER_ID_CA_URL" -o "$RUNNER_TEMP/developer-id-ca.cer"
           security create-keychain -p "$keychain_password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain"
+          security set-keychain-settings -ut 21600 "$keychain"
           security unlock-keychain -p "$keychain_password" "$keychain"
           security import "$RUNNER_TEMP/developer-id-ca.cer" -k "$keychain"
           security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$CERT_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain"
           security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
           rm "$RUNNER_TEMP/cert.p12"
           security find-identity -v -p codesigning "$keychain"
@@ -52,6 +56,7 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          CODESIGN_KEYCHAIN: ${{ runner.temp }}/build.keychain-db
           DEVELOPER_ID_PROVISIONING_PROFILE: ${{ secrets.DEVELOPER_ID_PROVISIONING_PROFILE }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_NOTARIZATION_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}

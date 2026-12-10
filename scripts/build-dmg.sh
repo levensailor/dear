@@ -39,17 +39,28 @@ else
 fi
 flags=(--force --options runtime --sign "$identity")
 [ "$identity" != "-" ] && flags+=(--timestamp)
+[ "$identity" != "-" ] && [ -f "${CODESIGN_KEYCHAIN:-}" ] && flags+=(--keychain "$CODESIGN_KEYCHAIN")
+sign() {
+  local attempt
+  for attempt in 1 2 3; do
+    codesign "$@" && return 0
+    [ "$attempt" -eq 3 ] && return 1
+    log "codesign failed (attempt $attempt/3); retrying..."
+    sleep 2
+  done
+}
+xattr -cr "$APP"
 log "signing with: $([ "$identity" = "-" ] && echo ad-hoc || echo "$identity")"
 # Nested code first, inside out. Not --deep: that would give Sparkle's helpers the app's entitlements.
 SPK="$APP/Contents/Frameworks/Sparkle.framework"
 if [ -d "$SPK" ]; then
-  codesign "${flags[@]}" "$SPK/Versions/B/XPCServices/Installer.xpc"
-  codesign "${flags[@]}" --preserve-metadata=entitlements "$SPK/Versions/B/XPCServices/Downloader.xpc"
-  codesign "${flags[@]}" "$SPK/Versions/B/Autoupdate"
-  codesign "${flags[@]}" "$SPK/Versions/B/Updater.app"
-  codesign "${flags[@]}" "$SPK"
+  sign "${flags[@]}" "$SPK/Versions/B/XPCServices/Installer.xpc"
+  sign "${flags[@]}" --preserve-metadata=entitlements "$SPK/Versions/B/XPCServices/Downloader.xpc"
+  sign "${flags[@]}" "$SPK/Versions/B/Autoupdate"
+  sign "${flags[@]}" "$SPK/Versions/B/Updater.app"
+  sign "${flags[@]}" "$SPK"
 fi
-codesign "${flags[@]}" --entitlements "$ENT" "$APP"
+sign "${flags[@]}" --entitlements "$ENT" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
 
 # notarize <file-to-submit> <file-to-staple>
@@ -80,7 +91,9 @@ ln -s /Applications "$OUT/dmg/Applications"
 DMG="$OUT/Dear-$VERSION.dmg"
 hdiutil create -volname "Dear $VERSION" -srcfolder "$OUT/dmg" -ov -format UDZO "$DMG" >/dev/null
 if [ "$identity" != "-" ]; then
-  codesign --force --timestamp --sign "$identity" "$DMG"
+  dmg_flags=(--force --timestamp --sign "$identity")
+  [ -f "${CODESIGN_KEYCHAIN:-}" ] && dmg_flags+=(--keychain "$CODESIGN_KEYCHAIN")
+  sign "${dmg_flags[@]}" "$DMG"
   notarize "$DMG" "$DMG"
   spctl --assess --type open --context context:primary-signature -v "$DMG" || true
 fi
