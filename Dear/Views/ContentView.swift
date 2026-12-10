@@ -649,8 +649,10 @@ struct NoteListView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
                 ForEach(items) { n in
-                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)))
-                        .onTapGesture { choose(n.id, in: items) }
+                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), onOpen: { choose(n.id, in: items) }, onIcon: { icon in
+                        store.flush(n.id)
+                        store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
+                    })
                         .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                 }
             }
@@ -799,19 +801,49 @@ struct SkillTile: View {
     let title: String
     let selected: Bool
     let mark: SkillsSync.Mark?
+    let onOpen: () -> Void
+    let onIcon: (String) -> Void
+
+    private var currentID: String {
+        if case .icon(let id) = mark { return id }
+        return SkillsSync.defaultIcon
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            switch mark {
-            case .icon(let id):
-                FolderIconView(iconID: id, size: 28, lineWidth: 1.75).foregroundStyle(theme.accentColor)
-            case .glyph(let glyph):
-                Text(glyph).font(.title2)
-            case nil:
-                EmptyView()
+            Menu {
+                ForEach(FolderIcons.all) { spec in
+                    Button { onIcon(spec.id) } label: {
+                        HStack {
+                            FolderIconView(iconID: spec.id, size: 16, lineWidth: 1.75)
+                            Text(spec.label)
+                            if spec.id == currentID, mark == nil || mark == .icon(spec.id) { Image(systemName: "checkmark") }
+                        }
+                    }
+                }
+            } label: {
+                Group {
+                    if case .glyph(let glyph) = mark {
+                        Text(glyph).font(.title2)
+                    } else {
+                        FolderIconView(iconID: currentID, size: 28, lineWidth: 1.75)
+                    }
+                }
+                .foregroundStyle(theme.accentColor)
+                .frame(width: 32, height: 32)
             }
+            #if os(macOS)
+            .menuStyle(.borderlessButton)
+            #endif
+            .accessibilityLabel("Choose icon")
             Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
             Text(title).font(.headline).foregroundStyle(theme.textColor).lineLimit(3).multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: onOpen)
         }
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)

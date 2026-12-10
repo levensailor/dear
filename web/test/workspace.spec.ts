@@ -240,10 +240,15 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   const tiles = page.locator('.skill-tile');
   await expect(tiles).toHaveCount(2);
   await expect(page.locator('.note-row')).toHaveCount(0);
-  await expect(tiles.nth(0)).toHaveAccessibleName('review');
-  await expect(tiles.nth(0).locator('svg')).toHaveAttribute('data-icon', 'music');
-  await expect(tiles.nth(1)).toHaveAccessibleName('field-guide');
-  await expect(tiles.nth(1).locator('svg')).toHaveCount(0);
+  await expect(tiles.nth(0)).toContainText('review');
+  await expect(tiles.nth(0).locator('.skill-icon')).toHaveAttribute('data-icon', 'music');
+  await expect(tiles.nth(1)).toContainText('field-guide');
+  await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'file-text');
+  await tiles.nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
+  await page.getByRole('menuitemradio', { name: 'Lightbulb' }).click();
+  await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'lightbulb');
+  await tiles.nth(1).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/icon: lightbulb/);
   const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
     return { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -287,7 +292,7 @@ test('a new skill starts from the SKILL.md template', async ({ page }) => {
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   await expect(editor).toHaveValue(/^---\nname: research_and_analysis\n/);
   await expect(editor).toHaveValue(/# research_and_analysis\n\n## Objective/);
-  await expect(page.locator('.skill-tile')).toHaveAccessibleName('research_and_analysis');
+  await expect(page.locator('.skill-tile')).toContainText('research_and_analysis');
   const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
   expect(created.fields.path.value).toBe('Skills/research_and_analysis.md');
   expect(created.fields.body.value).toContain('name: research_and_analysis');

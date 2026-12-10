@@ -6,3 +6,4 @@
 - Keep the web library on this browser, so a refresh shows your notes immediately and iCloud sends only what changed.
 - Show Skills as named tiles, two per row, and start each new skill from the SKILL.md template.
 - Ask for a skill name before creating it, and use that name for the folder, the name field, and the tile.
+- Show a default icon on every skill tile, and let a click on the icon choose a new one.

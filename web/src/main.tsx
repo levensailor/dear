@@ -1,5 +1,6 @@
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
@@ -7,7 +8,7 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, skillName, titleKey, trashPath, uniquePath, wikiPattern, type Note } from './library.ts';
+import { byRecent, conflictCopy, defaultSkillIcon, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, skillName, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -52,12 +53,11 @@ function FolderIcon({ iconID, className = 'library-icon' }: { iconID: string; cl
   </svg>;
 }
 
-function SkillMark({ body }: { body: string }) {
+function skillMark(body: string): { iconID: string; glyph?: string } {
   const icon = skillIcon(body);
-  if (!icon) return null;
-  if (folderIconCatalog.some(item => item.id === icon)) return <FolderIcon iconID={icon} className="skill-icon" />;
-  if ([...icon].length <= 2) return <span className="skill-glyph" aria-hidden="true">{icon}</span>;
-  return null;
+  if (icon && folderIconCatalog.some(item => item.id === icon)) return { iconID: icon };
+  if (icon && [...icon].length <= 2) return { iconID: defaultSkillIcon, glyph: icon };
+  return { iconID: defaultSkillIcon };
 }
 
 const ROW_ESTIMATE = 96;
@@ -141,18 +141,50 @@ function SampleNotes() {
   </button>)}</div>;
 }
 
-function SkillTiles({ notes, selected, picked, onOpen, watch }: {
+function SkillTiles({ notes, drafts, selected, picked, onOpen, onIcon, watch }: {
   notes: Note[];
+  drafts: Record<string, string>;
   selected: string;
   picked: readonly string[];
   onOpen: (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void;
+  onIcon: (note: Note, iconID: string) => void;
   watch: { current: (ids: string[]) => void };
 }) {
+  const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
   useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
-  return <div className="skill-grid">{notes.map(note => <button className="skill-tile" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
-    <SkillMark body={note.body} />
-    <strong>{skillName(note.body) || note.title}</strong>
-  </button>)}</div>;
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => { window.removeEventListener('click', close); window.removeEventListener('keydown', onKey); };
+  }, [menu]);
+  const openMenu = menu ? notes.find(note => note.id === menu.id) : undefined;
+  const openText = openMenu ? drafts[openMenu.id] ?? openMenu.body : '';
+  const openMark = skillMark(openText);
+  return <div className="skill-grid">{notes.map(note => {
+    const text = drafts[note.id] ?? note.body;
+    const name = skillName(text) || note.title;
+    const mark = skillMark(text);
+    return <div className="skill-tile" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
+      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} onClick={event => {
+        event.stopPropagation();
+        if (menu?.id === note.id) { setMenu(null); return; }
+        const box = event.currentTarget.getBoundingClientRect();
+        setMenu({ id: note.id, top: box.bottom + 6, left: Math.max(8, Math.min(box.left, window.innerWidth - 248)) });
+      }}>
+        {mark.glyph ? <span className="skill-glyph" aria-hidden="true">{mark.glyph}</span> : <FolderIcon iconID={mark.iconID} className="skill-icon" />}
+      </button>
+      <strong>{name}</strong>
+    </div>;
+  })}
+  {menu && openMenu && createPortal(<div className="skill-icon-menu" role="menu" aria-label="Skill icons" style={{ top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
+    {folderIconCatalog.map(spec => <button key={spec.id} type="button" role="menuitemradio" aria-checked={spec.id === openMark.iconID && !openMark.glyph} aria-label={spec.label} onClick={() => { onIcon(openMenu, spec.id); setMenu(null); }}>
+      <FolderIcon iconID={spec.id} className="skill-icon" />
+    </button>)}
+  </div>, document.body)}
+  </div>;
 }
 
 function SharePage({ token }: { token: string }) {
@@ -810,6 +842,14 @@ function App() {
     finally { setSaving(false); }
   };
   const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
+  const chooseSkillIcon = (note: Note, iconID: string) => {
+    if (note.partial) return;
+    const text = draftsRef.current[note.id] ?? note.body;
+    if (!Object.hasOwn(draftsRef.current, note.id)) draftBase.current[note.id] ??= { tag: note.changeTag, body: note.body };
+    const next = { ...draftsRef.current, [note.id]: withSkillIcon(text, iconID) };
+    draftsRef.current = next;
+    setDrafts(next);
+  };
   const skillFolderName = skillSlug(skillDraft);
   const download = () => {
     if (!current || current.partial) return;
@@ -936,7 +976,7 @@ function App() {
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
           <Skeleton loading={loadingLibrary && !visible.length} label={`Loading ${nouns}`} id="note-list">
             {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : <SampleNotes />) : skills
-              ? <SkillTiles key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} />
+              ? <SkillTiles key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} />
               : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
           </Skeleton>
         </SkulletProvider>

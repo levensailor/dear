@@ -112,9 +112,22 @@ function frontField(body: string, key: string): string | undefined {
   return value;
 }
 
+/** Shown on a skill tile until the skill chooses one of the shared icons. */
+export const defaultSkillIcon = 'file-text';
+
 /** Top-level `icon:` in a skill's front matter, when the author set one. */
 export function skillIcon(body: string): string | undefined {
   return frontField(body, 'icon');
+}
+
+/** Writes `icon:` into the skill's front matter, adding a fence when the file has none. */
+export function withSkillIcon(body: string, iconID: string): string {
+  const fence = /^---\r?\n[\s\S]*?\r?\n---/.exec(body);
+  if (!fence) return `---\nicon: ${iconID}\n---\n\n${body}`;
+  const block = fence[0];
+  const inner = block.slice(block.indexOf('\n') + 1, block.lastIndexOf('\n'));
+  const next = /^icon:[ \t]*.*$/m.test(inner) ? inner.replace(/^icon:[ \t]*.*$/m, `icon: ${iconID}`) : `icon: ${iconID}\n${inner}`;
+  return `---\n${next}\n---${body.slice(block.length)}`;
 }
 
 /** The skill's `name` key, which is also the folder under ~/.agents/skills. */

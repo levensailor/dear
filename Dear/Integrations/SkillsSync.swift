@@ -4,6 +4,22 @@ import Foundation
 @MainActor
 enum SkillsSync {
     static let scaffoldName = "new_skill"
+    static let defaultIcon = "file-text"
+
+    /// Writes `icon:` into the skill's front matter, adding a fence when the file has none.
+    static func withIcon(_ body: String, _ icon: String) -> String {
+        let pattern = #"\A---\r?\n[\s\S]*?\r?\n---"#
+        guard let range = body.range(of: pattern, options: .regularExpression) else {
+            return "---\nicon: \(icon)\n---\n\n\(body)"
+        }
+        var block = String(body[range])
+        if block.range(of: #"(?m)^icon:[ \t]*.*$"#, options: .regularExpression) != nil {
+            block = block.replacingOccurrences(of: #"(?m)^icon:[ \t]*.*$"#, with: "icon: \(icon)", options: .regularExpression)
+        } else if let start = block.range(of: "---\r\n") ?? block.range(of: "---\n") {
+            block.insert(contentsOf: "icon: \(icon)\n", at: start.upperBound)
+        }
+        return block + body[range.upperBound...]
+    }
 
     /// "research and analysis" becomes the folder `research_and_analysis`.
     static func slug(_ name: String) -> String {
