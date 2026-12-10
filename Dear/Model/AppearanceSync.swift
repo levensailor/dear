@@ -54,6 +54,20 @@ struct EditorAppearance: Codable, Equatable {
         }
         return ids.contains(themeID)
     }
+
+    /// Theme, type, and folder icons. Integration folders are republished by each Mac and are not a theme edit.
+    var preferences: EditorPreferences {
+        EditorPreferences(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons)
+    }
+}
+
+struct EditorPreferences: Equatable {
+    var themeID: String
+    var customThemes: [Theme]
+    var fontName: String
+    var fontSize: Double
+    var lineSpacing: Double
+    var folderIcons: [String: String]
 }
 
 /// A separate default-zone record keeps settings out of the note cursor and away from filesystem writes.
@@ -79,7 +93,7 @@ final class AppearanceSync {
             else if lastSynced == nil, let data = UserDefaults.standard.data(forKey: baselineKey) {
                 lastSynced = try? JSONDecoder().decode(EditorAppearance.self, from: data)
             }
-            let before = settings.editorAppearance
+            let before = settings.editorAppearance.preferences
             let record: CKRecord
             let remote: EditorAppearance?
             do {
@@ -97,11 +111,22 @@ final class AppearanceSync {
             guard try await container.userRecordID() == account else { return }
             try Task.checkCancellation()
             let local = settings.editorAppearance
-            if let remote, accountChanged || (local == before && (lastSynced == nil || lastSynced == local)) {
+            // A web theme change must win unless this Mac edited the theme, type, or icons since the last sync.
+            // Integration folders change on their own and used to make every poll push the old Mac theme back.
+            let editedHere = local.preferences != before || (lastSynced != nil && lastSynced?.preferences != local.preferences)
+            if let remote, accountChanged || !editedHere {
                 settings.applyEditorAppearance(remote)
-                lastSynced = remote
+                let merged = settings.editorAppearance
+                lastSynced = merged
                 UserDefaults.standard.set(account.recordName, forKey: ownerKey)
-                UserDefaults.standard.set(try JSONEncoder().encode(remote), forKey: baselineKey)
+                UserDefaults.standard.set(try JSONEncoder().encode(merged), forKey: baselineKey)
+                if merged != remote {
+                    guard merged.isValid, let json = String(data: try JSONEncoder().encode(merged), encoding: .utf8), json.utf16.count <= 64_000 else { return }
+                    record["payload"] = json
+                    let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
+                    guard let saved = result.saveResults[id] else { return }
+                    _ = try saved.get()
+                }
                 return
             }
             guard local.isValid, let json = String(data: try JSONEncoder().encode(local), encoding: .utf8), json.utf16.count <= 64_000 else { return }

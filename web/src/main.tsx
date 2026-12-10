@@ -285,7 +285,7 @@ function App() {
 
   useEffect(() => {
     if (!cloudAvailable) return;
-    let stopped = false, running = false, epoch = 0, nextFetch = 0, failures = 0, firstPaint = true;
+    let stopped = false, running = false, appearanceBusy = false, epoch = 0, nextFetch = 0, failures = 0, firstPaint = true;
     let session: AbortController | undefined;
     let zoneSnap = emptySnapshot();
     const bodies = new Map<string, Note>();
@@ -404,9 +404,51 @@ function App() {
           if (!priority) await waitBodies(120);
         }
       };
+      const syncAppearance = async () => {
+        if (!session || stopped || appearanceBusy || document.hidden) return;
+        const generation = epoch;
+        const started = pendingAppearance.current;
+        appearanceBusy = true;
+        try {
+          const pending = pendingAppearance.current;
+          const previous = cloudAppearance;
+          const remote = await fetchAppearance(database);
+          if (stopped || generation !== epoch) return;
+          cloudAppearance = remote;
+          if (pending && pending === pendingAppearance.current) {
+            if (appearanceLoaded && previous?.tag !== remote?.tag) {
+              pendingAppearance.current = undefined;
+              setAppearance(remote?.value ?? defaults);
+              setAppearanceStatus('Appearance changed on another device. Your unsynced change was not saved.');
+            } else {
+              const saved = await saveAppearance(database, pending, remote?.tag);
+              if (stopped || generation !== epoch) return;
+              cloudAppearance = saved;
+              if (pendingAppearance.current === pending) {
+                pendingAppearance.current = undefined;
+                setAppearanceStatus('Appearance synced with iCloud');
+              }
+            }
+          } else if (!pendingAppearance.current && remote) {
+            setAppearance(remote.value);
+            setAppearanceStatus('Appearance synced with iCloud');
+          } else if (!pendingAppearance.current) {
+            setAppearanceStatus('Appearance can sync with iCloud once configured.');
+          }
+          appearanceLoaded = true;
+          setConnected(true);
+        } catch {
+          if (!stopped && generation === epoch) { setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.'); setConnected(true); }
+        } finally {
+          appearanceBusy = false;
+          if (!stopped && generation === epoch && pendingAppearance.current && pendingAppearance.current !== started) void syncAppearance();
+        }
+      };
       const update = async () => {
-        if (!session || stopped || running || document.hidden || Date.now() < nextFetch) return;
+        if (!session || stopped || document.hidden) return;
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
+        void syncAppearance();
+        if (running || Date.now() < nextFetch) return;
         const generation = epoch;
         const activeSession = session;
         running = true;
@@ -460,35 +502,6 @@ function App() {
           setStatus(next.notes.size && [...next.notes.values()].some(note => note.partial) ? 'Loading recent notes…' : 'Up to date with iCloud');
           wake();
         })();
-        const appearanceJob = (async () => {
-          const pending = pendingAppearance.current;
-          const previous = cloudAppearance;
-          const remote = await fetchAppearance(database);
-          if (stopped || generation !== epoch) return;
-          cloudAppearance = remote;
-          if (pending && pending === pendingAppearance.current) {
-            if (appearanceLoaded && previous?.tag !== remote?.tag) {
-              pendingAppearance.current = undefined;
-              setAppearance(remote?.value ?? defaults);
-              setAppearanceStatus('Appearance changed on another device. Your unsynced change was not saved.');
-            } else {
-              const saved = await saveAppearance(database, pending, remote?.tag);
-              if (stopped || generation !== epoch) return;
-              cloudAppearance = saved;
-              if (pendingAppearance.current === pending) {
-                pendingAppearance.current = undefined;
-                setAppearanceStatus('Appearance synced with iCloud');
-              }
-            }
-          } else if (!pendingAppearance.current && remote) {
-            setAppearance(remote.value);
-            setAppearanceStatus('Appearance synced with iCloud');
-          } else if (!pendingAppearance.current) {
-            setAppearanceStatus('Appearance can sync with iCloud once configured.');
-          }
-          appearanceLoaded = true;
-          setConnected(true);
-        })();
         try { await notesJob; }
         catch (error) {
           if (stopped || generation !== epoch) return;
@@ -511,8 +524,6 @@ function App() {
             setStatus('Could not complete iCloud sync. Try refreshing in a moment.');
           }
         }
-        try { await appearanceJob; }
-        catch { if (!stopped && generation === epoch) { setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.'); setConnected(true); } }
         finally { if (generation === epoch) { running = false; setSyncing(false); } }
       };
       refresh.current = () => { void update(); };

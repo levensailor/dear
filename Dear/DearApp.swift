@@ -36,7 +36,7 @@ struct DearApp: App {
                     guard phase == .active else { return }
                     while !Task.isCancelled {
                         await appearanceSync.refresh(settings)
-                        try? await Task.sleep(for: .seconds(20))
+                        try? await Task.sleep(for: .seconds(5))
                     }
                 }
                 .task(id: settings.folderIcons) {

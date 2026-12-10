@@ -226,7 +226,11 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   await page.getByLabel('Folder icon', { exact: true }).selectOption('music');
   await expect(nav.getByRole('button', { name: 'My Songs', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'music');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
-  const saved = await page.evaluate(() => (window as unknown as { savedAppearance: { folderIcons: Record<string, string> } }).savedAppearance);
+  await page.getByLabel('Theme', { exact: true }).selectOption('nord');
+  await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(46, 52, 64)');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { savedAppearance?: { themeID: string } }).savedAppearance?.themeID)).toBe('nord');
+  await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
+  const saved = await page.evaluate(() => (window as unknown as { savedAppearance: { themeID: string; folderIcons: Record<string, string> } }).savedAppearance);
   expect(saved.folderIcons['My Songs']).toBe('music');
 });
 
