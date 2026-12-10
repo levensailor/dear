@@ -25,10 +25,52 @@ type Container = {
   whenUserSignsIn(): Promise<Identity>;
   whenUserSignsOut(): Promise<unknown>;
 };
+type TokenStore = { putToken(id: string, value: string | null): void; getToken(id: string): string | null };
 type SDK = {
-  configure(config: { containers: { containerIdentifier: string; environment: string; apiTokenAuth: { apiToken: string; persist: boolean } }[] }): void;
+  configure(config: { authTokenStore?: TokenStore; containers: { containerIdentifier: string; environment: string; apiTokenAuth: { apiToken: string; persist: boolean } }[] }): void;
   getDefaultContainer(): Container;
 };
+type SessionJar = { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void };
+
+export function cloudSessionStore(storage?: SessionJar | null): TokenStore {
+  const memory = new Map<string, string>();
+  const jar = storage === undefined ? browserStorage() : storage;
+  const key = (id: string) => `dear.cksession.${id}`;
+  return {
+    putToken(id, value) {
+      if (value == null) memory.delete(id);
+      else memory.set(id, value);
+      try {
+        if (!jar) return;
+        if (value == null) jar.removeItem(key(id));
+        else jar.setItem(key(id), value);
+      } catch { /* private mode keeps the memory copy for this tab */ }
+    },
+    getToken(id) {
+      if (memory.has(id)) return memory.get(id) ?? null;
+      try { return jar?.getItem(key(id)) ?? null; }
+      catch { return null; }
+    },
+  };
+}
+
+function browserStorage(): SessionJar | null {
+  try { return globalThis.localStorage ?? null; }
+  catch { return null; }
+}
+
+export function clearLegacyCloudCookie(containerID: string) {
+  if (typeof document === 'undefined') return;
+  const expire = 'expires=Thu, 01 Jan 1970 00:00:00 GMT';
+  document.cookie = `${containerID}=; ${expire}; path=/`;
+  document.cookie = `${containerID}=; ${expire}`;
+}
+
+const sessionStore = cloudSessionStore();
+export function forgetCloudSession(containerID: string) {
+  sessionStore.putToken(containerID, null);
+  clearLegacyCloudCookie(containerID);
+}
 
 export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean };
 export const emptySnapshot = (): Snapshot => ({ notes: new Map() });
@@ -277,6 +319,7 @@ export async function connectCloud(apiToken: string, environment: string, contai
   });
   const sdk = (window as Window & { CloudKit?: SDK }).CloudKit;
   if (!sdk) throw new Error('CloudKit SDK unavailable');
-  sdk.configure({ containers: [{ containerIdentifier, environment, apiTokenAuth: { apiToken, persist: true } }] });
+  clearLegacyCloudCookie(containerIdentifier);
+  sdk.configure({ authTokenStore: sessionStore, containers: [{ containerIdentifier, environment, apiTokenAuth: { apiToken, persist: true } }] });
   return sdk.getDefaultContainer();
 }

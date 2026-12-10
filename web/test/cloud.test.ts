@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
+import { cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
 import { matchesNote, noteFromFields } from '../src/library.ts';
 
 const record = (id: string, path = 'Folder/Older.md') => ({ recordName: id, recordType: 'Note', fields: {
@@ -145,6 +145,20 @@ test('a newer zone copy replaces a cached save', () => {
   const remote = noteFromFields('OLD', 'Folder/Older.md', 'remote', 1_000, false, 't2');
   const shown = overlayNotes({ notes: new Map([['OLD', remote]]), complete: true }, [saved], [saved]);
   assert.equal(shown.get('OLD')?.body, 'remote');
+});
+
+test('iCloud session store round-trips tokens the cookie writer would mangle', () => {
+  const jar = new Map<string, string>();
+  const store = cloudSessionStore({
+    getItem: key => jar.get(key) ?? null,
+    setItem: (key, value) => { jar.set(key, value); },
+    removeItem: key => { jar.delete(key); },
+  });
+  store.putToken('iCloud.com.levensailor.dear', 'a+b/c=;not-split');
+  assert.equal(store.getToken('iCloud.com.levensailor.dear'), 'a+b/c=;not-split');
+  assert.equal(jar.get('dear.cksession.iCloud.com.levensailor.dear'), 'a+b/c=;not-split');
+  store.putToken('iCloud.com.levensailor.dear', null);
+  assert.equal(store.getToken('iCloud.com.levensailor.dear'), null);
 });
 
 test('note text is fetched from the Notes zone', async () => {

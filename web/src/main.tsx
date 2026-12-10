@@ -1,6 +1,6 @@
-import { startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type Snapshot } from './cloud.ts';
+import { connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type Snapshot } from './cloud.ts';
 import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
@@ -109,6 +109,13 @@ function NoteRows({ notes, selected, onOpen, watch, scroller }: {
     <div style={{ height: Math.max(0, notes.length - shown.end) * ROW_ESTIMATE }} />
   </div>;
 }
+
+const AppleSignIn = memo(function AppleSignIn() {
+  return <div id="apple-sign-in-button" />;
+});
+const AppleSignOut = memo(function AppleSignOut() {
+  return <div id="apple-sign-out-button" />;
+});
 
 function App() {
   const [demo, setDemo] = useState(false);
@@ -273,7 +280,7 @@ function App() {
               bodies.delete(id);
               continue;
             }
-            if (remote?.changeTag === saved.changeTag && !remote.partial) localSaves.delete(id);
+            if (remote && remote.changeTag === saved.changeTag && !remote.partial) localSaves.delete(id);
             else notes.set(id, saved);
           }
           zoneSnap = { ...page, notes };
@@ -398,8 +405,9 @@ function App() {
             return;
           } catch {
             if (stopped) return;
+            forgetCloudSession(containerID);
             clear();
-            setStatus('iCloud sign-in did not complete. Try again or clear apple-cloudkit.com cookies.');
+            setStatus('iCloud sign-in did not complete. Use the sign-in button to try again.');
           }
         }
       };
@@ -664,11 +672,11 @@ function App() {
         </small>
         <div className="topbar-end">
           {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} />}
-          <div id="apple-sign-out-button" onClickCapture={event => {
+          <div style={{ display: 'contents' }} onClickCapture={event => {
             if (Object.keys(drafts).length && !confirm('Sign out and discard local drafts? Download them first to keep your edits.')) {
               event.preventDefault(); event.stopPropagation();
             }
-          }} />
+          }}><AppleSignOut /></div>
         </div>
       </header>
       <div className="main-scroll">
@@ -677,7 +685,7 @@ function App() {
           <h1>A quiet place<br />for your thoughts.</h1>
           <p className="welcome-lead">Read and edit the Dear notes you already keep in iCloud. Your library stays in your Apple Account, not on our servers.</p>
           <div className="welcome-actions">
-            <div id="apple-sign-in-button" />
+            <AppleSignIn />
             <button type="button" className="btn-welcome" onClick={enterDemo}>Explore a sample library</button>
           </div>
           <dl className="welcome-points">
