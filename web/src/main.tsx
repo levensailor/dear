@@ -1,6 +1,7 @@
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { clearLegacyCloudCookie, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
@@ -243,6 +244,32 @@ function App() {
       if (firstPaint || list.length <= 80) { firstPaint = false; setNotes(list); }
       else startTransition(() => setNotes(list));
     };
+    const libraryCache = browserLibraryCache();
+    let libraryUser: string | undefined;
+    let rememberTimer = 0;
+    let cacheStamp = '';
+    const shownLibrary = (): Snapshot => ({ notes: overlayNotes(zoneSnap, bodies.values(), localSaves.values()), token: zoneSnap.token, complete: zoneSnap.complete === true });
+    const revision = (snapshot: Snapshot) => {
+      let stamp = snapshot.token ?? '';
+      for (const note of snapshot.notes.values()) {
+        stamp += `\0${note.id}\0${note.changeTag ?? ''}\0${note.modified}\0${note.pinned ? 1 : 0}\0${note.partial ? 1 : 0}\0${note.path}\0${note.body.length}`;
+        for (let i = 0; i < note.body.length; i += 97) stamp += `:${note.body.charCodeAt(i)}`;
+      }
+      return stamp;
+    };
+    const remember = () => {
+      if (!libraryUser || !zoneSnap.complete || !zoneSnap.token) return;
+      const snapshot = shownLibrary();
+      const stamp = revision(snapshot);
+      if (stamp === cacheStamp) return;
+      cacheStamp = stamp;
+      void libraryCache.write(containerID, libraryUser, snapshot);
+    };
+    const scheduleRemember = () => {
+      window.clearTimeout(rememberTimer);
+      rememberTimer = window.setTimeout(() => { rememberTimer = 0; remember(); }, 400);
+    };
+    const onHide = () => remember();
     const clear = () => {
       epoch++;
       session?.abort();
@@ -344,7 +371,7 @@ function App() {
           if (!page.complete) {
             const count = zoneSnap.notes.size;
             setStatus(`Loading library… ${count} ${count === 1 ? 'note' : 'notes'}`);
-          }
+          } else remember();
         };
         const notesJob = (async () => {
           if (cold) void fetchRecentNotes(database, activeSession.signal).then(recent => {
@@ -355,7 +382,10 @@ function App() {
           }).catch(() => {});
           let painted = false;
           const next = await refreshNotes(database, { notes: zoneSnap.notes, token: zoneSnap.token }, activeSession.signal, {
-            onReset: () => { zoneSnap = emptySnapshot(); bodies.clear(); missing.clear(); publish(); },
+            onReset: () => {
+              zoneSnap = emptySnapshot(); bodies.clear(); missing.clear(); cacheStamp = ''; publish();
+              if (libraryUser) void libraryCache.forget(containerID, libraryUser);
+            },
             onPage: async page => {
               accept(page);
               if (!painted) {
@@ -411,7 +441,9 @@ function App() {
           } else if (code === 'ZONE_NOT_FOUND') {
             zoneSnap = emptySnapshot();
             bodies.clear();
+            cacheStamp = '';
             setNotes([]);
+            if (libraryUser) void libraryCache.forget(containerID, libraryUser);
             setStatus('No Dear library found in this iCloud environment. Check that the native app has synced.');
           } else {
             failures++;
@@ -433,6 +465,7 @@ function App() {
         bodies.set(saved.id, saved);
         zoneSnap = { ...zoneSnap, notes: new Map(zoneSnap.notes).set(saved.id, saved) };
         publish();
+        scheduleRemember();
         return saved;
       };
       erase.current = async id => {
@@ -446,23 +479,43 @@ function App() {
         localSaves.delete(id);
         bodies.delete(id);
         publish();
+        scheduleRemember();
       };
       load.current = id => fetchNote(database, id);
       shareDB.current = container.publicCloudDatabase;
       wakeBodies.current = wake;
       // Near-real-time: an incremental zone fetch is cheap, so poll often while the tab is visible.
       interval = window.setInterval(onWake, 4_000);
-      const signedIn = () => {
+      const signedIn = async (identity: unknown) => {
+        if (stopped) return;
+        const user = libraryOwner(identity);
+        const cached = user ? await libraryCache.read(containerID, user) : undefined;
         if (stopped) return;
         clear();
+        if (stopped) return;
+        libraryUser = user;
+        if (user) void libraryCache.retain(containerID, user);
         setDemo(false);
+        if (cached?.token && cached.notes.size) {
+          zoneSnap = cached;
+          for (const note of cached.notes.values()) if (!note.partial) bodies.set(note.id, note);
+          cacheStamp = revision(cached);
+          publish();
+          setConnected(true);
+          setStatus('Up to date with iCloud');
+        }
         session = new AbortController();
         setAppearanceStatus('Loading your appearance...');
         void pump(epoch);
         void update();
         void container.whenUserSignsOut().then(() => {
           if (stopped) return;
+          const previous = libraryUser;
+          libraryUser = undefined;
+          cacheStamp = '';
+          window.clearTimeout(rememberTimer);
           clear();
+          void libraryCache.forget(containerID, previous);
           void watchAuth();
         }).catch(authFailed);
       };
@@ -470,8 +523,8 @@ function App() {
       const waitForSignIn = async () => {
         while (!stopped) {
           try {
-            await container.whenUserSignsIn();
-            if (!stopped) signedIn();
+            const user = await container.whenUserSignsIn();
+            if (!stopped) await signedIn(user);
             return;
           } catch {
             if (stopped) return;
@@ -494,7 +547,7 @@ function App() {
             identity = await container.setUpAuth();
             if (stopped) return;
           }
-          if (identity) { signedIn(); return; }
+          if (identity) { await signedIn(identity); return; }
           clearLegacyCloudCookie(containerID);
           setStatus('Sign in with the Apple Account you use for Dear.');
           await waitForSignIn();
@@ -504,10 +557,13 @@ function App() {
     }).catch(() => { if (!stopped) setStatus('Unable to load CloudKit. Reload to try again.'); });
     window.addEventListener('focus', onWake);
     window.addEventListener('online', onWake);
+    window.addEventListener('pagehide', onHide);
     document.addEventListener('visibilitychange', onVisible);
     return () => {
-      stopped = true; session?.abort(); wake(); clearInterval(interval);
+      remember();
+      stopped = true; session?.abort(); wake(); clearInterval(interval); window.clearTimeout(rememberTimer);
       document.getElementById('apple-sign-in-button')?.removeEventListener('click', onSignInClick, true);
+      window.removeEventListener('pagehide', onHide);
       window.removeEventListener('focus', onWake);
       window.removeEventListener('online', onWake);
       document.removeEventListener('visibilitychange', onVisible);

@@ -229,3 +229,50 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   const saved = await page.evaluate(() => (window as unknown as { savedAppearance: { folderIcons: Record<string, string> } }).savedAppearance);
   expect(saved.folderIcons['My Songs']).toBe('music');
 });
+
+test('a refresh shows the cached library before iCloud reports changes', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    let release = () => {};
+    const container = {
+      setUpAuth: async () => ({ user: { recordName: 'fixture' } }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [] }),
+        saveRecords: async () => ({ records: [] }),
+        async fetchRecordZoneChanges([options]) {
+          window.zoneCalls.push(options.syncToken || '');
+          if (options.syncToken) await new Promise(resolve => { release = resolve; });
+          return { zones: [{ syncToken: options.syncToken || 's1', records: options.syncToken ? [] : [{
+            recordName: 'OLD', recordType: 'Note', recordChangeTag: 't1',
+            fields: { path: { value: 'Inbox/Cached note.md' }, body: { value: '# Cached note' }, modified: { value: 1000 } },
+          }] }] };
+        },
+      },
+    };
+    window.zoneCalls = [];
+    window.releaseZone = () => release();
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  const note = page.getByRole('button', { name: /Cached note/ });
+  await expect(note).toBeVisible();
+  await page.waitForFunction(async () => {
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('dear-notes');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => resolve(open.result);
+    });
+    const stored = await new Promise<string | undefined>((resolve, reject) => {
+      const request = database.transaction('libraries', 'readonly').objectStore('libraries').get('iCloud.com.levensailor.dear\0fixture');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    database.close();
+    return typeof stored === 'string' && stored.includes('Cached note');
+  });
+  await page.reload();
+  await expect(note).toBeVisible();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { zoneCalls: string[] }).zoneCalls)).toEqual(['s1']);
+  await page.evaluate(() => (window as unknown as { releaseZone(): void }).releaseZone());
+});
