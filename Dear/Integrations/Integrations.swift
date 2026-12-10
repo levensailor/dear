@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch
+    case github, gitlab, dev, crutch, skills
 
     var id: String { rawValue }
     var title: String {
@@ -16,6 +16,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "GitLab"
         case .dev: "Dev Folder"
         case .crutch: "Crutch"
+        case .skills: "Skills"
         }
     }
     /// Canonical Lucide icon ID (shared with `shared/folder-icons.json` and Dear Web).
@@ -25,6 +26,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "git-branch"
         case .dev: "laptop"
         case .crutch: "mic"
+        case .skills: "file-text"
         }
     }
     var summary: String {
@@ -33,6 +35,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "A note for each project you choose, on gitlab.com or your own server."
         case .dev: "A note for every folder in your dev directory. The launch button opens it in VS Code."
         case .crutch: "Your Crutch songs as notes, synced both ways with the Crutch web app."
+        case .skills: "A note for each skill. On a Mac, Dear keeps ~/.agents/skills/<name>/SKILL.md in step with the note."
         }
     }
     var defaultFolder: String {
@@ -41,6 +44,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "GitLab"
         case .dev: "Dev"
         case .crutch: "Crutch"
+        case .skills: "Skills"
         }
     }
     var launchHelp: String {
@@ -49,6 +53,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "Open on GitLab"
         case .dev: "Open in VS Code"
         case .crutch: "Open in Crutch"
+        case .skills: "Open Skills Folder"
         }
     }
     var isAvailable: Bool {
@@ -58,7 +63,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .crutch }
+    var allowsMultiple: Bool { self != .crutch && self != .skills }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -231,6 +236,7 @@ final class IntegrationStore {
             })
         }
         if let settings {
+            settings.setLocalIntegrationFolders(configs.map(\.folder))
             for c in configs where !c.folder.isEmpty && settings.folderIcons[c.folder] == nil {
                 settings.setFolderIcon(c.kind.icon, for: c.folder)
             }
@@ -256,6 +262,7 @@ final class IntegrationStore {
             case .crutch: 55
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
+            case .skills: 15
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
             sync(c.id)
@@ -310,18 +317,25 @@ final class IntegrationStore {
         configs.append(config)
         if !config.folder.isEmpty { settings?.setFolderIcon(config.kind.icon, for: config.folder) }
         if let fetched { items[config.id] = fetched }
+        publishFolders()
         save()
         sync(config.id)
     }
 
     /// Notes stay where they are (they become ordinary notes); only the links and the token go.
     func remove(_ id: UUID) {
+        if let folder = config(id)?.folder { settings?.retireIntegrationFolder(folder) }
         configs.removeAll { $0.id == id }
         links = links.filter { $0.value.integration != id }
         items[id] = nil
         Keychain.delete(id.uuidString)
         lastRun[id] = nil
+        publishFolders()
         save()
+    }
+
+    private func publishFolders() {
+        settings?.setLocalIntegrationFolders(configs.map(\.folder))
     }
 
     func update(_ id: UUID, _ change: (inout IntegrationConfig) -> Void) {
@@ -361,7 +375,9 @@ final class IntegrationStore {
     func removeFromIntegration(_ noteID: UUID) { notes?.trash(noteID) }
 
     private func noteTrashed(_ id: UUID) {
-        guard !quiet, let l = links[id], let c = config(l.integration), c.kind.isRepoHost else { return }
+        guard !quiet, let l = links[id], let c = config(l.integration) else { return }
+        if c.kind == .skills { SkillsSync.remove(l.externalID); return }
+        guard c.kind.isRepoHost else { return }
         update(c.id) { $0.selected.remove(l.externalID) }
     }
 
@@ -399,6 +415,8 @@ final class IntegrationStore {
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .crutch:
                     try await CrutchSync.run(config: c, notes: notes, integrations: self)
+                case .skills:
+                    try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 }
                 update(id) { $0.lastSync = Date(); $0.lastError = nil }
             } catch {
@@ -449,6 +467,12 @@ final class IntegrationStore {
 
     func launch(_ noteID: UUID) {
         guard let l = links[noteID], let c = config(l.integration) else { return }
+        if c.kind == .skills {
+            #if os(macOS)
+            NSWorkspace.shared.open(URL(fileURLWithPath: l.target, isDirectory: true))
+            #endif
+            return
+        }
         if c.kind == .dev {
             #if os(macOS)
             openInVSCode(path: l.target, config: c)

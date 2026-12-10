@@ -461,7 +461,23 @@ final class NoteStore {
             resyncAttachments()
             sync?.fetch()
         }
-        if firstRun && out.isEmpty && folders.isEmpty { createWelcome() }
+        if firstRun && !hasWelcome(in: out) && out.isEmpty && folders.isEmpty {
+            if CloudSync.isEntitled { pendingWelcome = true } else { createWelcome() }
+        }
+    }
+
+    private var pendingWelcome = false
+    private static let welcomeID = UUID(uuidString: "DEAF0000-0000-4000-8000-000000000001")!
+
+    func considerWelcome() {
+        guard pendingWelcome else { return }
+        pendingWelcome = false
+        guard !hasWelcome(in: notes) else { return }
+        createWelcome()
+    }
+
+    private func hasWelcome(in notes: [Note]) -> Bool {
+        notes.contains { $0.id == Self.welcomeID || $0.title == "Welcome to Dear" }
     }
 
     private func createWelcome() {
@@ -478,7 +494,14 @@ final class NoteStore {
         - [ ] Import your Bear notes: in Bear choose File > Backup Notes, then use Import Bear Backup in Dear
         - [ ] Add the starter folders from the sidebar menu
         """
-        if let id = create(in: "", body: body) { flush(id) }
+        guard !hasWelcome(in: notes), let root = rootURL else { return }
+        let path = uniquePath(folder: "", base: "Welcome to Dear", excluding: nil)
+        let note = Note(id: Self.welcomeID, path: path, body: body, modified: Date())
+        ids[path] = note.id
+        saveIDs()
+        append(note)
+        writeNow(note, root: root)
+        flush(note.id)
     }
 
     // MARK: Derived state

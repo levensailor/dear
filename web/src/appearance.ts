@@ -2,7 +2,7 @@ import { isValidFolderIconID } from './folderIcons.ts';
 
 export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', 'heading', 'code', 'codeBackground', 'quote', 'link', 'tag'] as const;
 export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
-export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string> };
+export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[] };
 export const appearanceID = 'Dear-Appearance-v1';
 export const appearanceType = 'DearAppearance';
 export const fonts = ['System', 'Serif', 'Mono', 'Avenir Next', 'Helvetica Neue', 'Georgia', 'Palatino', 'Menlo'];
@@ -49,7 +49,31 @@ export function parseAppearance(payload: string): Appearance {
       folderIcons[folder] = icon;
     }
   }
-  return { ...value, folderIcons };
+  const integrationFolders: string[] = [];
+  if (value.integrationFolders !== undefined) {
+    if (!Array.isArray(value.integrationFolders) || value.integrationFolders.length > 100) throw new Error('Invalid integration folders');
+    for (const folder of value.integrationFolders) {
+      if (typeof folder !== 'string' || !folder.trim() || folder.length > 200 || integrationFolders.includes(folder)) throw new Error('Invalid integration folder');
+      integrationFolders.push(folder);
+    }
+  }
+  const parsed = { ...value, folderIcons };
+  if (integrationFolders.length) parsed.integrationFolders = integrationFolders;
+  else delete parsed.integrationFolders;
+  return parsed;
+}
+
+const appearanceCache = 'dear.appearance';
+
+export function readCachedAppearance(): Appearance | undefined {
+  try {
+    const raw = localStorage.getItem(appearanceCache);
+    return raw ? parseAppearance(raw) : undefined;
+  } catch { return undefined; }
+}
+
+export function cacheAppearance(value: Appearance) {
+  try { localStorage.setItem(appearanceCache, JSON.stringify(value)); } catch { /* private mode */ }
 }
 
 export function resolveTheme(appearance: Appearance, dark: boolean): Theme {

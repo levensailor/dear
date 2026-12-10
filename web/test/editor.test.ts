@@ -63,6 +63,8 @@ test('resolves and validates synced folder icons with safe fallbacks', () => {
 
   const withIcons = { ...defaults, folderIcons: { 'My Songs': 'mic', GitLab: 'git-branch' } };
   assert.deepEqual(parseAppearance(JSON.stringify(withIcons)), withIcons);
+  const withIntegrations = { ...defaults, integrationFolders: ['Skills', 'GitHub'] };
+  assert.deepEqual(parseAppearance(JSON.stringify(withIntegrations)).integrationFolders, ['Skills', 'GitHub']);
   const withoutIcons = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
   assert.deepEqual(parseAppearance(JSON.stringify(withoutIcons)).folderIcons, {});
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, folderIcons: { Bad: 'INVALID ICON!' } })));

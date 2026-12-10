@@ -41,6 +41,18 @@ final class EditorController {
     var wikiSelected = 0
     /// Mac: where the caret is, in the editor's coordinates (top-left origin), to place the suggestion list.
     var caretRect: CGRect = .zero
+    var typing = false
+    @ObservationIgnored private var typingTask: Task<Void, Never>?
+
+    func noteTyping() {
+        typing = true
+        typingTask?.cancel()
+        typingTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled else { return }
+            typing = false
+        }
+    }
 
     func setWiki(_ query: String?, suggestions: [String]) {
         if wikiQuery != query { wikiQuery = query }

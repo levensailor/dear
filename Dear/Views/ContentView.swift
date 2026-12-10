@@ -5,6 +5,7 @@ import ImageIO
 import AppKit
 #else
 import QuickLook
+import UIKit
 #endif
 
 enum SidebarItem: Hashable {
@@ -408,9 +409,32 @@ struct SidebarView: View {
     }
 }
 
-func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>) -> [Note] {
+struct TypingCaret: View {
+    var active: Bool
+    @State private var on = true
+
+    var body: some View {
+        Text(active && on ? "▌" : " ")
+            .font(.body.monospaced())
+            .foregroundStyle(.tint)
+            .accessibilityLabel(active ? "Typing" : "")
+            .onChange(of: active) { _, typing in
+                on = true
+                guard typing else { return }
+            }
+            .task(id: active) {
+                guard active else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(530))
+                    on.toggle()
+                }
+            }
+    }
+}
+
+func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
     switch item {
-    case .all: return notes.filter { !$0.isTrashed }
+    case .all: return notes.filter { note in !note.isTrashed && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
     case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }
     case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
     case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }
@@ -443,7 +467,7 @@ struct NoteListView: View {
 
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
     private func filteredItems() -> [Note] {
-        var list = filter(store.ordered, item: item, pinned: store.pinned)
+        var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: settings.excludedIntegrationFolders.union(integrations.ownedFolders))
         if !search.isEmpty {
             let q = Note.fold(search)
             list = list.filter { $0.matches(folded: q) }
@@ -618,6 +642,7 @@ struct EditorPane: View {
     @State private var controller = EditorController()
     @State private var showHistory = false
     @State private var attachError: String?
+    @State private var copied = false
     #if os(macOS)
     @AppStorage("showPreview") private var renderMarkdown = false
     #endif
@@ -670,6 +695,17 @@ struct EditorPane: View {
                     Button { integrations.launch(noteID) } label: { Label(kind.launchHelp, systemImage: "arrow.up.forward.app") }
                         .help(kind.launchHelp)
                 }
+            }
+            ToolbarItem {
+                Button { copyNote() } label: { Label(copied ? "Copied" : "Copy", systemImage: "doc.on.doc") }
+                    .help("Copy Note")
+            }
+            ToolbarItem {
+                Button { shareNote() } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    .help("Share Note")
+            }
+            ToolbarItem {
+                TypingCaret(active: controller.typing)
             }
             ToolbarItem {
                 Button { store.togglePin(noteID) } label: {
@@ -738,8 +774,29 @@ struct EditorPane: View {
     }
 
     private func changed(_ text: String) {
+        controller.noteTyping()
         store.update(noteID, body: text)
         stats.update(text)
+    }
+
+    private func copyNote() {
+        let text = store.currentBody(noteID)
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+        copied = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.4))
+            copied = false
+        }
+    }
+
+    private func shareNote() {
+        let note = store.note(noteID)
+        NoteShare.present(title: note?.title ?? "Note", body: store.currentBody(noteID))
     }
 
     /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.

@@ -78,6 +78,10 @@ export function formatModified(timestamp: number): string {
 
 export const isTrashed = (note: Note) => note.path.startsWith('_Trash/');
 
+export function isIntegrationNote(note: Note, folders: readonly string[] = []): boolean {
+  return folders.some(folder => folder && (note.folder === folder || note.folder.startsWith(`${folder}/`)));
+}
+
 export function matchesNote(note: Note, filter: string, query: string): boolean {
   if (isTrashed(note) !== (filter === 'trash')) return false;
   if (filter === 'pinned' && !note.pinned) return false;

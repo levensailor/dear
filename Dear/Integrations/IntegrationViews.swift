@@ -189,6 +189,11 @@ private struct IntegrationSetup: View {
             }
         case .github:
             EmptyView()
+        case .skills:
+            Section {
+                Label("New skills start from the skill template. On a Mac, each note is ~/.agents/skills/<name>/SKILL.md and stays in step with the note.", systemImage: "doc.text")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -218,6 +223,9 @@ private struct IntegrationSetup: View {
                 let n = try await CrutchAPI(host: host).list().count
                 return "Connected: \(n) songs"
             }
+        case .skills:
+            Label("No token. Dear uses the Skills folder in your library.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
         case .dev:
             HStack {
                 Text(folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen").foregroundStyle(folder == nil ? .secondary : .primary)
@@ -272,6 +280,8 @@ private struct IntegrationSetup: View {
         case .dev:
             c.path = folder?.path ?? ""
             c.name = folder.map { "Dev (\(($0.path as NSString).abbreviatingWithTildeInPath))" } ?? "Dev"
+        case .skills:
+            break
         }
         integrations.add(c, token: kind.usesToken ? token : nil, items: items)
         done()

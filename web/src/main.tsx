@@ -1,12 +1,16 @@
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
-import { connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type Snapshot } from './cloud.ts';
-import { colors, defaults, resolveTheme, type Appearance } from './appearance.ts';
+import { connectCloud, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, formatModified, isTrashed, matchesNote, noteExcerpt, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
+import { byRecent, conflictCopy, formatModified, isIntegrationNote, isTrashed, matchesNote, noteExcerpt, noteFromFields, titleKey, uniquePath, wikiPattern, type Note } from './library.ts';
+import { openShare, publishShare } from './share.ts';
+import { Skeleton, SkulletProvider } from 'skullet/react';
+import { TextMorph } from 'torph/react';
+import 'skullet/styles.css';
 import './style.css';
 
 const apiToken = import.meta.env.VITE_CLOUDKIT_API_TOKEN?.trim();
@@ -117,6 +121,41 @@ const AppleSignOut = memo(function AppleSignOut() {
   return <div id="apple-sign-out-button" />;
 });
 
+function SampleNotes() {
+  return <div className="list-window">{['Recent note', 'Pinned note', 'Another note'].map(title => <button className="note-row" type="button" key={title} tabIndex={-1}>
+    <strong>{title}</strong>
+    <span className="note-excerpt">Loading the rest of the library.</span>
+    <small className="note-meta"><span className="num">Today</span></small>
+  </button>)}</div>;
+}
+
+function SharePage({ token }: { token: string }) {
+  const [state, setState] = useState<'loading' | 'used' | 'expired' | 'missing' | 'ready'>('loading');
+  const [note, setNote] = useState<{ title: string; body: string } | null>(null);
+  useEffect(() => {
+    const tokenValue = apiToken;
+    if (!tokenValue) { setState('missing'); return; }
+    let stop = false;
+    void connectCloud(tokenValue, environment, containerID).then(async container => {
+      const result = await openShare(container.publicCloudDatabase, token);
+      if (stop) return;
+      if (typeof result === 'string') setState(result);
+      else { setNote(result); setState('ready'); }
+    }).catch(() => { if (!stop) setState('missing'); });
+    return () => { stop = true; };
+  }, [token]);
+  return <main className="shell">
+    <article className="document">
+      <div className="document-header"><h1>{note?.title ?? 'Shared note'}</h1></div>
+      {state === 'loading' && <p className="note-loading">Opening the shared note…</p>}
+      {state === 'used' && <p className="note-loading">This link was already used.</p>}
+      {state === 'expired' && <p className="note-loading">This link expired.</p>}
+      {state === 'missing' && <p className="note-loading">This link could not be opened.</p>}
+      {state === 'ready' && <pre className="share-body">{note?.body}</pre>}
+    </article>
+  </main>;
+}
+
 function App() {
   const [demo, setDemo] = useState(false);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -130,7 +169,7 @@ function App() {
   const toggleRendered = () => setRendered(value => { localStorage.setItem('dear.renderMarkdown', value ? '0' : '1'); return !value; });
   const toggleShortcut = useRef(toggleRendered);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [appearance, setAppearance] = useState(defaults);
+  const [appearance, setAppearance] = useState(() => readCachedAppearance() ?? defaults);
   const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   const [page, setPage] = useState<'library' | 'note'>('library');
@@ -142,6 +181,10 @@ function App() {
   const draftsRef = useRef<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [shared, setShared] = useState('Share');
+  const [typing, setTyping] = useState(false);
+  const [caretOn, setCaretOn] = useState(true);
   // Version each draft started from, so a refresh that pulls a newer copy cannot be silently overwritten.
   const draftBase = useRef<Record<string, { tag?: string; body: string }>>({});
   const saveShortcut = useRef<() => void>(() => {});
@@ -153,6 +196,8 @@ function App() {
   const filterRef = useRef('all');
   const queryRef = useRef('');
   const listRef = useRef<HTMLDivElement>(null);
+  const shareDB = useRef<PrivateDatabase | null>(null);
+  const typingTimer = useRef(0);
   const watchRows = useRef<(ids: string[]) => void>(() => {});
 
   useEffect(() => {
@@ -342,6 +387,7 @@ function App() {
             setAppearanceStatus('Appearance can sync with iCloud once configured.');
           }
           appearanceLoaded = true;
+          setConnected(true);
         })();
         try { await notesJob; }
         catch (error) {
@@ -362,7 +408,7 @@ function App() {
           }
         }
         try { await appearanceJob; }
-        catch { if (!stopped && generation === epoch) setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.'); }
+        catch { if (!stopped && generation === epoch) { setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.'); setConnected(true); } }
         finally { if (generation === epoch) { running = false; setSyncing(false); } }
       };
       refresh.current = () => { void update(); };
@@ -378,6 +424,7 @@ function App() {
         return saved;
       };
       load.current = id => fetchNote(database, id);
+      shareDB.current = container.publicCloudDatabase;
       wakeBodies.current = wake;
       // Near-real-time: an incremental zone fetch is cheap, so poll often while the tab is visible.
       interval = window.setInterval(onWake, 4_000);
@@ -386,8 +433,7 @@ function App() {
         clear();
         setDemo(false);
         session = new AbortController();
-        setConnected(true);
-        setAppearanceStatus('Checking iCloud appearance...');
+        setAppearanceStatus('Loading your appearance...');
         void pump(epoch);
         void update();
         void container.whenUserSignsOut().then(() => {
@@ -457,11 +503,12 @@ function App() {
   watchRows.current = ids => { visibleIds.current = ids; wakeBodies.current(); };
   const active = demo || connected;
   const current = library.find(note => note.id === selected);
-  const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query)).sort(byRecent), [library, filter, query]);
-  const folders = useMemo(() => [...new Set(library.filter(note => !isTrashed(note)).flatMap(({ folder }) => {
+  const integrationFolders = appearance.integrationFolders ?? [];
+  const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || !isIntegrationNote(note, integrationFolders))).sort(byRecent), [library, filter, query, integrationFolders]);
+  const folders = useMemo(() => [...new Set(library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
     const parts = folder ? folder.split('/') : [];
     return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
-  }))].sort(), [library]);
+  }))].sort(), [library, integrationFolders]);
   const tags = useMemo(() => [...new Set(library.filter(note => !isTrashed(note)).flatMap(note => note.tags.flatMap(tag => {
     const parts = tag.split('/');
     return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
@@ -491,6 +538,9 @@ function App() {
   }, [appearance, connected]);
   const editDraft = (value: string) => {
     if (!current || current.partial) return;
+    setTyping(true);
+    window.clearTimeout(typingTimer.current);
+    typingTimer.current = window.setTimeout(() => setTyping(false), 1200);
     if (!Object.hasOwn(draftsRef.current, current.id)) draftBase.current[current.id] ??= { tag: current.changeTag, body: current.body };
     const next = { ...draftsRef.current };
     if (value === draftBase.current[current.id]?.body && !flushing.current.has(current.id)) { delete next[current.id]; delete draftBase.current[current.id]; }
@@ -580,6 +630,33 @@ function App() {
     anchor.href = url; anchor.download = current.path.split('/').at(-1) || 'Note.md';
     anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
+  useEffect(() => { if (connected) cacheAppearance(appearance); }, [appearance, connected]);
+  useEffect(() => {
+    if (!typing) return;
+    const id = window.setInterval(() => setCaretOn(on => !on), 530);
+    return () => clearInterval(id);
+  }, [typing]);
+  const copyNote = async () => {
+    if (!current || current.partial) return;
+    await navigator.clipboard.writeText(body);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1400);
+  };
+  const shareNote = async () => {
+    if (!current || current.partial) return;
+    setShared('Sharing');
+    try {
+      const db = shareDB.current;
+      if (!db || demo) throw new Error('offline');
+      const url = await publishShare(db, { title: current.title, body }, location.origin);
+      await navigator.clipboard.writeText(url);
+      setShared('Link copied');
+    } catch {
+      try { await navigator.clipboard.writeText(body); setShared('Note copied'); }
+      catch { setShared('Could not share'); }
+    }
+    window.setTimeout(() => setShared('Share'), 1600);
+  };
   useEffect(() => {
     const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
     if (meta) meta.content = theme.background;
@@ -592,11 +669,11 @@ function App() {
   }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
   const counts = useMemo(() => ({
-    all: library.filter(note => matchesNote(note, 'all', '')).length,
+    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, integrationFolders)).length,
     pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
     tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
-  }), [library]);
+  }), [library, integrationFolders]);
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
     : /saved|up to date|created/i.test(status) ? 'ok' : 'idle';
@@ -628,6 +705,7 @@ function App() {
           {nav('tasks', 'To do', 'tasks', counts.tasks)}
           {nav('trash', 'Trash', 'trash', counts.trash)}
         </div>
+        {!!integrationFolders.length && <><h2>Integrations</h2><div className="nav-group">{integrationFolders.map(folderNav)}</div></>}
         {!!folders.length && <><h2>Folders</h2><div className="nav-group">{folders.map(folderNav)}</div></>}
         {!!tags.length && <><h2>Tags</h2><div className="nav-group">{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}</div></>}
       </nav>}
@@ -656,7 +734,11 @@ function App() {
         </div>
       </div>
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
-        <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} onOpen={open} watch={watchRows} scroller={listRef} />
+        <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
+          <Skeleton loading={loadingLibrary && !visible.length} label="Loading notes" id="note-list">
+            {loadingLibrary && !visible.length ? <SampleNotes /> : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} onOpen={open} watch={watchRows} scroller={listRef} />}
+          </Skeleton>
+        </SkulletProvider>
         {!visible.length && <div className="empty">
           <p>{loadingLibrary ? 'Loading notes…' : 'No matching notes.'}</p>
           {query && !loadingLibrary && <button type="button" className="btn-subtle" onClick={() => setQuery('')}>Clear search</button>}
@@ -703,6 +785,13 @@ function App() {
               </span>
               <div className="doc-actions">
                 {!demo && <small className="save-pill" aria-live="polite">{current.partial ? 'Loading…' : saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
+                <span className="typing-caret" aria-hidden="true"><TextMorph>{typing && caretOn ? '▌' : ''}</TextMorph></span>
+                <button type="button" className="btn-ghost" title="Copy note" onClick={() => void copyNote()} disabled={!!current.partial}>
+                  <TextMorph>{copied ? 'Copied' : 'Copy'}</TextMorph>
+                </button>
+                <button type="button" className="btn-ghost" title="Share a one-time link" onClick={() => void shareNote()} disabled={!!current.partial}>
+                  <TextMorph>{shared}</TextMorph>
+                </button>
                 <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
                   <LibraryIcon name="render" className="ui-icon" />Render Markdown
                 </button>
@@ -759,4 +848,5 @@ function App() {
   </div>;
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+const shareToken = new URLSearchParams(location.search).get('share');
+createRoot(document.getElementById('root')!).render(shareToken ? <SharePage token={shareToken} /> : <App />);

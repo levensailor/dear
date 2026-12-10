@@ -119,6 +119,11 @@ final class AppSettings {
     var lineSpacing: Double { didSet { persist() } }
     /// Canonical Lucide icon IDs keyed by folder path (synced across macOS, iOS, and Web via `DearAppearance`).
     var folderIcons: [String: String] { didSet { persist() } }
+    var localIntegrationFolders: [String] = []
+    var syncedIntegrationFolders: [String] = []
+    var retiredIntegrationFolders: Set<String> = UserDefaults.standard.stringArray(forKey: "retiredIntegrationFolders").map(Set.init) ?? [] {
+        didSet { UserDefaults.standard.set(Array(retiredIntegrationFolders), forKey: "retiredIntegrationFolders") }
+    }
 
     // Note lists and organization (this device only).
     var sortDirection: SortDirection { didSet { UserDefaults.standard.set(sortDirection.rawValue, forKey: "sortDirection") } }
@@ -194,7 +199,7 @@ final class AppSettings {
     }
 
     var editorAppearance: EditorAppearance {
-        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons)
+        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders)
     }
 
     func applyEditorAppearance(_ value: EditorAppearance) {
@@ -211,8 +216,26 @@ final class AppSettings {
         fontSize = value.fontSize
         lineSpacing = value.lineSpacing
         folderIcons = value.folderIcons
+        syncedIntegrationFolders = value.integrationFolders
         applyingRemote = false
         persist()
+    }
+
+    var publishedIntegrationFolders: [String] {
+        Array(Set(syncedIntegrationFolders).union(localIntegrationFolders).subtracting(retiredIntegrationFolders)).sorted()
+    }
+
+    var excludedIntegrationFolders: Set<String> { Set(publishedIntegrationFolders) }
+
+    func setLocalIntegrationFolders(_ folders: [String]) {
+        let next = folders.filter { !$0.isEmpty }.sorted()
+        if next != localIntegrationFolders { localIntegrationFolders = next }
+    }
+
+    func retireIntegrationFolder(_ folder: String) {
+        guard !folder.isEmpty else { return }
+        retiredIntegrationFolders.insert(folder)
+        localIntegrationFolders.removeAll { $0 == folder }
     }
 
     func icon(for folder: String) -> String {

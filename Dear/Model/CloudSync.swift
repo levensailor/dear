@@ -145,13 +145,16 @@ final class CloudSync: CKSyncEngineDelegate {
             defer { fetchTask = nil }
             do {
                 try await engine.fetchChanges()
+                store?.considerWelcome()
                 #if os(iOS)
                 try Task.checkCancellation()
                 if !p.restoredHistoricalNotes { try await restoreHistoricalNotes() }
                 #endif
             } catch let error as CKError {
                 switch error.code {
-                case .zoneNotFound, .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .requestRateLimited, .notAuthenticated:
+                case .zoneNotFound:
+                    store?.considerWelcome()
+                case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .requestRateLimited, .notAuthenticated:
                     break // Startup or a transient failure; the next fetch retries.
                 default: report(error)
                 }

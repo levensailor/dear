@@ -8,18 +8,20 @@ struct EditorAppearance: Codable, Equatable {
     var fontSize: Double
     var lineSpacing: Double
     var folderIcons: [String: String] = [:]
+    var integrationFolders: [String] = []
 
     enum CodingKeys: String, CodingKey {
-        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons
+        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons, integrationFolders
     }
 
-    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:]) {
+    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:], integrationFolders: [String] = []) {
         self.themeID = themeID
         self.customThemes = customThemes
         self.fontName = fontName
         self.fontSize = fontSize
         self.lineSpacing = lineSpacing
         self.folderIcons = folderIcons
+        self.integrationFolders = integrationFolders
     }
 
     init(from decoder: Decoder) throws {
@@ -30,11 +32,13 @@ struct EditorAppearance: Codable, Equatable {
         fontSize = try c.decode(Double.self, forKey: .fontSize)
         lineSpacing = try c.decode(Double.self, forKey: .lineSpacing)
         folderIcons = try c.decodeIfPresent([String: String].self, forKey: .folderIcons) ?? [:]
+        integrationFolders = try c.decodeIfPresent([String].self, forKey: .integrationFolders) ?? []
     }
 
     var isValid: Bool {
         guard AppSettings.fontChoices.contains(fontName), (11...28).contains(fontSize), (0...14).contains(lineSpacing),
-              customThemes.count <= 100, folderIcons.count <= 500 else { return false }
+              customThemes.count <= 100, folderIcons.count <= 500, integrationFolders.count <= 100,
+              integrationFolders.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf16.count <= 200 }) else { return false }
         for (folder, icon) in folderIcons {
             guard !folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, folder.utf16.count <= 200,
                   FolderIcons.isValidID(icon) else { return false }

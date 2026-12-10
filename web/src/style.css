@@ -505,6 +505,29 @@ kbd {
   color: var(--muted);
 }
 
+.share-body {
+  white-space: pre-wrap;
+  font: inherit;
+  margin: 1.5rem 0 3rem;
+}
+
+.typing-caret {
+  display: inline-block;
+  min-width: 0.6em;
+  color: var(--accent);
+  font-family: ui-monospace, monospace;
+}
+
+textarea:focus, .rendered-editor:focus {
+  caret-color: var(--accent);
+  animation: dear-caret 1.05s steps(1) infinite;
+}
+
+@keyframes dear-caret {
+  0%, 45% { caret-color: var(--accent); }
+  50%, 100% { caret-color: transparent; }
+}
+
 /* Pane 3: Main writing surface */
 main {
   min-width: 0;

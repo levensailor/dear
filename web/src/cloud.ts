@@ -21,6 +21,7 @@ export type PrivateDatabase = Database & {
 type Identity = { userRecordName?: string };
 type Container = {
   privateCloudDatabase: PrivateDatabase;
+  publicCloudDatabase: PrivateDatabase;
   setUpAuth(): Promise<Identity | null>;
   whenUserSignsIn(): Promise<Identity>;
   whenUserSignsOut(): Promise<unknown>;
