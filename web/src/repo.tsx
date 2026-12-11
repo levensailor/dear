@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Note, RepoStamp } from './library.ts';
-import { repoFromNote } from './library.ts';
+import { joinRepoPath, repoFromNote, repoRawURL } from './library.ts';
 
 export type RepoMeta = {
   description: string;
@@ -128,6 +128,7 @@ type RepoFile = { name: string; path: string; directory: boolean; url: string };
 type RepoPage = {
   homepage: string;
   htmlURL: string;
+  branch: string;
   branches: number;
   tags: number;
   releaseName: string;
@@ -137,6 +138,25 @@ type RepoPage = {
   files: RepoFile[];
   missing: boolean;
 };
+
+type RepoDoc = {
+  path: string;
+  name: string;
+  kind: 'markdown' | 'text' | 'image' | 'binary' | 'empty';
+  text: string;
+  imageURL: string;
+  loading: boolean;
+  error: string;
+};
+
+const markdownName = (name: string) => /\.(md|markdown|mdown|mkd)$/i.test(name);
+const imageName = (name: string) => /\.(png|jpe?g|gif|webp|bmp|ico)$/i.test(name);
+
+function fileKind(name: string): RepoDoc['kind'] {
+  if (markdownName(name)) return 'markdown';
+  if (imageName(name)) return 'image';
+  return 'text';
+}
 
 function parseFiles(value: unknown): RepoFile[] {
   if (!Array.isArray(value)) return [];
@@ -159,8 +179,12 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
   const [page, setPage] = useState<RepoPage | null>(null);
   const [path, setPath] = useState('');
   const [files, setFiles] = useState<RepoFile[] | null>(null);
+  const [doc, setDoc] = useState<RepoDoc | null>(null);
   const [error, setError] = useState('');
-  useEffect(() => { setPath(''); }, [stamp.fullName]);
+  const docRef = useRef(doc);
+  const ticket = useRef(0);
+  docRef.current = doc;
+  useEffect(() => { setPath(''); setDoc(null); setFiles(null); }, [stamp.fullName]);
   useEffect(() => {
     if (!stamp.fullName) return;
     let stop = false;
@@ -177,21 +201,34 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
           fetch(`${root}/readme`, { headers: { Accept: 'application/vnd.github.raw' } }),
         ]);
         if (stop) return;
-        if (repo.status === 404) { setPage({ homepage: '', htmlURL: stamp.url, branches: 0, tags: 0, releaseName: '', releaseDate: '', releaseURL: '', readme: '', files: [], missing: true }); return; }
+        if (repo.status === 404) { setPage({ homepage: '', htmlURL: stamp.url, branch: 'HEAD', branches: 0, tags: 0, releaseName: '', releaseDate: '', releaseURL: '', readme: '', files: [], missing: true }); return; }
         const meta = parseMeta(repo.value);
+        const repoRow = repo.value && typeof repo.value === 'object' ? repo.value as Record<string, unknown> : null;
+        const branch = typeof repoRow?.default_branch === 'string' && repoRow.default_branch ? repoRow.default_branch : 'HEAD';
         const releaseRow = release.ok && release.value && typeof release.value === 'object' ? release.value as Record<string, unknown> : null;
         const named = typeof releaseRow?.name === 'string' ? releaseRow.name.trim() : '';
+        const readmeText = readme.ok ? await readme.text() : '';
         setPage({
           homepage: meta?.homepage || stamp.homepage || '',
           htmlURL: meta?.htmlURL || stamp.url,
+          branch,
           branches: Array.isArray(branches.value) ? branches.value.length : 0,
           tags: Array.isArray(tags.value) ? tags.value.length : 0,
           releaseName: named || (typeof releaseRow?.tag_name === 'string' ? releaseRow.tag_name : ''),
           releaseDate: typeof releaseRow?.published_at === 'string' ? releaseRow.published_at : '',
           releaseURL: typeof releaseRow?.html_url === 'string' ? releaseRow.html_url : '',
-          readme: readme.ok ? await readme.text() : '',
+          readme: readmeText,
           files: [],
           missing: false,
+        });
+        if (!stop) setDoc(current => current?.path ? current : {
+          path: readmeText ? 'README.md' : '',
+          name: readmeText ? 'README.md' : '',
+          kind: readmeText ? 'markdown' : 'empty',
+          text: readmeText,
+          imageURL: '',
+          loading: false,
+          error: '',
         });
       } catch {
         if (!stop) setError('GitHub did not respond.');
@@ -208,12 +245,66 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
       .catch(() => { if (!stop) setFiles([]); });
     return () => { stop = true; };
   }, [stamp.fullName, path, page?.missing]);
+  useEffect(() => {
+    if (path || !files || !page?.readme) return;
+    const readme = files.find(file => !file.directory && /^readme(\.|$)/i.test(file.name));
+    if (!readme) return;
+    setDoc(current => {
+      if (!current || current.path !== 'README.md' || current.text !== page.readme) return current;
+      if (current.path === readme.path && current.name === readme.name) return current;
+      return { ...current, path: readme.path, name: readme.name };
+    });
+  }, [files, path, page?.readme]);
+
+  function remember(next: RepoDoc) {
+    const previous = docRef.current;
+    if (previous?.imageURL) URL.revokeObjectURL(previous.imageURL);
+    docRef.current = next;
+    setDoc(next);
+  }
+
+  function openPath(filePath: string) {
+    const clean = filePath.replace(/\/$/, '');
+    if (!clean || filePath.endsWith('/')) { setPath(clean); return; }
+    const name = clean.split('/').pop() || clean;
+    const parent = clean.split('/').slice(0, -1).join('/');
+    if (parent !== path) setPath(parent);
+    if (page?.readme && doc?.text === page.readme && clean === doc.path) return;
+    void loadFile(clean, name);
+  }
+
+  async function loadFile(filePath: string, name: string) {
+    const mine = ++ticket.current;
+    remember({ path: filePath, name, kind: fileKind(name), text: '', imageURL: '', loading: true, error: '' });
+    const suffix = filePath.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    try {
+      const response = await fetch(`https://api.github.com/repos/${stamp.fullName}/contents/${suffix}`, { headers: { Accept: 'application/vnd.github.raw' } });
+      if (ticket.current !== mine) return;
+      if (!response.ok) { remember({ path: filePath, name, kind: 'empty', text: '', imageURL: '', loading: false, error: 'That file isn\'t available.' }); return; }
+      const type = response.headers.get('content-type') ?? '';
+      if (type.includes('json')) { setPath(filePath); remember(docRef.current?.path === filePath ? { ...docRef.current, loading: false, kind: 'empty', error: 'Choose a file.' } : docRef.current ?? { path: '', name: '', kind: 'empty', text: '', imageURL: '', loading: false, error: 'Choose a file.' }); return; }
+      if (imageName(name)) {
+        const blob = await response.blob();
+        if (ticket.current !== mine) return;
+        remember({ path: filePath, name, kind: 'image', text: '', imageURL: URL.createObjectURL(blob), loading: false, error: '' });
+        return;
+      }
+      const text = await response.text();
+      if (ticket.current !== mine) return;
+      if (text.includes('\0') || text.length > 1_000_000) { remember({ path: filePath, name, kind: 'binary', text: '', imageURL: '', loading: false, error: '' }); return; }
+      remember({ path: filePath, name, kind: fileKind(name), text, imageURL: '', loading: false, error: '' });
+    } catch {
+      if (ticket.current === mine) remember({ path: filePath, name, kind: 'empty', text: '', imageURL: '', loading: false, error: 'GitHub did not respond.' });
+    }
+  }
+
   if (!stamp.fullName) return <p className="note-loading">This repository has no GitHub link yet.</p>;
   if (error) return <p className="note-loading">{error}</p>;
   if (!page) return <p className="note-loading">Opening repository…</p>;
   if (page.missing) return <p className="note-loading">This repository is not public, so its files stay on the Mac that has the GitHub token.</p>;
   const site = page.homepage || page.htmlURL;
   const siteLabel = site.replace(/^https?:\/\//, '').replace(/\/$/, '');
+  const directory = doc?.path ? doc.path.split('/').slice(0, -1).join('/') : '';
   return <div className="repo-browser">
     <div className="repo-browser-bar">
       {site && <a href={site.includes('://') ? site : `https://${site}`}>{siteLabel}</a>}
@@ -221,13 +312,36 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
       <span>{page.tags} {page.tags === 1 ? 'Tag' : 'Tags'}</span>
       {page.releaseName && <a className="repo-release" href={page.releaseURL || undefined}>{page.releaseName} <em>Latest</em> {page.releaseDate && <time>{ago(page.releaseDate)}</time>}</a>}
     </div>
-    {page.readme && <div className="repo-readme"><Markdown remarkPlugins={[remarkGfm]}>{page.readme}</Markdown></div>}
-    {path && <p className="repo-crumb"><button type="button" onClick={() => setPath('')}>Root</button>{path.split('/').map((part, index, all) => <button type="button" key={part} onClick={() => setPath(all.slice(0, index + 1).join('/'))}>/ {part}</button>)}</p>}
-    <div className="repo-files">{(files ?? []).map(file => file.directory
-      ? <button type="button" key={file.path} onClick={() => setPath(file.path)}><FolderGlyph />{file.name}</button>
-      : <a key={file.path} href={file.url} target="_blank" rel="noreferrer"><FileGlyph />{file.name}</a>)}
+    <div className="repo-editor" aria-label={doc?.name || 'Repository file'}>
+      {doc?.name && <p className="repo-doc-name">{doc.name}</p>}
+      {doc?.loading ? <p className="note-loading">Opening {doc.name}…</p>
+        : doc?.error ? <p className="note-loading">{doc.error}</p>
+        : doc?.kind === 'markdown' ? <RepoMarkdown text={doc.text} directory={directory} fullName={stamp.fullName} branch={page.branch} onOpen={openPath} />
+        : doc?.kind === 'image' && doc.imageURL ? <img className="repo-preview" alt={doc.name} src={doc.imageURL} />
+        : doc?.kind === 'text' ? <pre className="repo-source">{doc.text}</pre>
+        : doc?.kind === 'binary' ? <p className="note-loading">This file can't be shown here. <a href={`https://github.com/${stamp.fullName}/blob/${page.branch}/${doc.path}`}>Open on GitHub</a></p>
+        : <p className="note-loading">Choose a file.</p>}
+    </div>
+    <div className="repo-folder">
+      {path && <p className="repo-crumb"><button type="button" onClick={() => setPath('')}>Root</button>{path.split('/').map((part, index, all) => <button type="button" key={`${index}-${part}`} onClick={() => setPath(all.slice(0, index + 1).join('/'))}>/ {part}</button>)}</p>}
+      <div className="repo-files">{(files ?? []).map(file => <button type="button" key={file.path} aria-current={!file.directory && doc?.path === file.path ? 'true' : undefined} onClick={() => file.directory ? setPath(file.path) : openPath(file.path)}>{file.directory ? <FolderGlyph /> : <FileGlyph />}{file.name}</button>)}</div>
     </div>
   </div>;
+}
+
+function RepoMarkdown({ text, directory, fullName, branch, onOpen }: { text: string; directory: string; fullName: string; branch: string; onOpen: (path: string) => void }) {
+  return <div className="markdown-body repo-doc"><Markdown remarkPlugins={[remarkGfm]} components={{
+    img: ({ src, alt }) => {
+      const local = src ? joinRepoPath(directory, src) : null;
+      const url = local ? repoRawURL(fullName, branch, local) : src;
+      return url ? <img src={url} alt={alt ?? ''} /> : null;
+    },
+    a: ({ href, children }) => {
+      const local = href ? joinRepoPath(directory, href) : null;
+      if (local) return <button type="button" onClick={() => onOpen(local)}>{children}</button>;
+      return <a href={href} target="_blank" rel="noreferrer">{children}</a>;
+    },
+  }}>{text}</Markdown></div>;
 }
 
 function ago(iso: string) {

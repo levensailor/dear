@@ -1,6 +1,10 @@
 import SwiftUI
+import WebKit
 #if canImport(AppKit)
 import AppKit
+#endif
+#if canImport(UIKit)
+import UIKit
 #endif
 
 struct RepoCard<MenuContent: View>: View {
@@ -102,32 +106,79 @@ struct RepoDetailView: View {
     @State private var entriesError: String?
     @State private var loadingOverview = true
     @State private var loadingEntries = true
+    @State private var shownPath = ""
+    @State private var shownName = ""
+    @State private var shownText = ""
+    @State private var shownImage: Data?
+    @State private var shownKind: RepoFileKind = .empty
+    @State private var shownMessage = "Choose a file."
+    @State private var loadingFile = false
+    @State private var fileToken = 0
+
+    private enum RepoFileKind { case empty, markdown, text, image, binary }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+        GeometryReader { geo in
+            let folderHeight = min(300, max(150, geo.size.height * 0.36))
+            VStack(spacing: 0) {
                 if loadingOverview && overview == nil {
                     ProgressView("Opening repository…")
-                        .frame(maxWidth: .infinity, alignment: .center)
-                        .padding(.top, 48)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 } else if let overviewError, overview == nil {
-                    Text(overviewError).foregroundStyle(theme.secondaryColor).padding(.top, 32)
+                    Text(overviewError).foregroundStyle(theme.secondaryColor).padding(32)
                 } else if let overview {
                     header(overview)
-                    if !overview.readme.isEmpty {
-                        readme(overview.readme)
-                    }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+                        .padding(.bottom, 8)
+                    editor
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     files
+                        .frame(height: folderHeight)
                 }
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
         .background(theme.backgroundColor)
         .task(id: noteID) { await loadOverview() }
         .task(id: path) { await loadEntries() }
         .onAppear { store.editorNoteID = noteID }
         .onDisappear { if store.editorNoteID == noteID { store.editorNoteID = nil } }
+    }
+
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !shownName.isEmpty {
+                Text(shownName)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .foregroundStyle(theme.secondaryColor)
+                    .lineLimit(1)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 6)
+            }
+            ZStack {
+                if loadingFile {
+                    ProgressView("Opening \(shownName)…")
+                } else if shownKind == .image, let shownImage, let image = fileImage(shownImage) {
+                    ScrollView {
+                        image.resizable().scaledToFit().padding(20).frame(maxWidth: .infinity)
+                    }
+                } else if let html = shownHTML {
+                    RepoHTMLView(html: html, background: theme.background, onNavigate: followLink)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(shownMessage).foregroundStyle(theme.secondaryColor)
+                        if shownKind == .binary, let url = githubBlobURL {
+                            Button("Open on GitHub") { openURL(url) }.buttonStyle(.plain)
+                                .foregroundStyle(theme.isDark ? Color(hex: "58A6FF") : Color(hex: "0969DA"))
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
     }
 
     private func header(_ overview: RepoOverview) -> some View {
@@ -169,18 +220,94 @@ struct RepoDetailView: View {
         }
     }
 
-    private func readme(_ markdown: String) -> some View {
-        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .full, failurePolicy: .returnPartiallyParsedIfPossible)
-        let text = (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
-        return Text(text)
-            .font(.system(size: settings.fontSize))
-            .lineSpacing(settings.lineSpacing / 2)
-            .foregroundStyle(theme.textColor)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
+    private var shownHTML: String? {
+        guard !loadingFile else { return nil }
+        let fragment: String
+        switch shownKind {
+        case .markdown:
+            let directory = (shownPath as NSString).deletingLastPathComponent
+            let folder = directory == "." ? "" : directory
+            let rewritten = RepoSources.rewriteRepoMarkdown(shownText, directory: folder, fullName: overview?.fullName ?? "", branch: overview?.defaultBranch ?? "HEAD")
+            fragment = inflateImages(MarkdownHTML.fragment(rewritten))
+        case .text:
+            fragment = MarkdownHTML.fragment(fenced(shownText))
+        default:
+            return nil
+        }
+        return page(fragment)
+    }
+
+    private func inflateImages(_ html: String) -> String {
+        html.replacingOccurrences(of: #"<a href="([^"]+)" class="remote-image"[^>]*>(.*?)</a>"#, with: #"<img src="$1" alt="$2">"#, options: .regularExpression)
+    }
+
+    private func fenced(_ text: String) -> String {
+        var longest = 0, count = 0
+        for character in text {
+            if character == "`" { count += 1; longest = max(longest, count) }
+            else { count = 0 }
+        }
+        let fence = String(repeating: "`", count: max(3, longest + 1))
+        return "\(fence)\n\(text)\n\(fence)\n"
+    }
+
+    private func page(_ fragment: String) -> String {
+        let family: String
+        switch settings.fontName {
+        case "System", "": family = "-apple-system, system-ui, sans-serif"
+        case "Mono": family = "ui-monospace, Menlo, monospace"
+        case "Serif": family = "ui-serif, Georgia, serif"
+        default:
+            let cleaned = settings.fontName.filter { !"\'\"\\;{}<>".contains($0) }
+            family = cleaned.isEmpty ? "-apple-system, system-ui, sans-serif" : "'\(cleaned)', -apple-system, system-ui, sans-serif"
+        }
+        let size = Int(settings.fontSize)
+        let spacing = Int(settings.lineSpacing)
+        return """
+        <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'">
+        <style>
+        html, body { margin: 0; background: \(css(theme.background, "#F4F4F0")); color: \(css(theme.text, "#111111")); }
+        body { padding: 4px 20px 40px; font-family: \(family); font-size: \(size)px; line-height: calc(1.35em + \(spacing)px); -webkit-font-smoothing: antialiased; }
+        h1, h2, h3, h4, h5, h6 { color: \(css(theme.heading, "#111111")); line-height: 1.15; letter-spacing: -0.03em; margin: 1.1em 0 .45em; }
+        body > :first-child { margin-top: 0; }
+        h1 { font-size: 2em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; }
+        p, ul, ol, pre, table, blockquote { margin: 0 0 .9em; }
+        a { color: \(css(theme.link, "#9E0E0E")); }
+        code { font-family: ui-monospace, Menlo, monospace; font-size: .92em; background: \(css(theme.codeBackground, "#E4E2DC")); padding: .1em .3em; }
+        pre { background: \(css(theme.codeBackground, "#E4E2DC")); padding: 12px 14px; overflow-x: auto; line-height: 1.45; }
+        pre code { padding: 0; background: none; }
+        blockquote { padding: 0 1em; border-left: 3px solid \(css(theme.accent, "#E61919")); color: \(css(theme.quote, "#3A3935")); }
+        img { max-width: 100%; }
+        table { border-collapse: collapse; }
+        th, td { border: 1px solid \(css(theme.secondary, "#4A4844")); padding: 4px 10px; vertical-align: top; }
+        ul, ol { padding-left: 1.6em; }
+        </style></head><body>\(fragment)</body></html>
+        """
+    }
+
+    private func css(_ hex: String, _ fallback: String) -> String {
+        hex.range(of: "^#[0-9A-Fa-f]{3,8}$", options: .regularExpression) != nil ? hex : fallback
+    }
+
+    private func fileImage(_ data: Data) -> Image? {
+        #if os(macOS)
+        guard let image = NSImage(data: data) else { return nil }
+        return Image(nsImage: image)
+        #else
+        guard let image = UIImage(data: data) else { return nil }
+        return Image(uiImage: image)
+        #endif
+    }
+
+    private var githubBlobURL: URL? {
+        guard let overview, !shownPath.isEmpty else { return nil }
+        let segments = [overview.fullName, "blob", overview.defaultBranch, shownPath].joined(separator: "/")
+        return URL(string: "https://github.com/\(segments.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? segments)")
     }
 
     private var files: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 12) {
             if !path.isEmpty {
                 HStack(spacing: 6) {
@@ -212,24 +339,102 @@ struct RepoDetailView: View {
                                     .multilineTextAlignment(.center)
                             }
                             .frame(maxWidth: .infinity)
+                            .padding(4)
+                            .background(entry.path == shownPath ? theme.accentColor.opacity(0.14) : Color.clear)
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(entry.path == shownPath ? .isSelected : [])
                     }
                 }
             }
         }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .overlay(alignment: .top) { Rectangle().fill(theme.secondaryColor.opacity(0.35)).frame(height: 1) }
     }
 
     private func open(_ entry: RepoEntry) {
         if entry.isDirectory { path = entry.path; return }
-        if let url = URL(string: entry.htmlURL) { openURL(url) }
+        openFile(entry.path, name: entry.name)
+    }
+
+    private func followLink(_ url: URL) {
+        if url.host == "repo-file.dear" {
+            let raw = String(url.path.dropFirst())
+            let file = raw.removingPercentEncoding ?? raw
+            if !file.isEmpty { openFile(file, name: (file as NSString).lastPathComponent) }
+            return
+        }
+        if let scheme = url.scheme?.lowercased(), ["http", "https", "mailto"].contains(scheme) { openURL(url) }
+    }
+
+    private func openFile(_ filePath: String, name: String) {
+        shownPath = filePath
+        shownName = name
+        shownImage = nil
+        let parent = (filePath as NSString).deletingLastPathComponent
+        let folder = parent == "." ? "" : parent
+        if folder != path { path = folder }
+        fileToken += 1
+        let token = fileToken
+        loadingFile = true
+        Task {
+            do {
+                let blob = try await integrations.githubFile(for: noteID, path: filePath)
+                guard token == fileToken else { return }
+                apply(blob, name: name)
+            } catch {
+                guard token == fileToken else { return }
+                shownKind = .empty
+                shownText = ""
+                shownMessage = error.localizedDescription
+                loadingFile = false
+            }
+        }
+    }
+
+    private func apply(_ blob: RepoBlob, name: String) {
+        loadingFile = false
+        if let image = blob.image {
+            shownImage = image
+            shownText = ""
+            shownKind = .image
+            return
+        }
+        guard let text = blob.text else {
+            shownKind = .binary
+            shownText = ""
+            shownMessage = "This file can't be shown here."
+            return
+        }
+        shownText = text
+        shownImage = nil
+        let ext = (name as NSString).pathExtension.lowercased()
+        shownKind = ["md", "markdown", "mdown", "mkd"].contains(ext) ? .markdown : .text
     }
 
     private func loadOverview() async {
         loadingOverview = true
         overviewError = nil
+        path = ""
+        shownPath = ""
+        shownName = ""
+        shownText = ""
+        shownImage = nil
+        shownKind = .empty
+        fileToken += 1
         do {
-            overview = try await integrations.githubOverview(for: noteID)
+            let loaded = try await integrations.githubOverview(for: noteID)
+            overview = loaded
+            if !loaded.readme.isEmpty {
+                shownText = loaded.readme
+                shownKind = .markdown
+                shownName = "README"
+            } else {
+                shownMessage = "Choose a file."
+            }
         } catch {
             overviewError = error.localizedDescription
         }
@@ -240,7 +445,12 @@ struct RepoDetailView: View {
         loadingEntries = true
         entriesError = nil
         do {
-            entries = try await integrations.githubEntries(for: noteID, path: path)
+            let loaded = try await integrations.githubEntries(for: noteID, path: path)
+            entries = loaded
+            if path.isEmpty, shownPath.isEmpty, let readme = loaded.first(where: { !$0.isDirectory && $0.name.range(of: #"^readme(\.|$)"#, options: [.regularExpression, .caseInsensitive]) != nil }) {
+                shownPath = readme.path
+                shownName = readme.name
+            }
         } catch {
             entriesError = error.localizedDescription
         }
@@ -279,5 +489,99 @@ struct RepoFileIcon: View {
             .foregroundStyle(entry.isDirectory ? Color(hex: "4A90E2") : Color.secondary)
             .frame(width: 64, height: 64)
         #endif
+    }
+}
+
+/// Read-only rendered file. Markdown links inside the repository open in this editor; other links leave the app.
+private struct RepoHTMLView: View {
+    var html: String
+    var background: String
+    var onNavigate: (URL) -> Void
+
+    var body: some View {
+        #if os(macOS)
+        RepoWebView(html: html, background: background, onNavigate: onNavigate)
+        #else
+        RepoWebView(html: html, background: background, onNavigate: onNavigate)
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct RepoWebView: NSViewRepresentable {
+    var html: String
+    var background: String
+    var onNavigate: (URL) -> Void
+
+    func makeCoordinator() -> RepoWebCoordinator { RepoWebCoordinator() }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let view = makeWebView(context.coordinator)
+        context.coordinator.html = html
+        context.coordinator.onNavigate = onNavigate
+        view.loadHTMLString(html, baseURL: nil)
+        return view
+    }
+
+    func updateNSView(_ view: WKWebView, context: Context) {
+        context.coordinator.onNavigate = onNavigate
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        guard context.coordinator.html != html else { return }
+        context.coordinator.html = html
+        view.loadHTMLString(html, baseURL: nil)
+    }
+
+    private func makeWebView(_ coordinator: RepoWebCoordinator) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = coordinator
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        return view
+    }
+}
+#else
+private struct RepoWebView: UIViewRepresentable {
+    var html: String
+    var background: String
+    var onNavigate: (URL) -> Void
+
+    func makeCoordinator() -> RepoWebCoordinator { RepoWebCoordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView(frame: .zero, configuration: {
+            let config = WKWebViewConfiguration()
+            config.defaultWebpagePreferences.allowsContentJavaScript = false
+            return config
+        }())
+        view.navigationDelegate = context.coordinator
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        context.coordinator.html = html
+        context.coordinator.onNavigate = onNavigate
+        view.loadHTMLString(html, baseURL: nil)
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        context.coordinator.onNavigate = onNavigate
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        guard context.coordinator.html != html else { return }
+        context.coordinator.html = html
+        view.loadHTMLString(html, baseURL: nil)
+    }
+}
+#endif
+
+private final class RepoWebCoordinator: NSObject, WKNavigationDelegate {
+    var html = ""
+    var onNavigate: (URL) -> Void = { _ in }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated, let url = action.request.url {
+            decisionHandler(.cancel)
+            onNavigate(url)
+            return
+        }
+        decisionHandler(action.navigationType == .other ? .allow : .cancel)
     }
 }

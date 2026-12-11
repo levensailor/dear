@@ -453,6 +453,11 @@ final class IntegrationStore {
         return try await RepoSources.githubContents(token: token, fullName: fullName, path: path)
     }
 
+    func githubFile(for noteID: UUID, path: String) async throws -> RepoBlob {
+        let (token, fullName) = try githubIdentity(noteID)
+        return try await RepoSources.githubFile(token: token, fullName: fullName, path: path)
+    }
+
     private func githubIdentity(_ noteID: UUID) throws -> (String, String) {
         guard let link = links[noteID], let c = config(link.integration), c.kind == .github else {
             throw IntegrationError("This note is not a GitHub repository.")

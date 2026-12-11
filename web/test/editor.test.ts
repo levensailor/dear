@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { defaultSkillIcon, githubRoots, isGithubFolder, isSkillsFolder, noteExcerpt, noteFromFields, repoFromNote, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
+import { defaultSkillIcon, githubRoots, isGithubFolder, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
@@ -58,6 +58,11 @@ test('a skill name becomes the folder, the name key, and the tile label', () => 
   assert.equal(repo.stars, 96);
   assert.equal(repo.visibility, 'public');
   assert.equal(noteFromFields('R', 'GitHub/ciscoaxl.md', '# ciscoaxl\n\n<https://github.com/org/ciscoaxl>\n\n> A library\n', 1, false).title, 'ciscoaxl');
+  assert.equal(joinRepoPath('docs', '../img.png'), 'img.png');
+  assert.equal(joinRepoPath('docs', './a/b.md'), 'docs/a/b.md');
+  assert.equal(joinRepoPath('', 'https://dearnotes.app'), null);
+  assert.equal(joinRepoPath('', '<docs/a.md>'), 'docs/a.md');
+  assert.equal(repoRawURL('levensailor/ciscoaxl', 'main', 'docs/a b.md'), 'https://raw.githubusercontent.com/levensailor/ciscoaxl/main/docs/a%20b.md');
   assert.equal(uniquePath([], 'Skills', 'research_and_analysis'), 'Skills/research_and_analysis.md');
   assert.equal(defaultSkillIcon, 'file-text');
   const named = skillScaffold('research_and_analysis', 'research_and_analysis');

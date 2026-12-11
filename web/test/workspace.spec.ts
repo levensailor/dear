@@ -388,11 +388,20 @@ test('a GitHub folder lists repository cards', async ({ page }) => {
   await page.route('https://api.github.com/**', route => {
     const url = route.request().url();
     if (url.endsWith('/readme')) return route.fulfill({ body: '# ciscoaxl\n\nPython SDK for Cisco CUCM AXL API\n' });
-    if (url.includes('/contents')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'README.md', path: 'README.md', type: 'file', html_url: 'https://github.com/levensailor/ciscoaxl/blob/main/README.md' }]) });
+    if (url.includes('/contents')) {
+      const raw = (route.request().headers().accept ?? '').includes('github.raw');
+      if (raw && url.includes('/docs/guide.md')) return route.fulfill({ body: '# Guide\n\nHello from the folder.\n' });
+      if (url.includes('/contents/docs')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'guide.md', path: 'docs/guide.md', type: 'file', html_url: 'https://github.com/levensailor/ciscoaxl/blob/main/docs/guide.md' }]) });
+      if (raw) return route.fulfill({ body: '# ciscoaxl\n\nPython SDK for Cisco CUCM AXL API\n' });
+      return route.fulfill({ contentType: 'application/json', body: JSON.stringify([
+        { name: 'README.md', path: 'README.md', type: 'file', html_url: 'https://github.com/levensailor/ciscoaxl/blob/main/README.md' },
+        { name: 'docs', path: 'docs', type: 'dir', html_url: 'https://github.com/levensailor/ciscoaxl/tree/main/docs' },
+      ]) });
+    }
     if (url.includes('/branches')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'main' }]) });
     if (url.includes('/tags')) return route.fulfill({ contentType: 'application/json', body: '[]' });
     if (url.includes('/releases/latest')) return route.fulfill({ status: 404, body: '' });
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ full_name: 'levensailor/ciscoaxl', private: false, visibility: 'public', description: 'Python SDK for Cisco CUCM AXL API', language: 'Python', stargazers_count: 96, forks_count: 45, homepage: 'https://dearnotes.app', html_url: 'https://github.com/levensailor/ciscoaxl' }) });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ full_name: 'levensailor/ciscoaxl', private: false, visibility: 'public', default_branch: 'main', description: 'Python SDK for Cisco CUCM AXL API', language: 'Python', stargazers_count: 96, forks_count: 45, homepage: 'https://dearnotes.app', html_url: 'https://github.com/levensailor/ciscoaxl' }) });
   });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
     const container = {
@@ -427,5 +436,9 @@ test('a GitHub folder lists repository cards', async ({ page }) => {
   await card.locator('.repo-card-main').click();
   await expect(page.getByRole('heading', { name: 'ciscoaxl' })).toBeVisible();
   await expect(page.getByText('1 Branch')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'README.md' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'README.md' })).toBeVisible();
+  await page.getByRole('button', { name: 'docs' }).click();
+  await page.getByRole('button', { name: 'guide.md' }).click();
+  await expect(page.getByRole('heading', { name: 'Guide' })).toBeVisible();
+  await expect(page.getByText('Hello from the folder.')).toBeVisible();
 });

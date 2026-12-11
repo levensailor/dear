@@ -877,17 +877,102 @@ kbd {
   font-size: 0.72rem;
 }
 
-.repo-readme { margin-top: 1.1rem; }
-.repo-readme h1 { font-size: 1.7rem; letter-spacing: -0.03em; }
-.repo-readme h2 { font-size: 1.15rem; }
+.main-scroll:has(.repo-article) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 
-.repo-crumb { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 1rem 0 0; }
+article.repo-article {
+  flex: 1;
+  min-height: 0;
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.repo-article .editor-surface {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.repo-browser {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.repo-editor {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0.85rem 0 1rem;
+}
+
+.repo-doc-name {
+  margin: 0 0 0.85rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.repo-folder {
+  flex: 0 0 38%;
+  min-height: 9.5rem;
+  overflow: auto;
+  border-top: 1px solid var(--line-strong);
+  padding-top: 0.75rem;
+}
+
+.shell .repo-doc button {
+  text-transform: none;
+}
+
+.shell .markdown-body.repo-doc button {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: none;
+  min-height: 0;
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--dear-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.repo-source {
+  margin: 0;
+  overflow: auto;
+  white-space: pre;
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.repo-preview { max-width: 100%; }
+
+.repo-crumb { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 0 0 0.8rem; }
 
 .repo-files {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
   gap: 0.9rem 0.6rem;
-  margin-top: 1rem;
+}
+
+.shell .repo-files button[aria-current='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .shell .repo-files button,

@@ -176,6 +176,38 @@ export function repoFromNote(title: string, body: string): RepoStamp {
   };
 }
 
+/** A relative link or image in a repository file, resolved against the file's folder. External URLs stay put. */
+export function joinRepoPath(directory: string, destination: string): string | null {
+  let raw = destination.trim();
+  if (raw.startsWith('<')) {
+    const end = raw.indexOf('>');
+    raw = end > 1 ? raw.slice(1, end) : raw.slice(1);
+  }
+  const titled = raw.match(/^(\S+)\s+["'][^"']*["']\s*$/);
+  if (titled) raw = titled[1];
+  if (!raw || raw.startsWith('#') || /^(https?:|mailto:)/i.test(raw)) return null;
+  const path = raw.split('#')[0].split('?')[0];
+  const parts = path.startsWith('/') ? [] : directory.split('/').filter(Boolean);
+  for (const part of path.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+      continue;
+    }
+    parts.push(part);
+  }
+  return parts.join('/');
+}
+
+/** Raw file address GitHub uses for images in a rendered README. */
+export function repoRawURL(fullName: string, branch: string, path: string): string {
+  const [owner, repo] = fullName.split('/');
+  if (!owner || !repo) return '';
+  const segments = [owner, repo, branch || 'HEAD', ...path.split('/').filter(Boolean)].map(encodeURIComponent);
+  return `https://raw.githubusercontent.com/${segments.join('/')}`;
+}
+
 function frontField(body: string, key: string): string | undefined {
   const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   const line = block?.[1].match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'));

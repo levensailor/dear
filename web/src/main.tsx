@@ -1045,7 +1045,7 @@ function App() {
             <div><dt>Synced themes</dt><dd>Shares your Mac &amp; iOS typography and palette.</dd></div>
           </dl>
         </section>
-        {active && current && <article>
+        {active && current && (<article className={openRepo ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
@@ -1106,7 +1106,7 @@ function App() {
           })}</div></div>}
           {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2><div className="related-list">{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note =>
             <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
-        </article>}
+        </article>)}
         {active && !current && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>

@@ -24,14 +24,23 @@ struct RemoteItem: Hashable, Identifiable {
 }
 
 struct RepoOverview: Equatable {
+    var fullName: String
     var homepage: String
     var htmlURL: String
+    var defaultBranch: String
     var branchCount: Int
     var tagCount: Int
     var releaseName: String
     var releaseDate: Date?
     var releaseURL: String
     var readme: String
+}
+
+/// A file fetched for the repository editor. An image has bytes; text is UTF-8; neither means it can't be shown.
+struct RepoBlob: Equatable {
+    var text: String?
+    var image: Data?
+    var imageType: String?
 }
 
 struct RepoEntry: Identifiable, Hashable {
@@ -307,11 +316,111 @@ enum RepoSources {
             releasePage = object["html_url"] as? String ?? ""
         }
         let readmeText = readmeResult.status == 200 ? (String(data: readmeResult.data, encoding: .utf8) ?? "") : ""
-        return RepoOverview(homepage: (repoJSON?["homepage"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+        let branch = (repoJSON?["default_branch"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return RepoOverview(fullName: fullName,
+                            homepage: (repoJSON?["homepage"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
                             htmlURL: repoJSON?["html_url"] as? String ?? "",
+                            defaultBranch: branch.isEmpty ? "HEAD" : branch,
                             branchCount: branchRows?.count ?? 0,
                             tagCount: tagRows?.count ?? 0,
                             releaseName: releaseName, releaseDate: releaseDate, releaseURL: releasePage, readme: readmeText)
+    }
+
+    /// The file's bytes. Images come back as data; other UTF-8 files as text.
+    static func githubFile(token: String, fullName: String, path: String) async throws -> RepoBlob {
+        let suffix = path.split(separator: "/").map { pathEscape(String($0)) }.joined(separator: "/")
+        var headers = githubHeaders(token)
+        headers["Accept"] = "application/vnd.github.raw"
+        let result = try await request(try githubURL(fullName, path: "/contents/\(suffix)"), headers: headers)
+        guard result.status == 200 else { throw IntegrationError("That file isn't available.") }
+        let ext = (path as NSString).pathExtension.lowercased()
+        let images = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp", "ico": "image/x-icon"]
+        if let mime = images[ext] {
+            guard result.data.count <= 2_000_000 else { throw IntegrationError("That image is too large to preview.") }
+            return RepoBlob(text: nil, image: result.data, imageType: mime)
+        }
+        guard result.data.count <= 1_000_000, !result.data.contains(0), let text = String(data: result.data, encoding: .utf8) else {
+            return RepoBlob(text: nil, image: nil, imageType: nil)
+        }
+        return RepoBlob(text: text, image: nil, imageType: nil)
+    }
+
+    /// Resolves a markdown link or image against the file's folder. Web and mail addresses are left alone.
+    static func joinRepoPath(directory: String, destination: String) -> String? {
+        var raw = destination.trimmingCharacters(in: .whitespaces)
+        if raw.hasPrefix("<"), let end = raw.dropFirst().firstIndex(of: ">") {
+            raw = String(raw[raw.index(after: raw.startIndex)..<end])
+        }
+        if let space = raw.firstIndex(of: " ") {
+            let title = raw[raw.index(after: space)...]
+            if title.hasPrefix("\"") || title.hasPrefix("'") { raw = String(raw[..<space]) }
+        }
+        raw = raw.trimmingCharacters(in: .whitespaces)
+        if raw.isEmpty || raw.hasPrefix("#") { return nil }
+        let lower = raw.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") || lower.hasPrefix("mailto:") { return nil }
+        let cut = raw.split(separator: "#", maxSplits: 1).first.map(String.init) ?? raw
+        let path = cut.split(separator: "?", maxSplits: 1).first.map(String.init) ?? cut
+        var parts = path.hasPrefix("/") ? [String]() : directory.split(separator: "/").map(String.init)
+        for part in path.split(separator: "/") {
+            if part.isEmpty || part == "." { continue }
+            if part == ".." {
+                if parts.isEmpty { return nil }
+                parts.removeLast()
+                continue
+            }
+            parts.append(String(part))
+        }
+        return parts.joined(separator: "/")
+    }
+
+    static func rawFileURL(fullName: String, branch: String, path: String) -> String {
+        let bits = fullName.split(separator: "/", maxSplits: 1).map(String.init)
+        guard bits.count == 2 else { return "" }
+        let segments = [bits[0], bits[1], branch.isEmpty ? "HEAD" : branch] + path.split(separator: "/").map(String.init)
+        return "https://raw.githubusercontent.com/" + segments.map(pathEscape).joined(separator: "/")
+    }
+
+    /// Points relative images at GitHub's raw files and relative links at `repo-file.dear`, which the editor opens.
+    static func rewriteRepoMarkdown(_ markdown: String, directory: String, fullName: String, branch: String) -> String {
+        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+        var fence: String?
+        return lines.map { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                let marker = trimmed.hasPrefix("```") ? "```" : "~~~"
+                if fence == nil { fence = marker }
+                else if trimmed.hasPrefix(fence!) { fence = nil }
+                return line
+            }
+            guard fence == nil else { return line }
+            let images = rewriteDestinations(line, pattern: #"!\[(?:\\[^\n]|[^\]\\\n])*\]\(([^)\n]+)\)"#, directory: directory, fullName: fullName, branch: branch, images: true)
+            return rewriteDestinations(images, pattern: #"\[(?:\\[^\n]|[^\]\\\n])*\]\(([^)\n]+)\)"#, directory: directory, fullName: fullName, branch: branch, images: false)
+        }.joined(separator: "\n")
+    }
+
+    private static func rewriteDestinations(_ line: String, pattern: String, directory: String, fullName: String, branch: String, images: Bool) -> String {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return line }
+        let ns = line as NSString
+        let matches = regex.matches(in: line, range: NSRange(location: 0, length: ns.length))
+        let result = NSMutableString(string: line)
+        for match in matches.reversed() {
+            guard match.numberOfRanges > 1, match.range(at: 1).location != NSNotFound else { continue }
+            if !images, match.range.location > 0, ns.character(at: match.range.location - 1) == 0x21 { continue }
+            let before = ns.substring(to: match.range.location)
+            if before.filter({ $0 == "`" }).count % 2 == 1 { continue }
+            let dest = ns.substring(with: match.range(at: 1))
+            guard let joined = joinRepoPath(directory: directory, destination: dest), !joined.isEmpty else { continue }
+            let replacement = images ? rawFileURL(fullName: fullName, branch: branch, path: joined) : repoFileURL(joined)
+            guard !replacement.isEmpty else { continue }
+            result.replaceCharacters(in: match.range(at: 1), with: replacement)
+        }
+        return result as String
+    }
+
+    private static func repoFileURL(_ path: String) -> String {
+        let encoded = path.split(separator: "/").map { pathEscape(String($0)) }.joined(separator: "/")
+        return "https://repo-file.dear/\(encoded)"
     }
 
     static func githubContents(token: String, fullName: String, path: String) async throws -> [RepoEntry] {
