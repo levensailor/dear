@@ -383,3 +383,49 @@ test('a refresh shows the cached library before iCloud reports changes', async (
   await expect.poll(() => page.evaluate(() => (window as unknown as { zoneCalls: string[] }).zoneCalls)).toEqual(['s1']);
   await page.evaluate(() => (window as unknown as { releaseZone(): void }).releaseZone());
 });
+
+test('a GitHub folder lists repository cards', async ({ page }) => {
+  await page.route('https://api.github.com/**', route => {
+    const url = route.request().url();
+    if (url.endsWith('/readme')) return route.fulfill({ body: '# ciscoaxl\n\nPython SDK for Cisco CUCM AXL API\n' });
+    if (url.includes('/contents')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'README.md', path: 'README.md', type: 'file', html_url: 'https://github.com/levensailor/ciscoaxl/blob/main/README.md' }]) });
+    if (url.includes('/branches')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'main' }]) });
+    if (url.includes('/tags')) return route.fulfill({ contentType: 'application/json', body: '[]' });
+    if (url.includes('/releases/latest')) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ full_name: 'levensailor/ciscoaxl', private: false, visibility: 'public', description: 'Python SDK for Cisco CUCM AXL API', language: 'Python', stargazers_count: 96, forks_count: 45, homepage: 'https://dearnotes.app', html_url: 'https://github.com/levensailor/ciscoaxl' }) });
+  });
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const container = {
+      async setUpAuth() { return { user: { recordName: 'fixture' } }; },
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        async fetchRecords(id) {
+          if (id === 'Dear-Appearance-v1') return { records: [appearance] };
+          return { records: [{ recordName: id, serverErrorCode: 'NOT_FOUND' }] };
+        },
+        async saveRecords(record) { return { records: [{ ...record, recordChangeTag: 'saved' }] }; },
+        async fetchRecordZoneChanges() { return { zones: [{ syncToken: 's1', records: [note] }] }; },
+      },
+    };
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['GitHub'] }) } } };
+    const note = { recordName: 'REPO', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'GitHub/ciscoaxl.md' }, modified: { value: 2000 }, body: { value:
+      '# ciscoaxl\\n\\n<https://github.com/levensailor/ciscoaxl>\\n\\n> Python SDK for Cisco CUCM AXL API\\n<!-- dear-repo {"fullName":"levensailor/ciscoaxl","language":"Python","stars":96,"forks":45,"visibility":"public","homepage":"https://dearnotes.app"} -->\\n' } } };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'GitHub', exact: true }).click();
+  const card = page.locator('.repo-card');
+  await expect(card).toContainText('ciscoaxl');
+  await expect(card).toContainText('Public');
+  await expect(card).toContainText('Python SDK for Cisco CUCM AXL API');
+  await expect(card).toContainText('Python');
+  await expect(card).toContainText('96');
+  await expect(page.locator('.note-row')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New note' })).toHaveCount(0);
+  await card.locator('.repo-card-main').click();
+  await expect(page.getByRole('heading', { name: 'ciscoaxl' })).toBeVisible();
+  await expect(page.getByText('1 Branch')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'README.md' })).toBeVisible();
+});

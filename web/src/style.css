@@ -711,6 +711,197 @@ kbd {
   background: var(--surface-canvas);
 }
 
+.repo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  width: 100%;
+}
+
+.shell .repo-card {
+  position: relative;
+  min-height: 5.5rem;
+  border: 1px solid color-mix(in srgb, var(--dear-text) 22%, transparent);
+  border-radius: 10px;
+  background: var(--surface-canvas);
+}
+
+.shell .repo-card[aria-current=true],
+.shell .repo-card[aria-selected=true] {
+  border-color: var(--accent);
+  border-width: 2px;
+}
+
+.shell .repo-card-main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 0.45rem;
+  padding: 0.85rem 6.2rem 0.85rem 0.9rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  font-weight: 450;
+  line-height: 1.35;
+  min-height: 0;
+  color: var(--text);
+}
+
+.shell .repo-card-main:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
+
+.repo-card-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #0969da;
+  font-weight: 650;
+  font-size: 0.95rem;
+}
+
+.shell[data-scheme="dark"] .repo-card-name { color: #58a6ff; }
+
+.repo-card-detail {
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.repo-card-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.repo-card-stats span { display: inline-flex; align-items: center; gap: 0.28rem; }
+
+.repo-lang {
+  width: 0.62rem;
+  height: 0.62rem;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.repo-glyph { width: 0.85rem; height: 0.85rem; flex: none; }
+
+.repo-card-tools {
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.repo-pill {
+  border: 1px solid color-mix(in srgb, var(--dear-text) 35%, transparent);
+  border-radius: 999px;
+  padding: 0.08rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.shell .repo-more,
+.shell .repo-menu button,
+.shell .repo-menu a,
+.shell .repo-files button,
+.shell .repo-files a,
+.shell .repo-crumb button {
+  border: 0;
+  background: transparent;
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-ui);
+  font-weight: 500;
+  min-height: 0;
+  color: var(--text);
+}
+
+.shell .repo-more { padding: 0.15rem 0.35rem; font-size: 1rem; letter-spacing: 0.08em; }
+
+.repo-menu {
+  position: absolute;
+  z-index: 5;
+  top: 1.7rem;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 9rem;
+  padding: 0.25rem;
+  border: 1px solid var(--dear-text);
+  border-radius: 8px;
+  background: var(--surface-canvas);
+}
+
+.shell .repo-menu button,
+.shell .repo-menu a {
+  justify-content: flex-start;
+  padding: 0.4rem 0.55rem;
+  font-size: 0.82rem;
+  text-decoration: none;
+}
+
+.repo-browser-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.2rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--dear-text) 22%, transparent);
+  font-size: 0.85rem;
+}
+
+.repo-browser-bar a { color: #0969da; }
+.shell[data-scheme="dark"] .repo-browser-bar a { color: #58a6ff; }
+
+.repo-release em {
+  font-style: normal;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #0969da;
+  color: white;
+  font-size: 0.72rem;
+}
+
+.repo-readme { margin-top: 1.1rem; }
+.repo-readme h1 { font-size: 1.7rem; letter-spacing: -0.03em; }
+.repo-readme h2 { font-size: 1.15rem; }
+
+.repo-crumb { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 1rem 0 0; }
+
+.repo-files {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.9rem 0.6rem;
+  margin-top: 1rem;
+}
+
+.shell .repo-files button,
+.shell .repo-files a {
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.2rem;
+  font-size: 0.75rem;
+  text-align: center;
+  text-decoration: none;
+}
+
+.repo-file-icon { width: 3.4rem; height: 3.4rem; }
+
 .note-excerpt {
   font-size: 0.82rem;
   line-height: 1.42;

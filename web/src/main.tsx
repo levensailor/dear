@@ -8,7 +8,8 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, defaultSkillIcon, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
+import { byRecent, conflictCopy, defaultSkillIcon, formatModified, githubRoots, isGithubFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
+import { RepoBrowser, RepoCards } from './repo.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -678,7 +679,8 @@ function App() {
   const current = library.find(note => note.id === selected);
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
-    const discovered = skillRoots(library.filter(note => !isTrashed(note)).map(note => note.folder));
+    const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
+    const discovered = [...skillRoots(folders), ...githubRoots(folders)];
     const base = demo ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, appearance.integrationFolders, library]);
@@ -835,6 +837,7 @@ function App() {
   const createNote = async (requested?: string) => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    if (isGithubFolder(folder, integrationFolders)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -923,10 +926,13 @@ function App() {
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
-  const noun = skills ? 'skill' : 'note';
-  const nouns = skills ? 'skills' : 'notes';
+  const github = isGithubFolder(activeFolder, integrationFolders);
+  const noun = skills ? 'skill' : github ? 'repo' : 'note';
+  const nouns = skills ? 'skills' : github ? 'repos' : 'notes';
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
-  skillEditor.current = openSkill;
+  const openRepo = !!current && isGithubFolder(current.folder, integrationFolders);
+  const repoStamp = openRepo && current ? repoFromNote(current.title, current.body) : undefined;
+  skillEditor.current = openSkill || openRepo;
   const pickedNotes = library.filter(note => picked.includes(note.id));
   const selectionDeleteLabel = `${pickedNotes.length > 0 && pickedNotes.every(isTrashed) ? 'Delete' : 'Trash'} ${picked.length} ${picked.length === 1 ? noun : nouns}`;
   const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
@@ -981,9 +987,9 @@ function App() {
               <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
             </button>}
             {!demo && <>
-              <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
+              {!github && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
-              </button>
+              </button>}
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
                 <LibraryIcon name="refresh" className="ui-icon" />
               </button>
@@ -994,9 +1000,11 @@ function App() {
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
           <Skeleton loading={loadingLibrary && !visible.length} label={`Loading ${nouns}`} id="note-list">
-            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : <SampleNotes />) : skills
+            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : github ? <div className="repo-list"><span className="repo-card" /><span className="repo-card" /></div> : <SampleNotes />) : skills
               ? <SkillTiles key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} themeStyle={style} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} />
-              : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
+              : github
+                ? <RepoCards key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} onTrash={id => void removeNotes([id])} watch={watchRows} />
+                : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
           </Skeleton>
         </SkulletProvider>
         {!visible.length && <div className="empty">
@@ -1047,13 +1055,13 @@ function App() {
               <div className="doc-actions">
                 {!demo && <small className="save-pill" aria-live="polite">{current.partial ? 'Loading…' : saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
                 <span className="typing-caret" aria-hidden="true"><TextMorph>{typing && caretOn ? '▌' : ''}</TextMorph></span>
-                <button type="button" className="btn-ghost" title={openSkill ? 'Copy skill' : 'Copy note'} onClick={() => void copyNote()} disabled={!!current.partial}>
+                <button type="button" className="btn-ghost" title={openRepo ? 'Copy repository' : openSkill ? 'Copy skill' : 'Copy note'} onClick={() => void copyNote()} disabled={!!current.partial}>
                   <TextMorph>{copied ? 'Copied' : 'Copy'}</TextMorph>
                 </button>
                 <button type="button" className="btn-ghost" title={openSkill ? 'Share skill' : 'Share a one-time link'} onClick={() => void shareNote()} disabled={!!current.partial}>
                   <TextMorph>{shared}</TextMorph>
                 </button>
-                {!openSkill && <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
+                {!openSkill && !openRepo && <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
                   <LibraryIcon name="render" className="ui-icon" />{rendered ? 'Show Markdown' : 'Render Markdown'}
                 </button>}
                 <button type="button" className="btn-ghost" title={current && isTrashed(current) ? 'Delete forever' : 'Move to Trash'} onClick={() => void removeNotes(current ? [current.id] : [])}>
@@ -1064,7 +1072,7 @@ function App() {
                 </button>
               </div>
             </div>
-            <div className="format-toolbar" role="group" aria-label="Markdown formatting">
+            {!openRepo && <div className="format-toolbar" role="group" aria-label="Markdown formatting">
               <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
                 <option value="" disabled>Heading</option><option value="0">Body text</option>
                 {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
@@ -1079,11 +1087,13 @@ function App() {
                 ['Table', 'table', ''],
               ] as const).map(([label, action, shortcut]) =>
                 <button key={action} type="button" className="format-btn" title={shortcut ? `${label} (${shortcut})` : label} onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
-            </div>
+            </div>}
           </div>
           <div className="editor-surface">
             {current.partial
-              ? <p className="note-loading">Loading {openSkill ? 'skill' : 'note'}…</p>
+              ? <p className="note-loading">Loading {openRepo ? 'repository' : openSkill ? 'skill' : 'note'}…</p>
+              : openRepo && repoStamp
+                ? <RepoBrowser stamp={repoStamp} />
               : rendered && !openSkill
                 ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
                 : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}

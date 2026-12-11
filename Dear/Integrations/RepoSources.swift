@@ -217,7 +217,43 @@ enum RepoSources {
         }
         if !item.detail.isEmpty { s += "> \(item.detail)\n\n" }
         s += "## Ideas\n\n\n## In progress\n\n\n## Next\n\n"
+        if kind == .github { s = stamped(s, item) }
         return s
+    }
+
+    /// A one-line comment the web reads so a repository card does not depend on a browser token.
+    static func stamped(_ body: String, _ item: RemoteItem) -> String {
+        let line = "<!-- dear-repo {\"fullName\":\(jsonString(item.fullName)),\"language\":\(jsonString(item.language ?? "")),\"stars\":\(item.stars),\"forks\":\(item.forks),\"visibility\":\(jsonString(item.visibility)),\"homepage\":\(jsonString(item.homepage))} -->"
+        if let range = body.range(of: #"<!-- dear-repo \{.*?\} -->"#, options: .regularExpression) {
+            var next = body
+            next.replaceSubrange(range, with: line)
+            return next
+        }
+        return body.hasSuffix("\n") ? body + line + "\n" : body + "\n" + line + "\n"
+    }
+
+    @MainActor
+    private static func stampNote(_ id: UUID, _ item: RemoteItem, config: IntegrationConfig, notes: NoteStore) {
+        guard config.kind == .github else { return }
+        let current = notes.currentBody(id)
+        let next = stamped(current, item)
+        if next != current { notes.replaceBody(id, with: next) }
+    }
+
+    private static func jsonString(_ value: String) -> String {
+        var out = "\""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\\": out += "\\\\"
+            case "\"": out += "\\\""
+            case "\n", "\r": out += " "
+            case "<": out += "\\u003c"
+            case ">": out += "\\u003e"
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        out += "\""
+        return out
     }
 
     private static func link(_ c: IntegrationConfig, _ item: RemoteItem) -> ExternalLink {
@@ -382,6 +418,7 @@ enum RepoSources {
                 var l = link(c, item)
                 l.baseHash = integrations.links[id]?.baseHash
                 integrations.setLink(id, l)
+                stampNote(id, item, config: c, notes: notes)
                 continue
             }
             let id: UUID?
@@ -391,7 +428,10 @@ enum RepoSources {
             } else {
                 id = notes.createNamed(in: c.folder, body: template(item, kind: c.kind))
             }
-            if let id { integrations.setLink(id, link(c, item)) }
+            if let id {
+                integrations.setLink(id, link(c, item))
+                stampNote(id, item, config: c, notes: notes)
+            }
         }
     }
 }

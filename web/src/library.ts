@@ -111,6 +111,71 @@ export function isSkillsFolder(folder: string | undefined, integrationFolders: r
   return integrationFolders.includes(top) && skillRoot.test(top);
 }
 
+const githubRoot = /^GitHub(?: \d+)?$/;
+
+/** Top-level GitHub folders, including "GitHub 2", whether or not appearance has listed them yet. */
+export function githubRoots(folders: readonly string[]): string[] {
+  return [...new Set(folders.map(folder => folder.split('/')[0]).filter(folder => githubRoot.test(folder)))].sort();
+}
+
+export function isGithubFolder(folder: string | undefined, integrationFolders: readonly string[]): boolean {
+  if (!folder) return false;
+  const top = folder.split('/')[0];
+  return integrationFolders.includes(top) && githubRoot.test(top);
+}
+
+export type RepoStamp = {
+  fullName: string;
+  detail: string;
+  url: string;
+  name: string;
+  language?: string;
+  stars?: number;
+  forks?: number;
+  visibility?: string;
+  homepage?: string;
+};
+
+function readRepoStamp(body: string): Omit<RepoStamp, 'detail' | 'url' | 'name'> & { detail?: string } {
+  const match = body.match(/<!-- dear-repo (\{[\s\S]*?\}) -->/);
+  if (!match) return { fullName: '' };
+  try {
+    const value = JSON.parse(match[1]) as unknown;
+    if (!value || typeof value !== 'object') return { fullName: '' };
+    const row = value as Record<string, unknown>;
+    return {
+      fullName: typeof row.fullName === 'string' ? row.fullName : '',
+      language: typeof row.language === 'string' && row.language ? row.language : undefined,
+      stars: typeof row.stars === 'number' ? row.stars : undefined,
+      forks: typeof row.forks === 'number' ? row.forks : undefined,
+      visibility: typeof row.visibility === 'string' && row.visibility ? row.visibility : undefined,
+      homepage: typeof row.homepage === 'string' ? row.homepage : undefined,
+    };
+  } catch {
+    return { fullName: '' };
+  }
+}
+
+/** Name, link, and description from a GitHub note, plus the stats the Mac stamps into it. */
+export function repoFromNote(title: string, body: string): RepoStamp {
+  const stamp = readRepoStamp(body);
+  const linked = body.match(/https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/);
+  const fullName = stamp.fullName.includes('/') ? stamp.fullName : linked ? `${linked[1]}/${linked[2]}` : '';
+  const name = fullName.split('/')[1] || title;
+  const quote = body.match(/^>[ \t]+(.+)$/m)?.[1]?.trim() ?? '';
+  return {
+    fullName,
+    name,
+    detail: quote,
+    url: fullName ? `https://github.com/${fullName}` : '',
+    language: stamp.language,
+    stars: stamp.stars,
+    forks: stamp.forks,
+    visibility: stamp.visibility,
+    homepage: stamp.homepage,
+  };
+}
+
 function frontField(body: string, key: string): string | undefined {
   const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   const line = block?.[1].match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'));
