@@ -1294,6 +1294,46 @@ main {
   color: var(--text);
 }
 
+.folder-icon-field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.folder-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 0.15rem;
+  max-height: 11.5rem;
+  overflow: auto;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+}
+
+.folder-icon-grid button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.folder-icon-grid button:hover,
+.folder-icon-grid button[aria-checked=true] {
+  background: var(--surface-active);
+  border-color: var(--line-strong);
+}
+
+.folder-icon-grid svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
 .appearance-popover select {
   min-width: 9.5rem;
   padding: 0.3rem 0.5rem;

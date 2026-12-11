@@ -223,7 +223,7 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   await expect(nav.getByRole('button', { name: 'GitLab', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'git-branch');
   await nav.getByRole('button', { name: 'My Songs', exact: true }).click();
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
-  await page.getByLabel('Folder icon', { exact: true }).selectOption('music');
+  await page.getByRole('radiogroup', { name: 'Folder icon' }).getByRole('radio', { name: 'Music' }).click();
   await expect(nav.getByRole('button', { name: 'My Songs', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'music');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
   await page.getByLabel('Theme', { exact: true }).selectOption('nord');
@@ -266,10 +266,11 @@ test('font awesome icons are choices for a folder and a skill', async ({ page })
   const nav = page.getByRole('navigation', { name: 'Note collections' });
   await nav.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
-  const select = page.getByLabel('Folder icon', { exact: true });
-  await expect(select.locator('option', { hasText: /^GitHub$/ })).toHaveCount(1);
-  await expect(select.locator('option', { hasText: /^GitLab$/ })).toHaveCount(1);
-  await select.selectOption('fa-github');
+  const icons = page.getByRole('radiogroup', { name: 'Folder icon' });
+  const github = icons.getByRole('radio', { name: 'GitHub' });
+  await expect(github).toHaveCount(1);
+  await expect(github).toHaveText('');
+  await github.click();
   const icon = nav.getByRole('button', { name: 'Projects', exact: true }).locator('svg');
   await expect(icon).toHaveAttribute('data-icon', 'fa-github');
   await expect(icon).toHaveAttribute('fill', 'currentColor');

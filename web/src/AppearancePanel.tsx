@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
-import { folderIconCatalog, resolveFolderIconID } from './folderIcons.ts';
+import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 
 export function AppearancePanel({ value, theme, status, activeFolder, change }: {
   value: Appearance; theme: Theme; status: string; activeFolder?: string; change: (value: Appearance) => void;
@@ -71,12 +71,17 @@ export function AppearancePanel({ value, theme, status, activeFolder, change }: 
             <output className="num">{value.lineSpacing}</output>
           </span>
         </label>
-        {activeFolder && <label>
+        {activeFolder && <div className="folder-icon-field">
           <span>Folder icon</span>
-          <select aria-label="Folder icon" value={resolveFolderIconID(activeFolder, value.folderIcons)} onChange={event => setFolderIcon(activeFolder, event.target.value)}>
-            {folderIconCatalog.map(spec => <option key={spec.id} value={spec.id}>{spec.label}</option>)}
-          </select>
-        </label>}
+          <div className="folder-icon-grid" role="radiogroup" aria-label="Folder icon">
+            {folderIconCatalog.map(spec => {
+              const selected = spec.id === resolveFolderIconID(activeFolder, value.folderIcons);
+              return <button key={spec.id} type="button" role="radio" aria-checked={selected} aria-label={spec.label} onClick={() => setFolderIcon(activeFolder, spec.id)}>
+                <FolderMark iconID={spec.id} />
+              </button>;
+            })}
+          </div>
+        </div>}
       </div>
       <div className="appearance-actions">
         <button type="button" className="btn-subtle" disabled={value.customThemes.length >= 100} onClick={() => {
@@ -97,4 +102,12 @@ export function AppearancePanel({ value, theme, status, activeFolder, change }: 
       </div>}
     </div>
   </details>;
+}
+
+function FolderMark({ iconID }: { iconID: string }) {
+  const spec = folderIconSpec(iconID);
+  const filled = spec.fill === true;
+  return <svg data-icon={iconID} aria-hidden="true" viewBox={spec.viewBox ?? '0 0 24 24'} fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'none' : 'currentColor'} strokeWidth={filled ? 0 : 1.75} strokeLinecap="round" strokeLinejoin="round">
+    {spec.paths.map((d, i) => <path key={i} d={d} />)}
+  </svg>;
 }

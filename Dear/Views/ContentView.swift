@@ -400,6 +400,55 @@ struct EmptyState: View {
 
 // MARK: Sidebar
 
+private struct FolderIconRequest: Identifiable {
+    let folder: String
+    let fallback: String?
+    var id: String { folder }
+}
+
+private struct FolderIconGrid: View {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dearTheme) private var theme
+    let folder: String
+    let fallback: String?
+    let dismiss: () -> Void
+
+    var body: some View {
+        let current = settings.icon(for: folder)
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.fixed(34), spacing: 4), count: 6), spacing: 4) {
+                    ForEach(FolderIcons.all) { spec in
+                        Button {
+                            settings.setFolderIcon(spec.id, for: folder)
+                            dismiss()
+                        } label: {
+                            FolderIconView(iconID: spec.id, size: 16, lineWidth: 1.6)
+                                .frame(width: 32, height: 32)
+                                .background(spec.id == current ? theme.accentColor.opacity(0.18) : Color.clear)
+                                .overlay(Rectangle().stroke(spec.id == current ? theme.accentColor : Color.clear, lineWidth: 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(spec.label)
+                    }
+                }
+            }
+            .frame(height: 280)
+            if settings.folderIcons[folder] != nil {
+                Button("Reset to Default") {
+                    settings.setFolderIcon(fallback, for: folder)
+                    dismiss()
+                }
+                .buttonStyle(.borderless)
+                .font(.caption)
+            }
+        }
+        .padding(10)
+        .frame(width: 236)
+        .background(theme.backgroundColor)
+    }
+}
+
 struct SidebarView: View {
     @Environment(NoteStore.self) private var store
     @Environment(AppSettings.self) private var settings
@@ -413,6 +462,7 @@ struct SidebarView: View {
     @State private var askNewFolder = false
     @State private var removing: IntegrationConfig?
     @State private var editing: IntegrationConfig?
+    @State private var iconRequest: FolderIconRequest?
 
     /// Counts are precomputed by the store once per change, not filtered per row per render.
     private func count(_ item: SidebarItem) -> Int {
@@ -450,13 +500,13 @@ struct SidebarView: View {
                         .contextMenu {
                             Button("Sync Now") { integrations.sync(c.id) }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
-                            if !c.folder.isEmpty { iconMenu(for: c.folder, defaultIcon: c.kind.icon) }
+                            if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
                             Button("Remove Integration…", role: .destructive) { removing = c }
                         }
                 }
                 ForEach(skillFolders, id: \.self) { f in
                     folderRow(f, iconID: settings.icon(for: f), item: .folder(f))
-                        .contextMenu { iconMenu(for: f, defaultIcon: "square.grid.2x2") }
+                        .contextMenu { chooseIcon(for: f, defaultIcon: "square.grid.2x2") }
                 }
                 if integrations.configs.isEmpty && skillFolders.isEmpty {
                     Button { showAddIntegration = true } label: { Label("Add Integration…", systemImage: "plus") }
@@ -479,7 +529,7 @@ struct SidebarView: View {
                         let depth = f.filter { $0 == "/" }.count
                         folderRow((f as NSString).lastPathComponent, iconID: settings.icon(for: f), item: .folder(f))
                             .padding(.leading, CGFloat(depth) * 12)
-                            .contextMenu { iconMenu(for: f, defaultIcon: nil) }
+                            .contextMenu { chooseIcon(for: f, defaultIcon: nil) }
                     }
                 } header: {
                     PlateHeader(title: "Folders")
@@ -550,6 +600,10 @@ struct SidebarView: View {
         .sheet(item: $editing) { c in
             ThemedRoot { IntegrationOptionsSheet(config: c) }.environment(store).environment(settings).environment(integrations)
         }
+        .popover(item: $iconRequest, arrowEdge: .trailing) { request in
+            FolderIconGrid(folder: request.folder, fallback: request.fallback) { iconRequest = nil }
+                .environment(settings)
+        }
         .confirmationDialog("Remove \(removing?.name ?? "integration")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
                 if let c = removing {
@@ -595,27 +649,8 @@ struct SidebarView: View {
         }.tag(item)
     }
 
-    @ViewBuilder
-    private func iconMenu(for folder: String, defaultIcon: String?) -> some View {
-        Menu("Folder Icon") {
-            let current = settings.folderIcons[folder] ?? defaultIcon ?? settings.icon(for: folder)
-            ForEach(FolderIcons.all) { spec in
-                Button {
-                    settings.setFolderIcon(spec.id, for: folder)
-                } label: {
-                    HStack {
-                        FolderIconView(iconID: spec.id, size: 14, lineWidth: 1.6)
-                        Text(current == spec.id ? "✓ \(spec.label)" : spec.label)
-                    }
-                }
-            }
-            if settings.folderIcons[folder] != nil {
-                Divider()
-                Button("Reset to Default") {
-                    settings.setFolderIcon(defaultIcon, for: folder)
-                }
-            }
-        }
+    private func chooseIcon(for folder: String, defaultIcon: String?) -> some View {
+        Button("Folder Icon") { iconRequest = FolderIconRequest(folder: folder, fallback: defaultIcon) }
     }
 
     @ViewBuilder
