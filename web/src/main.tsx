@@ -940,9 +940,9 @@ function App() {
   };
   const pathParts = current ? current.path.split('/') : [];
 
-  return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} style={style}>
+  return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
     <aside className="sidebar">
-      <div className="brand"><img className="monogram" src="/deer.svg" alt="" width="38" height="38" /><div>Dear<span>NOTES</span></div></div>
+      <div className="brand"><img className="monogram" src="/deer.svg" alt="" width="38" height="38" /><div><strong>Dear</strong><span>Unit / Notes</span></div></div>
       {active && <nav aria-label="Note collections">
         <h2>Library</h2>
         <div className="nav-group">
@@ -1016,8 +1016,9 @@ function App() {
       </header>
       <div className="main-scroll">
         <section className="welcome" hidden={active}>
-          <p className="eyebrow">YOUR NOTES, ON THE WEB</p>
-          <h1>A quiet place<br />for your thoughts.</h1>
+          <p className="eyebrow">/// Your notes, on the web</p>
+          <h1>Dear</h1>
+          <p className="welcome-serif">A quiet place for your thoughts.</p>
           <p className="welcome-lead">Read and edit the Dear notes you already keep in iCloud. Your library stays in your Apple Account, not on our servers.</p>
           <div className="welcome-actions">
             <AppleSignIn />
@@ -1090,7 +1091,7 @@ function App() {
             <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
         </article>}
         {active && !current && <section className="welcome welcome-empty">
-          <p className="eyebrow">DEAR NOTES</p>
+          <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
           {!demo && <div className="welcome-actions">

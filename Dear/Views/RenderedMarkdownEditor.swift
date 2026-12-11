@@ -185,7 +185,7 @@ enum RenderedPage {
         :root {
           color-scheme: \(t.isDark ? "dark" : "light");
           --bg: \(color(t.background, "#FFFFFF")); --text: \(color(t.text, "#222222")); --secondary: \(color(t.secondary, "#888888"));
-          --accent: \(color(t.accent, "#B5532A")); --heading: \(color(t.heading, "#222222")); --code: \(color(t.code, "#8A3B12"));
+          --accent: \(color(t.accent, "#E61919")); --heading: \(color(t.heading, "#111111")); --code: \(color(t.code, "#111111"));
           --code-bg: \(color(t.codeBackground, "#EEEEEE")); --quote: \(color(t.quote, "#777777")); --link: \(color(t.link, "#2F6F8F"));
           --tag: \(color(t.tag, "#7A5AA6"));
         }
@@ -193,17 +193,17 @@ enum RenderedPage {
         body { margin: 0; padding: 28px 37px 64px; color: var(--text); font-family: \(fontFamily(style.fontName));
                font-size: \(Int(style.fontSize))px; line-height: calc(1.3em + \(Int(style.lineSpacing))px); -webkit-font-smoothing: antialiased; }
         article { max-width: 46em; min-height: calc(100vh - 92px); overflow-wrap: break-word; outline: none; caret-color: var(--accent); }
-        h1, h2, h3, h4, h5, h6 { color: var(--heading); line-height: 1.25; margin: 1.1em 0 .45em; }
+        h1, h2, h3, h4, h5, h6 { color: var(--heading); line-height: 0.95; letter-spacing: -0.03em; margin: 1.1em 0 .45em; }
         article > :first-child { margin-top: 0; }
-        h1 { font-size: 1.65em; } h2 { font-size: 1.4em; } h3 { font-size: 1.2em; } h4 { font-size: 1.1em; } h5 { font-size: 1.05em; } h6 { font-size: 1em; }
+        h1 { font-size: 2em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; } h4 { font-size: 1.1em; } h5 { font-size: 1.05em; } h6 { font-size: 1em; }
         p, ul, ol, pre, table, blockquote { margin: 0 0 .9em; }
         a { color: var(--link); } a.wiki { text-decoration-style: dotted; } a.remote-image::before { content: "\\1F5BC  "; }
         code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .92em; color: var(--code); background: var(--code-bg);
-               padding: .1em .3em; border-radius: 4px; }
-        pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.4; }
+               padding: .1em .3em; border-radius: 0; }
+        pre { background: var(--code-bg); padding: 12px 14px; border: 1px solid var(--text); border-radius: 0; overflow-x: auto; line-height: 1.4; }
         pre code { padding: 0; background: none; }
         blockquote { padding: 0 1em; border-left: 3px solid var(--accent); color: var(--quote); }
-        img { max-width: 100%; border-radius: 6px; }
+        img { max-width: 100%; border-radius: 0; }
         table { border-collapse: collapse; }
         th, td { border: 1px solid color-mix(in srgb, var(--secondary) 45%, transparent); padding: 4px 10px; vertical-align: top; }
         th { background: var(--code-bg); text-align: left; }

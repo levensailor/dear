@@ -27,7 +27,7 @@ struct QuickOpenView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
                 TextField("Open a note", text: $query, prompt: Text("Open a note by title"))
                     .textFieldStyle(.plain)
-                    .font(.title3)
+                    .font(.system(size: 22, weight: .bold))
                     .focused($focused)
                     .autocorrectionDisabled()
                     .onSubmit { choose(items) }
@@ -47,7 +47,7 @@ struct QuickOpenView: View {
             ScrollViewReader { proxy in
                 List {
                     if query.isEmpty && !items.isEmpty {
-                        Text("Recent").font(.caption).foregroundStyle(theme.secondaryColor)
+                        Text("[ RECENT ]").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(theme.accentColor)
                     }
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, n in
                         Button { dismiss(); open(n.id) } label: {

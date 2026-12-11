@@ -91,12 +91,12 @@ struct SettingsView: View {
     private func swatch(id: String, name: String, bg: Theme, fg: Theme) -> some View {
         Button { settings.themeID = id } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Aa").font(.system(.title3, design: .serif)).bold().foregroundStyle(fg.accentColor)
-                Text(name).font(.caption2).foregroundStyle(fg.textColor).lineLimit(1)
+                Text("Aa").font(.system(size: 22, weight: .black)).foregroundStyle(fg.accentColor)
+                Text(name).font(.system(size: 10, weight: .bold, design: .monospaced)).textCase(.uppercase).tracking(0.6).foregroundStyle(fg.textColor).lineLimit(1)
             }
             .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(bg.backgroundColor))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(settings.themeID == id ? Color.accentColor : Color.gray.opacity(0.3), lineWidth: settings.themeID == id ? 2 : 1))
+            .background(Rectangle().fill(bg.backgroundColor))
+            .overlay(Rectangle().stroke(settings.themeID == id ? fg.accentColor : fg.textColor.opacity(0.35), lineWidth: settings.themeID == id ? 2 : 1))
         }.buttonStyle(.plain)
     }
 

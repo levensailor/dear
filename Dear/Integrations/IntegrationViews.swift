@@ -53,7 +53,7 @@ struct AddIntegrationSheet: View {
                     .buttonStyle(.plain)
                     .disabled(taken)
                 }
-            } header: { Text("Choose an integration") }
+            } header: { PlateHeader(title: "Choose an integration") }
         }
         .navigationTitle("Add Integration")
     }
@@ -70,11 +70,16 @@ struct EntryField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.subheadline.weight(.medium))
+            Text(label)
+                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .textCase(.uppercase)
+                .tracking(0.8)
             HStack {
                 field
                     .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.plain)
+                    .padding(8)
+                    .overlay(Rectangle().stroke(Color.primary.opacity(0.55), lineWidth: 1))
                     .multilineTextAlignment(.leading)
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -453,9 +458,19 @@ struct VaultView: View {
 
     private var locked: some View {
         VStack(spacing: 14) {
-            Image(systemName: "lock.shield").font(.system(size: 56)).foregroundStyle(theme.accentColor)
-            Text("The Vault is locked").font(.title3)
-            Text("Unlock to find passwords, keys and other secrets in your notes.").foregroundStyle(theme.secondaryColor).multilineTextAlignment(.center)
+            Image(systemName: "lock.shield").font(.system(size: 40)).foregroundStyle(theme.accentColor)
+            Text("VAULT")
+                .font(.system(size: 72, weight: .black))
+                .tracking(-2)
+                .foregroundStyle(theme.textColor)
+            Text("[ LOCKED ]")
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .tracking(1.6)
+                .foregroundStyle(theme.accentColor)
+            Text("Unlock to find passwords, keys and other secrets in your notes.")
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(theme.secondaryColor)
+                .multilineTextAlignment(.center)
             Button("Unlock") { Task { await model.unlock(notes: store.notes) } }
                 .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             if let e = model.authError { Text(e).font(.callout).foregroundStyle(.red) }

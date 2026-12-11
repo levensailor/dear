@@ -12,6 +12,9 @@ struct ThemedRoot<Content: View>: View {
             .environment(\.dearTheme, t)
             .preferredColorScheme(settings.themeID == AppSettings.systemThemeID ? nil : (t.isDark ? .dark : .light))
             .tint(t.accentColor)
+            .buttonBorderShape(.rectangle)
+            .background(t.backgroundColor)
+            .overlay { IndustrialField(dark: t.isDark) }
     }
 }
 

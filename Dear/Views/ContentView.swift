@@ -104,7 +104,10 @@ struct ContentView: View {
         }
         .overlay {
             if store.importing {
-                ProgressView("Importing notes…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+                ProgressView("Importing notes…")
+                    .padding(24)
+                    .background(theme.backgroundColor)
+                    .overlay(Rectangle().stroke(theme.accentColor, lineWidth: 2))
             }
         }
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
@@ -258,8 +261,15 @@ struct MultiNoteSelection: View {
     let delete: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("\(count) \(item) selected").font(.title3)
+        VStack(spacing: 12) {
+            Text("\(count)")
+                .font(.system(size: 88, weight: .black))
+                .tracking(-3)
+                .foregroundStyle(theme.textColor)
+            Text(item.uppercased())
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .tracking(2)
+                .foregroundStyle(theme.accentColor)
             Button(permanent ? "Delete Forever" : "Move to Trash", role: .destructive, action: delete)
                 .buttonStyle(.borderedProminent)
         }
@@ -272,9 +282,17 @@ struct EmptyState: View {
     @Environment(\.dearTheme) var theme
     var item = "note"
     var body: some View {
-        VStack(spacing: 14) {
-            Image("DeerMark").resizable().scaledToFit().frame(width: 96, height: 96).opacity(0.35)
-            Text("No \(item) selected").foregroundStyle(theme.secondaryColor)
+        VStack(spacing: 16) {
+            Image("DeerMark").resizable().scaledToFit().frame(width: 72, height: 72)
+                .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
+            Text("DEAR")
+                .font(.system(size: 64, weight: .black))
+                .tracking(-2)
+                .foregroundStyle(theme.textColor)
+            Text("[ NO \(item.uppercased()) SELECTED ]")
+                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .tracking(1.4)
+                .foregroundStyle(theme.accentColor)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.backgroundColor)
@@ -315,13 +333,15 @@ struct SidebarView: View {
 
     var body: some View {
         List(selection: $selection) {
-            Section("Library") {
+            Section {
                 row("All Notes", "tray.full", .all)
                 row("Pinned", "pin", .pinned)
                 row("Untagged", "tag.slash", .untagged)
                 row("Todo", "checkmark.circle", .todo)
                 row("Vault", "lock.shield", .vault)
                 row("Trash", "trash", .trash)
+            } header: {
+                PlateHeader(title: "Library")
             }
             Section {
                 ForEach(integrations.configs) { c in
@@ -339,7 +359,7 @@ struct SidebarView: View {
                 }
             } header: {
                 HStack {
-                    Text("Integrations")
+                    PlateHeader(title: "Integrations")
                     Spacer()
                     Button { showAddIntegration = true } label: { Image(systemName: "plus") }
                         .buttonStyle(.borderless).help("Add Integration")
@@ -350,25 +370,30 @@ struct SidebarView: View {
                 f != Note.trashFolder && !owned.contains { f == $0 || f.hasPrefix($0 + "/") }
             }
             if !folders.isEmpty {
-                Section("Folders") {
+                Section {
                     ForEach(folders, id: \.self) { f in
                         let depth = f.filter { $0 == "/" }.count
                         folderRow((f as NSString).lastPathComponent, iconID: settings.icon(for: f), item: .folder(f))
                             .padding(.leading, CGFloat(depth) * 12)
                             .contextMenu { iconMenu(for: f, defaultIcon: nil) }
                     }
+                } header: {
+                    PlateHeader(title: "Folders")
                 }
             }
             let tags = store.counts.tags
             if !tags.isEmpty {
-                Section("Tags") {
+                Section {
                     ForEach(tags, id: \.tag) { t in
                         let depth = t.tag.filter { $0 == "/" }.count
                         row((t.tag as NSString).lastPathComponent, "number", .tag(t.tag), count: t.count).padding(.leading, CGFloat(depth) * 12)
                     }
+                } header: {
+                    PlateHeader(title: "Tags")
                 }
             }
         }
+        .font(.system(size: 13, weight: .medium, design: .monospaced))
         .scrollContentBackground(.hidden)
         .background(theme.sidebarColor)
         .safeAreaInset(edge: .bottom) {
@@ -605,6 +630,9 @@ struct NoteListView: View {
             if skills { skillGrid(items) } else { noteRows(items) }
         }
         .navigationTitle(title ?? item.title)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
         .toolbar {
             if let c = integrationID.flatMap(integrations.config) { ToolbarItem { sortMenu(c) } }
             #if os(iOS)
@@ -743,14 +771,18 @@ struct NoteRow: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 if pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.accentColor) }
-                Text(note.title).font(.headline).lineLimit(1)
+                Text(note.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
                 if let launch { LaunchButton(noteID: note.id, kind: launch).foregroundStyle(theme.accentColor) }
             }
             if !note.snippet.isEmpty { Text(note.snippet).font(.subheadline).foregroundStyle(theme.secondaryColor).lineLimit(2) }
             HStack {
-                Text(note.modified, format: .dateTime.month(.abbreviated).day().year()).font(.caption)
-                if !note.folder.isEmpty && !note.isTrashed { Text("· " + (note.folder as NSString).lastPathComponent).font(.caption) }
-            }.foregroundStyle(theme.secondaryColor)
+                Text(note.modified, format: .dateTime.month(.abbreviated).day().year())
+                if !note.folder.isEmpty && !note.isTrashed { Text("· " + (note.folder as NSString).lastPathComponent) }
+            }
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .textCase(.uppercase)
+            .tracking(0.6)
+            .foregroundStyle(theme.secondaryColor)
         }
         .padding(.vertical, 3)
     }
@@ -770,11 +802,18 @@ struct SkillNameSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Name this skill").font(.title2)
+            Text("Name this skill")
+                .font(.system(size: 32, weight: .black))
+                .tracking(-1)
+                .textCase(.uppercase)
             Text("The name is the folder the skill is stored in.")
-                .font(.callout).foregroundStyle(theme.secondaryColor)
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(theme.secondaryColor)
             TextField("Skill name", text: $draft)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
+                .font(.system(size: 16, weight: .medium, design: .monospaced))
+                .padding(10)
+                .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
                 .focused($focused)
                 .onSubmit { if canCreate { create(slug) } }
             Text("~/.agents/skills/\(slug.isEmpty ? "…" : slug)/SKILL.md")
@@ -840,7 +879,7 @@ struct SkillTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-            Text(title).font(.headline).foregroundStyle(theme.textColor).lineLimit(3).multilineTextAlignment(.leading)
+            Text(title).font(.system(size: 18, weight: .black)).textCase(.uppercase).tracking(-0.4).foregroundStyle(theme.textColor).lineLimit(3).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
@@ -848,9 +887,9 @@ struct SkillTile: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .aspectRatio(0.75, contentMode: .fit)
-        .background(selected ? theme.accentColor.opacity(0.16) : theme.backgroundColor, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(selected ? theme.accentColor : theme.secondaryColor.opacity(0.35), lineWidth: selected ? 2 : 1))
-        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(theme.backgroundColor)
+        .overlay(Rectangle().stroke(selected ? theme.accentColor : theme.textColor.opacity(0.4), lineWidth: selected ? 2 : 1))
+        .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -1128,9 +1167,8 @@ struct WikiSuggestionList: View {
         }
         .padding(.vertical, 4)
         .frame(width: 280, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.gray.opacity(0.25)))
-        .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+        .background(theme.backgroundColor)
+        .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
     }
 }
 
@@ -1148,7 +1186,10 @@ struct BacklinksBar: View {
             VStack(alignment: .leading, spacing: 6) {
                 Button { withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() } } label: {
                     Label("\(notes.count) \(notes.count == 1 ? "backlink" : "backlinks")", systemImage: expanded ? "chevron.down" : "chevron.right")
-                        .font(.caption).foregroundStyle(theme.secondaryColor)
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .textCase(.uppercase)
+                        .tracking(0.8)
+                        .foregroundStyle(theme.accentColor)
                 }
                 .buttonStyle(.plain)
                 if expanded {
@@ -1213,9 +1254,13 @@ struct EditorFooter: View {
             Spacer()
             if let n = store.note(noteID), !n.tags.isEmpty { Text(n.tags.map { "#" + $0 }.joined(separator: " ")) }
         }
-        .font(.caption).foregroundStyle(theme.secondaryColor)
+        .font(.system(size: 11, weight: .medium, design: .monospaced))
+        .textCase(.uppercase)
+        .tracking(0.8)
+        .foregroundStyle(theme.secondaryColor)
         .padding(.horizontal, 16).padding(.vertical, 6)
-        .background(theme.backgroundColor.opacity(0.95))
+        .background(theme.backgroundColor)
+        .overlay(alignment: .top) { Rectangle().fill(theme.textColor.opacity(0.35)).frame(height: 1) }
     }
 }
 
@@ -1246,14 +1291,15 @@ struct AttachmentBar: View {
 
     @ViewBuilder private func chip(_ a: NoteAttachment) -> some View {
         if a.isImage {
-            Thumbnail(url: a.url).frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 8))
+            Thumbnail(url: a.url).frame(width: 64, height: 64).clipShape(Rectangle()).overlay(Rectangle().stroke(theme.textColor.opacity(0.4), lineWidth: 1))
         } else {
             VStack(spacing: 4) {
                 Image(systemName: "doc").font(.title2)
                 Text(a.name).font(.caption2).lineLimit(1)
             }
             .foregroundStyle(theme.textColor).frame(width: 80, height: 64)
-            .background(RoundedRectangle(cornerRadius: 8).fill(theme.backgroundColor))
+            .background(theme.backgroundColor)
+            .overlay(Rectangle().stroke(theme.textColor.opacity(0.4), lineWidth: 1))
         }
     }
 
