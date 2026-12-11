@@ -3,6 +3,7 @@
 ## 2026-12-11
 
 - Open notes on the rendered page. Show Markdown is the control that reveals the source, and Render Markdown returns to the page. Skills stay as Markdown source, with no render control.
+- Show GitHub as repositories: a card for each repo, and the README, latest release, and files when one is selected.
 - Keep a Skills folder under Integrations, with skill tiles and skill wording, even when this device has not saved an integration list yet.
 - Draw the Mac window as the same industrial columns as the web app: wordmark, search, list, and an editor bar in the pane.
 

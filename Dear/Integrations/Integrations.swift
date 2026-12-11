@@ -31,7 +31,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     }
     var summary: String {
         switch self {
-        case .github: "A note for each repository you choose. The launch button opens the repo on GitHub."
+        case .github: "Each repository you choose. The list shows the repo, and selecting it opens the README and files."
         case .gitlab: "A note for each project you choose, on gitlab.com or your own server."
         case .dev: "A note for every folder in your dev directory. The launch button opens it in VS Code."
         case .crutch: "Your Crutch songs as notes, synced both ways with the Crutch web app."
@@ -172,6 +172,15 @@ struct ExternalLink: Codable, Hashable {
     /// The sync moved this note to the Trash (repository unchosen or filtered out), so it may bring it back.
     /// A note the user trashed stays there.
     var hidden: Bool?
+    /// GitHub list fields, saved with the link so the repo card survives relaunch.
+    var fullName: String?
+    var detail: String?
+    var language: String?
+    var stars: Int?
+    var forks: Int?
+    /// "public", "private", or "internal".
+    var visibility: String?
+    var homepage: String?
 }
 
 /// Songs a sync wanted to delete from Crutch; held until the user confirms (protects the band's setlist).
@@ -432,6 +441,25 @@ final class IntegrationStore {
         let fetched = try await RepoSources.items(for: c, token: try token(for: c))
         items[id] = fetched
         return fetched
+    }
+
+    func githubOverview(for noteID: UUID) async throws -> RepoOverview {
+        let (token, fullName) = try githubIdentity(noteID)
+        return try await RepoSources.githubOverview(token: token, fullName: fullName)
+    }
+
+    func githubEntries(for noteID: UUID, path: String) async throws -> [RepoEntry] {
+        let (token, fullName) = try githubIdentity(noteID)
+        return try await RepoSources.githubContents(token: token, fullName: fullName, path: path)
+    }
+
+    private func githubIdentity(_ noteID: UUID) throws -> (String, String) {
+        guard let link = links[noteID], let c = config(link.integration), c.kind == .github else {
+            throw IntegrationError("This note is not a GitHub repository.")
+        }
+        let fullName = link.fullName ?? RepoSources.githubFullName(from: link.target)
+        guard let fullName, fullName.contains("/") else { throw IntegrationError("This repository has no GitHub name yet. Sync GitHub and try again.") }
+        return (try token(for: c), fullName)
     }
 
     /// Tokens stay on the device they were entered on, so a restored or migrated Mac needs them again.

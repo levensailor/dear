@@ -102,7 +102,7 @@ struct DearApp: App {
             }
             #if os(macOS)
             CommandGroup(after: .sidebar) {
-                if !editingSkill { RenderMarkdownToggle() }
+                if !sourceOnly { RenderMarkdownToggle() }
             }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }.disabled(!updater.canCheck)
@@ -121,9 +121,11 @@ struct DearApp: App {
     }
 
     #if os(macOS)
-    /// Skills stay as Markdown source, so the View menu has no render command while one is open.
-    private var editingSkill: Bool {
-        guard let id = store.editorNoteID, let folder = store.note(id)?.folder, !folder.isEmpty else { return false }
+    /// Skills and GitHub repositories have no render command.
+    private var sourceOnly: Bool {
+        guard let id = store.editorNoteID else { return false }
+        if integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }) == .github { return true }
+        guard let folder = store.note(id)?.folder, !folder.isEmpty else { return false }
         return SkillsSync.isSkillTree(folder) || integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
     }
     #endif

@@ -14,6 +14,32 @@ struct RemoteItem: Hashable, Identifiable {
     let archived: Bool
     let created: Date?
     let updated: Date?
+    /// GitHub repository fields used by the repo card. Empty for other sources.
+    var language: String?
+    var stars: Int = 0
+    var forks: Int = 0
+    /// "public", "private", or "internal".
+    var visibility: String = "public"
+    var homepage: String = ""
+}
+
+struct RepoOverview: Equatable {
+    var homepage: String
+    var htmlURL: String
+    var branchCount: Int
+    var tagCount: Int
+    var releaseName: String
+    var releaseDate: Date?
+    var releaseURL: String
+    var readme: String
+}
+
+struct RepoEntry: Identifiable, Hashable {
+    var path: String
+    var name: String
+    var isDirectory: Bool
+    var htmlURL: String
+    var id: String { path }
 }
 
 enum RepoSources {
@@ -88,11 +114,14 @@ enum RepoSources {
             for r in repos {
                 guard let id = r["id"] as? Int, let name = r["name"] as? String, let url = r["html_url"] as? String else { continue }
                 let owner = (r["owner"] as? [String: Any])?["login"] as? String ?? ""
+                let visibility = (r["visibility"] as? String) ?? ((r["private"] as? Bool == true) ? "private" : "public")
                 out.append(RemoteItem(id: String(id), name: name, fullName: r["full_name"] as? String ?? name, url: url,
                                       detail: r["description"] as? String ?? "",
                                       personal: owner.caseInsensitiveCompare(me) == .orderedSame,
                                       fork: r["fork"] as? Bool ?? false, archived: r["archived"] as? Bool ?? false,
-                                      created: date(r["created_at"]), updated: date(r["pushed_at"]) ?? date(r["updated_at"])))
+                                      created: date(r["created_at"]), updated: date(r["pushed_at"]) ?? date(r["updated_at"]),
+                                      language: r["language"] as? String, stars: jsonInt(r["stargazers_count"]), forks: jsonInt(r["forks_count"]),
+                                      visibility: visibility, homepage: (r["homepage"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""))
             }
             if repos.count < 100 { break }
         }
@@ -192,7 +221,114 @@ enum RepoSources {
     }
 
     private static func link(_ c: IntegrationConfig, _ item: RemoteItem) -> ExternalLink {
-        ExternalLink(integration: c.id, externalID: item.id, target: item.url, created: item.created, updated: item.updated)
+        var link = ExternalLink(integration: c.id, externalID: item.id, target: item.url, created: item.created, updated: item.updated)
+        link.fullName = item.fullName
+        link.detail = item.detail
+        link.language = item.language
+        link.stars = item.stars
+        link.forks = item.forks
+        link.visibility = item.visibility
+        link.homepage = item.homepage
+        return link
+    }
+
+    static func githubFullName(from url: String) -> String? {
+        guard let parts = URL(string: url)?.path.split(separator: "/").prefix(2), parts.count == 2 else { return nil }
+        return parts.map(String.init).joined(separator: "/")
+    }
+
+    /// README, counts, and the latest release for the repository page.
+    /// Reads the repository, branch list, tag list, latest release, and raw README from the GitHub REST API.
+    static func githubOverview(token: String, fullName: String) async throws -> RepoOverview {
+        let headers = githubHeaders(token)
+        let repoURL = try githubURL(fullName, path: "")
+        let branchURL = try githubURL(fullName, path: "/branches", query: "per_page=100")
+        let tagURL = try githubURL(fullName, path: "/tags", query: "per_page=100")
+        let releaseURL = try githubURL(fullName, path: "/releases/latest")
+        let readmeURL = try githubURL(fullName, path: "/readme")
+        var raw = headers
+        raw["Accept"] = "application/vnd.github.raw"
+        async let repo = request(repoURL, headers: headers)
+        async let branches = request(branchURL, headers: headers)
+        async let tags = request(tagURL, headers: headers)
+        async let release = request(releaseURL, headers: headers)
+        async let readme = request(readmeURL, headers: raw)
+        let repoResult = try await repo
+        let branchResult = try await branches
+        let tagResult = try await tags
+        let releaseResult = try await release
+        let readmeResult = try await readme
+        let repoJSON = try jsonObject(repoResult)
+        let branchRows = try jsonArray(branchResult)
+        let tagRows = try jsonArray(tagResult)
+        var releaseName = ""
+        var releaseDate: Date?
+        var releasePage = ""
+        if releaseResult.status == 200, let object = try? JSONSerialization.jsonObject(with: releaseResult.data) as? [String: Any] {
+            let named = (object["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            releaseName = named.isEmpty ? (object["tag_name"] as? String ?? "") : named
+            releaseDate = date(object["published_at"])
+            releasePage = object["html_url"] as? String ?? ""
+        }
+        let readmeText = readmeResult.status == 200 ? (String(data: readmeResult.data, encoding: .utf8) ?? "") : ""
+        return RepoOverview(homepage: (repoJSON?["homepage"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
+                            htmlURL: repoJSON?["html_url"] as? String ?? "",
+                            branchCount: branchRows?.count ?? 0,
+                            tagCount: tagRows?.count ?? 0,
+                            releaseName: releaseName, releaseDate: releaseDate, releaseURL: releasePage, readme: readmeText)
+    }
+
+    static func githubContents(token: String, fullName: String, path: String) async throws -> [RepoEntry] {
+        let suffix = path.split(separator: "/").map { pathEscape(String($0)) }.joined(separator: "/")
+        let result = try await request(try githubURL(fullName, path: "/contents" + (suffix.isEmpty ? "" : "/\(suffix)")), headers: githubHeaders(token))
+        guard result.status == 200, let rows = try? JSONSerialization.jsonObject(with: result.data) as? [[String: Any]] else { return [] }
+        let entries = rows.compactMap { row -> RepoEntry? in
+            guard let name = row["name"] as? String, let path = row["path"] as? String else { return nil }
+            return RepoEntry(path: path, name: name, isDirectory: (row["type"] as? String) == "dir", htmlURL: row["html_url"] as? String ?? "")
+        }
+        return entries.sorted { a, b in
+            if a.isDirectory != b.isDirectory { return a.isDirectory }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+
+    private static func githubURL(_ fullName: String, path: String, query: String = "") throws -> URL {
+        let parts = fullName.split(separator: "/", maxSplits: 1).map(String.init)
+        var address = "https://api.github.com/repos/\(pathEscape(parts.count == 2 ? parts[0] : ""))/\(pathEscape(parts.count == 2 ? parts[1] : ""))\(path)"
+        if !query.isEmpty { address += "?\(query)" }
+        guard parts.count == 2, let url = URL(string: address) else { throw IntegrationError("That repository name isn't valid.") }
+        return url
+    }
+
+    private static func pathEscape(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? value
+    }
+
+    private static func jsonInt(_ value: Any?) -> Int { (value as? NSNumber)?.intValue ?? 0 }
+
+    private static func jsonObject(_ result: (data: Data, status: Int)) throws -> [String: Any]? {
+        guard result.status == 200 else { return nil }
+        return try JSONSerialization.jsonObject(with: result.data) as? [String: Any]
+    }
+
+    private static func jsonArray(_ result: (data: Data, status: Int)) throws -> [[String: Any]]? {
+        guard result.status == 200 else { return nil }
+        return try JSONSerialization.jsonObject(with: result.data) as? [[String: Any]]
+    }
+
+    /// Like `get`, and keeps HTTP 404 so a missing README or release can be shown as empty.
+    private static func request(_ url: URL, headers: [String: String]) async throws -> (data: Data, status: Int) {
+        var req = URLRequest(url: url, timeoutInterval: 30)
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        req.setValue("Dear", forHTTPHeaderField: "User-Agent")
+        let (data, resp) = try await URLSession.shared.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw IntegrationError("No response from \(url.host ?? "server")") }
+        switch http.statusCode {
+        case 200..<300, 404: return (data, http.statusCode)
+        case 401: throw IntegrationError("The token was rejected. Create a new one and add the integration again.")
+        case 403: throw IntegrationError("Access denied (\(url.host ?? "server") returned 403). Check the token's scopes.")
+        default: throw IntegrationError("\(url.host ?? "Server") returned HTTP \(http.statusCode).")
+        }
     }
 
     /// Makes the folder match the chosen items: new items are chosen if "include new" is on; chosen items get a note

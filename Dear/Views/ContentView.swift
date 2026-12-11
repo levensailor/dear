@@ -131,6 +131,17 @@ struct ContentView: View {
 
     private var skillsOpen: Bool { skillFolder != nil }
 
+    private var reposOpen: Bool {
+        if case .integration(let id) = sidebar { return integrations.config(id)?.kind == .github }
+        return false
+    }
+
+    private var searchPrompt: String {
+        if reposOpen { return "Search repos" }
+        if skillsOpen { return "Search skills" }
+        return "Search"
+    }
+
     @ViewBuilder private var columns: some View {
         #if os(macOS)
         HStack(spacing: 1) {
@@ -168,7 +179,7 @@ struct ContentView: View {
     private var macSearch: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-            TextField("Search", text: $search)
+            TextField(searchPrompt, text: $search)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
         }
@@ -183,14 +194,18 @@ struct ContentView: View {
 
     @ViewBuilder private var detail: some View {
         if detailSelection.count > 1 {
-            MultiNoteSelection(count: detailSelection.count, item: skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
+            MultiNoteSelection(count: detailSelection.count, item: reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
                 selection = []
             }
         } else if let id = detailSelection.first {
-            EditorPane(noteID: id).id(id)
+            if integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }) == .github {
+                RepoDetailView(noteID: id).id(id)
+            } else {
+                EditorPane(noteID: id).id(id)
+            }
         } else {
-            EmptyState(item: skillsOpen ? "skill" : "note")
+            EmptyState(item: reposOpen ? "repo" : skillsOpen ? "skill" : "note")
         }
     }
 
@@ -209,10 +224,19 @@ struct ContentView: View {
         }
     }
 
+    private func listPrompt(_ integration: UUID?, _ item: SidebarItem) -> String {
+        if let kind = integration.flatMap({ integrations.config($0)?.kind }) {
+            if kind == .github { return "Search repos" }
+            if kind == .skills { return "Search skills" }
+        }
+        if SkillsSync.isSkillTree(item.title) { return "Search skills" }
+        return "Search"
+    }
+
     private func notesList(_ item: SidebarItem, title: String? = nil, integration: UUID? = nil) -> some View {
         NoteListView(item: item, title: title, integrationID: integration, search: query, selection: $selection, newNote: newNote)
             #if os(iOS)
-            .searchable(text: $search, prompt: integration.flatMap { integrations.config($0)?.kind == .skills } == true || SkillsSync.isSkillTree(item.title) ? "Search skills" : "Search")
+            .searchable(text: $search, prompt: listPrompt(integration, item))
             #endif
             .task(id: search) {
                 // Debounce: filter once per pause, not per keypress. Clearing is immediate.
@@ -276,6 +300,7 @@ struct ContentView: View {
                 newSkill(in: integrations.config(id)?.folder ?? "", name: title)
                 return
             }
+            if integrations.config(id)?.kind == .github { return }
             folder = integrations.config(id)?.folder ?? ""
         default: break
         }
@@ -311,6 +336,7 @@ struct ContentView: View {
         case .integration(let id):
             if let config = integrations.config(id) {
                 if config.kind == .skills { namingSkill = true; return }
+                if config.kind == .github { return }
                 folder = config.folder
             }
         default: break
@@ -664,8 +690,9 @@ struct NoteListView: View {
         if case .folder(let folder) = item { return SkillsSync.isSkillTree(folder) }
         return false
     }
-    private var noun: String { skills ? "skill" : "note" }
-    private var nouns: String { skills ? "skills" : "notes" }
+    private var repos: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .github }
+    private var noun: String { skills ? "skill" : repos ? "repo" : "note" }
+    private var nouns: String { skills ? "skills" : repos ? "repos" : "notes" }
 
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
     private func filteredItems() -> [Note] {
@@ -733,7 +760,7 @@ struct NoteListView: View {
             macListBar(items.count)
             #endif
             Group {
-                if skills { skillGrid(items) } else { noteRows(items) }
+                if skills { skillGrid(items) } else if repos { repoCards(items) } else { noteRows(items) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -756,7 +783,9 @@ struct NoteListView: View {
                 }
             }
             ToolbarItem { Button { store.quickOpenTick += 1 } label: { Label("Quick Open", systemImage: "magnifyingglass.circle") }.help("Quick Open (⌘O)") }
-            ToolbarItem { Button(action: newNote) { Label(skills ? "New Skill" : "New Note", systemImage: "square.and.pencil") } }
+            if !repos {
+                ToolbarItem { Button(action: newNote) { Label(skills ? "New Skill" : "New Note", systemImage: "square.and.pencil") } }
+            }
         }
         #endif
         .overlay { if items.isEmpty { Text(search.isEmpty ? "No \(nouns)" : "No results").foregroundStyle(theme.secondaryColor) } }
@@ -781,12 +810,14 @@ struct NoteListView: View {
                     .buttonStyle(.borderless)
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
             }
-            Button(action: newNote) {
-                Text(skills ? "New skill" : "New note")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+            if !repos {
+                Button(action: newNote) {
+                    Text(skills ? "New skill" : "New note")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
             }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -815,6 +846,74 @@ struct NoteListView: View {
         #endif
         .scrollContentBackground(.hidden)
         .background(theme.backgroundColor)
+    }
+
+    private func repoCards(_ items: [Note]) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 10) {
+                ForEach(items) { n in
+                    let card = repoFields(n)
+                    RepoCard(title: card.title, detail: card.detail, language: card.language, stars: card.stars, forks: card.forks, visibility: card.visibility, selected: selection.contains(n.id), open: { choose(n.id, in: items) }) {
+                        Menu {
+                            menu(n, ids: selection.contains(n.id) ? selection : [n.id])
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(theme.secondaryColor)
+                                .frame(width: 28, height: 28)
+                        }
+                        #if os(macOS)
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        #endif
+                    }
+                    .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
+                }
+            }
+            .padding(12)
+        }
+        .onDeleteCommand { discard(selection) }
+        .background(theme.backgroundColor)
+        .task {
+            guard let id = integrationID, integrations.items[id] == nil else { return }
+            integrations.sync(id)
+        }
+    }
+
+    private struct RepoFields {
+        var title: String
+        var detail: String
+        var language: String?
+        var stars: Int?
+        var forks: Int?
+        var visibility: String?
+    }
+
+    private func repoFields(_ note: Note) -> RepoFields {
+        let link = integrations.links[note.id]
+        let item = link.flatMap { l in integrations.items[l.integration]?.first { $0.id == l.externalID } }
+        let account = link.flatMap { integrations.config($0.integration)?.account } ?? ""
+        let fullName = item?.fullName ?? link?.fullName ?? ""
+        let owner = fullName.split(separator: "/").first.map(String.init) ?? ""
+        let name = item?.name ?? note.title
+        let title = !owner.isEmpty && owner.caseInsensitiveCompare(account) != .orderedSame && !fullName.isEmpty ? fullName : name
+        let detail = {
+            let stored = item?.detail ?? link?.detail ?? ""
+            return stored.isEmpty ? quotedDetail(store.currentBody(note.id)) : stored
+        }()
+        return RepoFields(title: title.isEmpty ? note.title : title, detail: detail,
+                          language: item?.language ?? link?.language,
+                          stars: item.map(\.stars) ?? link?.stars,
+                          forks: item.map(\.forks) ?? link?.forks,
+                          visibility: item?.visibility ?? link?.visibility)
+    }
+
+    private func quotedDetail(_ body: String) -> String {
+        for line in body.split(separator: "\n") {
+            let text = line.trimmingCharacters(in: .whitespaces)
+            if text.hasPrefix("> ") { return String(text.dropFirst(2)) }
+        }
+        return ""
     }
 
     private func skillGrid(_ items: [Note]) -> some View {
