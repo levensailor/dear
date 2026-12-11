@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Note, RepoStamp } from './library.ts';
+import { checkHostToken, hasHostToken, normalizeOrigin, repoRequestHeaders, saveHostToken, subscribeHostTokens } from './hostTokens.ts';
 import { joinRepoPath, repoFromNote, repoRawURL } from './library.ts';
 
 export type RepoMeta = {
@@ -41,7 +42,7 @@ function parseMeta(value: unknown): RepoMeta | null {
 export function loadRepoMeta(fullName: string): Promise<RepoMeta | null> {
   const cached = metaCache.get(fullName);
   if (cached) return cached;
-  const pending = fetch(`https://api.github.com/repos/${fullName}`, { headers: { Accept: 'application/vnd.github+json' } })
+  const pending = fetch(`https://api.github.com/repos/${fullName}`, { headers: repoRequestHeaders(`https://api.github.com/repos/${fullName}`) })
     .then(async response => response.ok ? parseMeta(await response.json()) : null)
     .catch(() => null);
   metaCache.set(fullName, pending);
@@ -223,7 +224,7 @@ function parseFiles(value: unknown): RepoFile[] {
 }
 
 async function githubJSON(url: string): Promise<{ ok: boolean; status: number; value: unknown }> {
-  const response = await fetch(url, { headers: { Accept: 'application/vnd.github+json' } });
+  const response = await fetch(url, { headers: repoRequestHeaders(url) });
   const value = response.ok ? await response.json() : null;
   return { ok: response.ok, status: response.status, value };
 }
@@ -234,9 +235,11 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
   const [files, setFiles] = useState<RepoFile[] | null>(null);
   const [doc, setDoc] = useState<RepoDoc | null>(null);
   const [error, setError] = useState('');
+  const [tokens, setTokens] = useState(0);
   const docRef = useRef(doc);
   const ticket = useRef(0);
   docRef.current = doc;
+  useEffect(() => subscribeHostTokens(() => setTokens(value => value + 1)), []);
   useEffect(() => { setPath(''); setDoc(null); setFiles(null); }, [stamp.fullName]);
   useEffect(() => {
     if (!stamp.fullName) return;
@@ -251,7 +254,11 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
         if (gitlab) {
           const project = await githubJSON(root);
           if (stop) return;
-          if (!project.ok) { setPage(emptyPage(stamp, true)); return; }
+          if (!project.ok) {
+            if (project.status === 401 || project.status === 403) { setError('The token was rejected.'); return; }
+            setPage(emptyPage(stamp, true));
+            return;
+          }
           const row = project.value && typeof project.value === 'object' ? project.value as Record<string, unknown> : null;
           const branch = typeof row?.default_branch === 'string' && row.default_branch ? row.default_branch : 'HEAD';
           const [branches, tags, releases] = await Promise.all([
@@ -262,7 +269,8 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
           if (stop) return;
           let readmeText = '';
           for (const name of ['README.md', 'README.markdown', 'README']) {
-            const response = await fetch(`${root}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(branch)}`);
+            const readmeURL = `${root}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(branch)}`;
+            const response = await fetch(readmeURL, { headers: repoRequestHeaders(readmeURL) });
             if (response.ok) { readmeText = await response.text(); break; }
           }
           if (stop) return;
@@ -290,9 +298,10 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
           githubJSON(`${root}/branches?per_page=100`),
           githubJSON(`${root}/tags?per_page=100`),
           githubJSON(`${root}/releases/latest`),
-          fetch(`${root}/readme`, { headers: { Accept: 'application/vnd.github.raw' } }),
+          fetch(`${root}/readme`, { headers: repoRequestHeaders(`${root}/readme`, { Accept: 'application/vnd.github.raw' }) }),
         ]);
         if (stop) return;
+        if (repo.status === 401 || repo.status === 403) { setError('The token was rejected.'); return; }
         if (repo.status === 404) { setPage(emptyPage(stamp, true)); return; }
         const meta = parseMeta(repo.value);
         const repoRow = repo.value && typeof repo.value === 'object' ? repo.value as Record<string, unknown> : null;
@@ -327,7 +336,7 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
       }
     })();
     return () => { stop = true; };
-  }, [stamp.fullName, stamp.homepage, stamp.url, stamp.host, stamp.origin]);
+  }, [stamp.fullName, stamp.homepage, stamp.url, stamp.host, stamp.origin, tokens]);
   useEffect(() => {
     if (!stamp.fullName || page?.missing) return;
     let stop = false;
@@ -340,7 +349,7 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
       .then(result => { if (!stop) setFiles(parseFiles(result.value)); })
       .catch(() => { if (!stop) setFiles([]); });
     return () => { stop = true; };
-  }, [stamp.fullName, stamp.host, stamp.origin, path, page?.missing]);
+  }, [stamp.fullName, stamp.host, stamp.origin, path, page?.missing, tokens]);
   useEffect(() => {
     if (path || !files || !page?.readme) return;
     const readme = files.find(file => !file.directory && /^readme(\.|$)/i.test(file.name));
@@ -374,9 +383,10 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
     remember({ path: filePath, name, kind: fileKind(name), text: '', imageURL: '', loading: true, error: '' });
     const suffix = filePath.split('/').filter(Boolean).map(encodeURIComponent).join('/');
     try {
-      const response = stamp.host === 'gitlab'
-        ? await fetch(`${(stamp.origin || 'https://gitlab.com')}/api/v4/projects/${encodeURIComponent(stamp.fullName)}/repository/files/${encodeURIComponent(filePath)}/raw${page?.branch ? `?ref=${encodeURIComponent(page.branch)}` : ''}`)
-        : await fetch(`https://api.github.com/repos/${stamp.fullName}/contents/${suffix}`, { headers: { Accept: 'application/vnd.github.raw' } });
+      const fileURL = stamp.host === 'gitlab'
+        ? `${(stamp.origin || 'https://gitlab.com')}/api/v4/projects/${encodeURIComponent(stamp.fullName)}/repository/files/${encodeURIComponent(filePath)}/raw${page?.branch ? `?ref=${encodeURIComponent(page.branch)}` : ''}`
+        : `https://api.github.com/repos/${stamp.fullName}/contents/${suffix}`;
+      const response = await fetch(fileURL, { headers: repoRequestHeaders(fileURL, stamp.host === 'gitlab' ? {} : { Accept: 'application/vnd.github.raw' }) });
       if (ticket.current !== mine) return;
       if (!response.ok) { remember({ path: filePath, name, kind: 'empty', text: '', imageURL: '', loading: false, error: 'That file isn\'t available.' }); return; }
       const type = response.headers.get('content-type') ?? '';
@@ -392,14 +402,17 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
       if (text.includes('\0') || text.length > 1_000_000) { remember({ path: filePath, name, kind: 'binary', text: '', imageURL: '', loading: false, error: '' }); return; }
       remember({ path: filePath, name, kind: fileKind(name), text, imageURL: '', loading: false, error: '' });
     } catch {
-      if (ticket.current === mine) remember({ path: filePath, name, kind: 'empty', text: '', imageURL: '', loading: false, error: 'GitHub did not respond.' });
+      if (ticket.current === mine) remember({ path: filePath, name, kind: 'empty', text: '', imageURL: '', loading: false, error: stamp.host === 'gitlab' ? 'GitLab did not respond.' : 'GitHub did not respond.' });
     }
   }
 
   if (!stamp.fullName) return <p className="note-loading">This repository has no GitHub link yet.</p>;
-  if (error) return <p className="note-loading">{error}</p>;
+  const tokenKind = stamp.host === 'gitlab' ? 'gitlab' : 'github';
+  const tokenForm = <HostTokenForm kind={tokenKind} origin={stamp.origin} />;
+  const savedToken = hasHostToken(tokenKind, stamp.origin);
+  if (error) return <div className="repo-token-block"><p className="note-loading">{error}</p>{tokenForm}</div>;
   if (!page) return <p className="note-loading">Opening repository…</p>;
-  if (page.missing) return <p className="note-loading">{stamp.host === 'gitlab' ? 'This project is not visible from this browser, so its files stay on the Mac that has the GitLab token.' : 'This repository is not public, so its files stay on the Mac that has the GitHub token.'}</p>;
+  if (page.missing) return <div className="repo-token-block"><p className="note-loading">{savedToken ? `This ${tokenKind === 'gitlab' ? 'project' : 'repository'} is not visible to the token saved in this browser.` : `Save a ${tokenKind === 'gitlab' ? 'GitLab' : 'GitHub'} token to open this ${tokenKind === 'gitlab' ? 'project' : 'repository'}.`}</p>{tokenForm}</div>;
   const site = page.homepage || page.htmlURL;
   const siteLabel = site.replace(/^https?:\/\//, '').replace(/\/$/, '');
   const directory = doc?.path ? doc.path.split('/').slice(0, -1).join('/') : '';
@@ -475,4 +488,50 @@ function FolderGlyph() {
 }
 function FileGlyph() {
   return <svg className="repo-file-icon" viewBox="0 0 64 64" aria-hidden="true"><path fill="#F4F4F0" stroke="#C8C8C4" d="M16 6h22l12 12v40H16z" /><path fill="#E4E4E0" d="M38 6v12h12" /></svg>;
+}
+
+export function HostTokenForm({ kind, origin = 'https://gitlab.com' }: { kind: 'github' | 'gitlab'; origin?: string }) {
+  const host = kind === 'github' ? 'https://github.com' : normalizeOrigin(origin);
+  const label = kind === 'github' ? 'GitHub token' : 'GitLab token';
+  const [draft, setDraft] = useState('');
+  const [saved, setSaved] = useState(() => hasHostToken(kind, host));
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => subscribeHostTokens(() => setSaved(hasHostToken(kind, host))), [kind, host]);
+  const createURL = kind === 'github'
+    ? 'https://github.com/settings/tokens/new?scopes=repo,read:org&description=Dear'
+    : `${host}/-/user_settings/personal_access_tokens?name=Dear&scopes=read_api`;
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    const token = draft.trim();
+    if (!token) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const name = await checkHostToken(kind, token, host);
+      saveHostToken(kind, token, host);
+      metaCache.clear();
+      setDraft('');
+      setSaved(true);
+      setMessage(`Signed in as ${name}. The token stays in this browser.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'The token was rejected.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <form className="host-token" onSubmit={event => void onSubmit(event)}>
+    <label>
+      <span>{label}{kind === 'gitlab' && host !== 'https://gitlab.com' ? ` · ${host.replace(/^https:\/\//, '')}` : ''}</span>
+      <input type="password" aria-label={kind === 'gitlab' && host !== 'https://gitlab.com' ? `${label} for ${host}` : label} autoComplete="off" spellCheck={false} value={draft} placeholder={saved ? 'Saved in this browser' : 'Personal access token'} onChange={event => setDraft(event.target.value)} />
+    </label>
+    <span className="host-token-actions">
+      <button type="submit" disabled={busy || !draft.trim()}>{busy ? 'Checking…' : 'Save token'}</button>
+      {saved && <button type="button" onClick={() => { saveHostToken(kind, '', host); metaCache.clear(); setMessage('Removed from this browser.'); }}>Remove</button>}
+      <a href={createURL} target="_blank" rel="noreferrer">{kind === 'github' ? 'Create on GitHub' : 'Create on GitLab'}</a>
+    </span>
+    {message && <p className="host-token-status">{message}</p>}
+  </form>;
 }

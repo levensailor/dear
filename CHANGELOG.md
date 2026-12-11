@@ -10,6 +10,7 @@
 - Draw the Mac window as the same industrial columns as the web app: wordmark, search, list, and an editor bar in the pane.
 - Add Font Awesome marks to every folder and skill icon picker, including GitHub, GitLab, and the other listed icons.
 - Choose a folder icon from the pictures themselves. The picker no longer lists the icon names.
+- Save a GitHub or GitLab token in the web app. It stays in this browser and is sent when that host is opened.
 
 ## 2026-12-10
 

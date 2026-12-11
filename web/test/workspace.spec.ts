@@ -467,6 +467,50 @@ test('a GitHub folder lists repository cards', async ({ page }) => {
   await expect(page.getByText('Hello from the folder.')).toBeVisible();
 });
 
+test('a GitHub folder sends the token saved in this browser', async ({ page }) => {
+  let authorization = '';
+  await page.route('https://api.github.com/**', route => {
+    const url = route.request().url();
+    if (url.includes('/repos/')) authorization = route.request().headers().authorization ?? '';
+    if (url.endsWith('/user')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ login: 'octocat' }) });
+    if (url.endsWith('/readme')) return route.fulfill({ body: '# ciscoaxl\n\nHello from the token.\n' });
+    if (url.includes('/contents')) return route.fulfill({ contentType: 'application/json', body: '[]' });
+    if (url.includes('/branches')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'main' }]) });
+    if (url.includes('/tags')) return route.fulfill({ contentType: 'application/json', body: '[]' });
+    if (url.includes('/releases/latest')) return route.fulfill({ status: 404, body: '' });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ full_name: 'levensailor/ciscoaxl', private: true, visibility: 'private', default_branch: 'main', html_url: 'https://github.com/levensailor/ciscoaxl' }) });
+  });
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const container = {
+      async setUpAuth() { return { user: { recordName: 'fixture' } }; },
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        async fetchRecords(id) {
+          if (id === 'Dear-Appearance-v1') return { records: [appearance] };
+          return { records: [{ recordName: id, serverErrorCode: 'NOT_FOUND' }] };
+        },
+        async saveRecords(record) { return { records: [{ ...record, recordChangeTag: 'saved' }] }; },
+        async fetchRecordZoneChanges() { return { zones: [{ syncToken: 's1', records: [note] }] }; },
+      },
+    };
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['GitHub'] }) } } };
+    const note = { recordName: 'REPO', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'GitHub/ciscoaxl.md' }, modified: { value: 2000 }, body: { value:
+      '# ciscoaxl\\n\\n<https://github.com/levensailor/ciscoaxl>\\n\\n> Private SDK\\n<!-- dear-repo {"fullName":"levensailor/ciscoaxl","visibility":"private"} -->\\n' } } };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'GitHub', exact: true }).click();
+  await page.getByLabel('GitHub token').fill('ghp_test_token');
+  await page.getByRole('button', { name: 'Save token' }).click();
+  await expect(page.getByText('Signed in as octocat')).toBeVisible();
+  await page.locator('.repo-card-main').click();
+  await expect(page.getByRole('heading', { name: 'ciscoaxl' })).toBeVisible();
+  await expect(page.getByText('Hello from the token.')).toBeVisible();
+  expect(authorization).toBe('Bearer ghp_test_token');
+});
+
 test('a GitLab folder lists projects', async ({ page }) => {
   await page.route('https://gitlab.com/api/v4/**', route => {
     const url = route.request().url();

@@ -417,6 +417,37 @@ kbd {
   text-transform: uppercase;
 }
 
+.host-tokens { display: flex; flex-direction: column; gap: 0.45rem; margin-top: 0.7rem; }
+.host-token { display: flex; flex-direction: column; gap: 0.35rem; }
+.host-token label { display: flex; flex-direction: column; gap: 0.25rem; }
+.host-token label span, .host-token-status {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.host-token input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.35rem 0.45rem;
+  border: 1px solid var(--dear-text);
+  background: var(--surface-canvas);
+  color: var(--text);
+  font: 0.82rem/1.3 var(--font-ui);
+}
+.host-token-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.55rem; }
+.host-token-actions button, .host-token-actions a {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.host-token-actions a { color: var(--accent); }
+.repo-token-block { display: flex; flex-direction: column; gap: 0.8rem; padding: 1rem; }
+
 .list-heading {
   display: flex;
   align-items: center;

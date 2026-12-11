@@ -9,7 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { byRecent, conflictCopy, defaultSkillIcon, formatModified, githubRoots, gitlabRoots, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
-import { GitLabRows, RepoBrowser, RepoCards } from './repo.tsx';
+import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -930,6 +930,10 @@ function App() {
   const skills = isSkillsFolder(activeFolder, integrationFolders);
   const github = isGithubFolder(activeFolder, integrationFolders);
   const gitlab = isGitlabFolder(activeFolder, integrationFolders);
+  const gitlabHosts = gitlab ? [...new Set(visible.flatMap(note => {
+    const stamp = repoFromNote(note.title, note.body);
+    return stamp?.host === 'gitlab' && stamp.origin ? [stamp.origin] : [];
+  }))] : [];
   const noun = skills ? 'skill' : gitlab ? 'project' : github ? 'repo' : 'note';
   const nouns = skills ? 'skills' : gitlab ? 'projects' : github ? 'repos' : 'notes';
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
@@ -999,6 +1003,10 @@ function App() {
             </>}
           </span>
         </div>
+        {(github || gitlab) && <div className="host-tokens">
+          {github && <HostTokenForm kind="github" />}
+          {gitlab && (gitlabHosts.length ? gitlabHosts : ['https://gitlab.com']).map(origin => <HostTokenForm key={origin} kind="gitlab" origin={origin} />)}
+        </div>}
       </div>
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
