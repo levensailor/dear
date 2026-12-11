@@ -131,13 +131,16 @@ struct ContentView: View {
 
     private var skillsOpen: Bool { skillFolder != nil }
 
-    private var reposOpen: Bool {
-        if case .integration(let id) = sidebar { return integrations.config(id)?.kind == .github }
-        return false
+    private var openRepoKind: IntegrationKind? {
+        if case .integration(let id) = sidebar { return integrations.config(id)?.kind }
+        return nil
     }
 
+    private var reposOpen: Bool { openRepoKind == .github || openRepoKind == .gitlab }
+
     private var searchPrompt: String {
-        if reposOpen { return "Search repos" }
+        if openRepoKind == .gitlab { return "Search projects" }
+        if openRepoKind == .github { return "Search repos" }
         if skillsOpen { return "Search skills" }
         return "Search"
     }
@@ -194,18 +197,18 @@ struct ContentView: View {
 
     @ViewBuilder private var detail: some View {
         if detailSelection.count > 1 {
-            MultiNoteSelection(count: detailSelection.count, item: reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
+            MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
                 selection = []
             }
         } else if let id = detailSelection.first {
-            if integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }) == .github {
+            if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .github || kind == .gitlab {
                 RepoDetailView(noteID: id).id(id)
             } else {
                 EditorPane(noteID: id).id(id)
             }
         } else {
-            EmptyState(item: reposOpen ? "repo" : skillsOpen ? "skill" : "note")
+            EmptyState(item: openRepoKind == .gitlab ? "project" : reposOpen ? "repo" : skillsOpen ? "skill" : "note")
         }
     }
 
@@ -226,6 +229,7 @@ struct ContentView: View {
 
     private func listPrompt(_ integration: UUID?, _ item: SidebarItem) -> String {
         if let kind = integration.flatMap({ integrations.config($0)?.kind }) {
+            if kind == .gitlab { return "Search projects" }
             if kind == .github { return "Search repos" }
             if kind == .skills { return "Search skills" }
         }
@@ -300,7 +304,7 @@ struct ContentView: View {
                 newSkill(in: integrations.config(id)?.folder ?? "", name: title)
                 return
             }
-            if integrations.config(id)?.kind == .github { return }
+            if let kind = integrations.config(id)?.kind, kind == .github || kind == .gitlab { return }
             folder = integrations.config(id)?.folder ?? ""
         default: break
         }
@@ -336,7 +340,7 @@ struct ContentView: View {
         case .integration(let id):
             if let config = integrations.config(id) {
                 if config.kind == .skills { namingSkill = true; return }
-                if config.kind == .github { return }
+                if config.kind == .github || config.kind == .gitlab { return }
                 folder = config.folder
             }
         default: break
@@ -690,9 +694,11 @@ struct NoteListView: View {
         if case .folder(let folder) = item { return SkillsSync.isSkillTree(folder) }
         return false
     }
-    private var repos: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .github }
-    private var noun: String { skills ? "skill" : repos ? "repo" : "note" }
-    private var nouns: String { skills ? "skills" : repos ? "repos" : "notes" }
+    private var github: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .github }
+    private var gitlab: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .gitlab }
+    private var repos: Bool { github || gitlab }
+    private var noun: String { skills ? "skill" : gitlab ? "project" : github ? "repo" : "note" }
+    private var nouns: String { skills ? "skills" : gitlab ? "projects" : github ? "repos" : "notes" }
 
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
     private func filteredItems() -> [Note] {
@@ -760,7 +766,7 @@ struct NoteListView: View {
             macListBar(items.count)
             #endif
             Group {
-                if skills { skillGrid(items) } else if repos { repoCards(items) } else { noteRows(items) }
+                if skills { skillGrid(items) } else if gitlab { gitlabRows(items) } else if github { repoCards(items) } else { noteRows(items) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -878,6 +884,71 @@ struct NoteListView: View {
             guard let id = integrationID, integrations.items[id] == nil else { return }
             integrations.sync(id)
         }
+    }
+
+    private func gitlabRows(_ items: [Note]) -> some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(items) { n in
+                    let card = gitlabFields(n)
+                    GitLabProjectRow(namespace: card.namespace, name: card.name, detail: card.detail, visibility: card.visibility, role: card.role, pipeline: card.pipeline, stars: card.stars, forks: card.forks, mergeRequests: card.mergeRequests, issues: card.issues, created: card.created, selected: selection.contains(n.id), open: { choose(n.id, in: items) }) {
+                        Menu {
+                            menu(n, ids: selection.contains(n.id) ? selection : [n.id])
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 14, weight: .bold))
+                                .foregroundStyle(theme.secondaryColor)
+                                .frame(width: 28, height: 28)
+                        }
+                        #if os(macOS)
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        #endif
+                    }
+                    .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
+                }
+            }
+        }
+        .onDeleteCommand { discard(selection) }
+        .background(theme.backgroundColor)
+        .task {
+            guard let id = integrationID, integrations.items[id] == nil else { return }
+            integrations.sync(id)
+        }
+    }
+
+    private struct GitLabFields {
+        var namespace: String
+        var name: String
+        var detail: String
+        var visibility: String?
+        var role: String
+        var pipeline: String
+        var stars: Int
+        var forks: Int
+        var mergeRequests: Int
+        var issues: Int
+        var created: Date?
+    }
+
+    private func gitlabFields(_ note: Note) -> GitLabFields {
+        let link = integrations.links[note.id]
+        let item = link.flatMap { l in integrations.items[l.integration]?.first { $0.id == l.externalID } }
+        let detail = {
+            let stored = item?.detail ?? link?.detail ?? ""
+            return stored.isEmpty ? quotedDetail(store.currentBody(note.id)) : stored
+        }()
+        return GitLabFields(namespace: item?.namespace ?? link?.namespace ?? "",
+                            name: item?.name ?? note.title,
+                            detail: detail,
+                            visibility: item?.visibility ?? link?.visibility,
+                            role: item?.role ?? link?.role ?? "",
+                            pipeline: item?.pipeline ?? link?.pipeline ?? "",
+                            stars: item?.stars ?? link?.stars ?? 0,
+                            forks: item?.forks ?? link?.forks ?? 0,
+                            mergeRequests: item?.mergeRequests ?? link?.mergeRequests ?? 0,
+                            issues: item?.issues ?? link?.issues ?? 0,
+                            created: item?.created ?? link?.created)
     }
 
     private struct RepoFields {

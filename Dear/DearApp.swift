@@ -124,7 +124,7 @@ struct DearApp: App {
     /// Skills and GitHub repositories have no render command.
     private var sourceOnly: Bool {
         guard let id = store.editorNoteID else { return false }
-        if integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }) == .github { return true }
+        if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .github || kind == .gitlab { return true }
         guard let folder = store.note(id)?.folder, !folder.isEmpty else { return false }
         return SkillsSync.isSkillTree(folder) || integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
     }

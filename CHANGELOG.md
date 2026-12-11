@@ -5,6 +5,7 @@
 - Open notes on the rendered page. Show Markdown is the control that reveals the source, and Render Markdown returns to the page. Skills stay as Markdown source, with no render control.
 - Show GitHub as repositories: a card for each repo, and the README, latest release, and files when one is selected. The same cards are on the web.
 - Open a repository file in the editor, with the folder grid underneath. Markdown is rendered the way GitHub shows it, and choosing a folder opens the files inside it.
+- Show GitLab projects in GitLab's list: namespace, role, pipeline, stars, forks, merge requests, and issues. Selecting one opens the README and files, the same way a GitHub repository does.
 - Keep a Skills folder under Integrations, with skill tiles and skill wording, even when this device has not saved an integration list yet.
 - Draw the Mac window as the same industrial columns as the web app: wordmark, search, list, and an editor bar in the pane.
 

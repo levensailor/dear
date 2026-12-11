@@ -169,7 +169,7 @@ struct RepoDetailView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(shownMessage).foregroundStyle(theme.secondaryColor)
                         if shownKind == .binary, let url = githubBlobURL {
-                            Button("Open on GitHub") { openURL(url) }.buttonStyle(.plain)
+                            Button(overview?.blobPrefix.contains("/-/blob/") == true ? "Open on GitLab" : "Open on GitHub") { openURL(url) }.buttonStyle(.plain)
                                 .foregroundStyle(theme.isDark ? Color(hex: "58A6FF") : Color(hex: "0969DA"))
                         }
                     }
@@ -227,7 +227,7 @@ struct RepoDetailView: View {
         case .markdown:
             let directory = (shownPath as NSString).deletingLastPathComponent
             let folder = directory == "." ? "" : directory
-            let rewritten = RepoSources.rewriteRepoMarkdown(shownText, directory: folder, fullName: overview?.fullName ?? "", branch: overview?.defaultBranch ?? "HEAD")
+            let rewritten = RepoSources.rewriteRepoMarkdown(shownText, directory: folder, rawBase: overview?.rawBase ?? "")
             fragment = inflateImages(MarkdownHTML.fragment(rewritten))
         case .text:
             fragment = MarkdownHTML.fragment(fenced(shownText))
@@ -302,8 +302,8 @@ struct RepoDetailView: View {
 
     private var githubBlobURL: URL? {
         guard let overview, !shownPath.isEmpty else { return nil }
-        let segments = [overview.fullName, "blob", overview.defaultBranch, shownPath].joined(separator: "/")
-        return URL(string: "https://github.com/\(segments.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? segments)")
+        let encoded = shownPath.split(separator: "/").map { $0.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }.joined(separator: "/")
+        return URL(string: overview.blobPrefix + "/" + encoded)
     }
 
     private var files: some View {
@@ -382,7 +382,7 @@ struct RepoDetailView: View {
         loadingFile = true
         Task {
             do {
-                let blob = try await integrations.githubFile(for: noteID, path: filePath)
+                let blob = try await integrations.repoFile(for: noteID, path: filePath)
                 guard token == fileToken else { return }
                 apply(blob, name: name)
             } catch {
@@ -426,7 +426,7 @@ struct RepoDetailView: View {
         shownKind = .empty
         fileToken += 1
         do {
-            let loaded = try await integrations.githubOverview(for: noteID)
+            let loaded = try await integrations.repoOverview(for: noteID)
             overview = loaded
             if !loaded.readme.isEmpty {
                 shownText = loaded.readme
@@ -445,7 +445,7 @@ struct RepoDetailView: View {
         loadingEntries = true
         entriesError = nil
         do {
-            let loaded = try await integrations.githubEntries(for: noteID, path: path)
+            let loaded = try await integrations.repoEntries(for: noteID, path: path)
             entries = loaded
             if path.isEmpty, shownPath.isEmpty, let readme = loaded.first(where: { !$0.isDirectory && $0.name.range(of: #"^readme(\.|$)"#, options: [.regularExpression, .caseInsensitive]) != nil }) {
                 shownPath = readme.path
@@ -474,6 +474,128 @@ struct RepoDetailView: View {
         return formatter
     }()
 }
+
+struct GitLabProjectRow<MenuContent: View>: View {
+    @Environment(\.dearTheme) private var theme
+    let namespace: String
+    let name: String
+    let detail: String
+    let visibility: String?
+    let role: String
+    let pipeline: String
+    let stars: Int
+    let forks: Int
+    let mergeRequests: Int
+    let issues: Int
+    let created: Date?
+    let selected: Bool
+    let open: () -> Void
+    @ViewBuilder var menu: () -> MenuContent
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 10) {
+                avatar
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(theme.textColor)
+                    .lineLimit(1)
+                if visibility == "private" || visibility == "internal" {
+                    Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(theme.secondaryColor)
+                }
+                if !role.isEmpty {
+                    Text(role)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(theme.secondaryColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(theme.secondaryColor.opacity(0.14)))
+                }
+                Spacer(minLength: 4)
+                menu()
+            }
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.secondaryColor)
+                    .lineLimit(2)
+                    .padding(.leading, 42)
+            }
+            HStack(spacing: 12) {
+                Image(systemName: pipelineIcon).foregroundStyle(pipelineColor)
+                stat("star", stars)
+                stat("arrow.triangle.branch", forks)
+                stat("arrow.triangle.merge", mergeRequests)
+                stat("doc", issues)
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(theme.secondaryColor)
+            .padding(.leading, 42)
+            if let created {
+                Text("Created \(gitlabRelative.localizedString(for: created, relativeTo: Date()))")
+                    .font(.system(size: 12))
+                    .foregroundStyle(theme.secondaryColor)
+                    .padding(.leading, 42)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(selected ? theme.accentColor.opacity(0.1) : Color.clear)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.secondaryColor.opacity(0.2)).frame(height: 1) }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: open)
+    }
+
+    private var title: String { namespace.isEmpty ? name : "\(namespace) / \(name)" }
+
+    private var avatar: some View {
+        let letter = String((namespace.isEmpty ? name : namespace).prefix(1)).uppercased()
+        let index = title.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % gitlabPalette.count }
+        let pair = gitlabPalette[index]
+        return Text(letter.isEmpty ? "?" : letter)
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(Color(hex: pair.ink))
+            .frame(width: 32, height: 32)
+            .background(RoundedRectangle(cornerRadius: 6).fill(Color(hex: pair.paper)))
+    }
+
+    private func stat(_ symbol: String, _ count: Int) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: symbol)
+            Text("\(count)")
+        }
+    }
+
+    private var pipelineIcon: String {
+        switch pipeline {
+        case "success": "checkmark.circle.fill"
+        case "failed": "xmark.circle.fill"
+        case "running", "pending", "preparing", "created", "waiting_for_resource", "scheduled": "clock.fill"
+        default: "slash.circle"
+        }
+    }
+
+    private var pipelineColor: Color {
+        switch pipeline {
+        case "success": Color(hex: "108548")
+        case "failed": Color(hex: "DD2B0E")
+        default: theme.secondaryColor
+        }
+    }
+
+}
+
+private let gitlabPalette: [(paper: String, ink: String)] = [
+    ("E9F3FC", "1F75CB"), ("E8F5E9", "217645"), ("F0F0F2", "626168"),
+    ("FDF2F8", "9B3A6A"), ("FFF4E5", "8A5A00"), ("F3E8FF", "6941C6"),
+]
+
+private let gitlabRelative: RelativeDateTimeFormatter = {
+    let formatter = RelativeDateTimeFormatter()
+    formatter.unitsStyle = .full
+    return formatter
+}()
 
 struct RepoFileIcon: View {
     let entry: RepoEntry

@@ -124,16 +124,37 @@ export function isGithubFolder(folder: string | undefined, integrationFolders: r
   return integrationFolders.includes(top) && githubRoot.test(top);
 }
 
+const gitlabRoot = /^GitLab(?: \d+)?$/;
+
+/** Top-level GitLab folders, including "GitLab 2", whether or not appearance has listed them yet. */
+export function gitlabRoots(folders: readonly string[]): string[] {
+  return [...new Set(folders.map(folder => folder.split('/')[0]).filter(folder => gitlabRoot.test(folder)))].sort();
+}
+
+export function isGitlabFolder(folder: string | undefined, integrationFolders: readonly string[]): boolean {
+  if (!folder) return false;
+  const top = folder.split('/')[0];
+  return integrationFolders.includes(top) && gitlabRoot.test(top);
+}
+
 export type RepoStamp = {
   fullName: string;
   detail: string;
   url: string;
   name: string;
+  host?: 'github' | 'gitlab';
+  origin?: string;
   language?: string;
   stars?: number;
   forks?: number;
   visibility?: string;
   homepage?: string;
+  namespace?: string;
+  role?: string;
+  issues?: number;
+  mergeRequests?: number;
+  pipeline?: string;
+  created?: string;
 };
 
 function readRepoStamp(body: string): Omit<RepoStamp, 'detail' | 'url' | 'name'> & { detail?: string } {
@@ -143,36 +164,64 @@ function readRepoStamp(body: string): Omit<RepoStamp, 'detail' | 'url' | 'name'>
     const value = JSON.parse(match[1]) as unknown;
     if (!value || typeof value !== 'object') return { fullName: '' };
     const row = value as Record<string, unknown>;
+    const host = row.host === 'gitlab' ? 'gitlab' : row.host === 'github' ? 'github' : undefined;
     return {
       fullName: typeof row.fullName === 'string' ? row.fullName : '',
+      host,
       language: typeof row.language === 'string' && row.language ? row.language : undefined,
       stars: typeof row.stars === 'number' ? row.stars : undefined,
       forks: typeof row.forks === 'number' ? row.forks : undefined,
       visibility: typeof row.visibility === 'string' && row.visibility ? row.visibility : undefined,
       homepage: typeof row.homepage === 'string' ? row.homepage : undefined,
+      namespace: typeof row.namespace === 'string' ? row.namespace : undefined,
+      role: typeof row.role === 'string' && row.role ? row.role : undefined,
+      issues: typeof row.issues === 'number' ? row.issues : undefined,
+      mergeRequests: typeof row.mergeRequests === 'number' ? row.mergeRequests : undefined,
+      pipeline: typeof row.pipeline === 'string' ? row.pipeline : undefined,
+      created: typeof row.created === 'string' && row.created ? row.created : undefined,
     };
   } catch {
     return { fullName: '' };
   }
 }
 
-/** Name, link, and description from a GitHub note, plus the stats the Mac stamps into it. */
+function projectLink(body: string): { origin: string; fullName: string; url: string } {
+  const linked = body.match(/<(https?:\/\/[^>\s]+)>/)?.[1] || body.match(/https?:\/\/[^\s>)]+/)?.[0] || '';
+  try {
+    const url = new URL(linked);
+    return { origin: url.origin, url: linked, fullName: url.pathname.replace(/^\/|\/$/g, '').replace(/\/-\/.*$/, '') };
+  } catch {
+    return { origin: '', url: linked, fullName: '' };
+  }
+}
+
+/** Name, link, and description from a GitHub or GitLab note, plus the stats the Mac stamps into it. */
 export function repoFromNote(title: string, body: string): RepoStamp {
   const stamp = readRepoStamp(body);
-  const linked = body.match(/https:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)/);
-  const fullName = stamp.fullName.includes('/') ? stamp.fullName : linked ? `${linked[1]}/${linked[2]}` : '';
-  const name = fullName.split('/')[1] || title;
+  const link = projectLink(body);
+  const gitlab = stamp.host === 'gitlab' || (stamp.host !== 'github' && /gitlab/i.test(link.origin));
+  const fullName = stamp.fullName.includes('/') ? stamp.fullName : link.fullName.includes('/') ? link.fullName : '';
+  const name = fullName.split('/').filter(Boolean).at(-1) || title;
   const quote = body.match(/^>[ \t]+(.+)$/m)?.[1]?.trim() ?? '';
+  const origin = gitlab ? (link.origin || 'https://gitlab.com') : 'https://github.com';
   return {
     fullName,
     name,
     detail: quote,
-    url: fullName ? `https://github.com/${fullName}` : '',
+    host: gitlab ? 'gitlab' : 'github',
+    origin,
+    url: link.url || (fullName ? `${origin}/${fullName}` : ''),
     language: stamp.language,
     stars: stamp.stars,
     forks: stamp.forks,
     visibility: stamp.visibility,
     homepage: stamp.homepage,
+    namespace: stamp.namespace,
+    role: stamp.role,
+    issues: stamp.issues,
+    mergeRequests: stamp.mergeRequests,
+    pipeline: stamp.pipeline,
+    created: stamp.created,
   };
 }
 

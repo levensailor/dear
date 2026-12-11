@@ -124,6 +124,59 @@ function RepoCard({ note, stamp, selected, picked, menu, onOpen, onTrash, onMenu
   </div>;
 }
 
+const avatarPaper = ['#E9F3FC', '#E8F5E9', '#F0F0F2', '#FDF2F8', '#FFF4E5', '#F3E8FF'];
+const avatarInk = ['#1F75CB', '#217645', '#626168', '#9B3A6A', '#8A5A00', '#6941C6'];
+
+function avatarHue(text: string) {
+  return [...text].reduce((sum, character) => sum + character.charCodeAt(0), 0) % avatarPaper.length;
+}
+
+export function GitLabRows({ notes, selected, picked, onOpen, onTrash, watch }: {
+  notes: Note[];
+  selected: string;
+  picked: readonly string[];
+  onOpen: (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void;
+  onTrash: (id: string) => void;
+  watch: { current: (ids: string[]) => void };
+}) {
+  const [menu, setMenu] = useState<string | null>(null);
+  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    window.addEventListener('click', close);
+    return () => window.removeEventListener('click', close);
+  }, [menu]);
+  return <div className="gitlab-list">{notes.map(note => {
+    const stamp = repoFromNote(note.title, note.body);
+    const title = stamp.namespace ? `${stamp.namespace} / ${stamp.name || note.title}` : (stamp.name || note.title);
+    const hue = avatarHue(stamp.namespace || stamp.name || note.title);
+    const created = stamp.created ? `Created ${ago(stamp.created)}` : '';
+    return <div key={note.id} className="gitlab-row" aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)}>
+      <button type="button" className="gitlab-main" onClick={event => onOpen(note.id, event)}>
+        <span className="gitlab-avatar" style={{ background: avatarPaper[hue], color: avatarInk[hue] }}>{(stamp.namespace || stamp.name || note.title).slice(0, 1).toUpperCase()}</span>
+        <span className="gitlab-copy">
+          <span className="gitlab-title">{title}{(stamp.visibility === 'private' || stamp.visibility === 'internal') && <i className="gitlab-lock" aria-label={stamp.visibility}>🔒</i>}{stamp.role && <em>{stamp.role}</em>}</span>
+          {stamp.detail && <span className="gitlab-detail">{stamp.detail}</span>}
+          <span className="gitlab-stats">
+            <i className={`gitlab-pipeline gitlab-pipeline-${stamp.pipeline === 'success' ? 'ok' : stamp.pipeline === 'failed' ? 'bad' : 'none'}`} aria-hidden="true">{stamp.pipeline === 'success' ? '✓' : stamp.pipeline === 'failed' ? '×' : '∅'}</i>
+            <span>★ {stamp.stars ?? 0}</span>
+            <span>⑂ {stamp.forks ?? 0}</span>
+            <span>⎇ {stamp.mergeRequests ?? 0}</span>
+            <span>□ {stamp.issues ?? 0}</span>
+          </span>
+          {created && <span className="gitlab-created">{created}</span>}
+        </span>
+      </button>
+      <button type="button" className="repo-more" aria-label={`Actions for ${title}`} aria-expanded={menu === note.id} onClick={event => { event.stopPropagation(); setMenu(menu === note.id ? null : note.id); }}>···</button>
+      {menu === note.id && <div className="repo-menu" role="menu" onClick={event => event.stopPropagation()}>
+        {stamp.url && <a role="menuitem" href={stamp.url} target="_blank" rel="noreferrer">Open on GitLab</a>}
+        <button type="button" role="menuitem" onClick={() => onTrash(note.id)}>Move to Trash</button>
+      </div>}
+    </div>;
+  })}</div>;
+}
+
 type RepoFile = { name: string; path: string; directory: boolean; url: string };
 type RepoPage = {
   homepage: string;
@@ -164,7 +217,7 @@ function parseFiles(value: unknown): RepoFile[] {
     if (!item || typeof item !== 'object') return [];
     const row = item as Record<string, unknown>;
     if (typeof row.name !== 'string' || typeof row.path !== 'string') return [];
-    return [{ name: row.name, path: row.path, directory: row.type === 'dir', url: typeof row.html_url === 'string' ? row.html_url : '' }];
+    return [{ name: row.name, path: row.path, directory: row.type === 'dir' || row.type === 'tree', url: typeof row.html_url === 'string' ? row.html_url : '' }];
   });
   return files.sort((a, b) => (a.directory === b.directory ? a.name.localeCompare(b.name) : a.directory ? -1 : 1));
 }
@@ -190,9 +243,48 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
     let stop = false;
     setError('');
     setPage(null);
-    const root = `https://api.github.com/repos/${stamp.fullName}`;
+    const gitlab = stamp.host === 'gitlab';
+    const origin = stamp.origin || (gitlab ? 'https://gitlab.com' : 'https://github.com');
+    const root = gitlab ? `${origin}/api/v4/projects/${encodeURIComponent(stamp.fullName)}` : `https://api.github.com/repos/${stamp.fullName}`;
     void (async () => {
       try {
+        if (gitlab) {
+          const project = await githubJSON(root);
+          if (stop) return;
+          if (!project.ok) { setPage(emptyPage(stamp, true)); return; }
+          const row = project.value && typeof project.value === 'object' ? project.value as Record<string, unknown> : null;
+          const branch = typeof row?.default_branch === 'string' && row.default_branch ? row.default_branch : 'HEAD';
+          const [branches, tags, releases] = await Promise.all([
+            githubJSON(`${root}/repository/branches?per_page=100`),
+            githubJSON(`${root}/repository/tags?per_page=100`),
+            githubJSON(`${root}/releases?per_page=1`),
+          ]);
+          if (stop) return;
+          let readmeText = '';
+          for (const name of ['README.md', 'README.markdown', 'README']) {
+            const response = await fetch(`${root}/repository/files/${encodeURIComponent(name)}/raw?ref=${encodeURIComponent(branch)}`);
+            if (response.ok) { readmeText = await response.text(); break; }
+          }
+          if (stop) return;
+          const releaseRow = Array.isArray(releases.value) ? releases.value[0] as Record<string, unknown> | undefined : undefined;
+          const named = typeof releaseRow?.name === 'string' ? releaseRow.name.trim() : '';
+          const tag = typeof releaseRow?.tag_name === 'string' ? releaseRow.tag_name : '';
+          setPage({
+            homepage: '',
+            htmlURL: typeof row?.web_url === 'string' ? row.web_url : stamp.url,
+            branch,
+            branches: Array.isArray(branches.value) ? branches.value.length : 0,
+            tags: Array.isArray(tags.value) ? tags.value.length : 0,
+            releaseName: named || tag,
+            releaseDate: typeof releaseRow?.released_at === 'string' ? releaseRow.released_at : typeof releaseRow?.created_at === 'string' ? releaseRow.created_at : '',
+            releaseURL: tag ? `${origin}/${stamp.fullName}/-/releases/${encodeURIComponent(tag)}` : '',
+            readme: readmeText,
+            files: [],
+            missing: false,
+          });
+          setDoc(current => current?.path ? current : readmeDoc(readmeText));
+          return;
+        }
         const [repo, branches, tags, release, readme] = await Promise.all([
           githubJSON(root),
           githubJSON(`${root}/branches?per_page=100`),
@@ -201,7 +293,7 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
           fetch(`${root}/readme`, { headers: { Accept: 'application/vnd.github.raw' } }),
         ]);
         if (stop) return;
-        if (repo.status === 404) { setPage({ homepage: '', htmlURL: stamp.url, branch: 'HEAD', branches: 0, tags: 0, releaseName: '', releaseDate: '', releaseURL: '', readme: '', files: [], missing: true }); return; }
+        if (repo.status === 404) { setPage(emptyPage(stamp, true)); return; }
         const meta = parseMeta(repo.value);
         const repoRow = repo.value && typeof repo.value === 'object' ? repo.value as Record<string, unknown> : null;
         const branch = typeof repoRow?.default_branch === 'string' && repoRow.default_branch ? repoRow.default_branch : 'HEAD';
@@ -231,20 +323,24 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
           error: '',
         });
       } catch {
-        if (!stop) setError('GitHub did not respond.');
+        if (!stop) setError(stamp.host === 'gitlab' ? 'GitLab did not respond. Its files stay on the Mac that has the token.' : 'GitHub did not respond.');
       }
     })();
     return () => { stop = true; };
-  }, [stamp.fullName, stamp.homepage, stamp.url]);
+  }, [stamp.fullName, stamp.homepage, stamp.url, stamp.host, stamp.origin]);
   useEffect(() => {
     if (!stamp.fullName || page?.missing) return;
     let stop = false;
     const suffix = path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
-    void githubJSON(`https://api.github.com/repos/${stamp.fullName}/contents${suffix ? `/${suffix}` : ''}`)
+    const origin = stamp.origin || 'https://gitlab.com';
+    const tree = stamp.host === 'gitlab'
+      ? `${origin}/api/v4/projects/${encodeURIComponent(stamp.fullName)}/repository/tree?per_page=100${path ? `&path=${encodeURIComponent(path)}` : ''}`
+      : `https://api.github.com/repos/${stamp.fullName}/contents${suffix ? `/${suffix}` : ''}`;
+    void githubJSON(tree)
       .then(result => { if (!stop) setFiles(parseFiles(result.value)); })
       .catch(() => { if (!stop) setFiles([]); });
     return () => { stop = true; };
-  }, [stamp.fullName, path, page?.missing]);
+  }, [stamp.fullName, stamp.host, stamp.origin, path, page?.missing]);
   useEffect(() => {
     if (path || !files || !page?.readme) return;
     const readme = files.find(file => !file.directory && /^readme(\.|$)/i.test(file.name));
@@ -278,7 +374,9 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
     remember({ path: filePath, name, kind: fileKind(name), text: '', imageURL: '', loading: true, error: '' });
     const suffix = filePath.split('/').filter(Boolean).map(encodeURIComponent).join('/');
     try {
-      const response = await fetch(`https://api.github.com/repos/${stamp.fullName}/contents/${suffix}`, { headers: { Accept: 'application/vnd.github.raw' } });
+      const response = stamp.host === 'gitlab'
+        ? await fetch(`${(stamp.origin || 'https://gitlab.com')}/api/v4/projects/${encodeURIComponent(stamp.fullName)}/repository/files/${encodeURIComponent(filePath)}/raw${page?.branch ? `?ref=${encodeURIComponent(page.branch)}` : ''}`)
+        : await fetch(`https://api.github.com/repos/${stamp.fullName}/contents/${suffix}`, { headers: { Accept: 'application/vnd.github.raw' } });
       if (ticket.current !== mine) return;
       if (!response.ok) { remember({ path: filePath, name, kind: 'empty', text: '', imageURL: '', loading: false, error: 'That file isn\'t available.' }); return; }
       const type = response.headers.get('content-type') ?? '';
@@ -301,7 +399,7 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
   if (!stamp.fullName) return <p className="note-loading">This repository has no GitHub link yet.</p>;
   if (error) return <p className="note-loading">{error}</p>;
   if (!page) return <p className="note-loading">Opening repository…</p>;
-  if (page.missing) return <p className="note-loading">This repository is not public, so its files stay on the Mac that has the GitHub token.</p>;
+  if (page.missing) return <p className="note-loading">{stamp.host === 'gitlab' ? 'This project is not visible from this browser, so its files stay on the Mac that has the GitLab token.' : 'This repository is not public, so its files stay on the Mac that has the GitHub token.'}</p>;
   const site = page.homepage || page.htmlURL;
   const siteLabel = site.replace(/^https?:\/\//, '').replace(/\/$/, '');
   const directory = doc?.path ? doc.path.split('/').slice(0, -1).join('/') : '';
@@ -316,10 +414,10 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
       {doc?.name && <p className="repo-doc-name">{doc.name}</p>}
       {doc?.loading ? <p className="note-loading">Opening {doc.name}…</p>
         : doc?.error ? <p className="note-loading">{doc.error}</p>
-        : doc?.kind === 'markdown' ? <RepoMarkdown text={doc.text} directory={directory} fullName={stamp.fullName} branch={page.branch} onOpen={openPath} />
+        : doc?.kind === 'markdown' ? <RepoMarkdown text={doc.text} directory={directory} rawBase={stamp.host === 'gitlab' ? `${stamp.origin || 'https://gitlab.com'}/${stamp.fullName}/-/raw/${encodeURIComponent(page.branch)}` : repoRawURL(stamp.fullName, page.branch, '').replace(/\/$/, '')} onOpen={openPath} />
         : doc?.kind === 'image' && doc.imageURL ? <img className="repo-preview" alt={doc.name} src={doc.imageURL} />
         : doc?.kind === 'text' ? <pre className="repo-source">{doc.text}</pre>
-        : doc?.kind === 'binary' ? <p className="note-loading">This file can't be shown here. <a href={`https://github.com/${stamp.fullName}/blob/${page.branch}/${doc.path}`}>Open on GitHub</a></p>
+        : doc?.kind === 'binary' ? <p className="note-loading">This file can't be shown here. <a href={stamp.host === 'gitlab' ? `${stamp.origin || 'https://gitlab.com'}/${stamp.fullName}/-/blob/${encodeURIComponent(page.branch)}/${doc.path}` : `https://github.com/${stamp.fullName}/blob/${page.branch}/${doc.path}`}>Open on {stamp.host === 'gitlab' ? 'GitLab' : 'GitHub'}</a></p>
         : <p className="note-loading">Choose a file.</p>}
     </div>
     <div className="repo-folder">
@@ -329,11 +427,19 @@ export function RepoBrowser({ stamp }: { stamp: RepoStamp }) {
   </div>;
 }
 
-function RepoMarkdown({ text, directory, fullName, branch, onOpen }: { text: string; directory: string; fullName: string; branch: string; onOpen: (path: string) => void }) {
+function emptyPage(stamp: RepoStamp, missing: boolean): RepoPage {
+  return { homepage: '', htmlURL: stamp.url, branch: 'HEAD', branches: 0, tags: 0, releaseName: '', releaseDate: '', releaseURL: '', readme: '', files: [], missing };
+}
+
+function readmeDoc(text: string): RepoDoc {
+  return { path: text ? 'README.md' : '', name: text ? 'README.md' : '', kind: text ? 'markdown' : 'empty', text, imageURL: '', loading: false, error: '' };
+}
+
+function RepoMarkdown({ text, directory, rawBase, onOpen }: { text: string; directory: string; rawBase: string; onOpen: (path: string) => void }) {
   return <div className="markdown-body repo-doc"><Markdown remarkPlugins={[remarkGfm]} components={{
     img: ({ src, alt }) => {
       const local = src ? joinRepoPath(directory, src) : null;
-      const url = local ? repoRawURL(fullName, branch, local) : src;
+      const url = local && rawBase ? `${rawBase}/${local.split('/').filter(Boolean).map(encodeURIComponent).join('/')}` : src;
       return url ? <img src={url} alt={alt ?? ''} /> : null;
     },
     a: ({ href, children }) => {

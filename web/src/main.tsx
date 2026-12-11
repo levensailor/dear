@@ -8,8 +8,8 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, defaultSkillIcon, formatModified, githubRoots, isGithubFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
-import { RepoBrowser, RepoCards } from './repo.tsx';
+import { byRecent, conflictCopy, defaultSkillIcon, formatModified, githubRoots, gitlabRoots, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
+import { GitLabRows, RepoBrowser, RepoCards } from './repo.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -680,7 +680,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders)];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders)];
     const base = demo ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, appearance.integrationFolders, library]);
@@ -837,7 +837,7 @@ function App() {
   const createNote = async (requested?: string) => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -927,10 +927,11 @@ function App() {
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
   const github = isGithubFolder(activeFolder, integrationFolders);
-  const noun = skills ? 'skill' : github ? 'repo' : 'note';
-  const nouns = skills ? 'skills' : github ? 'repos' : 'notes';
+  const gitlab = isGitlabFolder(activeFolder, integrationFolders);
+  const noun = skills ? 'skill' : gitlab ? 'project' : github ? 'repo' : 'note';
+  const nouns = skills ? 'skills' : gitlab ? 'projects' : github ? 'repos' : 'notes';
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
-  const openRepo = !!current && isGithubFolder(current.folder, integrationFolders);
+  const openRepo = !!current && (isGithubFolder(current.folder, integrationFolders) || isGitlabFolder(current.folder, integrationFolders));
   const repoStamp = openRepo && current ? repoFromNote(current.title, current.body) : undefined;
   skillEditor.current = openSkill || openRepo;
   const pickedNotes = library.filter(note => picked.includes(note.id));
@@ -987,7 +988,7 @@ function App() {
               <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
             </button>}
             {!demo && <>
-              {!github && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
+              {!github && !gitlab && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
               </button>}
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
@@ -1000,8 +1001,10 @@ function App() {
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
           <Skeleton loading={loadingLibrary && !visible.length} label={`Loading ${nouns}`} id="note-list">
-            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : github ? <div className="repo-list"><span className="repo-card" /><span className="repo-card" /></div> : <SampleNotes />) : skills
+            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : github || gitlab ? <div className="repo-list"><span className="repo-card" /><span className="repo-card" /></div> : <SampleNotes />) : skills
               ? <SkillTiles key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} themeStyle={style} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} />
+              : gitlab
+                ? <GitLabRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} onTrash={id => void removeNotes([id])} watch={watchRows} />
               : github
                 ? <RepoCards key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} onTrash={id => void removeNotes([id])} watch={watchRows} />
                 : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
@@ -1111,7 +1114,7 @@ function App() {
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
-          {!demo && <div className="welcome-actions">
+          {!demo && !github && !gitlab && <div className="welcome-actions">
             <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>

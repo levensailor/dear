@@ -32,7 +32,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .github: "Each repository you choose. The list shows the repo, and selecting it opens the README and files."
-        case .gitlab: "A note for each project you choose, on gitlab.com or your own server."
+        case .gitlab: "Each project you choose. The list matches GitLab, and selecting one opens the README and files."
         case .dev: "A note for every folder in your dev directory. The launch button opens it in VS Code."
         case .crutch: "Your Crutch songs as notes, synced both ways with the Crutch web app."
         case .skills: "A note for each skill. On a Mac, Dear keeps ~/.agents/skills/<name>/SKILL.md in step with the note."
@@ -181,6 +181,12 @@ struct ExternalLink: Codable, Hashable {
     /// "public", "private", or "internal".
     var visibility: String?
     var homepage: String?
+    /// GitLab project list. Absent for other links.
+    var namespace: String?
+    var role: String?
+    var issues: Int?
+    var mergeRequests: Int?
+    var pipeline: String?
 }
 
 /// Songs a sync wanted to delete from Crutch; held until the user confirms (protects the band's setlist).
@@ -443,28 +449,40 @@ final class IntegrationStore {
         return fetched
     }
 
-    func githubOverview(for noteID: UUID) async throws -> RepoOverview {
-        let (token, fullName) = try githubIdentity(noteID)
-        return try await RepoSources.githubOverview(token: token, fullName: fullName)
+    func repoOverview(for noteID: UUID) async throws -> RepoOverview {
+        let id = try repoIdentity(noteID)
+        switch id.kind {
+        case .github: return try await RepoSources.githubOverview(token: id.token, fullName: id.fullName)
+        case .gitlab: return try await RepoSources.gitlabOverview(token: id.token, host: id.host, projectID: id.projectID, fullName: id.fullName)
+        default: throw IntegrationError("This note is not a repository.")
+        }
     }
 
-    func githubEntries(for noteID: UUID, path: String) async throws -> [RepoEntry] {
-        let (token, fullName) = try githubIdentity(noteID)
-        return try await RepoSources.githubContents(token: token, fullName: fullName, path: path)
+    func repoEntries(for noteID: UUID, path: String) async throws -> [RepoEntry] {
+        let id = try repoIdentity(noteID)
+        switch id.kind {
+        case .github: return try await RepoSources.githubContents(token: id.token, fullName: id.fullName, path: path)
+        case .gitlab: return try await RepoSources.gitlabContents(token: id.token, host: id.host, projectID: id.projectID, fullName: id.fullName, path: path)
+        default: throw IntegrationError("This note is not a repository.")
+        }
     }
 
-    func githubFile(for noteID: UUID, path: String) async throws -> RepoBlob {
-        let (token, fullName) = try githubIdentity(noteID)
-        return try await RepoSources.githubFile(token: token, fullName: fullName, path: path)
+    func repoFile(for noteID: UUID, path: String) async throws -> RepoBlob {
+        let id = try repoIdentity(noteID)
+        switch id.kind {
+        case .github: return try await RepoSources.githubFile(token: id.token, fullName: id.fullName, path: path)
+        case .gitlab: return try await RepoSources.gitlabFile(token: id.token, host: id.host, projectID: id.projectID, path: path)
+        default: throw IntegrationError("This note is not a repository.")
+        }
     }
 
-    private func githubIdentity(_ noteID: UUID) throws -> (String, String) {
-        guard let link = links[noteID], let c = config(link.integration), c.kind == .github else {
-            throw IntegrationError("This note is not a GitHub repository.")
+    private func repoIdentity(_ noteID: UUID) throws -> (kind: IntegrationKind, token: String, host: String, projectID: String, fullName: String) {
+        guard let link = links[noteID], let c = config(link.integration), c.kind == .github || c.kind == .gitlab else {
+            throw IntegrationError("This note is not a repository.")
         }
         let fullName = link.fullName ?? RepoSources.githubFullName(from: link.target)
-        guard let fullName, fullName.contains("/") else { throw IntegrationError("This repository has no GitHub name yet. Sync GitHub and try again.") }
-        return (try token(for: c), fullName)
+        guard let fullName, fullName.contains("/") else { throw IntegrationError("This repository has no name yet. Sync and try again.") }
+        return (c.kind, try token(for: c), RepoSources.normalizedHost(c.host), link.externalID, fullName)
     }
 
     /// Tokens stay on the device they were entered on, so a restored or migrated Mac needs them again.

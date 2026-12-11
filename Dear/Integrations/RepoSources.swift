@@ -21,6 +21,15 @@ struct RemoteItem: Hashable, Identifiable {
     /// "public", "private", or "internal".
     var visibility: String = "public"
     var homepage: String = ""
+    /// GitLab project list. Empty for other sources.
+    var issues: Int = 0
+    var mergeRequests: Int = 0
+    /// success, failed, running, pending, canceled, skipped, or empty when the project has no pipeline.
+    var pipeline: String = ""
+    /// Owner, Maintainer, Developer, Reporter, or Guest.
+    var role: String = ""
+    /// Namespace display name, such as "Jeff Levensailor".
+    var namespace: String = ""
 }
 
 struct RepoOverview: Equatable {
@@ -34,6 +43,10 @@ struct RepoOverview: Equatable {
     var releaseDate: Date?
     var releaseURL: String
     var readme: String
+    /// Prefix for raw images, without a trailing slash. GitHub or GitLab.
+    var rawBase: String
+    /// Prefix for the file's page on the host, without a trailing slash.
+    var blobPrefix: String
 }
 
 /// A file fetched for the repository editor. An image has bytes; text is UTF-8; neither means it can't be shown.
@@ -91,6 +104,12 @@ enum RepoSources {
         }
         return (try JSONSerialization.jsonObject(with: data), http)
     }
+
+    private static let iso: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
 
     private static func date(_ v: Any?) -> Date? {
         guard let s = v as? String else { return nil }
@@ -167,14 +186,83 @@ enum RepoSources {
                 guard let id = p["id"] as? Int, let name = p["name"] as? String, let url = p["web_url"] as? String else { continue }
                 let ns = p["namespace"] as? [String: Any]
                 let personal = (ns?["kind"] as? String) == "user" && ((ns?["path"] as? String) ?? "").caseInsensitiveCompare(me) == .orderedSame
-                out.append(RemoteItem(id: String(id), name: name, fullName: p["path_with_namespace"] as? String ?? name, url: url,
+                let namespace = (ns?["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                out.append(RemoteItem(id: String(id), name: p["path"] as? String ?? name, fullName: p["path_with_namespace"] as? String ?? name, url: url,
                                       detail: p["description"] as? String ?? "", personal: personal,
                                       fork: p["forked_from_project"] is [String: Any], archived: p["archived"] as? Bool ?? false,
-                                      created: date(p["created_at"]), updated: date(p["last_activity_at"])))
+                                      created: date(p["created_at"]), updated: date(p["last_activity_at"]),
+                                      stars: jsonInt(p["star_count"]), forks: jsonInt(p["forks_count"]),
+                                      visibility: p["visibility"] as? String ?? "private",
+                                      issues: jsonInt(p["open_issues_count"]),
+                                      role: gitlabRole(p), namespace: namespace.isEmpty ? (ns?["path"] as? String ?? "") : namespace))
             }
             if projects.count < 100 { break }
         }
-        return out
+        return await gitlabSignals(out, host: base, token: token)
+    }
+
+    /// Latest pipeline and the number of open merge requests. Failures stay blank so the project list still appears.
+    private static func gitlabSignals(_ projects: [RemoteItem], host: String, token: String) async -> [RemoteItem] {
+        var result = projects
+        let headers = ["PRIVATE-TOKEN": token]
+        var index = 0
+        while index < result.count {
+            let end = min(index + 6, result.count)
+            await withTaskGroup(of: (Int, String, Int).self) { group in
+                for offset in index..<end {
+                    let id = result[offset].id
+                    group.addTask {
+                        async let pipeline = gitlabPipeline(host: host, id: id, headers: headers)
+                        async let requests = gitlabMergeRequests(host: host, id: id, headers: headers)
+                        return (offset, await pipeline, await requests)
+                    }
+                }
+                for await item in group {
+                    result[item.0].pipeline = item.1
+                    result[item.0].mergeRequests = item.2
+                }
+            }
+            index = end
+        }
+        return result
+    }
+
+    private static func gitlabPipeline(host: String, id: String, headers: [String: String]) async -> String {
+        guard let url = URL(string: "\(host)/api/v4/projects/\(id)/pipelines?per_page=1&order_by=id&sort=desc"),
+              let (data, _) = await fetch(url, headers: headers),
+              let rows = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]],
+              let status = rows.first?["status"] as? String else { return "" }
+        return status
+    }
+
+    private static func gitlabMergeRequests(host: String, id: String, headers: [String: String]) async -> Int {
+        guard let url = URL(string: "\(host)/api/v4/projects/\(id)/merge_requests?state=opened&per_page=1"),
+              let (data, response) = await fetch(url, headers: headers) else { return 0 }
+        if let total = response.value(forHTTPHeaderField: "X-Total"), let count = Int(total) { return count }
+        return (try? JSONSerialization.jsonObject(with: data) as? [[String: Any]])?.count ?? 0
+    }
+
+    private static func gitlabRole(_ project: [String: Any]) -> String {
+        let permissions = project["permissions"] as? [String: Any]
+        let projectLevel = ((permissions?["project_access"] as? [String: Any])?["access_level"] as? NSNumber)?.intValue ?? 0
+        let groupLevel = ((permissions?["group_access"] as? [String: Any])?["access_level"] as? NSNumber)?.intValue ?? 0
+        switch max(projectLevel, groupLevel) {
+        case 50: return "Owner"
+        case 40: return "Maintainer"
+        case 30: return "Developer"
+        case 20: return "Reporter"
+        case 10: return "Guest"
+        default: return ""
+        }
+    }
+
+    private static func fetch(_ url: URL, headers: [String: String]) async -> (Data, HTTPURLResponse)? {
+        var req = URLRequest(url: url, timeoutInterval: 20)
+        for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
+        req.setValue("Dear", forHTTPHeaderField: "User-Agent")
+        guard let (data, response) = try? await URLSession.shared.data(for: req),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+        return (data, http)
     }
 
     static func resolveBookmark(_ c: IntegrationConfig) -> URL? {
@@ -226,13 +314,18 @@ enum RepoSources {
         }
         if !item.detail.isEmpty { s += "> \(item.detail)\n\n" }
         s += "## Ideas\n\n\n## In progress\n\n\n## Next\n\n"
-        if kind == .github { s = stamped(s, item) }
+        if kind == .github || kind == .gitlab { s = stamped(s, item, gitlab: kind == .gitlab) }
         return s
     }
 
     /// A one-line comment the web reads so a repository card does not depend on a browser token.
-    static func stamped(_ body: String, _ item: RemoteItem) -> String {
-        let line = "<!-- dear-repo {\"fullName\":\(jsonString(item.fullName)),\"language\":\(jsonString(item.language ?? "")),\"stars\":\(item.stars),\"forks\":\(item.forks),\"visibility\":\(jsonString(item.visibility)),\"homepage\":\(jsonString(item.homepage))} -->"
+    static func stamped(_ body: String, _ item: RemoteItem, gitlab: Bool = false) -> String {
+        var fields = "\"fullName\":\(jsonString(item.fullName)),\"language\":\(jsonString(item.language ?? "")),\"stars\":\(item.stars),\"forks\":\(item.forks),\"visibility\":\(jsonString(item.visibility)),\"homepage\":\(jsonString(item.homepage))"
+        if gitlab {
+            let created = item.created.map { iso.string(from: $0) } ?? ""
+            fields += ",\"host\":\"gitlab\",\"namespace\":\(jsonString(item.namespace)),\"role\":\(jsonString(item.role)),\"issues\":\(item.issues),\"mergeRequests\":\(item.mergeRequests),\"pipeline\":\(jsonString(item.pipeline)),\"created\":\(jsonString(created))"
+        }
+        let line = "<!-- dear-repo {\(fields)} -->"
         if let range = body.range(of: #"<!-- dear-repo \{.*?\} -->"#, options: .regularExpression) {
             var next = body
             next.replaceSubrange(range, with: line)
@@ -243,9 +336,9 @@ enum RepoSources {
 
     @MainActor
     private static func stampNote(_ id: UUID, _ item: RemoteItem, config: IntegrationConfig, notes: NoteStore) {
-        guard config.kind == .github else { return }
+        guard config.kind == .github || config.kind == .gitlab else { return }
         let current = notes.currentBody(id)
-        let next = stamped(current, item)
+        let next = stamped(current, item, gitlab: config.kind == .gitlab)
         if next != current { notes.replaceBody(id, with: next) }
     }
 
@@ -274,6 +367,11 @@ enum RepoSources {
         link.forks = item.forks
         link.visibility = item.visibility
         link.homepage = item.homepage
+        link.namespace = item.namespace.isEmpty ? nil : item.namespace
+        link.role = item.role.isEmpty ? nil : item.role
+        link.issues = item.issues
+        link.mergeRequests = item.mergeRequests
+        link.pipeline = item.pipeline.isEmpty ? nil : item.pipeline
         return link
     }
 
@@ -323,7 +421,9 @@ enum RepoSources {
                             defaultBranch: branch.isEmpty ? "HEAD" : branch,
                             branchCount: branchRows?.count ?? 0,
                             tagCount: tagRows?.count ?? 0,
-                            releaseName: releaseName, releaseDate: releaseDate, releaseURL: releasePage, readme: readmeText)
+                            releaseName: releaseName, releaseDate: releaseDate, releaseURL: releasePage, readme: readmeText,
+                            rawBase: rawFileURL(fullName: fullName, branch: branch.isEmpty ? "HEAD" : branch, path: ""),
+                            blobPrefix: "https://github.com/\(fullName)/blob/\(branch.isEmpty ? "HEAD" : branch)")
     }
 
     /// The file's bytes. Images come back as data; other UTF-8 files as text.
@@ -340,6 +440,101 @@ enum RepoSources {
             return RepoBlob(text: nil, image: result.data, imageType: mime)
         }
         guard result.data.count <= 1_000_000, !result.data.contains(0), let text = String(data: result.data, encoding: .utf8) else {
+            return RepoBlob(text: nil, image: nil, imageType: nil)
+        }
+        return RepoBlob(text: text, image: nil, imageType: nil)
+    }
+
+    /// README, counts, and the latest release for a GitLab project page.
+    static func gitlabOverview(token: String, host: String, projectID: String, fullName: String) async throws -> RepoOverview {
+        let headers = ["PRIVATE-TOKEN": token]
+        async let project = request(try gitlabURL(host, projectID, path: ""), headers: headers)
+        async let branches = request(try gitlabURL(host, projectID, path: "/repository/branches", query: "per_page=100"), headers: headers)
+        async let tags = request(try gitlabURL(host, projectID, path: "/repository/tags", query: "per_page=100"), headers: headers)
+        async let releases = request(try gitlabURL(host, projectID, path: "/releases", query: "per_page=1"), headers: headers)
+        let projectResult = try await project
+        let branchResult = try await branches
+        let tagResult = try await tags
+        let releaseResult = try await releases
+        let projectJSON = try jsonObject(projectResult)
+        let namedBranch = (projectJSON?["default_branch"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let branch = namedBranch.isEmpty ? "HEAD" : namedBranch
+        var readmeText = ""
+        for name in ["README.md", "README.markdown", "README"] {
+            let result = try await request(try gitlabURL(host, projectID, path: "/repository/files/\(gitlabEncode(name))/raw", query: "ref=\(pathEscape(branch))"), headers: headers)
+            if result.status == 200, let text = String(data: result.data, encoding: .utf8), !text.isEmpty {
+                readmeText = text
+                break
+            }
+        }
+        var releaseName = ""
+        var releaseDate: Date?
+        var releasePage = ""
+        if releaseResult.status == 200, let rows = try? JSONSerialization.jsonObject(with: releaseResult.data) as? [[String: Any]], let object = rows.first {
+            let named = (object["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let tag = object["tag_name"] as? String ?? ""
+            releaseName = named.isEmpty ? tag : named
+            releaseDate = date(object["released_at"]) ?? date(object["created_at"])
+            if !tag.isEmpty { releasePage = "\(normalizedHost(host))/\(fullName)/-/releases/\(tag)" }
+        }
+        let base = normalizedHost(host)
+        return RepoOverview(fullName: fullName,
+                            homepage: "",
+                            htmlURL: projectJSON?["web_url"] as? String ?? "\(base)/\(fullName)",
+                            defaultBranch: branch,
+                            branchCount: (try jsonArray(branchResult))?.count ?? 0,
+                            tagCount: (try jsonArray(tagResult))?.count ?? 0,
+                            releaseName: releaseName, releaseDate: releaseDate, releaseURL: releasePage, readme: readmeText,
+                            rawBase: "\(base)/\(fullName)/-/raw/\(branch)",
+                            blobPrefix: "\(base)/\(fullName)/-/blob/\(branch)")
+    }
+
+    static func gitlabContents(token: String, host: String, projectID: String, fullName: String, path: String) async throws -> [RepoEntry] {
+        var query = "per_page=100"
+        if !path.isEmpty, let encoded = path.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) { query += "&path=\(encoded)" }
+        let headers = ["PRIVATE-TOKEN": token]
+        let result = try await request(try gitlabURL(host, projectID, path: "/repository/tree", query: query), headers: headers)
+        guard result.status == 200, let rows = try? JSONSerialization.jsonObject(with: result.data) as? [[String: Any]] else { return [] }
+        let base = normalizedHost(host)
+        let entries = rows.compactMap { row -> RepoEntry? in
+            guard let name = row["name"] as? String, let itemPath = row["path"] as? String else { return nil }
+            let directory = (row["type"] as? String) == "tree"
+            return RepoEntry(path: itemPath, name: name, isDirectory: directory, htmlURL: "\(base)/\(fullName)/-/\(directory ? "tree" : "blob")/HEAD/\(itemPath)")
+        }
+        return entries.sorted { a, b in
+            if a.isDirectory != b.isDirectory { return a.isDirectory }
+            return a.name.localizedStandardCompare(b.name) == .orderedAscending
+        }
+    }
+
+    static func gitlabFile(token: String, host: String, projectID: String, path: String) async throws -> RepoBlob {
+        let headers = ["PRIVATE-TOKEN": token]
+        let result = try await request(try gitlabURL(host, projectID, path: "/repository/files/\(gitlabEncode(path))/raw"), headers: headers)
+        guard result.status == 200 else { throw IntegrationError("That file isn't available.") }
+        return fileBlob(result.data, path: path)
+    }
+
+    private static func gitlabURL(_ host: String, _ projectID: String, path: String, query: String = "") throws -> URL {
+        let id = projectID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? projectID
+        var address = "\(normalizedHost(host))/api/v4/projects/\(id)\(path)"
+        if !query.isEmpty { address += "?\(query)" }
+        guard !projectID.isEmpty, let url = URL(string: address) else { throw IntegrationError("That project isn't valid.") }
+        return url
+    }
+
+    private static func gitlabEncode(_ path: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._")
+        return path.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: allowed) ?? String($0) }.joined(separator: "%2F")
+    }
+
+    private static func fileBlob(_ data: Data, path: String) -> RepoBlob {
+        let ext = (path as NSString).pathExtension.lowercased()
+        let images = ["png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp", "ico": "image/x-icon"]
+        if let mime = images[ext] {
+            return data.count <= 2_000_000 ? RepoBlob(text: nil, image: data, imageType: mime) : RepoBlob(text: nil, image: nil, imageType: nil)
+        }
+        guard data.count <= 1_000_000, !data.contains(0), let text = String(data: data, encoding: .utf8) else {
             return RepoBlob(text: nil, image: nil, imageType: nil)
         }
         return RepoBlob(text: text, image: nil, imageType: nil)
@@ -381,8 +576,8 @@ enum RepoSources {
         return "https://raw.githubusercontent.com/" + segments.map(pathEscape).joined(separator: "/")
     }
 
-    /// Points relative images at GitHub's raw files and relative links at `repo-file.dear`, which the editor opens.
-    static func rewriteRepoMarkdown(_ markdown: String, directory: String, fullName: String, branch: String) -> String {
+    /// Points relative images at `rawBase` and relative links at `repo-file.dear`, which the editor opens.
+    static func rewriteRepoMarkdown(_ markdown: String, directory: String, rawBase: String) -> String {
         let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
         var fence: String?
         return lines.map { line in
@@ -394,12 +589,12 @@ enum RepoSources {
                 return line
             }
             guard fence == nil else { return line }
-            let images = rewriteDestinations(line, pattern: #"!\[(?:\\[^\n]|[^\]\\\n])*\]\(([^)\n]+)\)"#, directory: directory, fullName: fullName, branch: branch, images: true)
-            return rewriteDestinations(images, pattern: #"\[(?:\\[^\n]|[^\]\\\n])*\]\(([^)\n]+)\)"#, directory: directory, fullName: fullName, branch: branch, images: false)
+            let images = rewriteDestinations(line, pattern: #"!\[(?:\\[^\n]|[^\]\\\n])*\]\(([^)\n]+)\)"#, directory: directory, rawBase: rawBase, images: true)
+            return rewriteDestinations(images, pattern: #"\[(?:\\[^\n]|[^\]\\\n])*\]\(([^)\n]+)\)"#, directory: directory, rawBase: rawBase, images: false)
         }.joined(separator: "\n")
     }
 
-    private static func rewriteDestinations(_ line: String, pattern: String, directory: String, fullName: String, branch: String, images: Bool) -> String {
+    private static func rewriteDestinations(_ line: String, pattern: String, directory: String, rawBase: String, images: Bool) -> String {
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return line }
         let ns = line as NSString
         let matches = regex.matches(in: line, range: NSRange(location: 0, length: ns.length))
@@ -411,11 +606,17 @@ enum RepoSources {
             if before.filter({ $0 == "`" }).count % 2 == 1 { continue }
             let dest = ns.substring(with: match.range(at: 1))
             guard let joined = joinRepoPath(directory: directory, destination: dest), !joined.isEmpty else { continue }
-            let replacement = images ? rawFileURL(fullName: fullName, branch: branch, path: joined) : repoFileURL(joined)
+            let replacement = images ? rawJoin(rawBase, joined) : repoFileURL(joined)
             guard !replacement.isEmpty else { continue }
             result.replaceCharacters(in: match.range(at: 1), with: replacement)
         }
         return result as String
+    }
+
+    private static func rawJoin(_ base: String, _ path: String) -> String {
+        guard !base.isEmpty else { return "" }
+        let encoded = path.split(separator: "/").map { pathEscape(String($0)) }.joined(separator: "/")
+        return base + "/" + encoded
     }
 
     private static func repoFileURL(_ path: String) -> String {

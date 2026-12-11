@@ -442,3 +442,48 @@ test('a GitHub folder lists repository cards', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Guide' })).toBeVisible();
   await expect(page.getByText('Hello from the folder.')).toBeVisible();
 });
+
+test('a GitLab folder lists projects', async ({ page }) => {
+  await page.route('https://gitlab.com/api/v4/**', route => {
+    const url = route.request().url();
+    if (url.includes('/repository/files/') && url.includes('/raw')) return route.fulfill({ body: '# dialops\n\nTelephony control\n' });
+    if (url.includes('/repository/tree')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'README.md', path: 'README.md', type: 'blob' }]) });
+    if (url.includes('/repository/branches')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'main' }]) });
+    if (url.includes('/repository/tags')) return route.fulfill({ contentType: 'application/json', body: '[]' });
+    if (url.includes('/releases')) return route.fulfill({ contentType: 'application/json', body: '[]' });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ default_branch: 'main', web_url: 'https://gitlab.com/levensailor/dialops' }) });
+  });
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const container = {
+      async setUpAuth() { return { user: { recordName: 'fixture' } }; },
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        async fetchRecords(id) {
+          if (id === 'Dear-Appearance-v1') return { records: [appearance] };
+          return { records: [{ recordName: id, serverErrorCode: 'NOT_FOUND' }] };
+        },
+        async saveRecords(record) { return { records: [{ ...record, recordChangeTag: 'saved' }] }; },
+        async fetchRecordZoneChanges() { return { zones: [{ syncToken: 's1', records: [note] }] }; },
+      },
+    };
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['GitLab'] }) } } };
+    const note = { recordName: 'GL', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'GitLab/dialops.md' }, modified: { value: 2000 }, body: { value:
+      '# dialops\\n\\n<https://gitlab.com/levensailor/dialops>\\n\\n> Telephony control\\n<!-- dear-repo {"fullName":"levensailor/dialops","host":"gitlab","namespace":"Jeff Levensailor","role":"Owner","stars":0,"forks":1,"issues":0,"mergeRequests":2,"pipeline":"success","visibility":"private","created":"2026-11-20T00:00:00Z"} -->\\n' } } };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'GitLab', exact: true }).click();
+  const row = page.locator('.gitlab-row');
+  await expect(row).toContainText('Jeff Levensailor / dialops');
+  await expect(row).toContainText('Owner');
+  await expect(row).toContainText('Telephony control');
+  await expect(row).toContainText('Created');
+  await expect(page.locator('.note-row')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New project' })).toHaveCount(0);
+  await row.locator('.gitlab-main').click();
+  await expect(page.getByRole('heading', { name: 'dialops' })).toBeVisible();
+  await expect(page.getByText('1 Branch')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'README.md' })).toBeVisible();
+});

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { defaultSkillIcon, githubRoots, isGithubFolder, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
+import { defaultSkillIcon, githubRoots, gitlabRoots, isGithubFolder, isGitlabFolder, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
@@ -63,6 +63,16 @@ test('a skill name becomes the folder, the name key, and the tile label', () => 
   assert.equal(joinRepoPath('', 'https://dearnotes.app'), null);
   assert.equal(joinRepoPath('', '<docs/a.md>'), 'docs/a.md');
   assert.equal(repoRawURL('levensailor/ciscoaxl', 'main', 'docs/a b.md'), 'https://raw.githubusercontent.com/levensailor/ciscoaxl/main/docs/a%20b.md');
+  assert.deepEqual(gitlabRoots(['GitLab/dialops.md', 'Notes', 'GitLab 2/other.md']), ['GitLab', 'GitLab 2']);
+  assert.equal(isGitlabFolder('GitLab', ['GitLab']), true);
+  assert.equal(isGitlabFolder('GitHub', ['GitHub']), false);
+  const project = repoFromNote('dialops', '# dialops\n\n<https://gitlab.com/levensailor/dialops>\n\n> Telephony control\n<!-- dear-repo {"fullName":"levensailor/dialops","host":"gitlab","namespace":"Jeff Levensailor","role":"Owner","stars":0,"forks":1,"issues":0,"mergeRequests":2,"pipeline":"success","visibility":"private","created":"2026-11-20T00:00:00Z"} -->\n');
+  assert.equal(project.host, 'gitlab');
+  assert.equal(project.namespace, 'Jeff Levensailor');
+  assert.equal(project.role, 'Owner');
+  assert.equal(project.pipeline, 'success');
+  assert.equal(project.mergeRequests, 2);
+  assert.equal(project.name, 'dialops');
   assert.equal(uniquePath([], 'Skills', 'research_and_analysis'), 'Skills/research_and_analysis.md');
   assert.equal(defaultSkillIcon, 'file-text');
   const named = skillScaffold('research_and_analysis', 'research_and_analysis');
