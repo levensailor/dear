@@ -5,7 +5,7 @@ import { clearLegacyCloudCookie, connectCloud, deleteNote, emptySnapshot, errorC
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
-import { folderIconCatalog, folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
+import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { byRecent, conflictCopy, defaultSkillIcon, formatModified, githubRoots, gitlabRoots, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
@@ -49,8 +49,10 @@ function LibraryIcon({ name, className = 'library-icon' }: { name: keyof typeof 
 }
 
 function FolderIcon({ iconID, className = 'library-icon' }: { iconID: string; className?: string }) {
-  return <svg className={className} data-icon={iconID} aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-    {folderIconPaths(iconID).map((d, i) => <path key={i} d={d} />)}
+  const spec = folderIconSpec(iconID);
+  const filled = spec.fill === true;
+  return <svg className={className} data-icon={iconID} aria-hidden="true" viewBox={spec.viewBox ?? '0 0 24 24'} fill={filled ? 'currentColor' : 'none'} stroke={filled ? 'none' : 'currentColor'} strokeWidth={filled ? 0 : 1.75} strokeLinecap="round" strokeLinejoin="round">
+    {spec.paths.map((d, i) => <path key={i} d={d} />)}
   </svg>;
 }
 

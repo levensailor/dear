@@ -8,6 +8,7 @@
 - Show GitLab projects in GitLab's list: namespace, role, pipeline, stars, forks, merge requests, and issues. Selecting one opens the README and files, the same way a GitHub repository does.
 - Keep a Skills folder under Integrations, with skill tiles and skill wording, even when this device has not saved an integration list yet.
 - Draw the Mac window as the same industrial columns as the web app: wordmark, search, list, and an editor bar in the pane.
+- Add Font Awesome marks to every folder and skill icon picker, including GitHub, GitLab, and the other listed icons.
 
 ## 2026-12-10
 

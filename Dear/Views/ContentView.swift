@@ -603,10 +603,9 @@ struct SidebarView: View {
                 Button {
                     settings.setFolderIcon(spec.id, for: folder)
                 } label: {
-                    if current == spec.id {
-                        Text("✓ \(spec.label)")
-                    } else {
-                        Text(spec.label)
+                    HStack {
+                        FolderIconView(iconID: spec.id, size: 14, lineWidth: 1.6)
+                        Text(current == spec.id ? "✓ \(spec.label)" : spec.label)
                     }
                 }
             }

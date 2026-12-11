@@ -90,7 +90,7 @@ test('strips Markdown syntax noise from note list excerpts', () => {
 test('keeps unified folder icon catalog in exact parity across JSON, Web, and Swift', () => {
   const shared = JSON.parse(readFileSync(new URL('../../shared/folder-icons.json', import.meta.url), 'utf8')) as {
     defaults: Record<string, string>;
-    icons: { id: string; label: string; paths: string[] }[];
+    icons: { id: string; label: string; paths: string[]; viewBox?: string; fill?: true }[];
   };
   assert.deepEqual(folderIconDefaults, shared.defaults);
   assert.deepEqual(folderIconCatalog, shared.icons);
@@ -104,7 +104,14 @@ test('keeps unified folder icon catalog in exact parity across JSON, Web, and Sw
     for (const d of spec.paths) {
       assert.ok(swift.includes(`"${d}"`), `Missing Swift path for ${spec.id}: ${d}`);
     }
+    if (spec.fill && spec.viewBox) {
+      const [, , width, height] = spec.viewBox.split(' ');
+      assert.ok(swift.includes(`boxWidth: ${width}, boxHeight: ${height}, filled: true`), `Missing Swift fill box for ${spec.id}`);
+    }
   }
+  assert.ok(shared.icons.some(icon => icon.id === 'fa-gitlab' && icon.fill));
+  assert.ok(shared.icons.some(icon => icon.id === 'fa-github' && icon.viewBox === '0 0 496 512'));
+  assert.ok(shared.icons.some(icon => icon.id === 'fa-openai'));
 });
 
 test('resolves and validates synced folder icons with safe fallbacks', () => {

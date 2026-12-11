@@ -259,6 +259,29 @@ async function iconContrast(icon: Locator) {
   return contrast(colors.foreground, colors.background);
 }
 
+test('font awesome icons are choices for a folder and a skill', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore a sample library' }).click();
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  await nav.getByRole('button', { name: 'Projects', exact: true }).click();
+  await page.locator('summary').filter({ hasText: 'Appearance' }).click();
+  const select = page.getByLabel('Folder icon', { exact: true });
+  await expect(select.locator('option', { hasText: /^GitHub$/ })).toHaveCount(1);
+  await expect(select.locator('option', { hasText: /^GitLab$/ })).toHaveCount(1);
+  await select.selectOption('fa-github');
+  const icon = nav.getByRole('button', { name: 'Projects', exact: true }).locator('svg');
+  await expect(icon).toHaveAttribute('data-icon', 'fa-github');
+  await expect(icon).toHaveAttribute('fill', 'currentColor');
+  await expect(icon).toHaveAttribute('viewBox', '0 0 496 512');
+  await nav.getByRole('button', { name: 'Skills', exact: true }).click();
+  await page.locator('.skill-tile').nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
+  const gitlab = page.getByRole('menuitemradio', { name: 'GitLab' });
+  await gitlab.scrollIntoViewIfNeeded();
+  await gitlab.click();
+  await expect(page.locator('.skill-tile').nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'fa-gitlab');
+});
+
 test('skills are tall tiles with the skill name and an optional icon', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/');
