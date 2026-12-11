@@ -8,7 +8,8 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, defaultSkillIcon, formatModified, githubRoots, gitlabRoots, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
+import { byRecent, conflictCopy, defaultSkillIcon, devProjectName, formatModified, githubRoots, gitlabRoots, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
+import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
@@ -890,7 +891,7 @@ function App() {
   const createNote = async (requested?: string) => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -981,16 +982,19 @@ function App() {
   const skills = isSkillsFolder(activeFolder, integrationFolders);
   const github = isGithubFolder(activeFolder, integrationFolders);
   const gitlab = isGitlabFolder(activeFolder, integrationFolders);
+  const dev = isDevFolder(activeFolder, integrationFolders);
   const gitlabHosts = gitlab ? [...new Set(visible.flatMap(note => {
     const stamp = repoFromNote(note.title, note.body);
     return stamp?.host === 'gitlab' && stamp.origin ? [stamp.origin] : [];
   }))] : [];
-  const noun = skills ? 'skill' : gitlab ? 'project' : github ? 'repo' : 'note';
-  const nouns = skills ? 'skills' : gitlab ? 'projects' : github ? 'repos' : 'notes';
+  const noun = skills ? 'skill' : gitlab || dev ? 'project' : github ? 'repo' : 'note';
+  const nouns = skills ? 'skills' : gitlab || dev ? 'projects' : github ? 'repos' : 'notes';
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
   const openRepo = !!current && (isGithubFolder(current.folder, integrationFolders) || isGitlabFolder(current.folder, integrationFolders));
+  const openDev = !!current && isDevFolder(current.folder, integrationFolders);
+  const devProject = openDev && current ? devProjectName(current.title, current.body) : '';
   const repoStamp = openRepo && current ? repoFromNote(current.title, current.body) : undefined;
-  skillEditor.current = openSkill || openRepo;
+  skillEditor.current = openSkill || openRepo || openDev;
   const pickedNotes = library.filter(note => picked.includes(note.id));
   const selectionDeleteLabel = `${pickedNotes.length > 0 && pickedNotes.every(isTrashed) ? 'Delete' : 'Trash'} ${picked.length} ${picked.length === 1 ? noun : nouns}`;
   const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
@@ -1045,7 +1049,7 @@ function App() {
               <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
             </button>}
             {!demo && <>
-              {!github && !gitlab && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
+              {!github && !gitlab && !dev && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
               </button>}
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
@@ -1062,12 +1066,14 @@ function App() {
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
           <Skeleton loading={loadingLibrary && !visible.length} label={`Loading ${nouns}`} id="note-list">
-            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : github || gitlab ? <div className="repo-list"><span className="repo-card" /><span className="repo-card" /></div> : <SampleNotes />) : skills
+            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : github || gitlab ? <div className="repo-list"><span className="repo-card" /><span className="repo-card" /></div> : dev ? <div className="dev-list"><span className="dev-row" /><span className="dev-row" /></div> : <SampleNotes />) : skills
               ? <SkillTiles key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} themeStyle={style} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} />
               : gitlab
                 ? <GitLabRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} onTrash={id => void removeNotes([id])} watch={watchRows} />
               : github
                 ? <RepoCards key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} onTrash={id => void removeNotes([id])} watch={watchRows} />
+              : dev
+                ? <DevRows key={`${filter}\0${query}`} notes={visible} selected={selected} onOpen={choose} watch={watchRows} />
                 : <NoteRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} watch={watchRows} scroller={listRef} />}
           </Skeleton>
         </SkulletProvider>
@@ -1109,13 +1115,29 @@ function App() {
             <div><dt>Synced themes</dt><dd>Shares your Mac &amp; iOS typography and palette.</dd></div>
           </dl>
         </section>
-        {active && current && (<article className={openRepo ? 'repo-article' : undefined}>
+        {active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
                 {pathParts.slice(0, -1).map((part, i) => <span key={i} className="path-seg">{part} <span aria-hidden="true">/</span> </span>)}
                 <span className="path-file">{pathParts.at(-1)}</span>
               </span>
+              {!openRepo && !openDev && <div className="format-toolbar" role="group" aria-label="Markdown formatting">
+                <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
+                  <option value="" disabled>Heading</option><option value="0">Body text</option>
+                  {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
+                </select>
+                <span className="toolbar-sep" aria-hidden="true" />
+                {([
+                  ['Bold', 'bold', '⌘B'],
+                  ['Italic', 'italic', '⌘I'],
+                  ['Code', 'code', ''],
+                  ['Quote', 'quote', ''],
+                  ['Checklist', 'checklist', ''],
+                  ['Table', 'table', ''],
+                ] as const).map(([label, action, shortcut]) =>
+                  <button key={action} type="button" className="format-btn" title={shortcut ? `${label} (${shortcut})` : label} onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
+              </div>}
               <div className="doc-actions">
                 {!demo && <small className="save-pill" aria-live="polite">{current.partial ? 'Loading…' : saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
                 <span className="typing-caret" aria-hidden="true"><TextMorph>{typing && caretOn ? '▌' : ''}</TextMorph></span>
@@ -1125,7 +1147,7 @@ function App() {
                 <button type="button" className="btn-ghost" title={openSkill ? 'Share skill' : 'Share a one-time link'} onClick={() => void shareNote()} disabled={!!current.partial}>
                   <TextMorph>{shared}</TextMorph>
                 </button>
-                {!openSkill && !openRepo && <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
+                {!openSkill && !openRepo && !openDev && <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
                   <LibraryIcon name="render" className="ui-icon" />{rendered ? 'Show Markdown' : 'Render Markdown'}
                 </button>}
                 <button type="button" className="btn-ghost" title={current && isTrashed(current) ? 'Delete forever' : 'Move to Trash'} onClick={() => void removeNotes(current ? [current.id] : [])}>
@@ -1136,28 +1158,14 @@ function App() {
                 </button>
               </div>
             </div>
-            {!openRepo && <div className="format-toolbar" role="group" aria-label="Markdown formatting">
-              <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
-                <option value="" disabled>Heading</option><option value="0">Body text</option>
-                {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
-              </select>
-              <span className="toolbar-sep" aria-hidden="true" />
-              {([
-                ['Bold', 'bold', '⌘B'],
-                ['Italic', 'italic', '⌘I'],
-                ['Code', 'code', ''],
-                ['Quote', 'quote', ''],
-                ['Checklist', 'checklist', ''],
-                ['Table', 'table', ''],
-              ] as const).map(([label, action, shortcut]) =>
-                <button key={action} type="button" className="format-btn" title={shortcut ? `${label} (${shortcut})` : label} onMouseDown={event => event.preventDefault()} onClick={() => format(action)}>{label}</button>)}
-            </div>}
           </div>
           <div className="editor-surface">
             {current.partial
               ? <p className="note-loading">Loading {openRepo ? 'repository' : openSkill ? 'skill' : 'note'}…</p>
               : openRepo && repoStamp
                 ? <RepoBrowser stamp={repoStamp} />
+              : openDev
+                ? <DevBrowser project={devProject} />
               : rendered && !openSkill
                 ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
                 : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
@@ -1175,7 +1183,7 @@ function App() {
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
-          {!demo && !github && !gitlab && <div className="welcome-actions">
+          {!demo && !github && !gitlab && !dev && <div className="welcome-actions">
             <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>

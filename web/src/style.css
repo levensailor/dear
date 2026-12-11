@@ -946,6 +946,46 @@ article.repo-article {
   flex-direction: column;
 }
 
+.shell .dev-list { display: flex; flex-direction: column; width: 100%; }
+.shell .dev-row {
+  display: grid;
+  grid-template-columns: 1.15rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.28rem 0.4rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.9rem;
+  font-weight: 550;
+  letter-spacing: 0;
+  text-transform: none;
+  justify-content: stretch;
+}
+.shell .dev-row:hover { background: var(--surface-canvas); }
+.shell .dev-row[aria-current=true] { background: var(--surface-canvas); box-shadow: inset 3px 0 0 var(--accent); }
+.dev-folder { width: 1.1rem; height: 1.1rem; color: #4A90E2; }
+.dev-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.dev-date { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.dev-file-mark { width: 1.1rem; height: 1.25rem; border: 1px solid var(--line-strong); background: var(--surface-canvas); }
+.repo-editor:has(textarea.dev-file) { display: flex; flex-direction: column; overflow: hidden; }
+.repo-editor textarea.dev-file {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  margin: 0;
+  padding: 0.2rem 1rem 1.5rem;
+  border: 0;
+  resize: none;
+  background: transparent;
+}
+
 .repo-browser {
   flex: 1;
   min-height: 0;
@@ -1565,6 +1605,67 @@ article {
   max-width: 48rem;
   padding: 1.1rem clamp(1.25rem, 5vw, 3.5rem) 0;
   overflow-wrap: anywhere;
+}
+
+.main-scroll:has(article:not(.repo-article)) {
+  display: flex;
+  flex-direction: column;
+}
+
+article:not(.repo-article) {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0.65rem 1.15rem 1rem;
+}
+
+article:not(.repo-article) .document-header {
+  flex: none;
+  margin-bottom: 0.55rem;
+  padding-bottom: 0.4rem;
+}
+
+article:not(.repo-article) .document-tools {
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem 0.55rem;
+}
+
+article:not(.repo-article) .doc-path {
+  flex: 0 1 14rem;
+  max-width: 14rem;
+}
+
+article:not(.repo-article) .doc-actions {
+  flex: 0 0 auto;
+  max-width: none;
+  margin-left: auto;
+}
+
+article:not(.repo-article) .format-toolbar {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  flex-wrap: nowrap;
+}
+
+article:not(.repo-article) .editor-surface {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+article:not(.repo-article) textarea,
+article:not(.repo-article) .rendered-editor {
+  flex: 1 1 auto;
+  min-height: 100%;
 }
 
 .document-header {

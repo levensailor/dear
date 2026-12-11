@@ -694,6 +694,212 @@ private struct RepoWebView: UIViewRepresentable {
 }
 #endif
 
+/// A Dev project: the file editor on top, the folder's contents underneath. Edits are written back to the folder.
+struct DevProjectView: View {
+    @Environment(IntegrationStore.self) private var integrations
+    @Environment(\.dearTheme) private var theme
+    let noteID: UUID
+    @State private var entries: [RepoEntry] = []
+    @State private var path = ""
+    @State private var error = ""
+    @State private var filePath = ""
+    @State private var fileName = ""
+    @State private var draft = ""
+    @State private var kind: Kind = .empty
+    @State private var image: Data?
+    @State private var message = "Choose a file."
+    @State private var status = ""
+    @State private var loaded = ""
+    @State private var saveTask: Task<Void, Never>?
+
+    private enum Kind { case empty, text, image, binary }
+
+    var body: some View {
+        GeometryReader { geo in
+            let folderHeight = min(300, max(150, geo.size.height * 0.36))
+            VStack(spacing: 0) {
+                HStack {
+                    Text(fileName.isEmpty ? "Project files" : fileName)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                    Spacer()
+                    Text(status)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(theme.secondaryColor)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+                Group {
+                    if kind == .text {
+                        TextEditor(text: $draft)
+                            .font(.system(size: 15, design: .monospaced))
+                            .scrollContentBackground(.hidden)
+                            .padding(.horizontal, 14)
+                    } else if kind == .image, let image, let picture = fileImage(image) {
+                        ScrollView { picture.resizable().scaledToFit().padding(20).frame(maxWidth: .infinity) }
+                    } else {
+                        Text(error.isEmpty ? message : error)
+                            .foregroundStyle(theme.secondaryColor)
+                            .padding(20)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                files
+                    .frame(height: folderHeight)
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+        }
+        .background(theme.backgroundColor)
+        .task(id: noteID) { path = ""; filePath = ""; await reload() }
+        .task(id: path) { await reloadEntries() }
+        .onChange(of: draft) { _, _ in
+            guard draft != loaded, kind == .text, !filePath.isEmpty else { return }
+            status = "Saving…"
+            saveTask?.cancel()
+            let text = draft
+            let relative = filePath
+            saveTask = Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                await save(relative, text)
+            }
+        }
+    }
+
+    private var files: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                if !path.isEmpty {
+                    HStack(spacing: 6) {
+                        Button("Root") { path = "" }.buttonStyle(.plain)
+                        ForEach(Array(path.split(separator: "/").enumerated()), id: \.offset) { index, part in
+                            Text("/").foregroundStyle(theme.secondaryColor)
+                            Button(String(part)) { path = path.split(separator: "/").prefix(index + 1).joined(separator: "/") }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .font(.system(size: 13, weight: .medium))
+                }
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96, maximum: 140), spacing: 12)], spacing: 16) {
+                    ForEach(entries) { entry in
+                        Button { open(entry) } label: {
+                            VStack(spacing: 6) {
+                                RepoFileIcon(entry: entry)
+                                Text(entry.name).font(.system(size: 12)).foregroundStyle(theme.textColor).lineLimit(2).multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(4)
+                            .background(entry.path == filePath ? theme.accentColor.opacity(0.14) : Color.clear)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .overlay(alignment: .top) { Rectangle().fill(theme.secondaryColor.opacity(0.35)).frame(height: 1) }
+    }
+
+    private func open(_ entry: RepoEntry) {
+        if entry.isDirectory { path = entry.path; return }
+        filePath = entry.path
+        fileName = entry.name
+        let parent = (entry.path as NSString).deletingLastPathComponent
+        let folder = parent == "." ? "" : parent
+        if folder != path { path = folder }
+        Task { await loadFile(entry.path, name: entry.name) }
+    }
+
+    private func reload() async {
+        do {
+            let listed = try scoped { try RepoSources.devEntries($0, path: "") }
+            entries = listed
+            error = ""
+            if let readme = listed.first(where: { !$0.isDirectory && $0.name.compare("README.md", options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame })
+                ?? listed.first(where: { !$0.isDirectory && $0.name.compare("README", options: [.caseInsensitive]) == .orderedSame }) {
+                open(readme)
+            }
+        } catch {
+            self.error = error.localizedDescription
+            entries = []
+        }
+    }
+
+    private func reloadEntries() async {
+        do {
+            entries = try scoped { try RepoSources.devEntries($0, path: path) }
+        } catch {
+            self.error = error.localizedDescription
+            entries = []
+        }
+    }
+
+    private func loadFile(_ relative: String, name: String) async {
+        do {
+            let blob = try scoped { try RepoSources.devFile($0, path: relative) }
+            if let text = blob.text {
+                kind = .text
+                loaded = text
+                draft = text
+                image = nil
+                message = ""
+            } else if let data = blob.image {
+                kind = .image
+                loaded = ""
+                draft = ""
+                image = data
+                message = ""
+            } else {
+                kind = .binary
+                loaded = ""
+                draft = ""
+                image = nil
+                message = "This file can't be edited as text."
+            }
+            status = kind == .text ? "Saved in the project folder" : ""
+            error = ""
+        } catch {
+            kind = .empty
+            message = error.localizedDescription
+            status = ""
+        }
+    }
+
+    private func save(_ relative: String, _ text: String) async {
+        do {
+            try scoped { try RepoSources.devWrite($0, path: relative, text: text) }
+            if relative == filePath { loaded = text; status = "Saved in the project folder" }
+        } catch {
+            if relative == filePath { status = error.localizedDescription }
+        }
+    }
+
+    private func scoped<T>(_ body: (URL) throws -> T) throws -> T {
+        guard let link = integrations.links[noteID], let config = integrations.config(link.integration), config.kind == .dev else {
+            throw IntegrationError("This note is not a dev project.")
+        }
+        guard let root = RepoSources.resolveBookmark(config) else {
+            throw IntegrationError("Dear lost access to the dev folder. Remove the integration and add it again.")
+        }
+        let started = root.startAccessingSecurityScopedResource()
+        defer { if started { root.stopAccessingSecurityScopedResource() } }
+        return try body(try RepoSources.devProject(root, target: link.target))
+    }
+
+    private func fileImage(_ data: Data) -> Image? {
+        #if os(macOS)
+        guard let image = NSImage(data: data) else { return nil }
+        return Image(nsImage: image)
+        #else
+        guard let image = UIImage(data: data) else { return nil }
+        return Image(uiImage: image)
+        #endif
+    }
+}
+
 private final class RepoWebCoordinator: NSObject, WKNavigationDelegate {
     var html = ""
     var onNavigate: (URL) -> Void = { _ in }

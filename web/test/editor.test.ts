@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { defaultSkillIcon, githubRoots, gitlabRoots, isGithubFolder, isGitlabFolder, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
+import { defaultSkillIcon, devProjectName, githubRoots, gitlabRoots, isDevFolder, isGithubFolder, isGitlabFolder, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
@@ -129,4 +129,13 @@ test('resolves and validates synced folder icons with safe fallbacks', () => {
   const withoutIcons = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
   assert.deepEqual(parseAppearance(JSON.stringify(withoutIcons)).folderIcons, {});
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, folderIcons: { Bad: 'INVALID ICON!' } })));
+});
+
+test('a dev folder names its projects from the folder path', () => {
+  assert.equal(isDevFolder('Dev', ['Dev']), true);
+  assert.equal(isDevFolder('Dev 2', ['Dev 2']), true);
+  assert.equal(isDevFolder('Notes', ['Notes']), false);
+  assert.equal(devProjectName('dialops', '# dialops\n\n`~/dev/dialops`\n'), 'dialops');
+  assert.equal(devProjectName('dear', '# dear\n\n`/Users/me/dev/dear`\n'), 'dear');
+  assert.equal(devProjectName('plain', '# plain\n'), 'plain');
 });

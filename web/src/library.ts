@@ -137,6 +137,22 @@ export function isGitlabFolder(folder: string | undefined, integrationFolders: r
   return integrationFolders.includes(top) && gitlabRoot.test(top);
 }
 
+const devRoot = /^Dev(?: \d+)?$/;
+
+export function isDevFolder(folder: string | undefined, integrationFolders: readonly string[]): boolean {
+  if (!folder) return false;
+  const top = folder.split('/')[0];
+  return integrationFolders.includes(top) && devRoot.test(top);
+}
+
+/** The project folder name from a Dev note, taken from its path line when there is one. */
+export function devProjectName(title: string, body: string): string {
+  const quoted = body.match(/`([^`\n]+)`/);
+  const raw = (quoted?.[1] ?? title).trim();
+  const parts = raw.replace(/^~(?=\/)/, '').split('/').filter(Boolean);
+  return parts.at(-1) || title || 'Project';
+}
+
 export type RepoStamp = {
   fullName: string;
   detail: string;

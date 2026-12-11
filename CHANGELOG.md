@@ -12,6 +12,8 @@
 - Choose a folder icon from the pictures themselves. The picker no longer lists the icon names.
 - Save a GitHub or GitLab token in the web app. It stays in this browser and is sent when that host is opened.
 - Fit each skill name inside its tile. The tile has a hard black shadow, and the icon is larger and in color.
+- Let notes, skills, Crutch, and Dev use the full view pane, with the editor menu on one row.
+- Show Dev as projects in a Finder-style list. Opening one shows its files, with the editor on top and the folder underneath, and edits are saved into the folder.
 
 ## 2026-12-10
 

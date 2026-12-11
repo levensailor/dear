@@ -576,3 +576,38 @@ test('a GitLab folder lists projects', async ({ page }) => {
   await expect(page.getByText('1 Branch')).toBeVisible();
   await expect(page.getByRole('button', { name: 'README.md' })).toBeVisible();
 });
+
+test('a Dev folder lists projects and opens an editable file pane', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const container = {
+      async setUpAuth() { return { user: { recordName: 'fixture' } }; },
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        async fetchRecords(id) {
+          if (id === 'Dear-Appearance-v1') return { records: [appearance] };
+          return { records: [{ recordName: id, serverErrorCode: 'NOT_FOUND' }] };
+        },
+        async saveRecords(record) { return { records: [{ ...record, recordChangeTag: 'saved' }] }; },
+        async fetchRecordZoneChanges() { return { zones: [{ syncToken: 's1', records: [note] }] }; },
+      },
+    };
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['Dev'] }) } } };
+    const note = { recordName: 'DEV', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'Dev/dialops.md' }, modified: { value: 2000 }, body: { value:
+      '# dialops\\n\\n\`~/dev/dialops\`\\n\\n## Ideas\\n' } } };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Dev', exact: true }).click();
+  await expect(page.getByPlaceholder('Search projects')).toBeVisible();
+  await expect(page.locator('.list-heading .num')).toHaveText('1 project');
+  await expect(page.locator('.note-row')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New project' })).toHaveCount(0);
+  const row = page.locator('.dev-row');
+  await expect(row).toContainText('dialops');
+  await row.click();
+  await expect(page.getByRole('button', { name: 'Choose the dev folder' })).toBeVisible();
+  await expect(page.locator('.repo-folder')).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Project file' })).toHaveCount(0);
+});

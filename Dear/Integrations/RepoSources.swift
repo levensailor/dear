@@ -303,6 +303,79 @@ enum RepoSources {
         .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
+    /// The project directory for a Dev note, which must stay inside the bookmarked dev folder.
+    static func devProject(_ root: URL, target: String) throws -> URL {
+        let base = root.standardizedFileURL.resolvingSymlinksInPath()
+        let project = URL(fileURLWithPath: target, isDirectory: true).standardizedFileURL.resolvingSymlinksInPath()
+        let prefix = base.path.hasSuffix("/") ? base.path : base.path + "/"
+        guard project.path == base.path || project.path.hasPrefix(prefix) else {
+            throw IntegrationError("That project is outside the dev folder.")
+        }
+        var directory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: project.path, isDirectory: &directory), directory.boolValue else {
+            throw IntegrationError("The project folder is not on this Mac anymore.")
+        }
+        return project
+    }
+
+    static func devEntries(_ project: URL, path: String) throws -> [RepoEntry] {
+        let folder = try devChild(project, path, directory: true)
+        let urls = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])
+        return urls.compactMap { url in
+            let name = url.lastPathComponent
+            if name == "node_modules" { return nil }
+            let directory = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+            let relative = path.isEmpty ? name : "\(path)/\(name)"
+            return RepoEntry(path: relative, name: name, isDirectory: directory, htmlURL: "")
+        }
+        .sorted {
+            if $0.isDirectory != $1.isDirectory { return $0.isDirectory && !$1.isDirectory }
+            return $0.name.localizedStandardCompare($1.name) == .orderedAscending
+        }
+    }
+
+    static func devFile(_ project: URL, path: String) throws -> RepoBlob {
+        let file = try devChild(project, path, directory: false)
+        let data = try Data(contentsOf: file)
+        let ext = file.pathExtension.lowercased()
+        if ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "heic"].contains(ext) {
+            return RepoBlob(text: nil, image: data, imageType: ext)
+        }
+        if data.count <= 1_000_000, !data.contains(0), let text = String(data: data, encoding: .utf8) {
+            return RepoBlob(text: text, image: nil, imageType: nil)
+        }
+        return RepoBlob(text: nil, image: nil, imageType: nil)
+    }
+
+    static func devWrite(_ project: URL, path: String, text: String) throws {
+        let file = try devChild(project, path, directory: false)
+        guard FileManager.default.fileExists(atPath: file.path) else { throw IntegrationError("That file is not in the project anymore.") }
+        guard let data = text.data(using: .utf8) else { throw IntegrationError("This file can't be saved as text.") }
+        try data.write(to: file, options: .atomic)
+    }
+
+    private static func devChild(_ project: URL, _ relative: String, directory: Bool) throws -> URL {
+        let root = project.standardizedFileURL.resolvingSymlinksInPath()
+        var url = root
+        for part in relative.split(separator: "/") where !part.isEmpty {
+            if part == "." || part == ".." { throw IntegrationError("That file is outside the project.") }
+            url = url.appendingPathComponent(String(part))
+        }
+        if relative.isEmpty { return root }
+        let resolved = url.standardizedFileURL.resolvingSymlinksInPath()
+        let prefix = root.path.hasSuffix("/") ? root.path : root.path + "/"
+        guard resolved.path == root.path || resolved.path.hasPrefix(prefix) else {
+            throw IntegrationError("That file is outside the project.")
+        }
+        if directory {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: resolved.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                throw IntegrationError("That folder is not in the project anymore.")
+            }
+        }
+        return resolved
+    }
+
     // MARK: Notes
 
     static func template(_ item: RemoteItem, kind: IntegrationKind) -> String {

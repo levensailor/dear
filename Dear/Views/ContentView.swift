@@ -137,9 +137,10 @@ struct ContentView: View {
     }
 
     private var reposOpen: Bool { openRepoKind == .github || openRepoKind == .gitlab }
+    private var devOpen: Bool { openRepoKind == .dev }
 
     private var searchPrompt: String {
-        if openRepoKind == .gitlab { return "Search projects" }
+        if openRepoKind == .gitlab || devOpen { return "Search projects" }
         if openRepoKind == .github { return "Search repos" }
         if skillsOpen { return "Search skills" }
         return "Search"
@@ -197,18 +198,20 @@ struct ContentView: View {
 
     @ViewBuilder private var detail: some View {
         if detailSelection.count > 1 {
-            MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
+            MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
                 selection = []
             }
         } else if let id = detailSelection.first {
             if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .github || kind == .gitlab {
                 RepoDetailView(noteID: id).id(id)
+            } else if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .dev {
+                DevProjectView(noteID: id).id(id)
             } else {
                 EditorPane(noteID: id).id(id)
             }
         } else {
-            EmptyState(item: openRepoKind == .gitlab ? "project" : reposOpen ? "repo" : skillsOpen ? "skill" : "note")
+            EmptyState(item: openRepoKind == .gitlab || devOpen ? "project" : reposOpen ? "repo" : skillsOpen ? "skill" : "note")
         }
     }
 
@@ -229,7 +232,7 @@ struct ContentView: View {
 
     private func listPrompt(_ integration: UUID?, _ item: SidebarItem) -> String {
         if let kind = integration.flatMap({ integrations.config($0)?.kind }) {
-            if kind == .gitlab { return "Search projects" }
+            if kind == .gitlab || kind == .dev { return "Search projects" }
             if kind == .github { return "Search repos" }
             if kind == .skills { return "Search skills" }
         }
@@ -304,7 +307,7 @@ struct ContentView: View {
                 newSkill(in: integrations.config(id)?.folder ?? "", name: title)
                 return
             }
-            if let kind = integrations.config(id)?.kind, kind == .github || kind == .gitlab { return }
+            if let kind = integrations.config(id)?.kind, kind == .github || kind == .gitlab || kind == .dev { return }
             folder = integrations.config(id)?.folder ?? ""
         default: break
         }
@@ -340,7 +343,7 @@ struct ContentView: View {
         case .integration(let id):
             if let config = integrations.config(id) {
                 if config.kind == .skills { namingSkill = true; return }
-                if config.kind == .github || config.kind == .gitlab { return }
+                if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
             }
         default: break
@@ -730,9 +733,10 @@ struct NoteListView: View {
     }
     private var github: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .github }
     private var gitlab: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .gitlab }
+    private var dev: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .dev }
     private var repos: Bool { github || gitlab }
-    private var noun: String { skills ? "skill" : gitlab ? "project" : github ? "repo" : "note" }
-    private var nouns: String { skills ? "skills" : gitlab ? "projects" : github ? "repos" : "notes" }
+    private var noun: String { skills ? "skill" : gitlab || dev ? "project" : github ? "repo" : "note" }
+    private var nouns: String { skills ? "skills" : gitlab || dev ? "projects" : github ? "repos" : "notes" }
 
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
     private func filteredItems() -> [Note] {
@@ -800,7 +804,7 @@ struct NoteListView: View {
             macListBar(items.count)
             #endif
             Group {
-                if skills { skillGrid(items) } else if gitlab { gitlabRows(items) } else if github { repoCards(items) } else { noteRows(items) }
+                if skills { skillGrid(items) } else if gitlab { gitlabRows(items) } else if github { repoCards(items) } else if dev { devRows(items) } else { noteRows(items) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -823,7 +827,7 @@ struct NoteListView: View {
                 }
             }
             ToolbarItem { Button { store.quickOpenTick += 1 } label: { Label("Quick Open", systemImage: "magnifyingglass.circle") }.help("Quick Open (⌘O)") }
-            if !repos {
+            if !repos && !dev {
                 ToolbarItem { Button(action: newNote) { Label(skills ? "New Skill" : "New Note", systemImage: "square.and.pencil") } }
             }
         }
@@ -850,7 +854,7 @@ struct NoteListView: View {
                     .buttonStyle(.borderless)
                     .font(.system(size: 12, weight: .bold, design: .monospaced))
             }
-            if !repos {
+            if !repos && !dev {
                 Button(action: newNote) {
                     Text(skills ? "New skill" : "New note")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
@@ -865,6 +869,30 @@ struct NoteListView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
     }
     #endif
+
+    private func devRows(_ items: [Note]) -> some View {
+        List(selection: $selection) {
+            ForEach(items) { n in
+                HStack(spacing: 8) {
+                    #if os(macOS)
+                    Image(nsImage: NSWorkspace.shared.icon(forFileType: "public.folder"))
+                        .resizable()
+                        .frame(width: 18, height: 18)
+                    #else
+                    Image(systemName: "folder.fill").foregroundStyle(Color(hex: "4A90E2"))
+                    #endif
+                    Text(n.title).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(n.modified.formatted(date: .abbreviated, time: .omitted))
+                        .font(.caption)
+                        .foregroundStyle(theme.secondaryColor)
+                }
+                .tag(n.id)
+                .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
+            }
+        }
+        .onDeleteCommand { discard(selection) }
+    }
 
     private func noteRows(_ items: [Note]) -> some View {
         List(selection: $selection) {

@@ -33,7 +33,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .github: "Each repository you choose. The list shows the repo, and selecting it opens the README and files."
         case .gitlab: "Each project you choose. The list matches GitLab, and selecting one opens the README and files."
-        case .dev: "A note for every folder in your dev directory. The launch button opens it in VS Code."
+        case .dev: "A project for every folder in your dev directory. Selecting one opens its files, and edits are saved in the folder."
         case .crutch: "Your Crutch songs as notes, synced both ways with the Crutch web app."
         case .skills: "A note for each skill. On a Mac, Dear keeps ~/.agents/skills/<name>/SKILL.md in step with the note."
         }
