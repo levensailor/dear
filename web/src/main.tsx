@@ -8,7 +8,7 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconPaths, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, defaultSkillIcon, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, skillName, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
+import { byRecent, conflictCopy, defaultSkillIcon, formatModified, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -229,7 +229,7 @@ function App() {
   const [skillDraft, setSkillDraft] = useState('');
   const [skillError, setSkillError] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
-  const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') === '1');
+  const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') !== '0');
   const renderedEditor = useRef<RenderedHandle>(null);
   const toggleRendered = () => setRendered(value => { localStorage.setItem('dear.renderMarkdown', value ? '0' : '1'); return !value; });
   const toggleShortcut = useRef(toggleRendered);
@@ -674,8 +674,10 @@ function App() {
   const current = library.find(note => note.id === selected);
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
-    return demo ? [...new Set(['Skills', ...synced])] : synced;
-  }, [demo, appearance.integrationFolders]);
+    const discovered = skillRoots(library.filter(note => !isTrashed(note)).map(note => note.folder));
+    const base = demo ? ['Skills', ...synced] : synced;
+    return [...new Set([...base, ...discovered])];
+  }, [demo, appearance.integrationFolders, library]);
   const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || !isIntegrationNote(note, integrationFolders))).sort(byRecent), [library, filter, query, integrationFolders]);
   const folders = useMemo(() => [...new Set(library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
     const parts = folder ? folder.split('/') : [];
@@ -1046,8 +1048,8 @@ function App() {
                 <button type="button" className="btn-ghost" title={openSkill ? 'Share skill' : 'Share a one-time link'} onClick={() => void shareNote()} disabled={!!current.partial}>
                   <TextMorph>{shared}</TextMorph>
                 </button>
-                <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown Source (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
-                  <LibraryIcon name="render" className="ui-icon" />Render Markdown
+                <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
+                  <LibraryIcon name="render" className="ui-icon" />{rendered ? 'Show Markdown' : 'Render Markdown'}
                 </button>
                 <button type="button" className="btn-ghost" title={current && isTrashed(current) ? 'Delete forever' : 'Move to Trash'} onClick={() => void removeNotes(current ? [current.id] : [])}>
                   <LibraryIcon name="trash" className="ui-icon" />{current && isTrashed(current) ? 'Delete' : 'Trash'}

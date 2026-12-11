@@ -48,24 +48,7 @@ struct ContentView: View {
     @State private var namingSkill = false
 
     var body: some View {
-        NavigationSplitView {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
-                .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
-        } content: {
-            contentColumn
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
-        } detail: {
-            if detailSelection.count > 1 {
-                MultiNoteSelection(count: detailSelection.count, item: skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
-                    store.deleteNotes(detailSelection)
-                    selection = []
-                }
-            } else if let id = detailSelection.first {
-                EditorPane(noteID: id).id(id)
-            } else {
-                EmptyState(item: skillsOpen ? "skill" : "note")
-            }
-        }
+        columns
         .background(theme.backgroundColor)
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
@@ -77,7 +60,7 @@ struct ContentView: View {
             ThemedRoot {
                 SkillNameSheet(taken: skillSlugs) { slug in
                     namingSkill = false
-                    if case .integration(let id) = sidebar, let folder = integrations.config(id)?.folder {
+                    if let folder = skillFolder {
                         newSkill(in: folder, name: slug)
                     }
                 } cancel: { namingSkill = false }
@@ -133,9 +116,82 @@ struct ContentView: View {
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
 
-    private var skillsOpen: Bool {
-        if case .integration(let id) = sidebar { return integrations.config(id)?.kind == .skills }
-        return false
+    /// The skills folder open in the sidebar, from an integration or from a Skills folder in the library.
+    private var skillFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .skills { return config.folder }
+        case .folder(let folder) where SkillsSync.isSkillTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var skillsOpen: Bool { skillFolder != nil }
+
+    @ViewBuilder private var columns: some View {
+        #if os(macOS)
+        HStack(spacing: 1) {
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
+                .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
+                .frame(maxHeight: .infinity)
+            VStack(spacing: 0) {
+                macSearch
+                contentColumn
+            }
+            .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
+            .frame(maxHeight: .infinity)
+            .background(theme.backgroundColor)
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(theme.backgroundColor)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(theme.textColor)
+        .toolbarVisibility(.hidden, for: .windowToolbar)
+        #else
+        NavigationSplitView {
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
+                .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
+        } content: {
+            contentColumn
+                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
+        } detail: {
+            detail
+        }
+        #endif
+    }
+
+    #if os(macOS)
+    private var macSearch: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+            TextField("Search", text: $search)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
+        .padding(10)
+        .background(theme.backgroundColor)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
+    }
+    #endif
+
+    @ViewBuilder private var detail: some View {
+        if detailSelection.count > 1 {
+            MultiNoteSelection(count: detailSelection.count, item: skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
+                store.deleteNotes(detailSelection)
+                selection = []
+            }
+        } else if let id = detailSelection.first {
+            EditorPane(noteID: id).id(id)
+        } else {
+            EmptyState(item: skillsOpen ? "skill" : "note")
+        }
     }
 
     @ViewBuilder private var contentColumn: some View {
@@ -155,7 +211,9 @@ struct ContentView: View {
 
     private func notesList(_ item: SidebarItem, title: String? = nil, integration: UUID? = nil) -> some View {
         NoteListView(item: item, title: title, integrationID: integration, search: query, selection: $selection, newNote: newNote)
-            .searchable(text: $search, prompt: integration.flatMap { integrations.config($0)?.kind == .skills } == true ? "Search skills" : "Search")
+            #if os(iOS)
+            .searchable(text: $search, prompt: integration.flatMap { integrations.config($0)?.kind == .skills } == true || SkillsSync.isSkillTree(item.title) ? "Search skills" : "Search")
+            #endif
             .task(id: search) {
                 // Debounce: filter once per pause, not per keypress. Clearing is immediate.
                 if !search.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
@@ -195,7 +253,11 @@ struct ContentView: View {
         case .vault: visible = false
         default: visible = !filter([n], item: current, pinned: store.pinned).isEmpty
         }
-        if !visible { sidebar = n.isTrashed ? .trash : .all }
+        if !visible {
+            if n.isTrashed { sidebar = .trash }
+            else if let top = n.folder.split(separator: "/").first, SkillsSync.isSkillRoot(String(top)) { sidebar = .folder(String(top)) }
+            else { sidebar = .all }
+        }
         selection = [id]
     }
 
@@ -203,7 +265,12 @@ struct ContentView: View {
     private func createNamed(_ title: String) {
         var folder = ""
         switch sidebar {
-        case .folder(let f): folder = f
+        case .folder(let f):
+            if let skillFolder, SkillsSync.isSkillTree(f) {
+                newSkill(in: skillFolder, name: title)
+                return
+            }
+            folder = f
         case .integration(let id):
             if integrations.config(id)?.kind == .skills {
                 newSkill(in: integrations.config(id)?.folder ?? "", name: title)
@@ -216,9 +283,9 @@ struct ContentView: View {
     }
 
     private var skillSlugs: Set<String> {
-        guard case .integration(let id) = sidebar, let config = integrations.config(id), config.kind == .skills else { return [] }
+        guard let folder = skillFolder else { return [] }
         return Set(store.notes.compactMap { note -> String? in
-            guard !note.isTrashed, note.folder == config.folder || note.folder.hasPrefix(config.folder + "/") else { return nil }
+            guard !note.isTrashed, note.folder == folder || note.folder.hasPrefix(folder + "/") else { return nil }
             let named = SkillsSync.slug(SkillsSync.field("name", in: store.currentBody(note.id)) ?? "")
             let slug = named.isEmpty ? SkillsSync.slug(note.title) : named
             return slug.isEmpty ? nil : slug
@@ -237,7 +304,9 @@ struct ContentView: View {
         var folder = ""
         var body = ""
         switch sidebar {
-        case .folder(let f): folder = f
+        case .folder(let f):
+            if SkillsSync.isSkillTree(f) { namingSkill = true; return }
+            folder = f
         case .tag(let t): body = "\n\n#\(t)"
         case .integration(let id):
             if let config = integrations.config(id) {
@@ -343,6 +412,8 @@ struct SidebarView: View {
             } header: {
                 PlateHeader(title: "Library")
             }
+            let owned = integrations.ownedFolders
+            let skillFolders = store.folders.filter { SkillsSync.isSkillRoot($0) && !owned.contains($0) }
             Section {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
@@ -353,7 +424,11 @@ struct SidebarView: View {
                             Button("Remove Integration…", role: .destructive) { removing = c }
                         }
                 }
-                if integrations.configs.isEmpty {
+                ForEach(skillFolders, id: \.self) { f in
+                    folderRow(f, iconID: settings.icon(for: f), item: .folder(f))
+                        .contextMenu { iconMenu(for: f, defaultIcon: "square.grid.2x2") }
+                }
+                if integrations.configs.isEmpty && skillFolders.isEmpty {
                     Button { showAddIntegration = true } label: { Label("Add Integration…", systemImage: "plus") }
                         .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
                 }
@@ -365,9 +440,8 @@ struct SidebarView: View {
                         .buttonStyle(.borderless).help("Add Integration")
                 }
             }
-            let owned = integrations.ownedFolders
             let folders = store.folders.filter { f in
-                f != Note.trashFolder && !owned.contains { f == $0 || f.hasPrefix($0 + "/") }
+                f != Note.trashFolder && !owned.contains { f == $0 || f.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(f)
             }
             if !folders.isEmpty {
                 Section {
@@ -394,8 +468,30 @@ struct SidebarView: View {
             }
         }
         .font(.system(size: 13, weight: .medium, design: .monospaced))
+        #if os(macOS)
+        .listStyle(.plain)
+        #endif
         .scrollContentBackground(.hidden)
         .background(theme.sidebarColor)
+        #if os(macOS)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("DEAR")
+                    .font(.system(size: 28, weight: .black))
+                    .tracking(-1)
+                    .foregroundStyle(theme.textColor)
+                Text("UNIT  /  NOTES")
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .tracking(1.4)
+                    .foregroundStyle(theme.accentColor)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .background(theme.sidebarColor)
+            .overlay(alignment: .bottom) { Rectangle().fill(theme.accentColor).frame(height: 3) }
+        }
+        #endif
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Menu {
@@ -563,13 +659,19 @@ struct NoteListView: View {
     #endif
     let newNote: () -> Void
 
-    private var skills: Bool { integrationID.flatMap { integrations.config($0)?.kind } == .skills }
+    private var skills: Bool {
+        if integrationID.flatMap({ integrations.config($0)?.kind }) == .skills { return true }
+        if case .folder(let folder) = item { return SkillsSync.isSkillTree(folder) }
+        return false
+    }
     private var noun: String { skills ? "skill" : "note" }
     private var nouns: String { skills ? "skills" : "notes" }
 
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
     private func filteredItems() -> [Note] {
-        var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: settings.excludedIntegrationFolders.union(integrations.ownedFolders))
+        var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
+        excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
+        var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {
             let q = Note.fold(search)
             list = list.filter { $0.matches(folded: q) }
@@ -626,13 +728,18 @@ struct NoteListView: View {
 
     var body: some View {
         let items = filteredItems()
-        Group {
-            if skills { skillGrid(items) } else { noteRows(items) }
+        VStack(spacing: 0) {
+            #if os(macOS)
+            macListBar(items.count)
+            #endif
+            Group {
+                if skills { skillGrid(items) } else { noteRows(items) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle(title ?? item.title)
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
-        #endif
         .toolbar {
             if let c = integrationID.flatMap(integrations.config) { ToolbarItem { sortMenu(c) } }
             #if os(iOS)
@@ -651,8 +758,42 @@ struct NoteListView: View {
             ToolbarItem { Button { store.quickOpenTick += 1 } label: { Label("Quick Open", systemImage: "magnifyingglass.circle") }.help("Quick Open (⌘O)") }
             ToolbarItem { Button(action: newNote) { Label(skills ? "New Skill" : "New Note", systemImage: "square.and.pencil") } }
         }
+        #endif
         .overlay { if items.isEmpty { Text(search.isEmpty ? "No \(nouns)" : "No results").foregroundStyle(theme.secondaryColor) } }
     }
+
+    #if os(macOS)
+    private func macListBar(_ count: Int) -> some View {
+        HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text((title ?? item.title).uppercased())
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.2)
+                    .foregroundStyle(theme.textColor)
+                Text("\(count) \(nouns.uppercased())")
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .foregroundStyle(theme.secondaryColor)
+            }
+            Spacer(minLength: 8)
+            if let c = integrationID.flatMap(integrations.config) { sortMenu(c).labelStyle(.iconOnly) }
+            if !selection.isEmpty {
+                Button(deleteTitle(selection), role: .destructive) { discard(selection) }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+            }
+            Button(action: newNote) {
+                Text(skills ? "New skill" : "New note")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(theme.sidebarColor)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
+    }
+    #endif
 
     private func noteRows(_ items: [Note]) -> some View {
         List(selection: $selection) {
@@ -669,6 +810,9 @@ struct NoteListView: View {
         // When the contents change wholesale, build a fresh list instead of diffing. On macOS a diff that inserts
         // thousands of rows makes the table measure every inserted row (seconds); a fresh list measures only visible rows.
         .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
+        #if os(macOS)
+        .listStyle(.plain)
+        #endif
         .scrollContentBackground(.hidden)
         .background(theme.backgroundColor)
     }
@@ -945,26 +1089,32 @@ struct EditorPane: View {
     @State private var attachError: String?
     @State private var copied = false
     #if os(macOS)
-    @AppStorage("showPreview") private var renderMarkdown = false
+    /// A new key so a stored showPreview=false from earlier builds does not keep the source view.
+    @AppStorage("renderMarkdown") private var renderMarkdown = true
     #endif
 
     var body: some View {
         let style = EditorStyle(theme: theme, fontName: settings.fontName, fontSize: settings.fontSize, lineSpacing: settings.lineSpacing)
         let id = noteID
-        editor(style: style)
-        .background(theme.backgroundColor)
-        #if os(macOS)
-        .overlay(alignment: .topLeading) {
-            if !renderMarkdown && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
-                GeometryReader { geo in
-                    let r = controller.caretRect
-                    WikiSuggestionList(controller: controller)
-                        .offset(x: max(8, min(r.minX, geo.size.width - 288)),
-                                y: r.maxY + 220 < geo.size.height ? r.maxY + 4 : max(8, r.minY - 220))
+        VStack(spacing: 0) {
+            #if os(macOS)
+            macEditorBar
+            editor(style: style)
+                .overlay(alignment: .topLeading) {
+                    if !renderMarkdown && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+                        GeometryReader { geo in
+                            let r = controller.caretRect
+                            WikiSuggestionList(controller: controller)
+                                .offset(x: max(8, min(r.minX, geo.size.width - 288)),
+                                        y: r.maxY + 220 < geo.size.height ? r.maxY + 4 : max(8, r.minY - 220))
+                        }
+                    }
                 }
-            }
+            #else
+            editor(style: style)
+            #endif
         }
-        #endif
+        .background(theme.backgroundColor)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
                 #if os(iOS)
@@ -990,6 +1140,7 @@ struct EditorPane: View {
                 EditorFooter(noteID: noteID, stats: stats)
             }
         }
+        #if os(iOS)
         .toolbar {
             if let kind = integrations.launchKind(for: noteID) {
                 ToolbarItem {
@@ -1025,17 +1176,8 @@ struct EditorPane: View {
                 .accessibilityLabel(permanent ? "Delete Forever" : "Move to Trash")
                 .help(permanent ? "Delete Forever" : "Move to Trash")
             }
-            #if os(macOS)
-            ToolbarItem {
-                Toggle(isOn: $renderMarkdown) {
-                    Label("Render Markdown", systemImage: "doc.richtext")
-                }
-                .toggleStyle(.button)
-                .help(renderMarkdown ? "Show Markdown Source (Shift-Command-P)" : "Render Markdown (Shift-Command-P)")
-            }
-            ToolbarItemGroup { FormatButtons(perform: controller.perform) }
-            #endif
         }
+        #endif
         .onAppear {
             stats.update(store.currentBody(id), delay: .zero)
             store.markOpened(id)
@@ -1056,6 +1198,61 @@ struct EditorPane: View {
             Text(attachError ?? "")
         }
     }
+
+    #if os(macOS)
+    private var macEditorBar: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(store.note(noteID)?.path ?? "")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .lineLimit(1)
+                    .foregroundStyle(theme.secondaryColor)
+                Spacer(minLength: 8)
+                TypingCaret(active: controller.typing)
+                if let kind = integrations.launchKind(for: noteID) {
+                    Button(kind.launchHelp) { integrations.launch(noteID) }
+                        .buttonStyle(.borderless)
+                }
+                Button(copied ? "Copied" : "Copy") { copyNote() }
+                    .buttonStyle(.borderless)
+                    .help("Copy \(documentNoun)")
+                Button("Share") { shareNote() }
+                    .buttonStyle(.borderless)
+                    .help("Share \(documentNoun)")
+                Button { store.togglePin(noteID) } label: {
+                    Image(systemName: isPinned ? "pin.fill" : "pin")
+                }
+                .buttonStyle(.borderless)
+                .help(isPinned ? "Unpin" : "Pin")
+                Button { store.flush(noteID); showHistory = true } label: {
+                    Image(systemName: "clock.arrow.circlepath")
+                }
+                .buttonStyle(.borderless)
+                .help("Version History")
+                Button(renderMarkdown ? "Show Markdown" : "Render Markdown") { renderMarkdown.toggle() }
+                    .buttonStyle(.borderless)
+                    .help(renderMarkdown ? "Show Markdown (Shift-Command-P)" : "Render Markdown (Shift-Command-P)")
+                let permanent = store.note(noteID)?.isTrashed == true
+                Button(permanent ? "Delete" : "Trash", role: .destructive) {
+                    if permanent { store.deleteForever(noteID) } else { store.trash(noteID) }
+                }
+                .buttonStyle(.borderless)
+            }
+            .font(.system(size: 12, weight: .bold, design: .monospaced))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(theme.sidebarColor)
+            .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
+            HStack(spacing: 10) { FormatButtons(perform: controller.perform) }
+                .labelStyle(.iconOnly)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(theme.backgroundColor)
+                .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.35)).frame(height: 1) }
+        }
+    }
+    #endif
 
     @ViewBuilder private func editor(style: EditorStyle) -> some View {
         #if os(macOS)
@@ -1087,7 +1284,7 @@ struct EditorPane: View {
 
     private var documentNoun: String {
         guard let folder = store.note(noteID)?.folder, !folder.isEmpty else { return "Note" }
-        let skill = integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
+        let skill = SkillsSync.isSkillTree(folder) || integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
         return skill ? "Skill" : "Note"
     }
 

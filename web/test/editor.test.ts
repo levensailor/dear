@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { defaultSkillIcon, isSkillsFolder, noteExcerpt, noteFromFields, skillIcon, skillName, uniquePath, withSkillIcon } from '../src/library.ts';
+import { defaultSkillIcon, isSkillsFolder, noteExcerpt, noteFromFields, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
@@ -46,6 +46,7 @@ test('a skill name becomes the folder, the name key, and the tile label', () => 
   assert.equal(isSkillsFolder('Skills 2', ['Skills 2']), true);
   assert.equal(isSkillsFolder('GitHub', ['GitHub']), false);
   assert.equal(isSkillsFolder('Skills', []), false);
+  assert.deepEqual(skillRoots(['Skills/a.md', 'Notes', 'Skills 2/b', 'Skills/c', 'GitHub/repo']), ['Skills', 'Skills 2']);
   assert.equal(uniquePath([], 'Skills', 'research_and_analysis'), 'Skills/research_and_analysis.md');
   assert.equal(defaultSkillIcon, 'file-text');
   const named = skillScaffold('research_and_analysis', 'research_and_analysis');

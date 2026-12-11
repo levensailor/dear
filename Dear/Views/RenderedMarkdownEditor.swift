@@ -218,11 +218,12 @@ enum RenderedPage {
     }
 }
 
-/// View > Render Markdown. Keep the stored key so existing mode preferences carry over.
+/// View menu. A new key so an older showPreview=false does not keep source mode.
 struct RenderMarkdownToggle: View {
-    @AppStorage("showPreview") private var renderMarkdown = false
+    @AppStorage("renderMarkdown") private var renderMarkdown = true
     var body: some View {
-        Toggle("Render Markdown", isOn: $renderMarkdown).keyboardShortcut("p", modifiers: [.command, .shift])
+        Toggle(renderMarkdown ? "Show Markdown" : "Render Markdown", isOn: $renderMarkdown)
+            .keyboardShortcut("p", modifiers: [.command, .shift])
     }
 }
 #endif

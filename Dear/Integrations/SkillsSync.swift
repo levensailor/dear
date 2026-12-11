@@ -6,6 +6,16 @@ enum SkillsSync {
     static let scaffoldName = "new_skill"
     static let defaultIcon = "file-text"
 
+    /// "Skills" and "Skills 2" are the skills integration, even before this device has a config for them.
+    static func isSkillRoot(_ folder: String) -> Bool {
+        folder.range(of: #"^Skills(?: \d+)?$"#, options: .regularExpression) != nil
+    }
+
+    static func isSkillTree(_ folder: String) -> Bool {
+        guard let top = folder.split(separator: "/").first else { return false }
+        return isSkillRoot(String(top))
+    }
+
     /// Writes `icon:` into the skill's front matter, adding a fence when the file has none.
     static func withIcon(_ body: String, _ icon: String) -> String {
         let pattern = #"\A---\r?\n[\s\S]*?\r?\n---"#
@@ -40,7 +50,7 @@ enum SkillsSync {
             guard text.hasPrefix(prefix) else { continue }
             var value = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
             if (value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2) || (value.hasPrefix("'") && value.hasSuffix("'") && value.count >= 2) {
-                value = value.dropFirst().dropLast()
+                value = String(value.dropFirst().dropLast())
             }
             if value.isEmpty || value == ">" || value == "|" { return nil }
             return String(value)

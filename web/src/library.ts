@@ -98,10 +98,17 @@ export function isIntegrationNote(note: Note, folders: readonly string[] = []): 
   return folders.some(folder => folder && (note.folder === folder || note.folder.startsWith(`${folder}/`)));
 }
 
+const skillRoot = /^Skills(?: \d+)?$/;
+
+/** Top-level Skills folders, including "Skills 2", whether or not appearance has listed them yet. */
+export function skillRoots(folders: readonly string[]): string[] {
+  return [...new Set(folders.map(folder => folder.split('/')[0]).filter(folder => skillRoot.test(folder)))].sort();
+}
+
 export function isSkillsFolder(folder: string | undefined, integrationFolders: readonly string[]): boolean {
   if (!folder) return false;
   const top = folder.split('/')[0];
-  return integrationFolders.includes(top) && /^Skills(?: \d+)?$/.test(top);
+  return integrationFolders.includes(top) && skillRoot.test(top);
 }
 
 function frontField(body: string, key: string): string | undefined {

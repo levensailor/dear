@@ -26,13 +26,12 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await page.goto('/');
   await expect(page.locator('.brand img')).toBeVisible();
   await page.getByRole('button', { name: 'Explore a sample library' }).click();
-  const toggle = page.getByRole('button', { name: 'Render Markdown', exact: true });
+  const toggle = page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ });
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   const rendered = page.getByRole('textbox', { name: 'Rendered note' });
-  await expect(editor).toHaveValue(/^# Field Notes/);
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await expect(rendered.getByRole('heading', { name: 'Field Notes' })).toBeVisible();
+  await expect(toggle).toHaveAccessibleName('Show Markdown');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   // Tick a task and type into the rendered note; the Markdown source follows live.
   const task = rendered.getByRole('checkbox', { name: 'Task' }).nth(1);
   await task.click();
@@ -124,6 +123,7 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   ` }));
   await page.goto('/');
   await page.getByRole('button', { name: /Older private note/ }).click();
+  await page.getByRole('button', { name: 'Show Markdown', exact: true }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   const saves = () => page.evaluate(() => (window as unknown as { saves: { recordName: string; fields: { path: { value: string }; body: { value: string } } }[] }).saves);
   // Opens straight into the editor and saves itself, no Edit or Save step.
@@ -280,6 +280,7 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   await page.getByRole('menuitemradio', { name: 'Lightbulb' }).click();
   await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'lightbulb');
   await tiles.nth(1).click();
+  await page.getByRole('button', { name: 'Show Markdown', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/icon: lightbulb/);
   const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
@@ -325,6 +326,7 @@ test('a new skill starts from the SKILL.md template', async ({ page }) => {
   await dialog.getByLabel('Skill name').fill('research and analysis');
   await expect(dialog.getByText('~/.agents/skills/research_and_analysis/SKILL.md')).toBeVisible();
   await dialog.getByRole('button', { name: 'Create skill' }).click();
+  await page.getByRole('button', { name: 'Show Markdown', exact: true }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   await expect(editor).toHaveValue(/^---\nname: research_and_analysis\n/);
   await expect(editor).toHaveValue(/# research_and_analysis\n\n## Objective/);

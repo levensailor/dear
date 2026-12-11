@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-11
+
+- Open notes on the rendered page. Show Markdown is the control that reveals the source, and Render Markdown returns to the page.
+- Keep a Skills folder under Integrations, with skill tiles and skill wording, even when this device has not saved an integration list yet.
+- Draw the Mac window as the same industrial columns as the web app: wordmark, search, list, and an editor bar in the pane.
+
 ## 2026-12-10
 
 - Redesign the web, Mac, and iOS apps as one industrial system: Swiss print on light themes, tactical telemetry on dark themes, with sharp grids, heavy headers, monospace labels, and hazard red. Notes, themes, and sync work as before.
