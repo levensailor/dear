@@ -101,7 +101,9 @@ struct DearApp: App {
                 Button("Quick Open…") { store.quickOpenTick += 1 }.keyboardShortcut("o", modifiers: .command)
             }
             #if os(macOS)
-            CommandGroup(after: .sidebar) { RenderMarkdownToggle() }
+            CommandGroup(after: .sidebar) {
+                if !editingSkill { RenderMarkdownToggle() }
+            }
             CommandGroup(after: .appInfo) {
                 Button("Check for Updates…") { updater.checkForUpdates() }.disabled(!updater.canCheck)
             }
@@ -117,4 +119,12 @@ struct DearApp: App {
         }
         #endif
     }
+
+    #if os(macOS)
+    /// Skills stay as Markdown source, so the View menu has no render command while one is open.
+    private var editingSkill: Bool {
+        guard let id = store.editorNoteID, let folder = store.note(id)?.folder, !folder.isEmpty else { return false }
+        return SkillsSync.isSkillTree(folder) || integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
+    }
+    #endif
 }

@@ -1101,7 +1101,7 @@ struct EditorPane: View {
             macEditorBar
             editor(style: style)
                 .overlay(alignment: .topLeading) {
-                    if !renderMarkdown && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+                    if !showRendered && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
                         GeometryReader { geo in
                             let r = controller.caretRect
                             WikiSuggestionList(controller: controller)
@@ -1181,6 +1181,7 @@ struct EditorPane: View {
         .onAppear {
             stats.update(store.currentBody(id), delay: .zero)
             store.markOpened(id)
+            store.editorNoteID = id
         }
         #if os(macOS)
         .onChange(of: renderMarkdown) { _, rendered in
@@ -1188,7 +1189,10 @@ struct EditorPane: View {
         }
         #endif
         .onChange(of: store.externalRevision[id] ?? 0) { _, _ in stats.update(store.currentBody(id), delay: .zero) }
-        .onDisappear { store.snapshot(id) }
+        .onDisappear {
+            store.snapshot(id)
+            if store.editorNoteID == id { store.editorNoteID = nil }
+        }
         .sheet(isPresented: $showHistory) {
             ThemedRoot { VersionHistoryView(noteID: noteID) }.environment(store).environment(settings)
         }
@@ -1229,9 +1233,11 @@ struct EditorPane: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Version History")
-                Button(renderMarkdown ? "Show Markdown" : "Render Markdown") { renderMarkdown.toggle() }
-                    .buttonStyle(.borderless)
-                    .help(renderMarkdown ? "Show Markdown (Shift-Command-P)" : "Render Markdown (Shift-Command-P)")
+                if !isSkillDocument {
+                    Button(renderMarkdown ? "Show Markdown" : "Render Markdown") { renderMarkdown.toggle() }
+                        .buttonStyle(.borderless)
+                        .help(renderMarkdown ? "Show Markdown (Shift-Command-P)" : "Render Markdown (Shift-Command-P)")
+                }
                 let permanent = store.note(noteID)?.isTrashed == true
                 Button(permanent ? "Delete" : "Trash", role: .destructive) {
                     if permanent { store.deleteForever(noteID) } else { store.trash(noteID) }
@@ -1256,7 +1262,7 @@ struct EditorPane: View {
 
     @ViewBuilder private func editor(style: EditorStyle) -> some View {
         #if os(macOS)
-        if renderMarkdown {
+        if showRendered {
             let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
             RenderedMarkdownEditor(text: store.currentBody(noteID), revision: store.externalRevision[noteID] ?? 0,
                                    style: style, controller: controller, files: files, onOpenLink: follow, onChange: changed)
@@ -1282,11 +1288,21 @@ struct EditorPane: View {
         stats.update(text)
     }
 
-    private var documentNoun: String {
-        guard let folder = store.note(noteID)?.folder, !folder.isEmpty else { return "Note" }
-        let skill = SkillsSync.isSkillTree(folder) || integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
-        return skill ? "Skill" : "Note"
+    private var isSkillDocument: Bool {
+        guard let folder = store.note(noteID)?.folder, !folder.isEmpty else { return false }
+        return SkillsSync.isSkillTree(folder) || integrations.configs.contains { $0.kind == .skills && (folder == $0.folder || folder.hasPrefix($0.folder + "/")) }
     }
+
+    /// Notes follow the render preference. A skill is always the Markdown source.
+    private var showRendered: Bool {
+        #if os(macOS)
+        renderMarkdown && !isSkillDocument
+        #else
+        false
+        #endif
+    }
+
+    private var documentNoun: String { isSkillDocument ? "Skill" : "Note" }
 
     private func copyNote() {
         let text = store.currentBody(noteID)

@@ -233,6 +233,7 @@ function App() {
   const renderedEditor = useRef<RenderedHandle>(null);
   const toggleRendered = () => setRendered(value => { localStorage.setItem('dear.renderMarkdown', value ? '0' : '1'); return !value; });
   const toggleShortcut = useRef(toggleRendered);
+  const skillEditor = useRef(false);
   const deleteShortcut = useRef(() => {});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [appearance, setAppearance] = useState(() => readCachedAppearance() ?? defaults);
@@ -646,7 +647,10 @@ function App() {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); setPage('library'); requestAnimationFrame(() => search.current?.focus());
       }
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'p') { event.preventDefault(); toggleShortcut.current(); }
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        if (!skillEditor.current) toggleShortcut.current();
+      }
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && ['b', 'i'].includes(event.key.toLowerCase()) && (event.target as Element).closest?.('textarea, .rendered-editor')) {
         event.preventDefault(); formatShortcut.current(event.key.toLowerCase() === 'b' ? 'bold' : 'italic');
       }
@@ -922,6 +926,7 @@ function App() {
   const noun = skills ? 'skill' : 'note';
   const nouns = skills ? 'skills' : 'notes';
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
+  skillEditor.current = openSkill;
   const pickedNotes = library.filter(note => picked.includes(note.id));
   const selectionDeleteLabel = `${pickedNotes.length > 0 && pickedNotes.every(isTrashed) ? 'Delete' : 'Trash'} ${picked.length} ${picked.length === 1 ? noun : nouns}`;
   const statusTone = /unable|could not|expired|offline|not found/i.test(status) ? 'warn'
@@ -1048,9 +1053,9 @@ function App() {
                 <button type="button" className="btn-ghost" title={openSkill ? 'Share skill' : 'Share a one-time link'} onClick={() => void shareNote()} disabled={!!current.partial}>
                   <TextMorph>{shared}</TextMorph>
                 </button>
-                <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
+                {!openSkill && <button type="button" className="btn-toggle" aria-pressed={rendered} title={rendered ? 'Show Markdown (⇧⌘P)' : 'Render Markdown (⇧⌘P)'} onClick={toggleRendered}>
                   <LibraryIcon name="render" className="ui-icon" />{rendered ? 'Show Markdown' : 'Render Markdown'}
-                </button>
+                </button>}
                 <button type="button" className="btn-ghost" title={current && isTrashed(current) ? 'Delete forever' : 'Move to Trash'} onClick={() => void removeNotes(current ? [current.id] : [])}>
                   <LibraryIcon name="trash" className="ui-icon" />{current && isTrashed(current) ? 'Delete' : 'Trash'}
                 </button>
@@ -1079,7 +1084,7 @@ function App() {
           <div className="editor-surface">
             {current.partial
               ? <p className="note-loading">Loading {openSkill ? 'skill' : 'note'}…</p>
-              : rendered
+              : rendered && !openSkill
                 ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
                 : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
           </div>

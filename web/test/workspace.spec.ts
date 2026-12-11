@@ -280,8 +280,10 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   await page.getByRole('menuitemradio', { name: 'Lightbulb' }).click();
   await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'lightbulb');
   await tiles.nth(1).click();
-  await page.getByRole('button', { name: 'Show Markdown', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/icon: lightbulb/);
+  await page.keyboard.press('ControlOrMeta+Shift+p');
+  await expect(page.getByRole('textbox', { name: 'Rendered note' })).toHaveCount(0);
   const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
     return { x: box.x, y: box.y, width: box.width, height: box.height };
@@ -326,7 +328,6 @@ test('a new skill starts from the SKILL.md template', async ({ page }) => {
   await dialog.getByLabel('Skill name').fill('research and analysis');
   await expect(dialog.getByText('~/.agents/skills/research_and_analysis/SKILL.md')).toBeVisible();
   await dialog.getByRole('button', { name: 'Create skill' }).click();
-  await page.getByRole('button', { name: 'Show Markdown', exact: true }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   await expect(editor).toHaveValue(/^---\nname: research_and_analysis\n/);
   await expect(editor).toHaveValue(/# research_and_analysis\n\n## Objective/);

@@ -77,6 +77,8 @@ final class NoteStore {
     private(set) var isLoaded = false
     private(set) var importing = false
     var newNoteTick = 0
+    /// The note open in the editor. A skill ignores the render-markdown command.
+    var editorNoteID: UUID?
     var quickOpenTick = 0
     /// Notes that link to a title, by `WikiLink.key` (outside the Trash).
     private(set) var backlinks: [String: [UUID]] = [:]
