@@ -250,7 +250,9 @@ function contrast(foreground: string, background: string) {
 
 async function iconContrast(icon: Locator) {
   const colors = await icon.evaluate(element => {
-    const surface = element.closest('.skill-tile, .skill-icon-menu');
+    const button = element.closest('.skill-icon-button');
+    const painted = button && getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)' ? button : null;
+    const surface = painted ?? element.closest('.skill-tile, .skill-icon-menu');
     return {
       foreground: getComputedStyle(element).color,
       background: surface ? getComputedStyle(surface).backgroundColor : '',
@@ -315,6 +317,25 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   expect(boxes[0].height).toBeGreaterThan(boxes[0].width);
   expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(2);
   expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
+  const fitted = await tiles.nth(1).evaluate(node => {
+    const label = node.querySelector('strong');
+    const icon = node.querySelector('.skill-icon');
+    if (!label || !icon) return null;
+    const tile = node.getBoundingClientRect();
+    const text = label.getBoundingClientRect();
+    const mark = icon.getBoundingClientRect();
+    return {
+      inside: text.left >= tile.left - 1 && text.right <= tile.right + 1 && text.bottom <= tile.bottom + 1,
+      shadow: getComputedStyle(node).boxShadow,
+      icon: mark.width,
+      ink: getComputedStyle(icon).color,
+    };
+  });
+  expect(fitted?.inside).toBe(true);
+  expect(fitted?.shadow).toContain('rgb(17, 17, 17)');
+  expect(fitted?.shadow).toMatch(/4px 4px 0px 0px|6px 6px 0px 0px/);
+  expect(fitted?.icon).toBeGreaterThan(32);
+  expect(fitted?.ink).not.toBe('rgb(17, 17, 17)');
   await tiles.nth(0).click();
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/name: review/);
   await expect(page.getByRole('button', { name: 'Copy', exact: true })).toHaveAttribute('title', 'Copy skill');

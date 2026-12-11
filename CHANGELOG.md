@@ -11,6 +11,7 @@
 - Add Font Awesome marks to every folder and skill icon picker, including GitHub, GitLab, and the other listed icons.
 - Choose a folder icon from the pictures themselves. The picker no longer lists the icon names.
 - Save a GitHub or GitLab token in the web app. It stays in this browser and is sent when that host is opened.
+- Fit each skill name inside its tile. The tile has a hard black shadow, and the icon is larger and in color.
 
 ## 2026-12-10
 

@@ -1023,7 +1023,7 @@ struct NoteListView: View {
 
     private func skillGrid(_ items: [Note]) -> some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
                 ForEach(items) { n in
                     SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), onOpen: { choose(n.id, in: items) }, onIcon: { icon in
                         store.flush(n.id)
@@ -1032,7 +1032,7 @@ struct NoteListView: View {
                         .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                 }
             }
-            .padding(12)
+            .padding(16)
         }
         .onDeleteCommand { discard(selection) }
         .background(theme.backgroundColor)
@@ -1196,6 +1196,12 @@ struct SkillTile: View {
         return SkillsSync.defaultIcon
     }
 
+    private var swatch: (ink: Color, plate: Color) {
+        let index = title.unicodeScalars.reduce(0) { ($0 + Int($1.value)) % skillSwatches.count }
+        let pair = skillSwatches[index]
+        return (Color(hex: pair.ink), Color(hex: pair.plate))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Menu {
@@ -1211,13 +1217,16 @@ struct SkillTile: View {
             } label: {
                 Group {
                     if case .glyph(let glyph) = mark {
-                        Text(glyph).font(.title2)
+                        Text(glyph).font(.system(size: 34))
                     } else {
-                        FolderIconView(iconID: currentID, size: 28, lineWidth: 1.75)
+                        FolderIconView(iconID: currentID, size: 38, lineWidth: 2.25)
                     }
                 }
-                .foregroundStyle(theme.textColor)
-                .frame(width: 32, height: 32)
+                .foregroundStyle(swatch.ink)
+                .frame(width: 56, height: 56)
+                .background(swatch.plate)
+                .overlay(Rectangle().stroke(Color.black, lineWidth: 2))
+                .shadow(color: .black, radius: 0, x: 2, y: 2)
             }
             #if os(macOS)
             .menuStyle(.borderlessButton)
@@ -1227,7 +1236,7 @@ struct SkillTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-            Text(title).font(.system(size: 18, weight: .black)).textCase(.uppercase).tracking(-0.4).foregroundStyle(theme.textColor).lineLimit(3).multilineTextAlignment(.leading)
+            Text(title).font(.system(size: 20, weight: .black)).textCase(.uppercase).tracking(-0.4).foregroundStyle(theme.textColor).lineLimit(2).minimumScaleFactor(0.55).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
@@ -1236,11 +1245,23 @@ struct SkillTile: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .aspectRatio(0.75, contentMode: .fit)
         .background(theme.backgroundColor)
-        .overlay(Rectangle().stroke(selected ? theme.accentColor : theme.textColor.opacity(0.4), lineWidth: selected ? 2 : 1))
+        .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
+        .shadow(color: .black, radius: 0, x: selected ? 6 : 4, y: selected ? 6 : 4)
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
+
+private let skillSwatches: [(ink: String, plate: String)] = [
+    ("C81D25", "FFE4E6"),
+    ("1D4ED8", "DBEAFE"),
+    ("15803D", "DCFCE7"),
+    ("C2410C", "FFEDD5"),
+    ("7E22CE", "F3E8FF"),
+    ("0F766E", "CCFBF1"),
+    ("BE185D", "FCE7F3"),
+    ("A16207", "FEF3C7"),
+]
 
 // MARK: Editor pane
 

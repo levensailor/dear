@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
@@ -144,6 +144,56 @@ function SampleNotes() {
   </button>)}</div>;
 }
 
+const skillSwatches = [
+  { ink: '#C81D25', plate: '#FFE4E6' },
+  { ink: '#1D4ED8', plate: '#DBEAFE' },
+  { ink: '#15803D', plate: '#DCFCE7' },
+  { ink: '#C2410C', plate: '#FFEDD5' },
+  { ink: '#7E22CE', plate: '#F3E8FF' },
+  { ink: '#0F766E', plate: '#CCFBF1' },
+  { ink: '#BE185D', plate: '#FCE7F3' },
+  { ink: '#A16207', plate: '#FEF3C7' },
+];
+
+function skillSwatch(name: string) {
+  let index = 0;
+  for (const char of name) index = (index + (char.codePointAt(0) ?? 0)) % skillSwatches.length;
+  return skillSwatches[index];
+}
+
+function FitSkillName({ name }: { name: string }) {
+  const ref = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const label = ref.current;
+    if (!label) return;
+    const fit = () => {
+      const min = 12;
+      const max = 22;
+      label.style.whiteSpace = 'nowrap';
+      let size = max;
+      label.style.fontSize = `${size}px`;
+      while (size > min && label.scrollWidth > label.clientWidth + 1) {
+        size -= 1;
+        label.style.fontSize = `${size}px`;
+      }
+      if (size === min && label.scrollWidth > label.clientWidth + 1 && name.includes(' ')) {
+        label.style.whiteSpace = 'normal';
+        size = 18;
+        label.style.fontSize = `${size}px`;
+        while (size > min && label.scrollHeight > size * 1.05 * 2 + 1) {
+          size -= 1;
+          label.style.fontSize = `${size}px`;
+        }
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    if (label.parentElement) observer.observe(label.parentElement);
+    return () => observer.disconnect();
+  }, [name]);
+  return <strong ref={ref}>{name}</strong>;
+}
+
 function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIcon, watch }: {
   notes: Note[];
   drafts: Record<string, string>;
@@ -171,8 +221,9 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
     const text = drafts[note.id] ?? note.body;
     const name = skillName(text) || note.title;
     const mark = skillMark(text);
+    const swatch = skillSwatch(name);
     return <div className="skill-tile" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
-      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} onClick={event => {
+      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} style={{ '--skill-ink': swatch.ink, '--skill-plate': swatch.plate } as CSSProperties} onClick={event => {
         event.stopPropagation();
         if (menu?.id === note.id) { setMenu(null); return; }
         const box = event.currentTarget.getBoundingClientRect();
@@ -180,7 +231,7 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
       }}>
         {mark.glyph ? <span className="skill-glyph" aria-hidden="true">{mark.glyph}</span> : <FolderIcon iconID={mark.iconID} className="skill-icon" />}
       </button>
-      <strong>{name}</strong>
+      <FitSkillName name={name} />
     </div>;
   })}
   {menu && openMenu && createPortal(<div className="skill-icon-menu" role="menu" aria-label="Skill icons" style={{ ...themeStyle, top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
