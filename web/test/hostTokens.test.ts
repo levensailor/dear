@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { hasHostToken, repoRequestHeaders, saveHostToken, tokenForURL } from '../src/hostTokens.ts';
 
@@ -40,8 +41,18 @@ test('host tokens stay in this browser and match the Mac request headers', () =>
     assert.equal(hasHostToken('github'), false);
     assert.equal(repoRequestHeaders('https://api.github.com/user').Authorization, undefined);
     assert.equal(hasHostToken('gitlab', 'https://gitlab.com'), true);
+    assert.equal(repoRequestHeaders('https://gitlab.example.com/api/v4/user')['PRIVATE-TOKEN'], undefined);
   } finally {
     if (previous) globalThis.localStorage = previous;
     else delete (globalThis as { localStorage?: Storage }).localStorage;
   }
+});
+
+test('the site can call any saved https GitLab host', () => {
+  const headers = JSON.parse(readFileSync(new URL('../vercel.json', import.meta.url), 'utf8')).headers[0].headers as { key: string; value: string }[];
+  const policy = headers.find(header => header.key === 'Content-Security-Policy')?.value ?? '';
+  const directive = (name: string) => policy.split(';').map(part => part.trim()).find(part => part.startsWith(`${name} `)) ?? '';
+  assert.match(directive('connect-src'), /(^|\s)https:(\s|$)/);
+  assert.match(directive('img-src'), /(^|\s)https:(\s|$)/);
+  assert.doesNotMatch(directive('script-src'), /(^|\s)https:(\s|$)/);
 });
