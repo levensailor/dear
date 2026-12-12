@@ -324,6 +324,7 @@ function App() {
   const shareDB = useRef<PrivateDatabase | null>(null);
   const typingTimer = useRef(0);
   const watchRows = useRef<(ids: string[]) => void>(() => {});
+  const gateRef = useRef(false);
 
   useEffect(() => {
     const preference = matchMedia('(prefers-color-scheme: dark)');
@@ -406,8 +407,6 @@ function App() {
     };
     const onWake = () => refresh.current();
     const onVisible = () => { if (!document.hidden) onWake(); };
-    const onSignInClick = () => { clearLegacyCloudCookie(containerID); };
-    document.getElementById('apple-sign-in-button')?.addEventListener('click', onSignInClick, true);
     void connectCloud(apiToken!, environment, containerID).then(container => {
       if (stopped) return;
       const database = container.privateCloudDatabase;
@@ -689,7 +688,6 @@ function App() {
     return () => {
       remember();
       stopped = true; session?.abort(); wake(); clearInterval(interval); window.clearTimeout(rememberTimer);
-      document.getElementById('apple-sign-in-button')?.removeEventListener('click', onSignInClick, true);
       window.removeEventListener('pagehide', onHide);
       window.removeEventListener('focus', onWake);
       window.removeEventListener('online', onWake);
@@ -699,6 +697,7 @@ function App() {
 
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
+      if (gateRef.current) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault(); setPage('library'); requestAnimationFrame(() => search.current?.focus());
       }
@@ -717,11 +716,13 @@ function App() {
     return () => window.removeEventListener('keydown', shortcut);
   }, []);
 
+  const showGate = !demo && !connected;
+  gateRef.current = showGate;
   const library = useMemo(() => {
-    const source = (demo ? demoNotes : notes).filter(note => !gone.includes(note.id));
+    const source = (demo || showGate ? demoNotes : notes).filter(note => !gone.includes(note.id));
     if (!demo || !trashedDemo.length) return source;
     return source.map(note => trashedDemo.includes(note.id) && !isTrashed(note) ? { ...note, path: `_Trash/${note.path.split('/').pop()}` } : note);
-  }, [demo, notes, gone, trashedDemo]);
+  }, [demo, showGate, notes, gone, trashedDemo]);
   const notesRef = useRef(library); notesRef.current = library;
   useEffect(() => { listRef.current?.scrollTo(0, 0); setPicked([]); anchorRef.current = ''; }, [filter, query]);
   selectedRef.current = selected;
@@ -729,15 +730,30 @@ function App() {
   filterRef.current = filter;
   queryRef.current = query;
   watchRows.current = ids => { visibleIds.current = ids; wakeBodies.current(); };
-  const active = demo || connected;
+  const active = demo || connected || showGate;
+  useEffect(() => {
+    if (!showGate) return;
+    setFilter('all');
+    setQuery('');
+    setPage('note');
+    selectedRef.current = demoNotes[0].id;
+    setSelected(demoNotes[0].id);
+  }, [showGate]);
+  useEffect(() => {
+    if (!showGate) return;
+    const onSignInClick = () => { clearLegacyCloudCookie(containerID); };
+    const button = document.getElementById('apple-sign-in-button');
+    button?.addEventListener('click', onSignInClick, true);
+    return () => button?.removeEventListener('click', onSignInClick, true);
+  }, [showGate]);
   const current = library.find(note => note.id === selected);
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
     const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders)];
-    const base = demo ? ['Skills', ...synced] : synced;
+    const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
-  }, [demo, appearance.integrationFolders, library]);
+  }, [demo, showGate, appearance.integrationFolders, library]);
   const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || !isIntegrationNote(note, integrationFolders))).sort(byRecent), [library, filter, query, integrationFolders]);
   const folders = useMemo(() => [...new Set(library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
     const parts = folder ? folder.split('/') : [];
@@ -1015,8 +1031,8 @@ function App() {
   };
   const pathParts = current ? current.path.split('/') : [];
 
-  return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
-    <aside className="sidebar">
+  return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
+    <aside className="sidebar" inert={showGate}>
       <div className="brand"><img className="monogram" src="/deer.png" alt="" width="38" height="38" /><div><strong>Dear</strong><span>Unit / Notes</span></div></div>
       {active && <nav aria-label="Note collections">
         <h2>Library</h2>
@@ -1034,7 +1050,7 @@ function App() {
         ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setGone([]); setTrashedDemo([]); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
         : <span className="sidebar-badge">iCloud Notes</span>}</footer>
     </aside>
-    <div className="list" hidden={!active}>
+    <div className="list" hidden={!active} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -1083,7 +1099,7 @@ function App() {
         </div>}
       </div>
     </div>
-    <main>
+    <main inert={showGate}>
       <header className="topbar">
         {active && <button type="button" className="back btn-ghost" onClick={() => setPage('library')}><span aria-hidden="true">‹</span> Library</button>}
         <small role="status" className="sync-status" data-tone={demo ? 'demo' : statusTone}>
@@ -1100,21 +1116,6 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        <section className="welcome" hidden={active}>
-          <p className="eyebrow">/// Your notes, on the web</p>
-          <h1>Dear</h1>
-          <p className="welcome-serif">A quiet place for your thoughts.</p>
-          <p className="welcome-lead">Read and edit the Dear notes you already keep in iCloud. Your library stays in your Apple Account, not on our servers.</p>
-          <div className="welcome-actions">
-            <AppleSignIn />
-            <button type="button" className="btn-welcome" onClick={enterDemo}>Explore a sample library</button>
-          </div>
-          <dl className="welcome-points">
-            <div><dt>Private iCloud</dt><dd>Direct CloudKit sync with your Apple Account.</dd></div>
-            <div><dt>Source or rendered</dt><dd>Write Markdown or edit the rendered page live.</dd></div>
-            <div><dt>Synced themes</dt><dd>Shares your Mac &amp; iOS typography and palette.</dd></div>
-          </dl>
-        </section>
         {active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
@@ -1191,6 +1192,18 @@ function App() {
         </section>}
       </div>
     </main>
+    {showGate && <>
+      <div className="sign-in-scrim" />
+      <div className="sign-in-gate" role="dialog" aria-modal="true" aria-labelledby="sign-in-title">
+        <div className="sign-in-card">
+          <img src="/deer.png" alt="" width="72" height="72" />
+          <h1 id="sign-in-title">Sign in to Dear</h1>
+          <p>{status}</p>
+          <AppleSignIn />
+          <button type="button" className="sign-in-sample" onClick={enterDemo}>Explore a sample library</button>
+        </div>
+      </div>
+    </>}
     {skillAsk && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-name-title" onSubmit={event => { event.preventDefault(); void createNote(skillDraft); }} onKeyDown={event => { if (event.key === 'Escape') setSkillAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setSkillAsk(false); }}>
       <div className="skill-name-card">
         <h2 id="skill-name-title">Name this skill</h2>

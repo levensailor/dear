@@ -181,7 +181,7 @@ test('large note list preserves full title, excerpt, and date rows without shrin
     window.CloudKit = { configure() {}, getDefaultContainer: () => container };
   ` }));
   await page.goto('/');
-  const first = page.locator('.note-row').first();
+  const first = page.getByRole('button', { name: /Note Title 0/ });
   await expect(first).toBeVisible();
   const sizes = await first.evaluate(row => ({
     title: row.querySelector('strong')!.getBoundingClientRect().height,
