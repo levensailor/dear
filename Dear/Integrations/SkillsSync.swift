@@ -75,7 +75,7 @@ enum SkillsSync {
         return String(slug.prefix(80))
     }
 
-    static func field(_ key: String, in body: String) -> String? {
+    nonisolated static func field(_ key: String, in body: String) -> String? {
         guard let block = body.range(of: #"\A---\r?\n([\s\S]*?)\r?\n---"#, options: .regularExpression) else { return nil }
         let start = body.index(block.lowerBound, offsetBy: body[block.lowerBound...].hasPrefix("---\r\n") ? 5 : 4)
         let lines = body[start..<block.upperBound].split(whereSeparator: \.isNewline).dropLast()
