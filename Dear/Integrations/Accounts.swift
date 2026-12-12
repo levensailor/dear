@@ -87,13 +87,16 @@ struct AccountBoard: View {
                     AccountTile(note: note) { editing = note }
                 }
                 Button { adding = true } label: {
-                    Text("+")
-                        .font(.system(size: 64, weight: .medium))
-                        .foregroundStyle(theme.textColor)
-                        .frame(maxWidth: .infinity, minHeight: 300)
-                        .background(theme.backgroundColor)
-                        .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-                        .shadow(color: .black, radius: 0, x: 4, y: 4)
+                Text("+")
+                    .font(.system(size: 64, weight: .medium))
+                    .foregroundStyle(theme.textColor)
+                    .frame(maxWidth: .infinity, minHeight: 300)
+                    .background {
+                        Rectangle()
+                            .fill(theme.backgroundColor)
+                            .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
+                            .shadow(color: .black, radius: 0, x: 4, y: 4)
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add account")
@@ -153,9 +156,12 @@ private struct AccountTile: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
-        .background(theme.backgroundColor)
-        .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-        .shadow(color: .black, radius: 0, x: 4, y: 4)
+        .background {
+            Rectangle()
+                .fill(theme.backgroundColor)
+                .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
+                .shadow(color: .black, radius: 0, x: 4, y: 4)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Edit \(note.title)") { onEdit() }
     }

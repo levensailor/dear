@@ -1326,9 +1326,13 @@ struct SkillTile: View {
         .padding(14)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .aspectRatio(0.75, contentMode: .fit)
-        .background(theme.backgroundColor)
-        .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-        .shadow(color: .black, radius: 0, x: selected ? 6 : 4, y: selected ? 6 : 4)
+        .background {
+            // Shadow the plate only. A shadow on the whole tile stamps a second copy of the black title.
+            Rectangle()
+                .fill(theme.backgroundColor)
+                .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
+                .shadow(color: .black, radius: 0, x: selected ? 6 : 4, y: selected ? 6 : 4)
+        }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
