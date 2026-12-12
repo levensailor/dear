@@ -1,10 +1,8 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
-    "api/index.py": {
-      "runtime": "python3.12"
+    "app.py": {
+      "excludeFiles": "{tests/**,Dear/**,scripts/**,AccountsBoard.patch}"
     }
-  },
-  "routes": [
-    { "src": "/(.*)", "dest": "/api/index.py" }
-  ]
+  }
 }

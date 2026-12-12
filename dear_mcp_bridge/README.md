@@ -51,7 +51,7 @@ Create a separate Vercel project from this `dear_mcp_bridge` directory. Do not a
 3. Set `BRIDGE_OWNER_SECRET` to a password of at least 16 characters. You type it on the consent page. ChatGPT does not receive it.
 4. Set `DEAR_READ_TOKEN` to a different random value of at least 32 characters. This is what Mac, iPhone, and the web app send to `GET /v1/bills`.
 5. Leave `MCP_BEARER_TOKEN` unset.
-6. Deploy. The entry is `api/index.py`, which serves `bridge.app`.
+6. Deploy. Vercel loads `app.py`, which serves `bridge.app`.
 
 Do not commit these values. `.env.example` lists the names only.
 
