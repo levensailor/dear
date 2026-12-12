@@ -23,7 +23,7 @@ const containerID = import.meta.env.VITE_CLOUDKIT_CONTAINER || 'iCloud.com.leven
 // Preview deployments must never connect to Production, even if given its build variables.
 const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === 'https://dearnotes.app');
 const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
-const signInTagline = 'A quiet place for your thoughts.';
+const signInTagline = "A notes app you'll fawn over";
 const demoNotes = [
   noteFromFields('field', 'Personal/Field Notes.md', '# Field Notes\n\nAn evening walk, the river after rain, and a few things worth keeping.\n\n## Before the next walk\n\n- [x] Clean the binoculars\n- [ ] Mark the footbridge on the map\n- [ ] Bring a pencil\n\nSee [[Reading List]] for the book about river birds.\n\n#outside/walks', Date.UTC(2026, 0, 14), true),
   noteFromFields('reading', 'Personal/Reading List.md', '# Reading List\n\n- *The Living Mountain*, Nan Shepherd\n- *The Peregrine*, J. A. Baker\n\n#books', Date.UTC(2026, 0, 13), false),

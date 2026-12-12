@@ -153,7 +153,7 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(27, 36, 30)');
   await page.getByRole('button', { name: 'Fixture sign out' }).click();
   await expect(page.getByText('Older private note')).toHaveCount(0);
-  await expect(page.locator('header > small[role=status]')).toContainText('A quiet place for your thoughts.');
+  await expect(page.locator('header > small[role=status]')).toContainText("A notes app you'll fawn over");
 });
 
 test('large note list preserves full title, excerpt, and date rows without shrinking', async ({ page }) => {
