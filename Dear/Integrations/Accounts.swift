@@ -65,6 +65,15 @@ enum Accounts {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return "\"\(clean)\""
     }
+
+    /// Amount, and the billed month when the bridge has recorded one.
+    static func lastMonthLabel(in body: String) -> String {
+        let bill = field("bill", in: body)
+        let period = field("bill_period", in: body)
+        if bill.isEmpty { return period }
+        if period.isEmpty { return bill }
+        return "\(bill) · \(period)"
+    }
 }
 
 struct AccountBoard: View {
@@ -73,6 +82,9 @@ struct AccountBoard: View {
     let folder: String
     @State private var adding = false
     @State private var editing: Note?
+    @State private var billSettings = false
+    @State private var billSyncStatus = ""
+    @State private var syncingBills = false
 
     private var notes: [Note] {
         store.ordered
@@ -82,6 +94,13 @@ struct AccountBoard: View {
 
     var body: some View {
         ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Button("Sync bills") { Task { await refreshBills() } }
+                    .disabled(syncingBills || !AccountBillBridge.isConfigured)
+                Button("Configure bill sync") { billSettings = true }
+                Text(billSyncStatus).font(.caption).foregroundStyle(theme.secondaryColor)
+            }
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 18)], spacing: 18) {
                 ForEach(notes) { note in
                     AccountTile(note: note, onEdit: { editing = note }, onRemove: { store.trash(note.id) })
@@ -101,11 +120,32 @@ struct AccountBoard: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add account")
             }
+            }
             .padding(18)
         }
         .background(theme.backgroundColor)
         .sheet(isPresented: $adding) { AccountSheet(folder: folder, note: nil) }
         .sheet(item: $editing) { note in AccountSheet(folder: folder, note: note) }
+        .sheet(isPresented: $billSettings) { AccountBillBridgeSettings() }
+        .task {
+            guard AccountBillBridge.isConfigured else { return }
+            let key = "DearBillSyncLast-\(folder)"
+            let last = UserDefaults.standard.object(forKey: key) as? Date ?? .distantPast
+            if Date().timeIntervalSince(last) >= 24 * 60 * 60 { await refreshBills() }
+        }
+    }
+
+    private func refreshBills() async {
+        guard !syncingBills else { return }
+        syncingBills = true
+        defer { syncingBills = false }
+        do {
+            let count = try await AccountBillBridge.sync(folder: folder, store: store)
+            billSyncStatus = count == 1 ? "Updated 1 account" : "Updated \(count) accounts"
+            UserDefaults.standard.set(Date(), forKey: "DearBillSyncLast-\(folder)")
+        } catch {
+            billSyncStatus = error.localizedDescription
+        }
     }
 }
 
@@ -120,7 +160,6 @@ private struct AccountTile: View {
         let provider = Accounts.field("provider", in: body)
         let account = Accounts.field("account", in: body)
         let signin = Accounts.field("signin", in: body)
-        let bill = Accounts.field("bill", in: body)
         VStack(alignment: .leading, spacing: 10) {
             Text(note.title)
                 .font(.system(size: 28, weight: .black))
@@ -150,7 +189,7 @@ private struct AccountTile: View {
                 }
             }
             row("Autopay", Accounts.autopay(in: body) ? "Yes" : "No")
-            row("Last month", bill)
+            row("Last month", Accounts.lastMonthLabel(in: body))
             Spacer(minLength: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())

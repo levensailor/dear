@@ -8,7 +8,9 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, folderLabel, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, folderLabel, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
+import { billDue, bridgeRoot, planBillUpdates, readBillBridge, saveBillBridge, type BillChange } from './billBridge.ts';
+import type { MonthlyBill } from './library.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
@@ -271,7 +273,7 @@ function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
             <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
             <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
             <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
-            <div><dt>Last month</dt><dd>{show(fields.bill)}</dd></div>
+            <div><dt>Last month</dt><dd>{show(lastMonthText(note.body))}</dd></div>
           </dl>
         </div>
       </div>;
@@ -325,6 +327,10 @@ function App() {
   const [librarySettled, setLibrarySettled] = useState(false);
   const [sampleDocs, setSampleDocs] = useState<Note | null>(null);
   const [addIntegration, setAddIntegration] = useState<HomeBubble['id'] | 'list' | null>(null);
+  const [billSettingsOpen, setBillSettingsOpen] = useState(false);
+  const [billDraft, setBillDraft] = useState({ url: '', token: '' });
+  const [billStatus, setBillStatus] = useState('');
+  const pullingBills = useRef(false);
   const welcomeSeeded = useRef(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') !== '0');
@@ -1070,8 +1076,9 @@ function App() {
     if (!name) { setAccountError('Enter a name.'); return; }
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     if (!isAccountsFolder(folder, integrationFolders)) return;
-    const text = accountBody({ ...draft, name });
     const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
+    const previous = existing ? draftsRef.current[existing.id] ?? existing.body : '';
+    const text = accountBody({ ...draft, name }, previous);
     const path = uniquePath(library.filter(note => note.id !== existing?.id), folder, accountFileBase(name));
     const note = existing
       ? { ...existing, path }
@@ -1150,6 +1157,45 @@ function App() {
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
   const accounts = isAccountsFolder(activeFolder, integrationFolders);
+  const pullBills = async (manual: boolean) => {
+    const saved = readBillBridge();
+    const root = bridgeRoot(saved.url);
+    const folder = activeFolder ?? '';
+    if (!root || saved.token.length < 32 || !persist.current || !isAccountsFolder(folder, integrationFolders)) {
+      if (manual) setBillStatus('Configure bill sync first.');
+      return;
+    }
+    if (!manual && !billDue(Date.now(), saved.syncedAt)) return;
+    const mine = notesRef.current.filter(note => !isTrashed(note) && note.folder === folder);
+    if (mine.some(note => note.partial) || pullingBills.current) return;
+    pullingBills.current = true;
+    try {
+      const response = await fetch(`${root}/v1/bills`, { headers: { Authorization: `Bearer ${saved.token}`, Accept: 'application/json' } });
+      if (!response.ok) throw new Error('bridge');
+      const payload = await response.json() as { schema_version?: unknown; bills?: MonthlyBill[] };
+      if (payload.schema_version !== 1 || !Array.isArray(payload.bills)) throw new Error('bridge');
+      const changes: BillChange[] = planBillUpdates(notesRef.current, folder, payload.bills);
+      for (const change of changes) {
+        const existing = change.id ? notesRef.current.find(note => note.id === change.id) : undefined;
+        const note = existing
+          ? { ...existing, path: change.path }
+          : noteFromFields(crypto.randomUUID().toUpperCase(), change.path, change.body, Date.now(), false);
+        await persist.current(note, change.body);
+      }
+      saveBillBridge({ ...saved, syncedAt: Date.now() });
+      setBillStatus(changes.length === 1 ? 'Updated 1 account' : `Updated ${changes.length} accounts`);
+    } catch {
+      if (manual) setBillStatus('Could not read the bill bridge.');
+    } finally {
+      pullingBills.current = false;
+    }
+  };
+  const pullBillsRef = useRef(pullBills);
+  pullBillsRef.current = pullBills;
+  useEffect(() => {
+    if (demo || !accounts) return;
+    void pullBillsRef.current(false);
+  }, [demo, accounts, library]);
   const github = isGithubFolder(activeFolder, integrationFolders);
   const gitlab = isGitlabFolder(activeFolder, integrationFolders);
   const dev = isDevFolder(activeFolder, integrationFolders);
@@ -1270,6 +1316,11 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
+        {accounts && <div className="account-sync">
+          <button type="button" className="btn-ghost" disabled={demo} onClick={() => void pullBills(true)}>Sync bills</button>
+          <button type="button" className="btn-ghost" disabled={demo} onClick={() => { const saved = readBillBridge(); setBillDraft({ url: saved.url, token: saved.token }); setBillSettingsOpen(true); }}>Configure bill sync</button>
+          {billStatus && <p role="status">{billStatus}</p>}
+        </div>}
         {accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
@@ -1411,6 +1462,27 @@ function App() {
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setAccountForm(null)}>Cancel</button>
           <button type="submit" className="btn-primary-soft" disabled={saving || !accountForm.name.trim()}>Save account</button>
+        </div>
+      </div>
+    </form>}
+    {billSettingsOpen && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="bill-sync-title" onSubmit={event => {
+      event.preventDefault();
+      const root = bridgeRoot(billDraft.url);
+      const token = billDraft.token.trim();
+      if (!root) { setBillStatus('Use the https address of the bill bridge.'); return; }
+      if (token.length < 32) { setBillStatus('The read token is too short.'); return; }
+      saveBillBridge({ url: root, token, syncedAt: 0 });
+      setBillSettingsOpen(false);
+      void pullBills(true);
+    }} onKeyDown={event => { if (event.key === 'Escape') setBillSettingsOpen(false); }} onClick={event => { if (event.target === event.currentTarget) setBillSettingsOpen(false); }}>
+      <div className="skill-name-card">
+        <h2 id="bill-sync-title">Bill sync</h2>
+        <p>The bridge address and read token stay in this browser.</p>
+        <input autoFocus aria-label="Bridge address" value={billDraft.url} placeholder="https://bills.example.com" onChange={event => setBillDraft(draft => ({ ...draft, url: event.target.value }))} />
+        <input aria-label="Read token" type="password" autoComplete="off" value={billDraft.token} onChange={event => setBillDraft(draft => ({ ...draft, token: event.target.value }))} />
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setBillSettingsOpen(false)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft">Save</button>
         </div>
       </div>
     </form>}

@@ -681,3 +681,54 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
   expect(created.fields.body.value).toContain('# Phone');
   expect(created.fields.body.value).toContain('provider: "Carrier"');
 });
+
+test('accounts copies last month from the bill bridge', async ({ page }) => {
+  const records = [{
+    recordName: 'A0', recordType: 'Note', recordChangeTag: 't1',
+    fields: {
+      path: { value: 'Accounts/Power.md' }, modified: { value: 1000 }, pinned: { value: 0 },
+      body: { value: '---\nprovider: "Progress Energy"\naccount: "123456"\nsignin: "https://example.com/power"\nautopay: yes\nbill: "142.18"\n---\n\n# Power\n' },
+    },
+  }];
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['Accounts'] }) } } };
+    const notes = ${JSON.stringify(records)};
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => ({ records: [{ ...record, recordChangeTag: 't2' }] }),
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  let authorization = '';
+  await page.route('https://bills.example.test/v1/bills', route => {
+    authorization = route.request().headers().authorization ?? '';
+    return route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ schema_version: 1, bills: [{ category: 'power', period: '2026-11', amount: '88.10', provider: 'Someone Else', quality: 'observed', source: 'bank_transaction' }] }),
+    });
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem('dear.bill-bridge', JSON.stringify({
+      url: 'https://bills.example.test', token: 'r'.repeat(40), syncedAt: 0,
+    }));
+  });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  await nav.getByRole('button', { name: 'Accounts', exact: true }).click();
+  const power = page.locator('main .account-tile').first();
+  await expect(power).toContainText('88.10 · 2026-11');
+  await expect(power).toContainText('Progress Energy');
+  expect(authorization).toBe(`Bearer ${'r'.repeat(40)}`);
+  await page.getByRole('button', { name: 'Configure bill sync' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Bill sync' });
+  await expect(dialog.getByLabel('Bridge address')).toHaveValue('https://bills.example.test');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+});
