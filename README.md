@@ -24,7 +24,7 @@ For iCloud sync, set `DEVELOPMENT_TEAM` in `project.yml` (or pick your team in X
 
 Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflows/release.yml`.
 
-Docs: [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md). Icon source: `tools/deer-icon.svg`, render with `tools/render-icons.swift`.
+Docs: [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md). Icon source: `tools/deer-icon.png`, render with `tools/render-icons.swift`.
 
 ## Dear Web
 

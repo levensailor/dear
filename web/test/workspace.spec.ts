@@ -51,7 +51,7 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await editor.evaluate(element => { const input = element as HTMLTextAreaElement; input.setSelectionRange(input.value.length, input.value.length); });
   await page.getByRole('button', { name: 'Bold', exact: true }).click();
   await expect(editor).toHaveValue(/\*\*word\*\*$/);
-  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/deer.svg');
+  await expect(page.locator('link[rel=icon]')).toHaveAttribute('href', '/deer.png');
   await toggle.click();
   await expect(rendered.getByRole('heading', { name: 'In this tab only' })).toBeVisible();
   await expect(rendered.getByText('[Image: remote]')).toBeVisible();

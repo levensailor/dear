@@ -1,8 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <defs><linearGradient id="bg" x2="0" y2="100%"><stop stop-color="#E0764A"/><stop offset="1" stop-color="#A8441F"/></linearGradient></defs>
-  <rect width="64" height="64" rx="13" fill="url(#bg)"/>
-  <path id="antler" d="M28 26C27 18 23 13 22 10Q21 7 23 5M27 20Q22 19 19 15M24 15Q20 14 18 10" fill="none" stroke="#FFF4E3" stroke-width="2.4" stroke-linecap="round"/>
-  <use href="#antler" transform="translate(64) scale(-1 1)"/>
-  <path fill="#FFF4E3" d="M24 27Q16 22 10 26Q16 34 25 32M40 27Q48 22 54 26Q48 34 39 32M23 27Q23 24 32 24T41 27C41 36 36 45 35 49Q32 53 29 49C28 45 23 36 23 27Z"/>
-  <path stroke="#3A1A0C" stroke-width="3" stroke-linecap="round" d="M28 34v1m8-1v1m-5.5 13h3"/>
-</svg>

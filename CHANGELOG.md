@@ -2,6 +2,7 @@
 
 ## 2026-12-11
 
+- Use the red deer as the icon on Mac, iOS, and the web.
 - Open notes on the rendered page. Show Markdown is the control that reveals the source, and Render Markdown returns to the page. Skills stay as Markdown source, with no render control.
 - Show GitHub as repositories: a card for each repo, and the README, latest release, and files when one is selected. The same cards are on the web.
 - Open a repository file in the editor, with the folder grid underneath. Markdown is rendered the way GitHub shows it, and choosing a folder opens the files inside it.
