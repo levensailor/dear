@@ -386,7 +386,6 @@ struct EmptyState: View {
     var body: some View {
         VStack(spacing: 16) {
             Image("DeerMark").resizable().scaledToFit().frame(width: 72, height: 72)
-                .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
             Text("DEAR")
                 .font(.system(size: 64, weight: .black))
                 .tracking(-2)
