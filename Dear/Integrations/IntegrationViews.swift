@@ -13,6 +13,7 @@ import UIKit
 struct AddIntegrationSheet: View {
     @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dismiss) private var dismiss
+    var initial: IntegrationKind? = nil
     @State private var kind: IntegrationKind?
 
     var body: some View {
@@ -29,6 +30,7 @@ struct AddIntegrationSheet: View {
         #if os(macOS)
         .frame(width: 560, height: 640)
         #endif
+        .onAppear { kind = initial }
     }
 
     private var picker: some View {
@@ -188,8 +190,8 @@ private struct IntegrationSetup: View {
             Section { EntryField(label: "Server", prompt: "https://gitlab.com", text: $host) }
         case .crutch:
             Section {
-                EntryField(label: "Crutch site", prompt: CrutchAPI.defaultHost, text: $host)
-                Label("Edits sync both ways about once a minute. A new note in the Crutch folder becomes a new song, and moving a song's note to the Trash deletes the song from Crutch.", systemImage: "arrow.triangle.2.circlepath")
+                EntryField(label: "Lyrics site", prompt: CrutchAPI.defaultHost, text: $host)
+                Label("Edits sync both ways about once a minute. A new note in the folder becomes a new song, and moving a song's note to the Trash deletes the song.", systemImage: "arrow.triangle.2.circlepath")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .dev:
@@ -439,7 +441,7 @@ struct IntegrationOptionsSheet: View {
                 }
             }
             .formStyle(.grouped)
-            .navigationTitle(draft.name)
+            .navigationTitle(draft.displayName)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save") { integrations.apply(draft); dismiss() } }

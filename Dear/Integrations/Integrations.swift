@@ -15,7 +15,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "GitHub"
         case .gitlab: "GitLab"
         case .dev: "Dev Folder"
-        case .crutch: "Crutch"
+        case .crutch: "Lyrics"
         case .skills: "Skills"
         case .accounts: "Accounts"
         }
@@ -36,7 +36,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "Each repository you choose. The list shows the repo, and selecting it opens the README and files."
         case .gitlab: "Each project you choose. The list matches GitLab, and selecting one opens the README and files."
         case .dev: "A project for every folder in your dev directory. Selecting one opens its files, and edits are saved in the folder."
-        case .crutch: "Your Crutch songs as notes, synced both ways with the Crutch web app."
+        case .crutch: "Song lyrics, synced both ways with the Crutch site."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, and last month’s amount."
         }
@@ -56,7 +56,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "Open on GitHub"
         case .gitlab: "Open on GitLab"
         case .dev: "Open in VS Code"
-        case .crutch: "Open in Crutch"
+        case .crutch: "Open lyrics"
         case .skills: "Open Skills Folder"
         case .accounts: "Open sign-in page"
         }
@@ -127,6 +127,14 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     var path = ""
     var lastSync: Date?
     var lastError: String?
+
+    /// The name shown in the sidebar. A folder saved as Crutch still reads as Lyrics.
+    var displayName: String {
+        if kind == .crutch, name == "Crutch" || name.hasPrefix("Crutch ") {
+            return name.replacingOccurrences(of: "Crutch", with: "Lyrics")
+        }
+        return name
+    }
 
     init(kind: IntegrationKind, name: String, folder: String) {
         self.kind = kind

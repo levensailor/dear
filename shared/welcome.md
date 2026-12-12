@@ -1,0 +1,157 @@
+# Welcome to Dear
+
+Dear is a notes app. Each note is a Markdown file, and the copies on your devices stay in step through the iCloud account on this device. Pick the device you are using. The pages below match that device.
+
+<!-- device: macos -->
+
+## Notes
+
+Write in the editor, or leave Render Markdown on and edit the page itself. Show Markdown returns to the source. Use tags such as `#work/ideas`, real folders in the sidebar, pins, a todo list, and search. Import a Bear backup from the sidebar plus menu. Images and files live with the note and sync as part of your library.
+
+## Integrations
+
+Add one from the sidebar plus button, or from Add Integration on the home page.
+
+### GitHub
+
+A personal access token with the `repo` and `read:org` scopes. Dear keeps the token in the Keychain on this Mac, not in the note. You choose which repositories get a note. Selecting one opens the README and the files.
+
+### GitLab
+
+A personal access token with the `read_api` scope, for gitlab.com or your own server. The token stays in the Keychain. The list matches GitLab, and selecting a project opens the README and the files.
+
+### Dev folder
+
+Point Dear at a folder of projects, usually `~/dev`. Each project folder becomes a note, and edits are saved in that folder. The launch button opens the project in Visual Studio Code when it is installed. This integration is only on the Mac.
+
+### Lyrics
+
+Songs from the Crutch lyrics site, shown here as Lyrics. Dear syncs the title and the lyrics both ways about once a minute. A new note in the folder becomes a song. Moving a song's note to the Trash deletes the song, and more than three at once asks first. If both sides changed, the newer edit wins and the other is kept as a conflict copy. The site address is the one you enter when you connect.
+
+### Skills
+
+On this Mac, Dear reads `~/.agents/skills/<name>/SKILL.md`, makes a note named after that folder, and keeps the note and the file together. A missing icon uses the default. New skills start from the template.
+
+### Accounts
+
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Amounts are what you type. Dear does not read your bank.
+
+## Authentication
+
+Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token stored in the Keychain. Lyrics connects to the site you name. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
+
+## Security
+
+Notes stay in your private iCloud database. This Mac also keeps a local copy. Tokens are in the Keychain and are not written into notes or synced as note text. The Vault looks for secrets on the device, keeps them masked until you reveal one, clears a copied value from the clipboard after a minute, and locks again after five minutes. A release build is signed and notarized when the release secrets are set. Without them, the first open uses the Finder Open control.
+
+## Runtime
+
+The Mac app is a native SwiftUI app. It runs on macOS 15 or later. Signed builds sync through CloudKit. An unsigned build keeps notes in `~/Documents/Dear` and says that iCloud is off. Updates come from Sparkle: the app checks GitHub Releases and asks before installing. Dear > Check for Updates… checks now. The window has close, minimize, and zoom.
+
+## Repository and contributing
+
+The source is [github.com/levensailor/dear](https://github.com/levensailor/dear). To change it, clone the repository, create a branch, and open a pull request that says why the change belongs. The Mac app is generated with XcodeGen from `project.yml`. The web app is the `web` directory. Do not commit secrets, `.env` files, or signing keys.
+
+## Bugs and features
+
+Report a bug or ask for a feature with a GitHub issue: [github.com/levensailor/dear/issues](https://github.com/levensailor/dear/issues). Include the device (this page is the Mac), the Dear version from the app menu, and what you expected to happen.
+
+<!-- device: ios -->
+
+## Notes
+
+Notes are Markdown. Tags such as `#work/ideas`, folders, pins, a todo list, and search work the same as on the Mac. On iPhone the library is the first column. On iPad the note opens beside it. Import a Bear backup from the sidebar plus menu when you have the file on this device.
+
+## Integrations
+
+Add one from the sidebar plus button, or from Add Integration on the home page. The Dev folder integration is not on iPhone or iPad. It only runs on the Mac.
+
+### GitHub
+
+A personal access token with the `repo` and `read:org` scopes. The token stays in this device's Keychain. You choose which repositories get a note. Selecting one opens the README and the files.
+
+### GitLab
+
+A personal access token with the `read_api` scope, for gitlab.com or your own server. The token stays in the Keychain. Selecting a project opens the README and the files.
+
+### Lyrics
+
+Songs from the Crutch lyrics site, shown here as Lyrics. The title and lyrics sync both ways about once a minute. A new note in the folder becomes a song. Trashing the note deletes the song, and more than three at once asks first. If both sides changed, the newer edit wins and the other is kept as a conflict copy.
+
+### Skills
+
+The skill notes sync here through iCloud. Creating and editing the `SKILL.md` files in `~/.agents/skills` happens on a Mac. This device shows the notes.
+
+### Accounts
+
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Amounts are what you type.
+
+## Authentication
+
+Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token in the Keychain. Lyrics connects to the site you name. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
+
+## Security
+
+Notes stay in your private iCloud database. Tokens stay in the Keychain on this device and are not written into notes. The Vault searches on the device, masks values until you reveal one, clears a copied value after a minute, and locks again after five minutes. Dear does not send note text to a server of its own.
+
+## Runtime
+
+The iPhone and iPad app is native SwiftUI and runs on iOS 18 or later. It uses the same iCloud library as the Mac and the web. There is no separate update checker. Updates come from the App Store when the app is installed that way. A development build uses the iCloud environment set for that build.
+
+## Repository and contributing
+
+The source is [github.com/levensailor/dear](https://github.com/levensailor/dear). To change it, clone the repository, create a branch, and open a pull request that says why the change belongs. The iOS app is the same SwiftUI target as the Mac, generated from `project.yml`.
+
+## Bugs and features
+
+Report a bug or ask for a feature with a GitHub issue: [github.com/levensailor/dear/issues](https://github.com/levensailor/dear/issues). Include that you are on iPhone or iPad, the iOS version, and what you expected to happen.
+
+<!-- device: web -->
+
+## Notes
+
+After you sign in, this browser reads the same iCloud library as the Mac and iPhone apps. Render Markdown is the page. Show Markdown is the source. Edits save back to iCloud. Tags, folders, pins, the todo list, and search are here. A sample library is what you see before sign-in, and it is not your iCloud data.
+
+## Integrations
+
+Folders created by the Mac or iPhone app show under Integrations. Add Integration on this page explains each one. The Dev folder integration only edits files on a Mac.
+
+### GitHub
+
+Open the GitHub folder and save a personal access token in this browser. It is sent only when Dear talks to GitHub. Scopes are `repo` and `read:org`. The token is not stored in the note.
+
+### GitLab
+
+Open the GitLab folder and save a personal access token in this browser, for gitlab.com or your own server. The scope is `read_api`. The token stays in this browser.
+
+### Lyrics
+
+Song notes synced by the Mac or iPhone app appear in the Lyrics folder. Connecting the Crutch site and the two-way sync run in the native app. This page shows the notes.
+
+### Skills
+
+Skill notes from `~/.agents/skills` appear here after a Mac has synced them. Editing the skill file on disk is a Mac action. You can read and edit the note here, and that edit syncs through iCloud.
+
+### Accounts
+
+Bills are tiles: provider, account number, sign-in link, autopay, and last month's amount. Add a bill with the plus tile. The X moves it to the Trash. Amounts are what you type.
+
+## Authentication
+
+Sign in with Apple. That sign-in is Apple's CloudKit sign-in for your private database. Dear's site does not take a separate password, and it does not keep your notes. GitHub and GitLab tokens, if you save them, stay in this browser. Signing out clears the CloudKit session in this browser.
+
+## Security
+
+The browser talks to Apple directly. Note text is not stored on the Dear website. A token you save for GitHub or GitLab stays in this browser and is not written into the note. Do not put a CloudKit API token, a signing key, or a password into a note. The sample library is local to the tab until you leave it.
+
+## Runtime
+
+This is the web app, built with Vite and served at [dearnotes.app](https://dearnotes.app). It needs a current browser. The production site uses the production iCloud environment. A development deploy uses a development CloudKit token restricted to that site's address. The page does not include the Mac auto-update check.
+
+## Repository and contributing
+
+The source is [github.com/levensailor/dear](https://github.com/levensailor/dear). The web app is the `web` directory. To change it, clone the repository, create a branch, and open a pull request that says why the change belongs. From `web`, `npm test` runs the unit tests and `npm run test:browser` runs the browser tests.
+
+## Bugs and features
+
+Report a bug or ask for a feature with a GitHub issue: [github.com/levensailor/dear/issues](https://github.com/levensailor/dear/issues). Include that you are on the web, the browser you used, and what you expected to happen.

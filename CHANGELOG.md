@@ -2,6 +2,9 @@
 
 ## 2026-12-12
 
+- Open a library with no note selected on a home page that can create a note, add an integration, or open the docs, with a bubble for a note and each integration.
+- Replace the stock Welcome to Dear note with a guide for the device you are using, and a switcher for macOS, iOS, and the web. New libraries already include that note.
+- Rename the Crutch integration to Lyrics. The folder and the Crutch site stay as they are.
 - Add an Accounts integration: the list is hidden, and the rest of the window is tiles for each monthly bill, including Power, Water, Mortgage/Rent, Gym, and Internet, plus a tile to add another.
 - Remove an account from the X on its tile. The main Mac window keeps close, minimize, and zoom.
 - Keep the sign-in tagline while the Apple window is still open, instead of saying sign-in did not complete.

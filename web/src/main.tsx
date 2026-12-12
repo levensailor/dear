@@ -8,7 +8,9 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, folderLabel, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
+import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
+import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -320,6 +322,10 @@ function App() {
   const [skillError, setSkillError] = useState('');
   const [accountForm, setAccountForm] = useState<(AccountFields & { id?: string }) | null>(null);
   const [accountError, setAccountError] = useState('');
+  const [librarySettled, setLibrarySettled] = useState(false);
+  const [sampleDocs, setSampleDocs] = useState<Note | null>(null);
+  const [addIntegration, setAddIntegration] = useState<HomeBubble['id'] | 'list' | null>(null);
+  const welcomeSeeded = useRef(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') !== '0');
   const renderedEditor = useRef<RenderedHandle>(null);
@@ -437,6 +443,8 @@ function App() {
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
       setNotes([]); notesRef.current = []; setSelected(''); selectedRef.current = ''; setPicked([]); pickedRef.current = []; anchorRef.current = ''; filterRef.current = 'all'; queryRef.current = ''; visibleIds.current = [];
+      setLibrarySettled(false);
+      welcomeSeeded.current = false;
       draftsRef.current = {}; setDrafts({}); draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
       setSyncing(false);
       setConnected(false);
@@ -565,7 +573,10 @@ function App() {
           if (!page.complete) {
             const count = zoneSnap.notes.size;
             setStatus(`Loading library… ${count} ${count === 1 ? 'note' : 'notes'}`);
-          } else remember();
+          } else {
+            setLibrarySettled(true);
+            remember();
+          }
         };
         const notesJob = (async () => {
           if (cold) void fetchRecentNotes(database, activeSession.signal).then(recent => {
@@ -609,6 +620,7 @@ function App() {
             cacheStamp = '';
             setNotes([]);
             if (libraryUser) void libraryCache.forget(containerID, libraryUser);
+            setLibrarySettled(true);
             setStatus('No Dear library found in this iCloud environment. Check that the native app has synced.');
           } else {
             failures++;
@@ -777,11 +789,26 @@ function App() {
   const showGate = !demo && !connected;
   gateRef.current = showGate;
   const library = useMemo(() => {
-    const source = (demo || showGate ? demoNotes : notes).filter(note => !gone.includes(note.id));
-    if (!demo || !trashedDemo.length) return source;
-    return source.map(note => trashedDemo.includes(note.id) && !isTrashed(note) ? { ...note, path: `_Trash/${note.path.split('/').pop()}` } : note);
-  }, [demo, showGate, notes, gone, trashedDemo]);
+    let source = (demo || showGate ? demoNotes : notes).filter(note => !gone.includes(note.id));
+    if (demo && trashedDemo.length) source = source.map(note => trashedDemo.includes(note.id) && !isTrashed(note) ? { ...note, path: `_Trash/${note.path.split('/').pop()}` } : note);
+    if (demo && sampleDocs && !source.some(note => note.id === sampleDocs.id)) source = [...source, sampleDocs];
+    return source;
+  }, [demo, showGate, notes, gone, trashedDemo, sampleDocs]);
   const notesRef = useRef(library); notesRef.current = library;
+  useEffect(() => {
+    if (demo || !librarySettled || welcomeSeeded.current || !persist.current) return;
+    if (library.some(note => note.partial)) return;
+    const live = library.filter(note => !isTrashed(note));
+    const existing = live.find(note => isWelcomeNote(note));
+    welcomeSeeded.current = true;
+    if (existing) {
+      if (isStockWelcome(existing.body)) void persist.current(existing, welcomeMarkdown);
+      return;
+    }
+    if (live.length > 0) return;
+    const note = noteFromFields(WELCOME_ID, 'Welcome to Dear.md', welcomeMarkdown, Date.now(), false);
+    void persist.current(note, welcomeMarkdown);
+  }, [demo, librarySettled, library]);
   useEffect(() => { listRef.current?.scrollTo(0, 0); setPicked([]); anchorRef.current = ''; }, [filter, query]);
   selectedRef.current = selected;
   pickedRef.current = picked;
@@ -966,6 +993,40 @@ function App() {
   };
   formatShortcut.current = format;
   saveShortcut.current = () => Object.keys(draftsRef.current).forEach(id => void flush(id));
+  const openDocs = async () => {
+    const existing = notesRef.current.find(note => !isTrashed(note) && isWelcomeNote(note))
+      ?? notesRef.current.find(note => isWelcomeNote(note));
+    if (demo || !persist.current) {
+      const note = existing ?? noteFromFields(WELCOME_ID, 'Welcome to Dear.md', welcomeMarkdown, Date.now(), false);
+      setSampleDocs(note);
+      open(note.id);
+      return;
+    }
+    if (existing && !isStockWelcome(existing.body)) { open(existing.id); return; }
+    const base = existing ?? noteFromFields(WELCOME_ID, 'Welcome to Dear.md', welcomeMarkdown, Date.now(), false);
+    const saved = await persist.current(isStockWelcome(base.body) || !existing ? { ...base, body: welcomeMarkdown } : base, welcomeMarkdown);
+    if (saved) open(saved.id);
+  };
+  const integrationFolder = (id: Exclude<HomeBubble['id'], 'note'>) => {
+    const tops = [...new Set(library.map(note => note.folder.split('/')[0]).filter(Boolean))];
+    const match = (pattern: RegExp) => tops.find(folder => pattern.test(folder));
+    if (id === 'github') return match(/^GitHub(?: \d+)?$/);
+    if (id === 'gitlab') return match(/^GitLab(?: \d+)?$/);
+    if (id === 'dev') return match(/^Dev(?: \d+)?$/);
+    if (id === 'lyrics') return match(/^Crutch(?: \d+)?$/);
+    if (id === 'skills') return match(/^Skills(?: \d+)?$/);
+    return match(/^Accounts(?: \d+)?$/);
+  };
+  const createAccounts = async () => {
+    if (!persist.current) return;
+    for (const title of ['Power', 'Water', 'Mortgage/Rent', 'Gym', 'Internet']) {
+      const body = accountBody({ name: title, provider: '', account: '', signin: '', autopay: false, bill: '' });
+      const note = noteFromFields(crypto.randomUUID().toUpperCase(), `Accounts/${accountFileBase(title)}.md`, body, Date.now(), false);
+      await persist.current(note, body);
+    }
+    setAddIntegration(null);
+    show('folder:Accounts');
+  };
   const createNote = async (requested?: string) => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
@@ -1119,7 +1180,7 @@ function App() {
     const iconID = resolveFolderIconID(folder, appearance.folderIcons);
     return <button key={`folder:${folder}`} type="button" className="nav" aria-pressed={filter === `folder:${folder}`} onClick={() => show(`folder:${folder}`)}>
       <FolderIcon iconID={iconID} />
-      <span className="nav-label">{folder}</span>
+      <span className="nav-label">{folderLabel(folder, integrationFolders)}</span>
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
@@ -1216,7 +1277,7 @@ function App() {
                 {pathParts.slice(0, -1).map((part, i) => <span key={i} className="path-seg">{part} <span aria-hidden="true">/</span> </span>)}
                 <span className="path-file">{pathParts.at(-1)}</span>
               </span>
-              {!openRepo && !openDev && <div className="format-toolbar" role="group" aria-label="Markdown formatting">
+              {!openRepo && !openDev && !(rendered && isWelcomeNote(current)) && <div className="format-toolbar" role="group" aria-label="Markdown formatting">
                 <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
                   <option value="" disabled>Heading</option><option value="0">Body text</option>
                   {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
@@ -1260,6 +1321,8 @@ function App() {
                 ? <RepoBrowser stamp={repoStamp} />
               : openDev
                 ? <DevBrowser project={devProject} />
+              : rendered && !openSkill && isWelcomeNote(current)
+                ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
                 ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
                 : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
@@ -1277,10 +1340,20 @@ function App() {
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
-          {!demo && !github && !gitlab && !dev && <div className="welcome-actions">
+          {!github && !gitlab && !dev && !accounts && <div className="welcome-actions">
             <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>
+            {filter === 'all' && <>
+              <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>Add Integration</button>
+              <button type="button" className="btn-ghost" onClick={() => void openDocs()}>View Docs</button>
+            </>}
+          </div>}
+          {filter === 'all' && <div className="home-bubbles">
+            {homeBubbles.map(item => <button key={item.id} type="button" className="home-bubble" onClick={() => item.id === 'note' ? void createNote() : setAddIntegration(item.id)}>
+              <FolderIcon iconID={item.icon} className="ui-icon" />
+              {item.label}
+            </button>)}
           </div>}
         </section>}
       </div>
@@ -1300,6 +1373,31 @@ function App() {
         </div>
       </div>
     </>}
+    {addIntegration && <div className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="add-integration-title" onKeyDown={event => { if (event.key === 'Escape') setAddIntegration(null); }} onClick={event => { if (event.target === event.currentTarget) setAddIntegration(null); }}>
+      <div className="skill-name-card integration-card">
+        {addIntegration === 'list' ? <>
+          <h2 id="add-integration-title">Add Integration</h2>
+          <div className="integration-choices">
+            {homeBubbles.filter(item => item.id !== 'note').map(item => <button key={item.id} type="button" className="integration-choice" onClick={() => setAddIntegration(item.id)}>
+              <FolderIcon iconID={item.icon} />
+              <span>{item.label}</span>
+            </button>)}
+          </div>
+          <div className="skill-name-actions">
+            <button type="button" className="btn-ghost" autoFocus onClick={() => setAddIntegration(null)}>Close</button>
+          </div>
+        </> : addIntegration !== 'note' ? <>
+          <h2 id="add-integration-title">{homeBubbles.find(item => item.id === addIntegration)?.label}</h2>
+          <p>{integrationSummaries[addIntegration]}</p>
+          <div className="skill-name-actions">
+            {integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => { const folder = integrationFolder(addIntegration); setAddIntegration(null); if (folder) show(`folder:${folder}`); }}>Open</button>}
+            {addIntegration === 'accounts' && !integrationFolder('accounts') && <button type="button" className="btn-primary-soft" onClick={() => void createAccounts()} disabled={!persist.current}>Create Accounts</button>}
+            <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>
+            <button type="button" className="btn-ghost" onClick={() => setAddIntegration(null)}>Close</button>
+          </div>
+        </> : null}
+      </div>
+    </div>}
     {accountForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="account-form-title" onSubmit={event => { void saveAccount(event); }} onKeyDown={event => { if (event.key === 'Escape') setAccountForm(null); }} onClick={event => { if (event.target === event.currentTarget) setAccountForm(null); }}>
       <div className="skill-name-card">
         <h2 id="account-form-title">{accountForm.id ? 'Edit account' : 'Add account'}</h2>

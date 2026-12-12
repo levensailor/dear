@@ -46,6 +46,7 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var showImport = false
     @State private var showAddIntegration = false
+    @State private var pendingIntegration: IntegrationKind?
     @State private var showQuickOpen = false
     @State private var importMessage: String?
     @State private var namingSkill = false
@@ -99,8 +100,8 @@ struct ContentView: View {
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
             Button("OK") {}
         } message: { Text(importMessage ?? "") }
-        .sheet(isPresented: $showAddIntegration) {
-            ThemedRoot { AddIntegrationSheet() }.environment(store).environment(settings).environment(integrations)
+        .sheet(isPresented: $showAddIntegration, onDismiss: { pendingIntegration = nil }) {
+            ThemedRoot { AddIntegrationSheet(initial: pendingIntegration) }.environment(store).environment(settings).environment(integrations)
         }
         // Dismissal goes through the buttons only, so closing the alert can't race the choice.
         .alert(deleteTitle, isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
@@ -108,14 +109,14 @@ struct ContentView: View {
             Button("Keep Songs", role: .cancel) { integrations.confirmPendingDeletes(false) }
         } message: {
             let names = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
-            Text("These notes were moved to the Trash: \(names). Delete the songs from Crutch too? Keeping them brings their notes back on the next sync.")
+            Text("These notes were moved to the Trash: \(names). Delete the songs from Lyrics too? Keeping them brings their notes back on the next sync.")
         }
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
     }
 
-    private var deleteTitle: String { "Delete \(integrations.pendingDeletes?.items.count ?? 0) songs from Crutch?" }
+    private var deleteTitle: String { "Delete \(integrations.pendingDeletes?.items.count ?? 0) songs from Lyrics?" }
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
 
@@ -246,7 +247,13 @@ struct ContentView: View {
                 EditorPane(noteID: id).id(id)
             }
         } else {
-            EmptyState(item: openRepoKind == .gitlab || devOpen ? "project" : reposOpen ? "repo" : skillsOpen ? "skill" : "note")
+            EmptyState(
+                item: openRepoKind == .gitlab || devOpen ? "project" : reposOpen ? "repo" : skillsOpen ? "skill" : "note",
+                onCreate: newNote,
+                onAddIntegration: { pendingIntegration = nil; showAddIntegration = true },
+                onDocs: openWelcome,
+                onKind: { pendingIntegration = $0; showAddIntegration = true }
+            )
         }
     }
 
@@ -256,7 +263,7 @@ struct ContentView: View {
             VaultView(selection: $selection)
         case .integration(let id):
             if let c = integrations.config(id) {
-                notesList(.folder(c.folder), title: c.name, integration: c.id)
+                notesList(.folder(c.folder), title: c.displayName, integration: c.id)
             } else {
                 notesList(.all)
             }
@@ -391,6 +398,12 @@ struct ContentView: View {
             selection = [id]
         }
     }
+
+    private func openWelcome() {
+        guard let id = store.ensureWelcome() else { return }
+        sidebar = store.note(id)?.isTrashed == true ? .trash : .all
+        selection = [id]
+    }
 }
 
 struct MultiNoteSelection: View {
@@ -421,20 +434,76 @@ struct MultiNoteSelection: View {
 struct EmptyState: View {
     @Environment(\.dearTheme) var theme
     var item = "note"
+    var onCreate: (() -> Void)? = nil
+    var onAddIntegration: (() -> Void)? = nil
+    var onDocs: (() -> Void)? = nil
+    var onKind: ((IntegrationKind) -> Void)? = nil
+
+    private var home: Bool { item == "note" && onCreate != nil }
+
     var body: some View {
-        VStack(spacing: 16) {
-            Image("DeerMark").resizable().scaledToFit().frame(width: 72, height: 72)
-            Text("DEAR")
-                .font(.system(size: 64, weight: .black))
-                .tracking(-2)
-                .foregroundStyle(theme.textColor)
-            Text("[ NO \(item.uppercased()) SELECTED ]")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .tracking(1.4)
-                .foregroundStyle(theme.accentColor)
+        ScrollView {
+            VStack(spacing: 16) {
+                Image("DeerMark").resizable().scaledToFit().frame(width: home ? 56 : 72, height: home ? 56 : 72)
+                if home {
+                    Text("Open a note.")
+                        .font(.system(size: 40, weight: .black))
+                        .tracking(-1)
+                        .foregroundStyle(theme.textColor)
+                        .multilineTextAlignment(.center)
+                    Text("Choose a note from your library, or search by title, tag, or text.")
+                        .font(.system(size: 15))
+                        .foregroundStyle(theme.secondaryColor)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 420)
+                    HStack(spacing: 10) {
+                        Button("Create a note", action: { onCreate?() })
+                            .buttonStyle(.borderedProminent)
+                        Button("Add Integration", action: { onAddIntegration?() })
+                        Button("View Docs", action: { onDocs?() })
+                    }
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 10)], spacing: 10) {
+                        bubble("Note", icon: "book-open") { onCreate?() }
+                        ForEach(IntegrationKind.allCases.filter(\.isAvailable)) { kind in
+                            bubble(kind.title, icon: kind.icon) { onKind?(kind) }
+                        }
+                    }
+                    .frame(maxWidth: 520)
+                    .padding(.top, 8)
+                } else {
+                    Text("DEAR")
+                        .font(.system(size: 64, weight: .black))
+                        .tracking(-2)
+                        .foregroundStyle(theme.textColor)
+                    Text("[ NO \(item.uppercased()) SELECTED ]")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .tracking(1.4)
+                        .foregroundStyle(theme.accentColor)
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.backgroundColor)
+    }
+
+    private func bubble(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 8) {
+                FolderIconView(iconID: icon, size: 22, lineWidth: 1.75)
+                    .foregroundStyle(theme.textColor)
+                Text(title)
+                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .foregroundStyle(theme.textColor)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            .frame(maxWidth: .infinity, minHeight: 84)
+            .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
     }
 }
 
@@ -653,7 +722,7 @@ struct SidebarView: View {
         }
         .fileDialogDefaultDirectory(SkillsSync.root)
         #endif
-        .confirmationDialog("Remove \(removing?.name ?? "integration")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
+        .confirmationDialog("Remove \(removing?.displayName ?? "integration")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
                 if let c = removing {
                     if selection == .integration(c.id) { selection = .all }
@@ -664,7 +733,7 @@ struct SidebarView: View {
         } message: {
             if let c = removing {
                 Text(c.folder.isEmpty ? "Your notes are not changed." :
-                     "Its notes stay in the \(c.folder) folder as ordinary notes.\(c.kind == .crutch ? " Songs in Crutch are not changed." : "")")
+                     "Its notes stay in the \(c.folder) folder as ordinary notes.\(c.kind == .crutch ? " Songs in Lyrics are not changed." : "")")
             }
         }
     }
@@ -675,7 +744,7 @@ struct SidebarView: View {
         let iconID = c.folder.isEmpty ? c.kind.icon : (settings.folderIcons[c.folder] ?? c.kind.icon)
         HStack(spacing: 6) {
             FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
-            Text(c.name)
+            Text(c.displayName)
             Spacer()
             if integrations.syncing.contains(c.id) {
                 ProgressView().controlSize(.mini)
@@ -1159,7 +1228,7 @@ struct NoteListView: View {
                     ForEach(store.folders.filter { $0 != Note.trashFolder }, id: \.self) { f in Button(f) { store.moveNote(n.id, toFolder: f) } }
                 }
                 if let c = integrations.repoIntegration(for: n.id) {
-                    Button("Remove from \(c.name)") { integrations.removeFromIntegration(n.id) }
+                    Button("Remove from \(c.displayName)") { integrations.removeFromIntegration(n.id) }
                 }
                 Divider()
             }
@@ -1425,6 +1494,7 @@ struct EditorPane: View {
     @State private var showHistory = false
     @State private var attachError: String?
     @State private var copied = false
+    @State private var welcomeSource = false
     #if os(macOS)
     /// A new key so a stored showPreview=false from earlier builds does not keep the source view.
     @AppStorage("renderMarkdown") private var renderMarkdown = true
@@ -1586,29 +1656,50 @@ struct EditorPane: View {
             .padding(.vertical, 8)
             .background(theme.sidebarColor)
             .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
-            HStack(spacing: 10) { FormatButtons(perform: controller.perform) }
-                .labelStyle(.iconOnly)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(theme.backgroundColor)
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.35)).frame(height: 1) }
+            if !showingWelcomeGuide {
+                HStack(spacing: 10) { FormatButtons(perform: controller.perform) }
+                    .labelStyle(.iconOnly)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.backgroundColor)
+                    .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.35)).frame(height: 1) }
+            }
         }
     }
     #endif
 
     @ViewBuilder private func editor(style: EditorStyle) -> some View {
-        #if os(macOS)
-        if showRendered {
-            let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-            RenderedMarkdownEditor(text: store.currentBody(noteID), revision: store.externalRevision[noteID] ?? 0,
-                                   style: style, controller: controller, files: files, onOpenLink: follow, onChange: changed)
+        if showingWelcomeGuide {
+            WelcomeGuide(markdown: store.currentBody(noteID), onShowSource: {
+                #if os(iOS)
+                welcomeSource = true
+                #else
+                renderMarkdown = false
+                #endif
+            })
         } else {
-            sourceEditor(style: style)
+            #if os(macOS)
+            if showRendered {
+                let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
+                RenderedMarkdownEditor(text: store.currentBody(noteID), revision: store.externalRevision[noteID] ?? 0,
+                                       style: style, controller: controller, files: files, onOpenLink: follow, onChange: changed)
+            } else {
+                sourceEditor(style: style)
+            }
+            #else
+            VStack(spacing: 0) {
+                if store.isWelcome(noteID) {
+                    Button("View guide") { welcomeSource = false }
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                }
+                sourceEditor(style: style)
+            }
+            #endif
         }
-        #else
-        sourceEditor(style: style)
-        #endif
     }
 
     private func sourceEditor(style: EditorStyle) -> some View {
@@ -1636,6 +1727,16 @@ struct EditorPane: View {
         renderMarkdown && !isSkillDocument
         #else
         false
+        #endif
+    }
+
+    /// The welcome note shows the page for this device. Show Markdown edits the whole file.
+    private var showingWelcomeGuide: Bool {
+        guard store.isWelcome(noteID) else { return false }
+        #if os(macOS)
+        return showRendered
+        #else
+        return !welcomeSource
         #endif
     }
 

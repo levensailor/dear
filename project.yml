@@ -22,6 +22,9 @@ targets:
         excludes:
           - Resources/Info.plist
           - Resources/Info-iOS.plist
+      - path: shared/welcome.md
+        type: file
+        buildPhase: resources
     dependencies:
       # Auto update. scripts/fetch-sparkle.sh downloads it (run it once before building).
       - framework: Vendor/Sparkle/Sparkle.framework

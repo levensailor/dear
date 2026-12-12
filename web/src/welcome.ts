@@ -1,0 +1,71 @@
+export const WELCOME_ID = 'DEAF0000-0000-4000-8000-000000000001';
+
+export type DeviceID = 'macos' | 'ios' | 'web';
+
+export const devices: { id: DeviceID; label: string }[] = [
+  { id: 'macos', label: 'macOS' },
+  { id: 'ios', label: 'iOS' },
+  { id: 'web', label: 'Web' },
+];
+
+/** The checklist shipped before the device guide. An unedited copy is replaced. */
+export const stockWelcome = `# Welcome to Dear
+
+Notes here are plain markdown files. They sync through your iCloud account and you can open them in any editor.
+
+- Use \`#tags\` anywhere, nested like \`#work/ideas\`
+- Folders in the sidebar are real folders
+- Pin a note from its context menu
+- Pick a theme in Settings
+
+- [ ] Import your Bear notes: in Bear choose File > Backup Notes, then use Import Bear Backup in Dear
+- [ ] Add the starter folders from the sidebar menu`;
+
+const normalize = (value: string) => value.replace(/\r\n/g, '\n').trim();
+
+export function isStockWelcome(body: string): boolean {
+  return normalize(body) === normalize(stockWelcome);
+}
+
+export function isWelcomeNote(note: { id: string; title: string }): boolean {
+  return note.id === WELCOME_ID || note.title === 'Welcome to Dear';
+}
+
+/** Shared introduction plus the section for one device. The other devices stay in the file. */
+export function welcomeSlice(markdown: string, device: DeviceID): string {
+  const marker = '<!-- device: ';
+  const intro: string[] = [];
+  const sections = new Map<string, string[]>();
+  let current: string | undefined;
+  for (const line of markdown.split(/\r?\n/)) {
+    if (line.startsWith(marker) && line.endsWith(' -->')) {
+      current = line.slice(marker.length, -4).trim();
+      sections.set(current, []);
+      continue;
+    }
+    if (current) sections.get(current)?.push(line);
+    else intro.push(line);
+  }
+  return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
+}
+
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'lyrics' | 'skills' | 'accounts'; label: string; icon: string };
+
+export const homeBubbles: HomeBubble[] = [
+  { id: 'note', label: 'Note', icon: 'book-open' },
+  { id: 'github', label: 'GitHub', icon: 'code' },
+  { id: 'gitlab', label: 'GitLab', icon: 'git-branch' },
+  { id: 'dev', label: 'Dev', icon: 'laptop' },
+  { id: 'lyrics', label: 'Lyrics', icon: 'mic' },
+  { id: 'skills', label: 'Skills', icon: 'file-text' },
+  { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
+];
+
+export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, string> = {
+  github: 'A personal access token with the repo and read:org scopes. On the Mac and iPhone it stays in the Keychain. On the web it stays in this browser. You choose which repositories get a note.',
+  gitlab: 'A personal access token with the read_api scope, for gitlab.com or your own server. The token stays on this device. Selecting a project opens the README and the files.',
+  dev: 'On a Mac, point Dear at a folder of projects, usually ~/dev. Each project becomes a note, and edits are saved in that folder. This integration is not on iPhone, iPad, or the web.',
+  lyrics: 'Songs from the Crutch lyrics site, shown here as Lyrics. The Mac and iPhone apps sync the title and the lyrics both ways about once a minute. This page shows the notes.',
+  skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
+  accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
+};

@@ -63,7 +63,7 @@ final class NoteStore {
         .init(name: "House Projects", icon: "hammer", seed: "# House Projects\n\n- [ ] First project\n"),
         .init(name: "Home Maintenance", icon: "bell",
               seed: "# Home Maintenance\n\nRecurring chores with reminders. (Planned: scheduler.)\n\n- [ ] Clean the fridge\n- [ ] Replace air filters\n- [ ] Water plants\n"),
-        .init(name: "Band", icon: "music", seed: "# Band\n\nSetlists and gig notes. To sync lyrics with Crutch, add the Crutch integration with the + next to Integrations.\n"),
+        .init(name: "Band", icon: "music", seed: "# Band\n\nSetlists and gig notes. To sync lyrics, add the Lyrics integration with the + next to Integrations.\n"),
     ]
 
     // Observed state
@@ -463,6 +463,7 @@ final class NoteStore {
             resyncAttachments()
             sync?.fetch()
         }
+        refreshStockWelcome(in: out)
         if firstRun && !hasWelcome(in: out) && out.isEmpty && folders.isEmpty {
             if CloudSync.isEntitled { pendingWelcome = true } else { createWelcome() }
         }
@@ -472,33 +473,64 @@ final class NoteStore {
     private static let welcomeID = UUID(uuidString: "DEAF0000-0000-4000-8000-000000000001")!
 
     func considerWelcome() {
+        refreshStockWelcome(in: notes)
         guard pendingWelcome else { return }
         pendingWelcome = false
         guard !hasWelcome(in: notes) else { return }
         createWelcome()
     }
 
+    func isWelcome(_ id: UUID) -> Bool {
+        if id == Self.welcomeID { return true }
+        return note(id)?.title == "Welcome to Dear"
+    }
+
+    /// Opens the guide, creating it when this library does not have one yet.
+    @discardableResult
+    func ensureWelcome() -> UUID? {
+        if let existing = notes.first(where: { !$0.isTrashed && $0.id == Self.welcomeID })
+            ?? notes.first(where: { !$0.isTrashed && $0.title == "Welcome to Dear" })
+            ?? notes.first(where: { $0.id == Self.welcomeID || $0.title == "Welcome to Dear" }) {
+            if Self.isStockWelcome(existing.body) { replaceBody(existing.id, with: WelcomeDoc.markdown) }
+            return existing.id
+        }
+        createWelcome()
+        return notes.contains(where: { $0.id == Self.welcomeID }) ? Self.welcomeID : nil
+    }
+
     private func hasWelcome(in notes: [Note]) -> Bool {
         notes.contains { $0.id == Self.welcomeID || $0.title == "Welcome to Dear" }
     }
 
+    private static let stockWelcome = """
+    # Welcome to Dear
+
+    Notes here are plain markdown files. They sync through your iCloud account and you can open them in any editor.
+
+    - Use `#tags` anywhere, nested like `#work/ideas`
+    - Folders in the sidebar are real folders
+    - Pin a note from its context menu
+    - Pick a theme in Settings
+
+    - [ ] Import your Bear notes: in Bear choose File > Backup Notes, then use Import Bear Backup in Dear
+    - [ ] Add the starter folders from the sidebar menu
+    """
+
+    private static func isStockWelcome(_ body: String) -> Bool {
+        body.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+            == stockWelcome.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func refreshStockWelcome(in notes: [Note]) {
+        for note in notes where Self.isStockWelcome(note.body) && (note.id == Self.welcomeID || note.title == "Welcome to Dear") {
+            replaceBody(note.id, with: WelcomeDoc.markdown)
+        }
+    }
+
     private func createWelcome() {
-        let body = """
-        # Welcome to Dear
-
-        Notes here are plain markdown files. They sync through your iCloud account and you can open them in any editor.
-
-        - Use `#tags` anywhere, nested like `#work/ideas`
-        - Folders in the sidebar are real folders
-        - Pin a note from its context menu
-        - Pick a theme in Settings
-
-        - [ ] Import your Bear notes: in Bear choose File > Backup Notes, then use Import Bear Backup in Dear
-        - [ ] Add the starter folders from the sidebar menu
-        """
         guard !hasWelcome(in: notes), let root = rootURL else { return }
         let path = uniquePath(folder: "", base: "Welcome to Dear", excluding: nil)
-        let note = Note(id: Self.welcomeID, path: path, body: body, modified: Date())
+        let note = Note(id: Self.welcomeID, path: path, body: WelcomeDoc.markdown, modified: Date())
         ids[path] = note.id
         saveIDs()
         append(note)

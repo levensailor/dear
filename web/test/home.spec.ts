@@ -1,0 +1,41 @@
+import { expect, test } from '@playwright/test';
+
+test('an empty library can add an integration and open the device guide', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?sample=1');
+  const rows = page.locator('.note-row');
+  await rows.nth(0).click();
+  await rows.nth(2).click({ modifiers: ['Shift'] });
+  await page.locator('.list-actions').getByRole('button', { name: 'Trash 3 notes' }).click();
+  await expect(page.getByRole('heading', { name: 'Open a note.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create a note' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add Integration' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'View Docs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lyrics', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Crutch' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Add Integration' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Add Integration' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Lyrics' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Lyrics' }).click();
+  await expect(dialog.getByText(/Crutch lyrics site/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'View Docs' }).click();
+  await expect(page.getByRole('tab', { name: 'Web', selected: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Authentication' })).toBeVisible();
+  await expect(page.getByText('Sign in with Apple.')).toBeVisible();
+  await page.getByRole('tab', { name: 'macOS' }).click();
+  await expect(page.getByText('Visual Studio Code')).toBeVisible();
+  await expect(page.getByText('Sign in with Apple.')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'iOS' }).click();
+  await expect(page.getByText('Face ID')).toBeVisible();
+  await page.getByRole('button', { name: 'Show Markdown' }).click();
+  const source = page.getByRole('textbox', { name: 'Markdown source' });
+  await expect(source).toHaveValue(/<!-- device: macos -->/);
+  await expect(source).toHaveValue(/<!-- device: ios -->/);
+  await expect(source).toHaveValue(/<!-- device: web -->/);
+});

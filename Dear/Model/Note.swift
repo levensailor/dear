@@ -36,6 +36,7 @@ struct Note: Identifiable, Equatable, Hashable {
     var isTrashed: Bool { path.hasPrefix(Note.trashFolder + "/") }
 
     private static let fenceRE = try! NSRegularExpression(pattern: "```[\\s\\S]*?(```|$)|`[^`\\n]*`")
+    private static let headingRE = try! NSRegularExpression(pattern: "^#{1,6}[ \\t]+.*$", options: [.anchorsMatchLines])
     private static let tagRE = try! NSRegularExpression(pattern: "(?:^|\\s)#([\\p{L}][\\p{L}\\p{N}_\\-/]*)", options: [.anchorsMatchLines])
     private static let todoRE = try! NSRegularExpression(pattern: "^\\s*[-*+]\\s\\[ \\]", options: [.anchorsMatchLines])
     private static let mdChars = CharacterSet(charactersIn: "#*_`>[]~")
@@ -72,7 +73,8 @@ struct Note: Identifiable, Equatable, Hashable {
 
         let ns = body as NSString
         let full = NSRange(location: 0, length: ns.length)
-        let stripped = Note.fenceRE.stringByReplacingMatches(in: body, range: full, withTemplate: " ") as NSString
+        let fenced = Note.fenceRE.stringByReplacingMatches(in: body, range: full, withTemplate: " ")
+        let stripped = Note.headingRE.stringByReplacingMatches(in: fenced, range: NSRange(location: 0, length: (fenced as NSString).length), withTemplate: " ") as NSString
         var found = Set<String>()
         Note.tagRE.enumerateMatches(in: stripped as String, range: NSRange(location: 0, length: stripped.length)) { m, _, _ in
             if let m, m.numberOfRanges > 1 { found.insert(stripped.substring(with: m.range(at: 1))) }

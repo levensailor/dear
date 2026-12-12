@@ -38,7 +38,7 @@ struct CrutchAPI {
     func songURL(_ id: String) -> String { "\(base)/songs/\(id)" }
 
     private func request(_ path: String, method: String = "GET", body: [String: Any]? = nil) async throws -> (Any?, Int) {
-        guard let url = URL(string: base + path) else { throw IntegrationError("That Crutch address isn't valid.") }
+        guard let url = URL(string: base + path) else { throw IntegrationError("That Lyrics address isn't valid.") }
         var req = URLRequest(url: url, timeoutInterval: 30)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -54,7 +54,7 @@ struct CrutchAPI {
     func list() async throws -> [CrutchSong] {
         let (json, status) = try await request("/api/songs")
         guard status == 200, let songs = (json as? [String: Any])?["songs"] as? [[String: Any]] else {
-            throw IntegrationError("Crutch returned HTTP \(status) for the song list.")
+            throw IntegrationError("Lyrics returned HTTP \(status) for the song list.")
         }
         return songs.compactMap(CrutchSong.init)
     }
@@ -62,7 +62,7 @@ struct CrutchAPI {
     func create(title: String, lyrics: String) async throws -> CrutchSong {
         let (json, status) = try await request("/api/songs", method: "POST", body: ["title": title, "lyrics": lyrics])
         guard status == 201 || status == 200, let d = (json as? [String: Any])?["song"] as? [String: Any], let s = CrutchSong(d) else {
-            throw IntegrationError("Crutch couldn't add \"\(title)\" (HTTP \(status)).")
+            throw IntegrationError("Lyrics couldn't add \"\(title)\" (HTTP \(status)).")
         }
         return s
     }
@@ -74,7 +74,7 @@ struct CrutchAPI {
         body["lyrics"] = lyrics
         let (json, status) = try await request("/api/songs/\(song.id)", method: "PUT", body: body)
         guard status == 200, let d = (json as? [String: Any])?["song"] as? [String: Any], let s = CrutchSong(d) else {
-            throw IntegrationError("Crutch couldn't update \"\(title)\" (HTTP \(status)).")
+            throw IntegrationError("Lyrics couldn't update \"\(title)\" (HTTP \(status)).")
         }
         return s
     }
@@ -82,7 +82,7 @@ struct CrutchAPI {
     /// A song that is already gone counts as deleted.
     func delete(_ id: String) async throws {
         let (_, status) = try await request("/api/songs/\(id)", method: "DELETE")
-        guard status == 200 || status == 404 else { throw IntegrationError("Crutch couldn't delete a song (HTTP \(status)).") }
+        guard status == 200 || status == 404 else { throw IntegrationError("Lyrics couldn't delete a song (HTTP \(status)).") }
     }
 
     static func parseDate(_ s: String) -> Date? {
@@ -237,7 +237,7 @@ enum CrutchSync {
         var warning: String?
         if trashes > 3 && trashes * 2 > links.count {
             actions.removeAll { if case .trashNote = $0 { true } else { false } }
-            warning = "Crutch listed \(songs.count) songs, \(trashes) fewer than before. Dear kept those notes; check the Crutch site."
+            warning = "Lyrics listed \(songs.count) songs, \(trashes) fewer than before. Dear kept those notes; check the Crutch site."
         }
 
         func setLink(_ id: UUID, _ song: CrutchSong, base: String) {
