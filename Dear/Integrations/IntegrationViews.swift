@@ -162,11 +162,15 @@ private struct IntegrationSetup: View {
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
             folder = url
             draft.bookmark = RepoSources.makeBookmark(url)
-            let count = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles))?
-                .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }.count ?? 0
-            verified = "\(count) folders"
+            if kind == .skills {
+                probeSkills()
+            } else {
+                let count = (try? FileManager.default.contentsOfDirectory(at: url, includingPropertiesForKeys: [.isDirectoryKey], options: .skipsHiddenFiles))?
+                    .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }.count ?? 0
+                verified = "\(count) folders"
+            }
         }
-        .fileDialogDefaultDirectory(URL(fileURLWithPath: Self.realHome + "/dev", isDirectory: true))
+        .fileDialogDefaultDirectory(folderStart)
         .onChange(of: token) { _, _ in if kind.usesToken { verified = nil; items = nil } }
         .onChange(of: host) { _, _ in if kind == .gitlab || kind == .crutch { verified = nil; items = nil } }
         .onAppear { if kind.usesToken { tokenFocused = true } }
@@ -229,8 +233,18 @@ private struct IntegrationSetup: View {
                 return "Connected: \(n) songs"
             }
         case .skills:
-            Label("No token. Dear uses the Skills folder in your library.", systemImage: "checkmark.circle")
+            #if os(macOS)
+            HStack {
+                Text(folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? (verified == nil ? "Dear cannot read ~/.agents/skills yet" : "~/.agents/skills"))
+                    .foregroundStyle(verified == nil && folder == nil ? .secondary : .primary)
+                Spacer()
+                Button(verified == nil ? "Choose ~/.agents/skills…" : "Change…") { pickFolder = true }
+            }
+            .onAppear { if folder == nil { probeSkills() } }
+            #else
+            Label("Skills live in ~/.agents/skills on a Mac.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
+            #endif
         case .dev:
             HStack {
                 Text(folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen").foregroundStyle(folder == nil ? .secondary : .primary)
@@ -263,6 +277,28 @@ private struct IntegrationSetup: View {
         }
     }
 
+    private var folderStart: URL {
+        #if os(macOS)
+        if kind == .skills { return SkillsSync.root }
+        return URL(fileURLWithPath: Self.realHome + "/dev", isDirectory: true)
+        #else
+        URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+        #endif
+    }
+
+    private func probeSkills() {
+        #if os(macOS)
+        do {
+            let n = try SkillsSync.skillCount(bookmark: draft.bookmark)
+            verified = n == 1 ? "1 skill" : "\(n) skills"
+            error = nil
+        } catch {
+            verified = nil
+            self.error = error.localizedDescription
+        }
+        #endif
+    }
+
     private static var hasVSCode: Bool {
         #if os(macOS)
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.microsoft.VSCode") != nil
@@ -286,7 +322,8 @@ private struct IntegrationSetup: View {
             c.path = folder?.path ?? ""
             c.name = folder.map { "Dev (\(($0.path as NSString).abbreviatingWithTildeInPath))" } ?? "Dev"
         case .skills:
-            break
+            c.bookmark = draft.bookmark
+            c.path = folder?.path ?? ""
         }
         integrations.add(c, token: kind.usesToken ? token : nil, items: items)
         done()

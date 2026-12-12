@@ -217,6 +217,9 @@ final class IntegrationStore {
     /// Everything the last fetch returned, for choosing repositories.
     private(set) var items: [UUID: [RemoteItem]] = [:]
     var pendingDeletes: PendingDeletes?
+    /// A Skills integration whose folder the sandbox could not read. The sidebar asks the user to choose it.
+    var skillsGrant: UUID?
+    @ObservationIgnored private var askedSkillsAccess: Set<UUID> = []
 
     @ObservationIgnored private weak var notes: NoteStore?
     @ObservationIgnored private weak var settings: AppSettings?
@@ -391,7 +394,12 @@ final class IntegrationStore {
 
     private func noteTrashed(_ id: UUID) {
         guard !quiet, let l = links[id], let c = config(l.integration) else { return }
-        if c.kind == .skills { SkillsSync.remove(l.externalID); return }
+        if c.kind == .skills {
+            #if os(macOS)
+            SkillsSync.remove(l.externalID, config: c)
+            #endif
+            return
+        }
         guard c.kind.isRepoHost else { return }
         update(c.id) { $0.selected.remove(l.externalID) }
     }
@@ -434,8 +442,15 @@ final class IntegrationStore {
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 }
                 update(id) { $0.lastSync = Date(); $0.lastError = nil }
+                askedSkillsAccess.remove(id)
             } catch {
                 update(id) { $0.lastError = error.localizedDescription }
+                #if os(macOS)
+                if error is SkillsSync.AccessError, !askedSkillsAccess.contains(id) {
+                    askedSkillsAccess.insert(id)
+                    skillsGrant = id
+                }
+                #endif
             }
         }
     }
@@ -494,6 +509,17 @@ final class IntegrationStore {
         return t
     }
 
+    /// Remembers a Skills folder the user chose and reads it again.
+    func grantSkillsFolder(_ id: UUID, _ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let bookmark = RepoSources.makeBookmark(url) else { return }
+        update(id) { $0.bookmark = bookmark; $0.path = url.path; $0.lastError = nil }
+        askedSkillsAccess.remove(id)
+        skillsGrant = nil
+        sync(id)
+    }
+
     /// Replaces an integration's token (from the options sheet).
     func setToken(_ token: String, for id: UUID) {
         let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -520,7 +546,12 @@ final class IntegrationStore {
         guard let l = links[noteID], let c = config(l.integration) else { return }
         if c.kind == .skills {
             #if os(macOS)
-            NSWorkspace.shared.open(URL(fileURLWithPath: l.target, isDirectory: true))
+            if let handle = try? SkillsSync.open(c) {
+                NSWorkspace.shared.open(handle.root)
+                handle.stop()
+            } else {
+                skillsGrant = c.id
+            }
             #endif
             return
         }

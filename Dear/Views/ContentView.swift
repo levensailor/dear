@@ -466,6 +466,7 @@ struct SidebarView: View {
     @State private var removing: IntegrationConfig?
     @State private var editing: IntegrationConfig?
     @State private var iconRequest: FolderIconRequest?
+    @State private var skillsGrantID: UUID?
 
     /// Counts are precomputed by the store once per change, not filtered per row per render.
     private func count(_ item: SidebarItem) -> Int {
@@ -502,6 +503,7 @@ struct SidebarView: View {
                     integrationRow(c)
                         .contextMenu {
                             Button("Sync Now") { integrations.sync(c.id) }
+                            if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
                             if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
                             Button("Remove Integration…", role: .destructive) { removing = c }
@@ -607,6 +609,14 @@ struct SidebarView: View {
             FolderIconGrid(folder: request.folder, fallback: request.fallback) { iconRequest = nil }
                 .environment(settings)
         }
+        #if os(macOS)
+        .onChange(of: integrations.skillsGrant) { _, id in if let id { skillsGrantID = id } }
+        .fileImporter(isPresented: Binding(get: { integrations.skillsGrant != nil }, set: { if !$0 { integrations.skillsGrant = nil } }), allowedContentTypes: [.folder]) { result in
+            guard let id = skillsGrantID, case .success(let url) = result else { return }
+            integrations.grantSkillsFolder(id, url)
+        }
+        .fileDialogDefaultDirectory(SkillsSync.root)
+        #endif
         .confirmationDialog("Remove \(removing?.name ?? "integration")?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } })) {
             Button("Remove", role: .destructive) {
                 if let c = removing {

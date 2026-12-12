@@ -174,9 +174,58 @@ enum SkillsSync {
     }
 
     #if os(macOS)
+    struct Handle {
+        let root: URL
+        let stop: () -> Void
+    }
+
+    struct AccessError: LocalizedError {
+        var errorDescription: String? { "Dear needs permission to read and write ~/.agents/skills." }
+    }
+
     static var root: URL {
         URL(fileURLWithPath: home, isDirectory: true)
             .appendingPathComponent(".agents/skills", isDirectory: true)
+    }
+
+    /// The skills directory Dear can use. A saved folder choice wins. Otherwise the sandbox exception is tried, and a failure asks the user to choose the folder.
+    static func open(_ config: IntegrationConfig) throws -> Handle {
+        if let data = config.bookmark {
+            var stale = false
+            if let url = try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale) {
+                let started = url.startAccessingSecurityScopedResource()
+                if canUse(url, create: false) {
+                    return Handle(root: url, stop: { if started { url.stopAccessingSecurityScopedResource() } })
+                }
+                if started { url.stopAccessingSecurityScopedResource() }
+            }
+        }
+        if canUse(root, create: true) { return Handle(root: root, stop: {}) }
+        throw AccessError()
+    }
+
+    static func skillCount(bookmark: Data?) throws -> Int {
+        var probe = IntegrationConfig(kind: .skills, name: "Skills", folder: "Skills")
+        probe.bookmark = bookmark
+        let handle = try open(probe)
+        defer { handle.stop() }
+        return try directories(in: handle.root).filter {
+            FileManager.default.fileExists(atPath: $0.appendingPathComponent("SKILL.md").path)
+        }.count
+    }
+
+    private static func canUse(_ url: URL, create: Bool) -> Bool {
+        let fm = FileManager.default
+        if create && !fm.fileExists(atPath: url.path) {
+            guard (try? fm.createDirectory(at: url, withIntermediateDirectories: true)) != nil else { return false }
+        }
+        return (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) != nil
+    }
+
+    private static func directories(in root: URL) throws -> [URL] {
+        try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]).filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        }
     }
 
     private static var home: String {
@@ -185,9 +234,12 @@ enum SkillsSync {
     }
 
     static func reconcile(config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) throws {
+        let handle = try open(config)
+        defer { handle.stop() }
+        let root = handle.root
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        let dirs = (try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+        let dirs = try directories(in: root)
         var onDisk: [String: String] = [:]
         for dir in dirs {
             guard (try? dir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
@@ -237,9 +289,12 @@ enum SkillsSync {
         }
     }
 
-    static func remove(_ name: String) {
-        let dir = root.appendingPathComponent(name, isDirectory: true)
-        guard dir.path.hasPrefix(root.path) else { return }
+    static func remove(_ name: String, config: IntegrationConfig) {
+        guard let handle = try? open(config) else { return }
+        defer { handle.stop() }
+        let dir = handle.root.appendingPathComponent(name, isDirectory: true)
+        let prefix = handle.root.path.hasSuffix("/") ? handle.root.path : handle.root.path + "/"
+        guard dir.path.hasPrefix(prefix) else { return }
         try? FileManager.default.removeItem(at: dir)
     }
     #else
