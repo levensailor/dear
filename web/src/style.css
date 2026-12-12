@@ -1582,6 +1582,7 @@ main {
   border-radius: 22px;
   box-shadow: 0 22px 60px rgba(24, 42, 56, 0.28), 0 2px 8px rgba(24, 42, 56, 0.12);
   text-align: center;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1596,14 +1597,14 @@ main {
 }
 
 .sign-in-card h1 {
-  margin: 0.35rem 0 0;
-  font-family: var(--font-ui);
-  font-weight: 500;
-  font-size: 1.55rem;
-  line-height: 1.15;
-  letter-spacing: -0.03em;
-  text-transform: none;
-  color: #4a6874;
+  margin: 0.15rem 0 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 2.7rem;
+  line-height: 0.9;
+  letter-spacing: -0.055em;
+  text-transform: uppercase;
+  color: #111;
 }
 
 .sign-in-card p {
@@ -1615,32 +1616,39 @@ main {
 }
 
 .sign-in-card #apple-sign-in-button {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  min-height: 2.4rem;
-}
-
-.sign-in-card #apple-sign-in-button:empty { display: none; }
-
-.shell .sign-in-sample {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
   border: 0;
-  background: transparent;
-  color: #5d7c89;
-  font-family: var(--font-ui);
-  font-size: 0.82rem;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
   min-height: 0;
-  padding: 0.2rem 0.4rem;
-  border-radius: 8px;
 }
 
-.shell .sign-in-sample:hover:not(:disabled) {
-  background: rgba(93, 124, 137, 0.1);
-  border-color: transparent;
-  color: #3d5c68;
+.shell .sign-in-card .apple-auth,
+.shell .sign-in-card .apple-auth:hover:not(:disabled) {
+  width: 100%;
+  min-height: 3.15rem;
+  margin-top: 0.45rem;
+  padding: 0 1.15rem;
+  border: 1px solid #d2d2d7;
+  border-radius: 999px;
+  background: #fff;
+  color: #000;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  gap: 0.55rem;
+}
+
+.shell .sign-in-card .apple-auth svg {
+  width: 1.05rem;
+  height: 1.3rem;
 }
 
 @media (prefers-reduced-transparency: reduce) {

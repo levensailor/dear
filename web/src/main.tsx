@@ -22,6 +22,8 @@ const environment = import.meta.env.VITE_CLOUDKIT_ENVIRONMENT || 'development';
 const containerID = import.meta.env.VITE_CLOUDKIT_CONTAINER || 'iCloud.com.levensailor.dear';
 // Preview deployments must never connect to Production, even if given its build variables.
 const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === 'https://dearnotes.app');
+const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
+const signInTagline = 'A quiet place for your thoughts.';
 const demoNotes = [
   noteFromFields('field', 'Personal/Field Notes.md', '# Field Notes\n\nAn evening walk, the river after rain, and a few things worth keeping.\n\n## Before the next walk\n\n- [x] Clean the binoculars\n- [ ] Mark the footbridge on the map\n- [ ] Bring a pencil\n\nSee [[Reading List]] for the book about river birds.\n\n#outside/walks', Date.UTC(2026, 0, 14), true),
   noteFromFields('reading', 'Personal/Reading List.md', '# Reading List\n\n- *The Living Mountain*, Nan Shepherd\n- *The Peregrine*, J. A. Baker\n\n#books', Date.UTC(2026, 0, 13), false),
@@ -271,7 +273,7 @@ function SharePage({ token }: { token: string }) {
 }
 
 function App() {
-  const [demo, setDemo] = useState(false);
+  const [demo, setDemo] = useState(sampleStart);
   const [gone, setGone] = useState<string[]>([]);
   const [trashedDemo, setTrashedDemo] = useState<string[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -279,7 +281,7 @@ function App() {
   const [status, setStatus] = useState(cloudAvailable ? 'Connecting to iCloud...' : 'iCloud is not configured for this deployment.');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const [selected, setSelected] = useState('');
+  const [selected, setSelected] = useState(sampleStart ? demoNotes[0].id : '');
   const [skillAsk, setSkillAsk] = useState(false);
   const [skillDraft, setSkillDraft] = useState('');
   const [skillError, setSkillError] = useState('');
@@ -294,7 +296,7 @@ function App() {
   const [appearance, setAppearance] = useState(() => readCachedAppearance() ?? defaults);
   const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
-  const [page, setPage] = useState<'library' | 'note'>('library');
+  const [page, setPage] = useState<'library' | 'note'>(sampleStart ? 'note' : 'library');
   const search = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
@@ -564,7 +566,7 @@ function App() {
           if (['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED'].includes(code)) {
             clear();
             forgetCloudSession(containerID);
-            setStatus('Sign in with the Apple Account you use for Dear.');
+            setStatus(signInTagline);
             void watchAuth();
           } else if (code === 'ZONE_NOT_FOUND') {
             zoneSnap = emptySnapshot();
@@ -675,7 +677,7 @@ function App() {
           }
           if (identity) { await signedIn(identity); return; }
           clearLegacyCloudCookie(containerID);
-          setStatus('Sign in with the Apple Account you use for Dear.');
+          setStatus(signInTagline);
           await waitForSignIn();
         } catch { authFailed(); }
       };
@@ -811,7 +813,11 @@ function App() {
   };
   deleteShortcut.current = () => { void removeNotes(picked.length ? picked : selected ? [selected] : []); };
   const show = (id: string) => { setFilter(id); setQuery(''); setPage('library'); };
-  const enterDemo = () => { setDemo(true); setFilter('all'); setQuery(''); open(demoNotes[0].id); };
+  const startAppleSignIn = () => {
+    clearLegacyCloudCookie(containerID);
+    const button = document.querySelector('#apple-sign-in-button .apple-auth-button');
+    if (button instanceof HTMLElement) button.click();
+  };
   const hasDraft = !!current && Object.hasOwn(drafts, current.id);
   const body = current ? hasDraft ? drafts[current.id] : current.body : '';
   const theme = resolveTheme(appearance, dark);
@@ -1196,11 +1202,14 @@ function App() {
       <div className="sign-in-scrim" />
       <div className="sign-in-gate" role="dialog" aria-modal="true" aria-labelledby="sign-in-title">
         <div className="sign-in-card">
-          <img src="/deer.png" alt="" width="72" height="72" />
-          <h1 id="sign-in-title">Sign in to Dear</h1>
-          <p>{status}</p>
+          <img src="/deer.png" alt="" width="76" height="76" />
+          <h1 id="sign-in-title">DEAR</h1>
+          <p>{/unable|could not|expired|offline|not found|not configured|did not complete|reload/i.test(status) ? status : signInTagline}</p>
+          <button type="button" className="apple-auth" onClick={startAppleSignIn}>
+            <svg viewBox="0 0 18 22" aria-hidden="true"><path fill="currentColor" d="M14.94 11.64c.02-2.35 1.92-3.48 2.01-3.53-1.1-1.6-2.8-1.82-3.41-1.84-1.45-.15-2.84.86-3.57.86-.74 0-1.88-.83-3.09-.81-1.59.02-3.05.92-3.87 2.35-1.65 2.86-.42 7.1 1.19 9.42.79 1.14 1.73 2.42 2.96 2.37 1.19-.05 1.64-.77 3.08-.77 1.43 0 1.84.77 3.09.74 1.28-.02 2.09-1.16 2.87-2.31.9-1.32 1.27-2.6 1.29-2.66-.03-.01-2.48-.95-2.5-3.77zM12.6 5.05c.65-.79 1.09-1.89.97-2.98-.94.04-2.08.63-2.75 1.41-.6.7-1.13 1.82-.99 2.89 1.05.08 2.12-.53 2.77-1.32z" /></svg>
+            Sign In with Apple
+          </button>
           <AppleSignIn />
-          <button type="button" className="sign-in-sample" onClick={enterDemo}>Explore a sample library</button>
         </div>
       </div>
     </>}

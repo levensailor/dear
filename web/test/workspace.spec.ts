@@ -2,8 +2,7 @@ import { expect, test, type Locator } from '@playwright/test';
 
 test('shift-click selects several notes and deletes them', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore a sample library' }).click();
+  await page.goto('/?sample=1');
   const rows = page.locator('.note-row');
   await rows.nth(0).click();
   await rows.nth(2).click({ modifiers: ['Shift'] });
@@ -23,9 +22,8 @@ test('shift-click selects several notes and deletes them', async ({ page }) => {
 test('sample workspace supports mobile navigation, Markdown, and search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
-  await page.goto('/');
+  await page.goto('/?sample=1');
   await expect(page.locator('.brand img')).toBeVisible();
-  await page.getByRole('button', { name: 'Explore a sample library' }).click();
   const toggle = page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ });
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   const rendered = page.getByRole('textbox', { name: 'Rendered note' });
@@ -155,7 +153,7 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(27, 36, 30)');
   await page.getByRole('button', { name: 'Fixture sign out' }).click();
   await expect(page.getByText('Older private note')).toHaveCount(0);
-  await expect(page.locator('header > small[role=status]')).toContainText('Sign in with the Apple Account');
+  await expect(page.locator('header > small[role=status]')).toContainText('A quiet place for your thoughts.');
 });
 
 test('large note list preserves full title, excerpt, and date rows without shrinking', async ({ page }) => {
@@ -263,8 +261,7 @@ async function iconContrast(icon: Locator) {
 
 test('font awesome icons are choices for a folder and a skill', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore a sample library' }).click();
+  await page.goto('/?sample=1');
   const nav = page.getByRole('navigation', { name: 'Note collections' });
   await nav.getByRole('button', { name: 'Projects', exact: true }).click();
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
@@ -287,8 +284,7 @@ test('font awesome icons are choices for a folder and a skill', async ({ page })
 
 test('skills are tall tiles with the skill name and an optional icon', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Explore a sample library' }).click();
+  await page.goto('/?sample=1');
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
   await expect(page.getByPlaceholder('Search skills')).toBeVisible();
   await expect(page.locator('.list-heading .num')).toHaveText('2 skills');
