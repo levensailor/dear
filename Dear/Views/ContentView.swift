@@ -1272,6 +1272,7 @@ struct SkillTile: View {
     let mark: SkillsSync.Mark?
     let onOpen: () -> Void
     let onIcon: (String) -> Void
+    @State private var choosingIcon = false
 
     private var currentID: String {
         if case .icon(let id) = mark { return id }
@@ -1286,17 +1287,7 @@ struct SkillTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Menu {
-                ForEach(FolderIcons.all) { spec in
-                    Button { onIcon(spec.id) } label: {
-                        HStack {
-                            FolderIconView(iconID: spec.id, size: 16, lineWidth: 1.75)
-                            Text(spec.label)
-                            if spec.id == currentID, mark == nil || mark == .icon(spec.id) { Image(systemName: "checkmark") }
-                        }
-                    }
-                }
-            } label: {
+            Button { choosingIcon = true } label: {
                 Group {
                     if case .glyph(let glyph) = mark {
                         Text(glyph).font(.system(size: 34))
@@ -1306,14 +1297,22 @@ struct SkillTile: View {
                 }
                 .foregroundStyle(swatch.ink)
                 .frame(width: 56, height: 56)
-                .background(swatch.plate)
-                .overlay(Rectangle().stroke(Color.black, lineWidth: 2))
-                .shadow(color: .black, radius: 0, x: 2, y: 2)
+                .background {
+                    Rectangle()
+                        .fill(swatch.plate)
+                        .overlay(Rectangle().stroke(Color.black, lineWidth: 2))
+                        .shadow(color: .black, radius: 0, x: 2, y: 2)
+                }
             }
-            #if os(macOS)
-            .menuStyle(.borderlessButton)
-            #endif
+            .buttonStyle(.plain)
             .accessibilityLabel("Choose icon")
+            .popover(isPresented: $choosingIcon, arrowEdge: .bottom) {
+                SkillIconPicker(theme: theme, currentID: { if case .glyph = mark { return "" }; return currentID }()) { id in
+                    onIcon(id)
+                    choosingIcon = false
+                }
+                .presentationCompactAdaptation(.popover)
+            }
             Spacer(minLength: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -1335,6 +1334,40 @@ struct SkillTile: View {
         }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Icon-only skill picker. A system menu can only show the icon's name, and it paints the glyph in the label color, which is white on a white row.
+private struct SkillIconPicker: View {
+    let theme: Theme
+    let currentID: String
+    let choose: (String) -> Void
+
+    var body: some View {
+        let plate = theme.backgroundColor
+        let ink = plate.contrastingInk
+        ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(36), spacing: 4), count: 6), spacing: 4) {
+                ForEach(FolderIcons.all) { spec in
+                    let selected = spec.id == currentID
+                    Button { choose(spec.id) } label: {
+                        FolderIconView(iconID: spec.id, size: 18, lineWidth: 1.75)
+                            .foregroundStyle(ink)
+                            .frame(width: 34, height: 34)
+                            .background(selected ? theme.accentColor.opacity(0.22) : Color.clear)
+                            .overlay(Rectangle().stroke(selected ? ink : Color.clear, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(spec.label)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .padding(10)
+        }
+        .frame(width: 248, height: 280)
+        .background(plate)
+        .presentationBackground(plate)
+        .colorScheme(theme.isDark ? .dark : .light)
     }
 }
 

@@ -24,6 +24,18 @@ extension Color {
     init(hex: String) { self.init(PlatformColor(hex: hex)) }
 
     var hexString: String {
+        let (r, g, b, _) = rgba
+        return String(format: "#%02X%02X%02X", Int(r * 255 + 0.5), Int(g * 255 + 0.5), Int(b * 255 + 0.5))
+    }
+
+    /// Near-black on a light color, near-white on a dark one.
+    var contrastingInk: Color {
+        let (r, g, b, _) = rgba
+        let luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
+        return luminance > 0.62 ? Color(hex: "111111") : Color(hex: "F4F4F0")
+    }
+
+    private var rgba: (CGFloat, CGFloat, CGFloat, CGFloat) {
         #if canImport(AppKit)
         let c = NSColor(self).usingColorSpace(.sRGB) ?? .black
         #else
@@ -31,7 +43,7 @@ extension Color {
         #endif
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         c.getRed(&r, green: &g, blue: &b, alpha: &a)
-        return String(format: "#%02X%02X%02X", Int(r * 255 + 0.5), Int(g * 255 + 0.5), Int(b * 255 + 0.5))
+        return (r, g, b, a)
     }
 }
 
