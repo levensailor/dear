@@ -603,17 +603,11 @@ struct SidebarView: View {
         .background(theme.sidebarColor)
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("DEAR")
-                    .font(.system(size: 28, weight: .black))
-                    .tracking(-1)
-                    .foregroundStyle(theme.textColor)
-                Text("UNIT  /  NOTES")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .tracking(1.4)
-                    .foregroundStyle(theme.accentColor)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text("DEAR")
+                .font(.system(size: 28, weight: .black))
+                .tracking(-1)
+                .foregroundStyle(theme.textColor)
+                .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .background(theme.sidebarColor)

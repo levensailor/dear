@@ -1124,7 +1124,7 @@ function App() {
 
   return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
     <aside className="sidebar" inert={showGate}>
-      <div className="brand"><img className="monogram" src="/deer.png" alt="" width="38" height="38" /><div><strong>Dear</strong><span>Unit / Notes</span></div></div>
+      <div className="brand"><img className="monogram" src="/deer.png" alt="" /><strong>Dear</strong></div>
       {active && <nav aria-label="Note collections">
         <h2>Library</h2>
         <div className="nav-group">
