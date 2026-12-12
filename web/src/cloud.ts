@@ -101,6 +101,25 @@ export function forgetCloudSession(containerID: string) {
   clearLegacyCloudCookie(containerID);
 }
 
+export function rememberCloudSession(containerID: string, token: string) {
+  if (!containerID || !token) return;
+  sessionStore.putToken(containerID, token);
+}
+
+// CloudKit treats every object posted to the page as the sign-in result. The Apple
+// window posts one while it is still opening, before ckSession exists. That is not
+// a finished attempt. SIGN_IN_FAILED is the popup reporting that sign-in ended.
+export function cloudSessionFromMessage(data: unknown): string | undefined {
+  if (!data || typeof data !== 'object') return;
+  const token = (data as { ckSession?: unknown }).ckSession;
+  return typeof token === 'string' && token ? token : undefined;
+}
+
+export function signInAttemptFinished(error: unknown): boolean {
+  if (!error || typeof error !== 'object' || !('ckErrorCode' in error)) return false;
+  return (error as { ckErrorCode?: unknown }).ckErrorCode === 'SIGN_IN_FAILED';
+}
+
 export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean };
 export const emptySnapshot = (): Snapshot => ({ notes: new Map() });
 export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; desiredKeys?: string[]; allowPartial?: boolean };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearLegacyCloudCookie, cloudKitConfig, cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, type Database } from '../src/cloud.ts';
+import { clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, type Database } from '../src/cloud.ts';
 import { isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
 import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
@@ -212,6 +212,13 @@ test('iCloud session store round-trips tokens the cookie writer would mangle', (
   assert.equal(jar.get('dear.cksession.iCloud.com.levensailor.dear'), 'a+b/c=;not-split');
   store.putToken('iCloud.com.levensailor.dear', null);
   assert.equal(store.getToken('iCloud.com.levensailor.dear'), null);
+});
+
+test('an opening Apple window is not a finished sign-in', () => {
+  assert.equal(signInAttemptFinished({ ckErrorCode: 'UNKNOWN_ERROR' }), false);
+  assert.equal(signInAttemptFinished({ ckErrorCode: 'SIGN_IN_FAILED' }), true);
+  assert.equal(cloudSessionFromMessage({ ckSession: 'token' }), 'token');
+  assert.equal(cloudSessionFromMessage({ ready: true }), undefined);
 });
 
 test('note text is fetched from the Notes zone', async () => {

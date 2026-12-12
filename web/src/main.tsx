@@ -1,7 +1,7 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { clearLegacyCloudCookie, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, saveAppearance, saveNote, fetchNote, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
@@ -649,17 +649,38 @@ function App() {
       };
       const authFailed = () => { if (!stopped) { forgetCloudSession(containerID); clear(); setStatus('iCloud sign-in could not be completed. Reload to try again.'); } };
       const waitForSignIn = async () => {
-        while (!stopped) {
-          try {
-            const user = await container.whenUserSignsIn();
-            if (!stopped) await signedIn(user);
-            return;
-          } catch {
-            if (stopped) return;
-            forgetCloudSession(containerID);
-            clear();
-            setStatus('iCloud sign-in did not complete. Use the sign-in button to try again.');
+        let dropped = false;
+        const onPopupMessage = (event: MessageEvent) => {
+          const token = cloudSessionFromMessage(event.data);
+          if (!token) return;
+          rememberCloudSession(containerID, token);
+          if (!dropped) return;
+          dropped = false;
+          void container.setUpAuth().catch(() => {});
+        };
+        window.addEventListener('message', onPopupMessage);
+        try {
+          while (!stopped) {
+            try {
+              const user = await container.whenUserSignsIn();
+              if (!stopped) await signedIn(user);
+              return;
+            } catch (error) {
+              if (stopped) return;
+              // A message from the opening Apple window is not the user giving up.
+              if (!signInAttemptFinished(error)) {
+                dropped = true;
+                setStatus(signInTagline);
+                continue;
+              }
+              dropped = false;
+              forgetCloudSession(containerID);
+              clear();
+              setStatus('iCloud sign-in did not complete. Use the sign-in button to try again.');
+            }
           }
+        } finally {
+          window.removeEventListener('message', onPopupMessage);
         }
       };
       const watchAuth = async () => {

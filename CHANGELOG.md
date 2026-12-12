@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 
+- Keep the sign-in tagline while the Apple window is still open, instead of saying sign-in did not complete.
 - Open the web sign-in card as DEAR, with the tagline "A notes app you'll fawn over" and the standard Sign in with Apple button, over the blurred sample library.
 - Use the cartoon deer as the icon on Mac, iOS, and the web, filling the icon edge to edge with no frame around it.
 - On a Mac, read every ~/.agents/skills/<name>/SKILL.md and create a note for each one, named after that folder, with the default icon when the file does not set one.
