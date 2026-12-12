@@ -16,19 +16,54 @@ enum SkillsSync {
         return isSkillRoot(String(top))
     }
 
-    /// Writes `icon:` into the skill's front matter, adding a fence when the file has none.
-    static func withIcon(_ body: String, _ icon: String) -> String {
+    /// Writes one front-matter field, adding a fence when the file has none.
+    static func withField(_ body: String, _ key: String, _ value: String) -> String {
+        let line = "\(key): \(value)"
         let pattern = #"\A---\r?\n[\s\S]*?\r?\n---"#
         guard let range = body.range(of: pattern, options: .regularExpression) else {
-            return "---\nicon: \(icon)\n---\n\n\(body)"
+            return "---\n\(line)\n---\n\n\(body)"
         }
         var block = String(body[range])
-        if block.range(of: #"(?m)^icon:[ \t]*.*$"#, options: .regularExpression) != nil {
-            block = block.replacingOccurrences(of: #"(?m)^icon:[ \t]*.*$"#, with: "icon: \(icon)", options: .regularExpression)
+        let fieldPattern = "(?m)^\(NSRegularExpression.escapedPattern(for: key)):[ \\t]*.*$"
+        if block.range(of: fieldPattern, options: .regularExpression) != nil {
+            block = block.replacingOccurrences(of: fieldPattern, with: line, options: .regularExpression)
         } else if let start = block.range(of: "---\r\n") ?? block.range(of: "---\n") {
-            block.insert(contentsOf: "icon: \(icon)\n", at: start.upperBound)
+            block.insert(contentsOf: line + "\n", at: start.upperBound)
         }
         return block + body[range.upperBound...]
+    }
+
+    /// Writes `icon:` into the skill's front matter, adding a fence when the file has none.
+    static func withIcon(_ body: String, _ icon: String) -> String {
+        withField(body, "icon", icon)
+    }
+
+    /// A folder name already on disk. Hyphens stay, so `oauth-expert` is not renamed to `oauth_expert`.
+    static func folderName(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty || trimmed == "." || trimmed == ".." || trimmed.contains("/") || trimmed.contains("\\") { return "" }
+        if trimmed.contains(where: \.isWhitespace) { return slug(trimmed) }
+        return String(trimmed.prefix(200))
+    }
+
+    /// The note for an installed skill. A new note takes the subdirectory as its name, and a missing icon becomes the default.
+    static func adopting(directory: String, text: String, stampName: Bool = false) -> String {
+        var body = text
+        if stampName {
+            if field("name", in: body) != directory { body = withField(body, "name", directory) }
+        } else if field("name", in: body) == nil, !hasKey("name", in: body) {
+            body = withField(body, "name", directory)
+        }
+        if field("icon", in: body) == nil, !hasKey("icon", in: body) {
+            body = withIcon(body, defaultIcon)
+        }
+        return body
+    }
+
+    private static func hasKey(_ key: String, in body: String) -> Bool {
+        guard let range = body.range(of: #"\A---\r?\n[\s\S]*?\r?\n---"#, options: .regularExpression) else { return false }
+        let pattern = "(?m)^\(NSRegularExpression.escapedPattern(for: key)):"
+        return body[range].range(of: pattern, options: .regularExpression) != nil
     }
 
     /// "research and analysis" becomes the folder `research_and_analysis`.
@@ -156,25 +191,37 @@ enum SkillsSync {
         var onDisk: [String: String] = [:]
         for dir in dirs {
             guard (try? dir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+            let name = folderName(dir.lastPathComponent)
+            guard !name.isEmpty else { continue }
             let file = dir.appendingPathComponent("SKILL.md")
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            onDisk[dir.lastPathComponent] = text
+            onDisk[name] = text
         }
         let linked = integrations.links.filter { $0.value.integration == config.id }
         for (name, text) in onDisk {
-            if let id = linked.first(where: { $0.value.externalID == name })?.key {
-                let current = notes.currentBody(id)
-                if current != text && !notes.isEditing(id) { notes.replaceBody(id, with: text) }
-            } else if let id = notes.createNamed(in: config.folder, body: text) {
+            let body = adopting(directory: name, text: text)
+            let id = linked.first(where: { $0.value.externalID == name })?.key ?? notes.notes.first { note in
+                guard note.folder == config.folder, !note.isTrashed else { return false }
+                if integrations.links[note.id]?.externalID == name { return true }
+                if field("name", in: notes.currentBody(note.id)) == name { return true }
+                let file = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+                return file == name
+            }?.id
+            if let id {
+                if notes.currentBody(id) != body && !notes.isEditing(id) { notes.replaceBody(id, with: body) }
+                if integrations.links[id]?.externalID != name {
+                    integrations.setLink(id, ExternalLink(integration: config.id, externalID: name, target: root.appendingPathComponent(name).path))
+                }
+            } else if let id = notes.createNamed(in: config.folder, body: adopting(directory: name, text: text, stampName: true), name: name) {
                 integrations.setLink(id, ExternalLink(integration: config.id, externalID: name, target: root.appendingPathComponent(name).path))
             }
         }
         let owned = notes.notes.filter { $0.folder == config.folder && !$0.isTrashed }
         for note in owned {
             let text = notes.currentBody(note.id)
-            let fromFile = slug(field("name", in: text) ?? "")
-            let linked = integrations.links[note.id]?.externalID ?? ""
-            let derived = !fromFile.isEmpty ? fromFile : (!linked.isEmpty ? linked : slug(note.title))
+            let fromFile = folderName(field("name", in: text) ?? "")
+            let linkedName = folderName(integrations.links[note.id]?.externalID ?? "")
+            let derived = !fromFile.isEmpty ? fromFile : (!linkedName.isEmpty ? linkedName : folderName(note.title))
             let name = derived.isEmpty ? scaffoldName : derived
             let body = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? scaffold(named: name) : text
             let dir = root.appendingPathComponent(name, isDirectory: true)

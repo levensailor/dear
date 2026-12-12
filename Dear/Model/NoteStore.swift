@@ -633,10 +633,12 @@ final class NoteStore {
 
     /// Creates a note whose file is named after its first line right away (integrations create many at once).
     @discardableResult
-    func createNamed(in folder: String, body: String) -> UUID? {
+    func createNamed(in folder: String, body: String, name: String? = nil) -> UUID? {
         guard let root = rootURL else { return nil }
         var note = Note(path: "", body: body, modified: Date())
-        note.path = uniquePath(folder: folder, base: Self.sanitize(note.title), excluding: nil)
+        let cleaned = name.map(Self.sanitize)
+        let base = if let cleaned, cleaned != "Untitled" { cleaned } else { Self.sanitize(note.title) }
+        note.path = uniquePath(folder: folder, base: base, excluding: nil)
         ids[note.path] = note.id
         saveIDs()
         append(note)

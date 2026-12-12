@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-12
+
+- On a Mac, read every ~/.agents/skills/<name>/SKILL.md and create a note for each one, named after that folder, with the default icon when the file does not set one.
+
 ## 2026-12-11
 
 - Use the red deer as the icon on Mac, iOS, and the web.

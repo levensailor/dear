@@ -196,7 +196,7 @@ private struct IntegrationSetup: View {
             EmptyView()
         case .skills:
             Section {
-                Label("New skills start from the skill template. On a Mac, each note is ~/.agents/skills/<name>/SKILL.md and stays in step with the note.", systemImage: "doc.text")
+                Label("Skills already in ~/.agents/skills are added automatically, named after their folder, with the default icon when a file has none. New skills start from the template and stay in step with SKILL.md.", systemImage: "doc.text")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

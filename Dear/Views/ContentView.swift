@@ -1053,7 +1053,7 @@ struct NoteListView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
                 ForEach(items) { n in
-                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), onOpen: { choose(n.id, in: items) }, onIcon: { icon in
+                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? integrations.links[n.id]?.externalID ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), onOpen: { choose(n.id, in: items) }, onIcon: { icon in
                         store.flush(n.id)
                         store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
                     })
