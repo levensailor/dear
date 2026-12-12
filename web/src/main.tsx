@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
@@ -8,7 +8,7 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { byRecent, conflictCopy, defaultSkillIcon, devProjectName, formatModified, githubRoots, gitlabRoots, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -245,6 +245,37 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
   </div>;
 }
 
+function AccountTiles({ notes, watch, onEdit, onAdd }: {
+  notes: Note[];
+  watch: { current: (ids: string[]) => void };
+  onEdit: (note: Note) => void;
+  onAdd: () => void;
+}) {
+  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
+  const ordered = [...notes].sort((a, b) => compareAccounts(a.title, b.title));
+  return <div className="account-grid">
+    {ordered.map(note => {
+      const fields = accountFields(note.title, note.body);
+      const link = accountSignInURL(fields.signin);
+      const show = (value: string) => value || '—';
+      return <div className="account-tile" key={note.id}>
+        <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
+        <div className="account-body">
+          <h3>{note.title}</h3>
+          <dl>
+            <div><dt>Provider</dt><dd>{show(fields.provider)}</dd></div>
+            <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
+            <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
+            <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
+            <div><dt>Last month</dt><dd>{show(fields.bill)}</dd></div>
+          </dl>
+        </div>
+      </div>;
+    })}
+    <button type="button" className="account-add" aria-label="Add account" onClick={onAdd}>+</button>
+  </div>;
+}
+
 function SharePage({ token }: { token: string }) {
   const [state, setState] = useState<'loading' | 'used' | 'expired' | 'missing' | 'ready'>('loading');
   const [note, setNote] = useState<{ title: string; body: string } | null>(null);
@@ -285,6 +316,8 @@ function App() {
   const [skillAsk, setSkillAsk] = useState(false);
   const [skillDraft, setSkillDraft] = useState('');
   const [skillError, setSkillError] = useState('');
+  const [accountForm, setAccountForm] = useState<(AccountFields & { id?: string }) | null>(null);
+  const [accountError, setAccountError] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') !== '0');
   const renderedEditor = useRef<RenderedHandle>(null);
@@ -773,7 +806,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders)];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders)];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library]);
@@ -934,7 +967,7 @@ function App() {
   const createNote = async (requested?: string) => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -960,6 +993,36 @@ function App() {
     finally { setSaving(false); }
   };
   const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
+  const blankAccount = (): AccountFields & { id?: string } => ({ name: '', provider: '', account: '', signin: '', autopay: false, bill: '' });
+  const editAccount = (note: Note) => {
+    if (note.partial) return;
+    setAccountError('');
+    setAccountForm({ ...accountFields(note.title, draftsRef.current[note.id] ?? note.body), id: note.id });
+  };
+  const saveAccount = async (event: FormEvent) => {
+    event.preventDefault();
+    const draft = accountForm;
+    if (demo || !persist.current || !draft) return;
+    const name = draft.name.trim();
+    if (!name) { setAccountError('Enter a name.'); return; }
+    const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    if (!isAccountsFolder(folder, integrationFolders)) return;
+    const text = accountBody({ ...draft, name });
+    const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
+    const path = uniquePath(library.filter(note => note.id !== existing?.id), folder, accountFileBase(name));
+    const note = existing
+      ? { ...existing, path }
+      : noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+    setSaving(true);
+    setStatus(existing ? 'Saving account...' : 'Creating account...');
+    try {
+      await persist.current(note, text);
+      setAccountForm(null);
+      setStatus(existing ? 'Account updated in iCloud' : 'Account created in iCloud');
+    } catch {
+      setStatus('Could not save the account in iCloud. Try again.');
+    } finally { setSaving(false); }
+  };
   const chooseSkillIcon = (note: Note, iconID: string) => {
     if (note.partial) return;
     const text = draftsRef.current[note.id] ?? note.body;
@@ -1023,6 +1086,7 @@ function App() {
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
+  const accounts = isAccountsFolder(activeFolder, integrationFolders);
   const github = isGithubFolder(activeFolder, integrationFolders);
   const gitlab = isGitlabFolder(activeFolder, integrationFolders);
   const dev = isDevFolder(activeFolder, integrationFolders);
@@ -1077,7 +1141,7 @@ function App() {
         ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setGone([]); setTrashedDemo([]); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
         : <span className="sidebar-badge">iCloud Notes</span>}</footer>
     </aside>
-    <div className="list" hidden={!active} inert={showGate}>
+    <div className="list" hidden={!active || accounts} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -1143,7 +1207,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
@@ -1234,6 +1298,22 @@ function App() {
         </div>
       </div>
     </>}
+    {accountForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="account-form-title" onSubmit={event => { void saveAccount(event); }} onKeyDown={event => { if (event.key === 'Escape') setAccountForm(null); }} onClick={event => { if (event.target === event.currentTarget) setAccountForm(null); }}>
+      <div className="skill-name-card">
+        <h2 id="account-form-title">{accountForm.id ? 'Edit account' : 'Add account'}</h2>
+        <label>Name<input aria-label="Account name" value={accountForm.name} placeholder="Power" onChange={event => { setAccountForm({ ...accountForm, name: event.target.value }); setAccountError(''); }} /></label>
+        <label>Provider<input aria-label="Provider" value={accountForm.provider} placeholder="Progress Energy" onChange={event => setAccountForm({ ...accountForm, provider: event.target.value })} /></label>
+        <label>Account number<input aria-label="Account number" value={accountForm.account} onChange={event => setAccountForm({ ...accountForm, account: event.target.value })} /></label>
+        <label>Sign-in link<input aria-label="Sign-in link" type="url" value={accountForm.signin} placeholder="https://" onChange={event => setAccountForm({ ...accountForm, signin: event.target.value })} /></label>
+        <label className="account-autopay"><input aria-label="Autopay" type="checkbox" checked={accountForm.autopay} onChange={event => setAccountForm({ ...accountForm, autopay: event.target.checked })} />Autopay</label>
+        <label>Last month's bill<input aria-label="Last month's bill" value={accountForm.bill} placeholder="0.00" onChange={event => setAccountForm({ ...accountForm, bill: event.target.value })} /></label>
+        {accountError && <p className="skill-name-error" role="alert">{accountError}</p>}
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setAccountForm(null)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft" disabled={saving || !accountForm.name.trim()}>Save account</button>
+        </div>
+      </div>
+    </form>}
     {skillAsk && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-name-title" onSubmit={event => { event.preventDefault(); void createNote(skillDraft); }} onKeyDown={event => { if (event.key === 'Escape') setSkillAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setSkillAsk(false); }}>
       <div className="skill-name-card">
         <h2 id="skill-name-title">Name this skill</h2>

@@ -203,6 +203,11 @@ private struct IntegrationSetup: View {
                 Label("Skills already in ~/.agents/skills are added automatically, named after their folder, with the default icon when a file has none. New skills start from the template and stay in step with SKILL.md.", systemImage: "doc.text")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .accounts:
+            Section {
+                Label("Dear adds Power, Water, Mortgage/Rent, Gym, and Internet when the folder is empty. A plus tile adds another bill.", systemImage: "rectangle.grid.2x2")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -245,6 +250,9 @@ private struct IntegrationSetup: View {
             Label("Skills live in ~/.agents/skills on a Mac.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
             #endif
+        case .accounts:
+            Label("No sign-in is required. Bill amounts are the ones you enter.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
         case .dev:
             HStack {
                 Text(folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen").foregroundStyle(folder == nil ? .secondary : .primary)
@@ -324,6 +332,8 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
+        case .accounts:
+            break
         }
         integrations.add(c, token: kind.usesToken ? token : nil, items: items)
         done()

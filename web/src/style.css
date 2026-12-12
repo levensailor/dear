@@ -734,6 +734,120 @@ kbd {
   color: inherit;
 }
 
+.account-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+  width: 100%;
+  padding: 1.15rem;
+}
+
+.account-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 14.25rem;
+  padding: 1.05rem;
+  border: 3px solid #111111;
+  background: var(--surface-canvas);
+  color: var(--text);
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.account-body { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.7rem; pointer-events: none; }
+
+.account-tile h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.account-tile dl { display: grid; gap: 0.45rem; margin: 0; }
+
+.account-tile dt {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.account-tile dd { margin: 0; font-size: 0.95rem; }
+
+.account-tile a { pointer-events: auto; color: var(--dear-link); }
+
+.shell button.account-edit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.shell button.account-edit:hover:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+}
+
+.shell button.account-add {
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 14.25rem;
+  padding: 1.05rem;
+  border: 3px solid #111111;
+  background: var(--surface-canvas);
+  color: var(--text);
+  box-shadow: 4px 4px 0 #111111;
+  font-family: var(--font-display);
+  font-size: 4rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+}
+
+.shell button.account-add:hover:not(:disabled),
+.account-tile:hover {
+  background: var(--surface-canvas);
+  border-color: #111111;
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 #111111;
+}
+
+.skill-name-card label {
+  display: grid;
+  gap: 0.3rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.skill-name-card label.account-autopay {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.skill-name-card input[type="checkbox"] { width: auto; }
+
+@media (min-width: 1180px) {
+  .account-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
 .skill-glyph {
   font-size: 2.15rem;
   line-height: 1;
@@ -2178,6 +2292,8 @@ textarea::placeholder { color: var(--subtle); }
     grid-row: 3;
     overflow: visible;
   }
+
+  .account-grid { grid-template-columns: minmax(0, 1fr); }
 
   .list-items { overflow: visible; }
 

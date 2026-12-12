@@ -145,6 +145,77 @@ export function isDevFolder(folder: string | undefined, integrationFolders: read
   return integrationFolders.includes(top) && devRoot.test(top);
 }
 
+const accountRoot = /^Accounts(?: \d+)?$/;
+
+/** The bills Dear creates the first time Accounts is added to an empty folder, in that order. */
+export const starterAccounts = ['Power', 'Water', 'Mortgage/Rent', 'Gym', 'Internet'];
+
+/** Top-level Accounts folders, including "Accounts 2". */
+export function accountRoots(folders: readonly string[]): string[] {
+  return [...new Set(folders.map(folder => folder.split('/')[0]).filter(folder => accountRoot.test(folder)))].sort();
+}
+
+export function isAccountsFolder(folder: string | undefined, integrationFolders: readonly string[]): boolean {
+  if (!folder) return false;
+  const top = folder.split('/')[0];
+  return integrationFolders.includes(top) && accountRoot.test(top);
+}
+
+export type AccountFields = { name: string; provider: string; account: string; signin: string; autopay: boolean; bill: string };
+
+export function accountFields(title: string, body: string): AccountFields {
+  return {
+    name: title === 'Untitled' ? '' : title,
+    provider: frontField(body, 'provider') ?? '',
+    account: frontField(body, 'account') ?? '',
+    signin: frontField(body, 'signin') ?? '',
+    autopay: /^(yes|true)$/i.test(frontField(body, 'autopay') ?? ''),
+    bill: frontField(body, 'bill') ?? '',
+  };
+}
+
+/** A quoted front-matter scalar. Quotes and backslashes are dropped so one pair of quotes round-trips. */
+function quoteField(value: string): string {
+  const clean = value.replace(/[\r\n]/g, ' ').replace(/["\\]/g, '').trim();
+  return `"${clean}"`;
+}
+
+export function accountBody(fields: AccountFields): string {
+  return `---\nprovider: ${quoteField(fields.provider)}\naccount: ${quoteField(fields.account)}\nsignin: ${quoteField(fields.signin)}\nautopay: ${fields.autopay ? 'yes' : 'no'}\nbill: ${quoteField(fields.bill)}\n---\n\n# ${fields.name.trim()}\n`;
+}
+
+/** File name for an account. A slash in "Mortgage/Rent" is not a folder. */
+export function accountFileBase(title: string): string {
+  const cleaned = title.replace(/[/\\:*?"<>|]/g, '-').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60).trim();
+  return cleaned || 'Untitled';
+}
+
+export function accountSignInURL(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return;
+  try {
+    const url = new URL(trimmed);
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+    if (!url.host) return;
+    return url.href;
+  } catch {
+    return;
+  }
+}
+
+/** Starter bills stay in their introduced order. Later accounts follow, A to Z. */
+export function compareAccounts(a: string, b: string): number {
+  const order = starterAccounts.map(titleKey);
+  const ia = order.indexOf(titleKey(a));
+  const ib = order.indexOf(titleKey(b));
+  if (ia !== -1 || ib !== -1) {
+    if (ia === -1) return 1;
+    if (ib === -1) return -1;
+    return ia - ib;
+  }
+  return a.localeCompare(b);
+}
+
 /** The project folder name from a Dev note, taken from its path line when there is one. */
 export function devProjectName(title: string, body: string): string {
   const quoted = body.match(/`([^`\n]+)`/);

@@ -607,3 +607,74 @@ test('a Dev folder lists projects and opens an editable file pane', async ({ pag
   await expect(page.locator('.repo-folder')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Project file' })).toHaveCount(0);
 });
+
+test('accounts hides the list and keeps bills out of all notes', async ({ page }) => {
+  const titles = ['Power', 'Water', 'Mortgage/Rent', 'Gym', 'Internet'];
+  const records = [
+    ...titles.map((title, index) => ({
+      recordName: `A${index}`, recordType: 'Note', recordChangeTag: 't1',
+      fields: {
+        path: { value: `Accounts/${title.replace('/', '-')}.md` },
+        modified: { value: 1000 + index },
+        pinned: { value: 0 },
+        body: { value: index === 0
+          ? '---\nprovider: "Progress Energy"\naccount: "123456"\nsignin: "https://example.com/power"\nautopay: yes\nbill: "142.18"\n---\n\n# Power\n'
+          : `---\nprovider: ""\naccount: ""\nsignin: ""\nautopay: no\nbill: ""\n---\n\n# ${title}\n` },
+      },
+    })),
+    { recordName: 'G', recordType: 'Note', recordChangeTag: 't1', fields: {
+      path: { value: 'Inbox/Grocery.md' }, modified: { value: 50 }, pinned: { value: 0 }, body: { value: '# Grocery list\n' },
+    } },
+  ];
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['Accounts'] }) } } };
+    const notes = ${JSON.stringify(records)};
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => {
+          if (record.recordType === 'Note') window.created = record;
+          return { records: [{ ...record, recordChangeTag: 't2' }] };
+        },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  await nav.getByRole('button', { name: 'Accounts', exact: true }).click();
+  await expect(page.locator('.list')).toBeHidden();
+  const grid = page.locator('main .account-grid');
+  await expect(grid).toBeVisible();
+  await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length)).toBe(3);
+  for (const title of titles) await expect(grid.getByRole('button', { name: `Edit ${title}` })).toBeVisible();
+  await expect(grid.getByRole('button', { name: 'Add account' })).toBeVisible();
+  const power = grid.locator('.account-tile').first();
+  await expect(power).toContainText('Progress Energy');
+  await expect(power).toContainText('123456');
+  await expect(power.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', 'https://example.com/power');
+  await expect(power).toContainText('142.18');
+  await expect(power).toContainText('Yes');
+  await nav.getByRole('button', { name: /^All notes/ }).click();
+  await expect(page.locator('.list')).toBeVisible();
+  await expect(page.locator('.note-row')).toContainText('Grocery list');
+  await expect(page.getByRole('button', { name: 'Edit Power' })).toHaveCount(0);
+  await nav.getByRole('button', { name: 'Accounts', exact: true }).click();
+  await grid.getByRole('button', { name: 'Add account' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add account' });
+  await dialog.getByLabel('Account name').fill('Phone');
+  await dialog.getByLabel('Provider').fill('Carrier');
+  await dialog.getByLabel("Last month's bill").fill('40');
+  await dialog.getByRole('button', { name: 'Save account' }).click();
+  await expect(grid.getByRole('button', { name: 'Edit Phone' })).toBeVisible();
+  const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
+  expect(created.fields.path.value).toBe('Accounts/Phone.md');
+  expect(created.fields.body.value).toContain('# Phone');
+  expect(created.fields.body.value).toContain('provider: "Carrier"');
+});

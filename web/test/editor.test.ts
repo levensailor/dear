@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { defaultSkillIcon, devProjectName, githubRoots, gitlabRoots, isDevFolder, isGithubFolder, isGitlabFolder, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, uniquePath, withSkillIcon } from '../src/library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, starterAccounts, uniquePath, withSkillIcon } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
@@ -138,4 +138,27 @@ test('a dev folder names its projects from the folder path', () => {
   assert.equal(devProjectName('dialops', '# dialops\n\n`~/dev/dialops`\n'), 'dialops');
   assert.equal(devProjectName('dear', '# dear\n\n`/Users/me/dev/dear`\n'), 'dear');
   assert.equal(devProjectName('plain', '# plain\n'), 'plain');
+});
+
+test('an account note keeps its bill fields and stays out of the library folders', () => {
+  assert.equal(isAccountsFolder('Accounts', ['Accounts']), true);
+  assert.equal(isAccountsFolder('Accounts 2', ['Accounts 2']), true);
+  assert.equal(isAccountsFolder('Accounts', []), false);
+  assert.deepEqual(accountRoots(['Accounts/Power.md', 'Notes', 'Accounts 2/Water.md']), ['Accounts', 'Accounts 2']);
+  assert.deepEqual(starterAccounts, ['Power', 'Water', 'Mortgage/Rent', 'Gym', 'Internet']);
+  assert.ok(compareAccounts('Gym', 'Power') > 0);
+  assert.ok(compareAccounts('Power', 'Phone') < 0);
+  assert.equal(accountFileBase('Mortgage/Rent'), 'Mortgage-Rent');
+  const body = accountBody({ name: 'Power', provider: 'Progress Energy', account: '123456', signin: 'https://example.com', autopay: true, bill: '142.18' });
+  const note = noteFromFields('P', 'Accounts/Power.md', body, 1, false);
+  assert.equal(note.title, 'Power');
+  assert.equal(isIntegrationNote(note, ['Accounts']), true);
+  const fields = accountFields(note.title, body);
+  assert.equal(fields.provider, 'Progress Energy');
+  assert.equal(fields.account, '123456');
+  assert.equal(fields.signin, 'https://example.com');
+  assert.equal(fields.autopay, true);
+  assert.equal(fields.bill, '142.18');
+  assert.equal(accountSignInURL(fields.signin), 'https://example.com/');
+  assert.equal(accountSignInURL('not a url'), undefined);
 });

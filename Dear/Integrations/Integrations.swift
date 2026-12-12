@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch, skills
+    case github, gitlab, dev, crutch, skills, accounts
 
     var id: String { rawValue }
     var title: String {
@@ -17,6 +17,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "Dev Folder"
         case .crutch: "Crutch"
         case .skills: "Skills"
+        case .accounts: "Accounts"
         }
     }
     /// Canonical Lucide icon ID (shared with `shared/folder-icons.json` and Dear Web).
@@ -27,6 +28,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "laptop"
         case .crutch: "mic"
         case .skills: "file-text"
+        case .accounts: "briefcase"
         }
     }
     var summary: String {
@@ -36,6 +38,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "A project for every folder in your dev directory. Selecting one opens its files, and edits are saved in the folder."
         case .crutch: "Your Crutch songs as notes, synced both ways with the Crutch web app."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
+        case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, and last month’s amount."
         }
     }
     var defaultFolder: String {
@@ -45,6 +48,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "Dev"
         case .crutch: "Crutch"
         case .skills: "Skills"
+        case .accounts: "Accounts"
         }
     }
     var launchHelp: String {
@@ -54,6 +58,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "Open in VS Code"
         case .crutch: "Open in Crutch"
         case .skills: "Open Skills Folder"
+        case .accounts: "Open sign-in page"
         }
     }
     var isAvailable: Bool {
@@ -63,7 +68,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .crutch && self != .skills }
+    var allowsMultiple: Bool { self != .crutch && self != .skills && self != .accounts }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -276,11 +281,13 @@ final class IntegrationStore {
     /// Crutch every minute (it's two-way), Dev every 5 minutes, repositories every 30.
     private func tick() {
         for c in configs {
+            if c.kind == .accounts { continue }
             let every: TimeInterval = switch c.kind {
             case .crutch: 55
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
+            case .accounts: 24 * 60 * 60
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
             sync(c.id)
@@ -337,7 +344,18 @@ final class IntegrationStore {
         if let fetched { items[config.id] = fetched }
         publishFolders()
         save()
-        sync(config.id)
+        if config.kind == .accounts { seedAccounts(config) } else { sync(config.id) }
+    }
+
+    /// The first time Accounts is added to an empty folder, start with the five common bills.
+    private func seedAccounts(_ config: IntegrationConfig) {
+        guard let notes else { return }
+        let folder = config.folder
+        let occupied = notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+        if occupied { return }
+        for title in Accounts.starterTitles {
+            notes.createNamed(in: folder, body: Accounts.body(title: title), name: title)
+        }
     }
 
     /// Notes stay where they are (they become ordinary notes); only the links and the token go.
@@ -440,6 +458,8 @@ final class IntegrationStore {
                     try await CrutchSync.run(config: c, notes: notes, integrations: self)
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
+                case .accounts:
+                    break
                 }
                 update(id) { $0.lastSync = Date(); $0.lastError = nil }
                 askedSkillsAccess.remove(id)

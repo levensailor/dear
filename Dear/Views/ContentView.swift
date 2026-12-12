@@ -35,6 +35,9 @@ struct ContentView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     @State private var sidebar: SidebarItem? = .all
     @State private var selection: Set<UUID> = []
@@ -131,6 +134,30 @@ struct ContentView: View {
 
     private var skillsOpen: Bool { skillFolder != nil }
 
+    /// The Accounts folder open in the sidebar, from an integration or from an Accounts folder in the library.
+    private var accountsFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .accounts { return config.folder }
+        case .folder(let folder) where Accounts.isAccountTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var accountsOpen: Bool { accountsFolder != nil }
+
+    /// On a phone the tiles replace the list. On a wider screen they fill the pane beside the sidebar.
+    private var accountsUseDetail: Bool {
+        #if os(iOS)
+        sizeClass != .compact
+        #else
+        true
+        #endif
+    }
+
     private var openRepoKind: IntegrationKind? {
         if case .integration(let id) = sidebar { return integrations.config(id)?.kind }
         return nil
@@ -152,13 +179,15 @@ struct ContentView: View {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
                 .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                 .frame(maxHeight: .infinity)
-            VStack(spacing: 0) {
-                macSearch
-                contentColumn
+            if !accountsOpen {
+                VStack(spacing: 0) {
+                    macSearch
+                    contentColumn
+                }
+                .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
+                .frame(maxHeight: .infinity)
+                .background(theme.backgroundColor)
             }
-            .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
-            .frame(maxHeight: .infinity)
-            .background(theme.backgroundColor)
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(theme.backgroundColor)
@@ -171,11 +200,16 @@ struct ContentView: View {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
         } content: {
-            contentColumn
-                .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
+            if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
+                AccountBoard(folder: folder)
+            } else if !accountsOpen {
+                contentColumn
+                    .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
+            }
         } detail: {
             detail
         }
+        .navigationSplitViewColumnVisibility(accountsOpen && accountsUseDetail ? .doubleColumn : .automatic)
         #endif
     }
 
@@ -197,7 +231,9 @@ struct ContentView: View {
     #endif
 
     @ViewBuilder private var detail: some View {
-        if detailSelection.count > 1 {
+        if let folder = accountsFolder, accountsUseDetail {
+            AccountBoard(folder: folder)
+        } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
                 selection = []
@@ -286,6 +322,7 @@ struct ContentView: View {
         }
         if !visible {
             if n.isTrashed { sidebar = .trash }
+            else if let top = n.folder.split(separator: "/").first, Accounts.isAccountRoot(String(top)) { sidebar = .folder(String(top)) }
             else if let top = n.folder.split(separator: "/").first, SkillsSync.isSkillRoot(String(top)) { sidebar = .folder(String(top)) }
             else { sidebar = .all }
         }
@@ -338,10 +375,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
+            if Accounts.isAccountTree(f) { return }
             folder = f
         case .tag(let t): body = "\n\n#\(t)"
         case .integration(let id):
             if let config = integrations.config(id) {
+                if config.kind == .accounts { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -497,6 +536,7 @@ struct SidebarView: View {
             }
             let owned = integrations.ownedFolders
             let skillFolders = store.folders.filter { SkillsSync.isSkillRoot($0) && !owned.contains($0) }
+            let accountFolders = store.folders.filter { Accounts.isAccountRoot($0) && !owned.contains($0) }
             Section {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
@@ -512,7 +552,11 @@ struct SidebarView: View {
                     folderRow(f, iconID: settings.icon(for: f), item: .folder(f))
                         .contextMenu { chooseIcon(for: f, defaultIcon: "square.grid.2x2") }
                 }
-                if integrations.configs.isEmpty && skillFolders.isEmpty {
+                ForEach(accountFolders, id: \.self) { f in
+                    folderRow(f, iconID: settings.icon(for: f), item: .folder(f))
+                        .contextMenu { chooseIcon(for: f, defaultIcon: "briefcase") }
+                }
+                if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty {
                     Button { showAddIntegration = true } label: { Label("Add Integration…", systemImage: "plus") }
                         .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
                 }
@@ -525,7 +569,7 @@ struct SidebarView: View {
                 }
             }
             let folders = store.folders.filter { f in
-                f != Note.trashFolder && !owned.contains { f == $0 || f.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(f)
+                f != Note.trashFolder && !owned.contains { f == $0 || f.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(f) && !Accounts.isAccountTree(f)
             }
             if !folders.isEmpty {
                 Section {
@@ -751,6 +795,7 @@ struct NoteListView: View {
     private func filteredItems() -> [Note] {
         var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
         excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
+        excluding.formUnion(store.folders.filter(Accounts.isAccountRoot))
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {
             let q = Note.fold(search)
