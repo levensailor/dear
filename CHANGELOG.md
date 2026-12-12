@@ -3,6 +3,7 @@
 ## 2026-12-12
 
 - On a Mac, read every ~/.agents/skills/<name>/SKILL.md and create a note for each one, named after that folder, with the default icon when the file does not set one.
+- Let the sandboxed Mac app read and write ~/.agents/skills, so installed skills show up and skills created in Dear are saved there.
 
 ## 2026-12-11
 

@@ -7,6 +7,8 @@
 	<key>com.apple.security.files.bookmarks.app-scope</key><true/>
 	<!-- Sparkle's installer service, for auto update from inside the sandbox -->
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key><array><string>com.levensailor.dear-spks</string><string>com.levensailor.dear-spki</string></array>
+	<!-- Skills live in the real home folder, which the sandbox otherwise hides. -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key><array><string>.agents/skills/</string></array>
 	<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.levensailor.dear</string></array>
 	<key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key><string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>

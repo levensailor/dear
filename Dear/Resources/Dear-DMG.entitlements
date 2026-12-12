@@ -7,4 +7,6 @@
 	<key>com.apple.security.files.bookmarks.app-scope</key><true/>
 	<!-- Sparkle's installer service, for auto update from inside the sandbox -->
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key><array><string>com.levensailor.dear-spks</string><string>com.levensailor.dear-spki</string></array>
+	<!-- Skills live in the real home folder, which the sandbox otherwise hides. -->
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key><array><string>.agents/skills/</string></array>
 </dict></plist>
