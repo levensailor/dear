@@ -751,6 +751,7 @@ kbd {
 
 .account-tile h3 {
   margin: 0;
+  padding-right: 2rem;
   font-family: var(--font-display);
   font-size: 1.8rem;
   font-weight: 800;
@@ -790,6 +791,28 @@ kbd {
 .shell button.account-edit:hover:not(:disabled) {
   background: transparent;
   border-color: transparent;
+}
+
+.shell button.account-remove,
+.shell button.account-remove:hover:not(:disabled) {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  z-index: 2;
+  width: 1.7rem;
+  height: 1.7rem;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid #111111;
+  background: var(--surface-canvas);
+  color: var(--text);
+  box-shadow: 2px 2px 0 #111111;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
 }
 
 .shell button.account-add {

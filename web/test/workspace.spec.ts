@@ -661,6 +661,9 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
   await expect(power.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', 'https://example.com/power');
   await expect(power).toContainText('142.18');
   await expect(power).toContainText('Yes');
+  await power.getByRole('button', { name: 'Remove Power' }).click();
+  await expect(grid.getByRole('button', { name: 'Edit Power' })).toHaveCount(0);
+  await expect(grid.getByRole('button', { name: 'Edit Water' })).toBeVisible();
   await nav.getByRole('button', { name: /^All notes/ }).click();
   await expect(page.locator('.list')).toBeVisible();
   await expect(page.locator('.note-row')).toContainText('Grocery list');

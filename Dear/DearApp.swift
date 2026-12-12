@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#endif
 
 struct ThemedRoot<Content: View>: View {
     @Environment(AppSettings.self) private var settings
@@ -82,6 +85,7 @@ struct DearApp: App {
                 }
                 #if os(macOS)
                 .frame(minWidth: 860, minHeight: 520)
+                .background(MainWindowChrome())
                 #endif
         }
         #if os(macOS)
@@ -130,3 +134,37 @@ struct DearApp: App {
     }
     #endif
 }
+
+#if os(macOS)
+/// Keeps close, minimize, and zoom on the main window. Hiding the toolbar collapses that title bar.
+private struct MainWindowChrome: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { ChromeView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        DispatchQueue.main.async { Self.apply(view.window) }
+    }
+
+    private final class ChromeView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            MainWindowChrome.apply(window)
+        }
+    }
+
+    private static func apply(_ window: NSWindow?) {
+        guard let window else { return }
+        window.styleMask.formUnion([.titled, .closable, .miniaturizable, .resizable])
+        window.styleMask.remove(.fullSizeContentView)
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = false
+        window.titlebarSeparatorStyle = .none
+        window.toolbar?.isVisible = true
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            guard let button = window.standardWindowButton(kind) else { continue }
+            button.isHidden = false
+            button.alphaValue = 1
+        }
+    }
+}
+#endif

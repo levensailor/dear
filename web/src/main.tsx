@@ -245,11 +245,12 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
   </div>;
 }
 
-function AccountTiles({ notes, watch, onEdit, onAdd }: {
+function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
   onEdit: (note: Note) => void;
   onAdd: () => void;
+  onRemove: (note: Note) => void;
 }) {
   useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
   const ordered = [...notes].sort((a, b) => compareAccounts(a.title, b.title));
@@ -260,6 +261,7 @@ function AccountTiles({ notes, watch, onEdit, onAdd }: {
       const show = (value: string) => value || '—';
       return <div className="account-tile" key={note.id}>
         <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
+        <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
         <div className="account-body">
           <h3>{note.title}</h3>
           <dl>
@@ -1207,7 +1209,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
               <span className="doc-path" title={current.path}>

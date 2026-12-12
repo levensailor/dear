@@ -194,7 +194,6 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.textColor)
-        .toolbarVisibility(.hidden, for: .windowToolbar)
         #else
         NavigationSplitView {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)

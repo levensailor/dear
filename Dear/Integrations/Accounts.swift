@@ -84,7 +84,7 @@ struct AccountBoard: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 18)], spacing: 18) {
                 ForEach(notes) { note in
-                    AccountTile(note: note) { editing = note }
+                    AccountTile(note: note, onEdit: { editing = note }, onRemove: { store.trash(note.id) })
                 }
                 Button { adding = true } label: {
                 Text("+")
@@ -113,6 +113,7 @@ private struct AccountTile: View {
     @Environment(\.dearTheme) private var theme
     let note: Note
     let onEdit: () -> Void
+    let onRemove: () -> Void
 
     var body: some View {
         let body = note.body
@@ -129,6 +130,7 @@ private struct AccountTile: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 28)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onEdit)
             row("Provider", provider)
@@ -161,6 +163,18 @@ private struct AccountTile: View {
                 .fill(theme.backgroundColor)
                 .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
                 .shadow(color: .black, radius: 0, x: 4, y: 4)
+        }
+        .overlay(alignment: .topTrailing) {
+            Button(action: onRemove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(theme.textColor)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(note.title)")
+            .padding(8)
         }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Edit \(note.title)") { onEdit() }
