@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
@@ -8,7 +8,7 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, folderLabel, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
@@ -120,7 +120,11 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       const excerpt = note.partial ? '' : noteExcerpt(note.body);
       const modified = formatModified(note.modified);
       const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
-      return <button className="note-row" type="button" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
+      return <button className="note-row" type="button" key={note.id} draggable aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)} onDragStart={event => {
+        const ids = picked.includes(note.id) ? [...picked] : [note.id];
+        event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
+        event.dataTransfer.effectAllowed = 'move';
+      }}>
         <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
         {excerpt && <span className="note-excerpt">{excerpt}</span>}
         {(note.pinned || modified || folderName) && <small className="note-meta">
@@ -311,6 +315,11 @@ function App() {
   const [demo, setDemo] = useState(sampleStart);
   const [gone, setGone] = useState<string[]>([]);
   const [trashedDemo, setTrashedDemo] = useState<string[]>([]);
+  const [moved, setMoved] = useState<Record<string, string>>({});
+  const [namingFolder, setNamingFolder] = useState(false);
+  const [folderDraft, setFolderDraft] = useState('');
+  const [dropFolder, setDropFolder] = useState<string | null>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const [notes, setNotes] = useState<Note[]>([]);
   const [connected, setConnected] = useState(false);
   const [status, setStatus] = useState(cloudAvailable ? 'Connecting to iCloud...' : 'iCloud is not configured for this deployment.');
@@ -791,9 +800,10 @@ function App() {
   const library = useMemo(() => {
     let source = (demo || showGate ? demoNotes : notes).filter(note => !gone.includes(note.id));
     if (demo && trashedDemo.length) source = source.map(note => trashedDemo.includes(note.id) && !isTrashed(note) ? { ...note, path: `_Trash/${note.path.split('/').pop()}` } : note);
+    if (demo && Object.keys(moved).length) source = source.map(note => moved[note.id] ? noteFromFields(note.id, moved[note.id], note.body, note.modified, note.pinned) : note);
     if (demo && sampleDocs && !source.some(note => note.id === sampleDocs.id)) source = [...source, sampleDocs];
     return source;
-  }, [demo, showGate, notes, gone, trashedDemo, sampleDocs]);
+  }, [demo, showGate, notes, gone, trashedDemo, moved, sampleDocs]);
   const notesRef = useRef(library); notesRef.current = library;
   useEffect(() => {
     if (demo || !librarySettled || welcomeSeeded.current || !persist.current) return;
@@ -840,10 +850,14 @@ function App() {
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library]);
   const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || !isIntegrationNote(note, integrationFolders))).sort(byRecent), [library, filter, query, integrationFolders]);
-  const folders = useMemo(() => [...new Set(library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
-    const parts = folder ? folder.split('/') : [];
-    return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
-  }))].sort(), [library, integrationFolders]);
+  const folders = useMemo(() => {
+    const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
+      const parts = folder ? folder.split('/') : [];
+      return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+    });
+    const named = (appearance.userFolders ?? []).filter(folder => folderName(folder) === folder && !integrationFolders.includes(folder.split('/')[0]));
+    return [...new Set([...fromNotes, ...named])].sort((a, b) => a.localeCompare(b));
+  }, [library, integrationFolders, appearance.userFolders]);
   const tags = useMemo(() => [...new Set(library.filter(note => !isTrashed(note)).flatMap(note => note.tags.flatMap(tag => {
     const parts = tag.split('/');
     return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
@@ -895,6 +909,67 @@ function App() {
     }
   };
   deleteShortcut.current = () => { void removeNotes(picked.length ? picked : selected ? [selected] : []); };
+  const moveNotes = async (ids: string[], folder: string) => {
+    const targets = [...new Set(ids)].flatMap(id => {
+      const note = notesRef.current.find(item => item.id === id);
+      return note && note.folder !== folder ? [note] : [];
+    });
+    if (!targets.length) return;
+    const label = targets.length === 1 ? `Moved to ${folder}` : `Moved ${targets.length} notes to ${folder}`;
+    if (demo) {
+      setTrashedDemo(current => current.filter(id => !targets.some(note => note.id === id)));
+      setMoved(current => {
+        const next = { ...current };
+        const working = notesRef.current.map(note => ({ ...note }));
+        for (const note of targets) {
+          const base = (note.path.split('/').pop() || 'Untitled').replace(/\.md$/i, '');
+          const path = uniquePath(working.filter(item => item.id !== note.id), folder, base);
+          next[note.id] = path;
+          const index = working.findIndex(item => item.id === note.id);
+          if (index >= 0) working[index] = { ...working[index], path };
+        }
+        return next;
+      });
+      setStatus(label);
+      return;
+    }
+    if (!persist.current) return;
+    try {
+      const working = notesRef.current.map(note => ({ ...note }));
+      for (const note of targets) {
+        const loaded = note.partial ? await load.current?.(note.id) : note;
+        if (!loaded) continue;
+        const text = draftsRef.current[loaded.id] ?? loaded.body;
+        const base = (loaded.path.split('/').pop() || 'Untitled').replace(/\.md$/i, '');
+        const path = uniquePath(working.filter(item => item.id !== loaded.id), folder, base);
+        const index = working.findIndex(item => item.id === loaded.id);
+        if (index >= 0) working[index] = { ...working[index], path };
+        await persist.current({ ...loaded, path }, text);
+        if (draftsRef.current[loaded.id] === text) {
+          const next = { ...draftsRef.current };
+          delete next[loaded.id];
+          delete draftBase.current[loaded.id];
+          draftsRef.current = next;
+          setDrafts(next);
+        }
+      }
+      setStatus(label);
+    } catch {
+      setStatus('Could not move the notes. Try again.');
+    }
+  };
+  const addFolder = (raw: string) => {
+    const name = folderName(raw);
+    if (!name) return;
+    const existing = folders.find(folder => folder.toLowerCase() === name.toLowerCase());
+    if (!existing) {
+      const next = [...(appearance.userFolders ?? []), name].sort((a, b) => a.localeCompare(b));
+      changeAppearance({ ...appearance, userFolders: next });
+    }
+    setNamingFolder(false);
+    setFolderDraft('');
+    show(existing ? `folder:${existing}` : `folder:${name}`);
+  };
   const show = (id: string) => { setFilter(id); setQuery(''); setPage('library'); };
   const startAppleSignIn = () => {
     clearLegacyCloudCookie(containerID);
@@ -1176,9 +1251,20 @@ function App() {
       {count !== undefined && count > 0 && <span className="nav-count" aria-hidden="true">{count}</span>}
     </button>
   );
-  const folderNav = (folder: string) => {
+  const folderNav = (folder: string, droppable = false) => {
     const iconID = resolveFolderIconID(folder, appearance.folderIcons);
-    return <button key={`folder:${folder}`} type="button" className="nav" aria-pressed={filter === `folder:${folder}`} onClick={() => show(`folder:${folder}`)}>
+    const takeDrop = (event: DragEvent) => {
+      const types = event.dataTransfer ? [...event.dataTransfer.types] : [];
+      if (!droppable || !types.includes('text/plain')) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+    };
+    return <button key={`folder:${folder}`} type="button" className={dropFolder === folder ? 'nav drop-over' : 'nav'} aria-pressed={filter === `folder:${folder}`} onClick={() => show(`folder:${folder}`)} onDragEnter={takeDrop} onDragOver={event => { takeDrop(event); if (droppable) setDropFolder(folder); }} onDragLeave={() => { if (dropFolder === folder) setDropFolder(null); }} onDrop={event => {
+      if (!droppable) return;
+      event.preventDefault();
+      setDropFolder(null);
+      void moveNotes(draggedNoteIDs(event.dataTransfer.getData('text/plain')), folder);
+    }}>
       <FolderIcon iconID={iconID} />
       <span className="nav-label">{folderLabel(folder, integrationFolders)}</span>
     </button>;
@@ -1196,8 +1282,17 @@ function App() {
           {nav('tasks', 'To do', 'tasks', counts.tasks)}
           {nav('trash', 'Trash', 'trash', counts.trash)}
         </div>
-        {!!integrationFolders.length && <><h2>Integrations</h2><div className="nav-group">{integrationFolders.map(folderNav)}</div></>}
-        {!!folders.length && <><h2>Folders</h2><div className="nav-group">{folders.map(folderNav)}</div></>}
+        {!!integrationFolders.length && <><h2>Integrations</h2><div className="nav-group">{integrationFolders.map(folder => folderNav(folder))}</div></>}
+        <div className="nav-heading">
+          <h2>Folders</h2>
+          <button type="button" className="nav-add" aria-label="New folder" onClick={() => { setFolderDraft(''); setNamingFolder(true); }}>
+            <LibraryIcon name="plus" />
+          </button>
+        </div>
+        {namingFolder && <form className="folder-create" onSubmit={event => { event.preventDefault(); addFolder(folderDraft); }}>
+          <input ref={folderInput} aria-label="Folder name" value={folderDraft} placeholder="Folder name" autoFocus onChange={event => setFolderDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setNamingFolder(false); setFolderDraft(''); } }} />
+        </form>}
+        {!!folders.length && <div className="nav-group">{folders.map(folder => folderNav(folder, true))}</div>}
         {!!tags.length && <><h2>Tags</h2><div className="nav-group">{tags.map(tag => nav(`tag:${tag}`, tag, 'tag'))}</div></>}
       </nav>}
       <footer>{demo

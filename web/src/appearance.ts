@@ -1,8 +1,9 @@
 import { isValidFolderIconID } from './folderIcons.ts';
+import { folderName } from './library.ts';
 
 export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', 'heading', 'code', 'codeBackground', 'quote', 'link', 'tag'] as const;
 export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
-export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[] };
+export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[]; userFolders?: string[] };
 export const appearanceID = 'Dear-Appearance-v1';
 export const appearanceType = 'DearAppearance';
 export const fonts = ['System', 'Serif', 'Mono', 'Avenir Next', 'Helvetica Neue', 'Georgia', 'Palatino', 'Menlo'];
@@ -57,9 +58,19 @@ export function parseAppearance(payload: string): Appearance {
       integrationFolders.push(folder);
     }
   }
+  const userFolders: string[] = [];
+  if (value.userFolders !== undefined) {
+    if (!Array.isArray(value.userFolders) || value.userFolders.length > 200) throw new Error('Invalid folders');
+    for (const folder of value.userFolders) {
+      if (typeof folder !== 'string' || folderName(folder) !== folder || userFolders.some(existing => existing.toLowerCase() === folder.toLowerCase())) throw new Error('Invalid folder');
+      userFolders.push(folder);
+    }
+  }
   const parsed = { ...value, folderIcons };
   if (integrationFolders.length) parsed.integrationFolders = integrationFolders;
   else delete parsed.integrationFolders;
+  if (userFolders.length) parsed.userFolders = userFolders;
+  else delete parsed.userFolders;
   return parsed;
 }
 

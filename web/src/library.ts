@@ -28,6 +28,23 @@ export function catalogNote(id: string, path: string, modified: number, pinned: 
 
 export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
+const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Crutch|_Trash)(?: \d+)?$/;
+
+/** A folder name the user typed. Slashes become dashes. Integration names are refused. */
+export function folderName(raw: string): string | undefined {
+  let name = raw.replace(/[/\\:?*"<>|]/g, '-').replace(/^[\s.]+|[\s.]+$/g, '');
+  if (name.length > 60) name = name.slice(0, 60).replace(/[\s.]+$/g, '');
+  if (!name || reservedFolder.test(name)) return;
+  return name;
+}
+
+/** Ids from a note drag. Anything else dropped on a folder is ignored. */
+export function draggedNoteIDs(raw: string): string[] {
+  const lines = raw.split(/\r?\n/);
+  if (lines[0] !== 'dear-notes:') return [];
+  return lines.slice(1).map(id => id.trim()).filter(Boolean);
+}
+
 // Matches the native NoteStore.uniquePath: "Untitled.md", then "Untitled 2.md", compared case-insensitively.
 export function uniquePath(notes: Note[], folder: string, base = 'Untitled'): string {
   const taken = new Set(notes.map(note => note.path.toLowerCase()));

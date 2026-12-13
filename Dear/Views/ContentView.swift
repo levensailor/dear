@@ -8,6 +8,28 @@ import QuickLook
 import UIKit
 #endif
 
+private struct DropHighlight: ViewModifier {
+    var active: Bool
+    var color: Color
+    func body(content: Content) -> some View {
+        if active { content.listRowBackground(color) } else { content }
+    }
+}
+
+enum NoteDrag {
+    static let marker = "dear-notes:"
+
+    static func payload(_ ids: Set<UUID>) -> NSItemProvider {
+        NSItemProvider(object: ([marker] + ids.map(\.uuidString)).joined(separator: "\n") as NSString)
+    }
+
+    static func ids(in raw: String) -> [UUID] {
+        let lines = raw.split(whereSeparator: \.isNewline).map(String.init)
+        guard lines.first == marker else { return [] }
+        return lines.dropFirst().compactMap { UUID(uuidString: $0) }
+    }
+}
+
 enum SidebarItem: Hashable {
     case all, pinned, untagged, todo, trash
     case folder(String)
@@ -569,6 +591,7 @@ struct SidebarView: View {
     @Binding var showAddIntegration: Bool
     @State private var newFolderName = ""
     @State private var askNewFolder = false
+    @State private var dropTarget: String?
     @State private var removing: IntegrationConfig?
     @State private var editing: IntegrationConfig?
     @State private var iconRequest: FolderIconRequest?
@@ -636,19 +659,22 @@ struct SidebarView: View {
                         .buttonStyle(.borderless).help("Add Integration")
                 }
             }
-            let folders = store.folders.filter { f in
-                f != Note.trashFolder && !owned.contains { f == $0 || f.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(f) && !Accounts.isAccountTree(f)
-            }
-            if !folders.isEmpty {
-                Section {
-                    ForEach(folders, id: \.self) { f in
-                        let depth = f.filter { $0 == "/" }.count
-                        folderRow((f as NSString).lastPathComponent, iconID: settings.icon(for: f), item: .folder(f))
-                            .padding(.leading, CGFloat(depth) * 12)
-                            .contextMenu { chooseIcon(for: f, defaultIcon: nil) }
-                    }
-                } header: {
+            let discovered = store.folders.filter { isLibraryFolder($0, owned: owned) }
+            let named = settings.userFolders.filter { isLibraryFolder($0, owned: owned) }
+            let folders = Array(Set(discovered).union(named)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+            Section {
+                ForEach(folders, id: \.self) { f in
+                    let depth = f.filter { $0 == "/" }.count
+                    folderRow((f as NSString).lastPathComponent, iconID: settings.icon(for: f), item: .folder(f), dropFolder: f)
+                        .padding(.leading, CGFloat(depth) * 12)
+                        .contextMenu { chooseIcon(for: f, defaultIcon: nil) }
+                }
+            } header: {
+                HStack {
                     PlateHeader(title: "Folders")
+                    Spacer()
+                    Button { askNewFolder = true } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless).help("New Folder")
                 }
             }
             let tags = store.counts.tags
@@ -704,7 +730,7 @@ struct SidebarView: View {
         }
         .alert("New Folder", isPresented: $askNewFolder) {
             TextField("Name", text: $newFolderName)
-            Button("Create") { if !newFolderName.isEmpty { store.createFolder(newFolderName) }; newFolderName = "" }
+            Button("Create") { makeFolder() }
             Button("Cancel", role: .cancel) { newFolderName = "" }
         }
         .sheet(item: $editing) { c in
@@ -756,15 +782,55 @@ struct SidebarView: View {
         .tag(SidebarItem.integration(c.id))
     }
 
+    private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder)
+    }
+
+    private func makeFolder() {
+        let typed = newFolderName
+        newFolderName = ""
+        guard let name = NoteStore.folderName(typed) else { return }
+        store.createFolder(name)
+        settings.addUserFolder(name)
+        selection = .folder(name)
+    }
+
+    private func acceptNotes(_ providers: [NSItemProvider], folder: String) -> Bool {
+        guard let provider = providers.first else { return false }
+        _ = provider.loadObject(ofClass: NSString.self) { object, _ in
+            guard let raw = object as? String else { return }
+            let ids = NoteDrag.ids(in: raw)
+            guard !ids.isEmpty else { return }
+            Task { @MainActor in
+                for id in ids { store.moveNote(id, toFolder: folder) }
+            }
+        }
+        return true
+    }
+
     @ViewBuilder
-    private func folderRow(_ title: String, iconID: String, item: SidebarItem, count: Int? = nil) -> some View {
+    private func folderRow(_ title: String, iconID: String, item: SidebarItem, count: Int? = nil, dropFolder: String? = nil) -> some View {
         let n = count ?? self.count(item)
-        HStack(spacing: 6) {
+        let row = HStack(spacing: 6) {
             FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
             Text(title)
             Spacer()
             if n > 0 { Text("\(n)").font(.caption).foregroundStyle(theme.secondaryColor) }
         }.tag(item)
+        if let dropFolder {
+            row.onDrop(of: [.plainText, .utf8PlainText], isTargeted: Binding(
+                get: { dropTarget == dropFolder },
+                set: { on in
+                    if on { dropTarget = dropFolder }
+                    else if dropTarget == dropFolder { dropTarget = nil }
+                }
+            )) { providers in
+                acceptNotes(providers, folder: dropFolder)
+            }
+            .modifier(DropHighlight(active: dropTarget == dropFolder, color: theme.accentColor.opacity(0.22)))
+        } else {
+            row
+        }
     }
 
     private func chooseIcon(for folder: String, defaultIcon: String?) -> some View {
@@ -1014,6 +1080,7 @@ struct NoteListView: View {
         List(selection: $selection) {
             ForEach(items) { n in
                 NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
+                    .onDrag { NoteDrag.payload(selection.contains(n.id) ? selection : [n.id]) }
                     .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }

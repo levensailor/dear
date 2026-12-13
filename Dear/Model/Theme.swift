@@ -131,6 +131,8 @@ final class AppSettings {
     var lineSpacing: Double { didSet { persist() } }
     /// Canonical Lucide icon IDs keyed by folder path (synced across macOS, iOS, and Web via `DearAppearance`).
     var folderIcons: [String: String] { didSet { persist() } }
+    /// Folders the user created, including ones that do not hold a note yet.
+    var userFolders: [String] { didSet { persist() } }
     var localIntegrationFolders: [String] = []
     var syncedIntegrationFolders: [String] = []
     var retiredIntegrationFolders: Set<String> = UserDefaults.standard.stringArray(forKey: "retiredIntegrationFolders").map(Set.init) ?? [] {
@@ -174,6 +176,8 @@ final class AppSettings {
            let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t } else { customThemes = [] }
         if let data = (migrated ? d.data(forKey: "folderIcons") : kv.data(forKey: "folderIcons") ?? d.data(forKey: "folderIcons")),
            let map = try? JSONDecoder().decode([String: String].self, from: data) { folderIcons = map } else { folderIcons = [:] }
+        if let data = (migrated ? d.data(forKey: "userFolders") : kv.data(forKey: "userFolders") ?? d.data(forKey: "userFolders")),
+           let names = try? JSONDecoder().decode([String].self, from: data) { userFolders = names } else { userFolders = [] }
         useCloudAppearance = migrated
         kv.synchronize()
         NotificationCenter.default.addObserver(forName: NSUbiquitousKeyValueStore.didChangeExternallyNotification,
@@ -185,15 +189,18 @@ final class AppSettings {
         let d = UserDefaults.standard
         let themes = try? JSONEncoder().encode(customThemes)
         let icons = try? JSONEncoder().encode(folderIcons)
+        let namedFolders = try? JSONEncoder().encode(userFolders)
         for store in useCloudAppearance ? [d as AnyObject] : [d as AnyObject, kv] {
             if let s = store as? UserDefaults {
                 s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
                 s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
                 s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
+                s.set(namedFolders, forKey: "userFolders")
             } else if let s = store as? NSUbiquitousKeyValueStore {
                 s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
                 s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
                 s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
+                s.set(namedFolders, forKey: "userFolders")
             }
         }
     }
@@ -208,10 +215,11 @@ final class AppSettings {
         if let v = kv.object(forKey: "lineSpacing") as? Double { lineSpacing = v }
         if let data = kv.data(forKey: "customThemes"), let t = try? JSONDecoder().decode([Theme].self, from: data) { customThemes = t }
         if let data = kv.data(forKey: "folderIcons"), let map = try? JSONDecoder().decode([String: String].self, from: data) { folderIcons = map }
+        if let data = kv.data(forKey: "userFolders"), let names = try? JSONDecoder().decode([String].self, from: data) { userFolders = names }
     }
 
     var editorAppearance: EditorAppearance {
-        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders)
+        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders, userFolders: userFolders)
     }
 
     func applyEditorAppearance(_ value: EditorAppearance) {
@@ -228,6 +236,7 @@ final class AppSettings {
         fontSize = value.fontSize
         lineSpacing = value.lineSpacing
         folderIcons = value.folderIcons
+        userFolders = value.userFolders
         syncedIntegrationFolders = value.integrationFolders
         applyingRemote = false
         persist()
@@ -252,6 +261,13 @@ final class AppSettings {
 
     func icon(for folder: String) -> String {
         FolderIcons.resolve(folder: folder, overrides: folderIcons)
+    }
+
+    func addUserFolder(_ name: String) {
+        guard let clean = NoteStore.folderName(name) else { return }
+        if userFolders.contains(where: { $0.caseInsensitiveCompare(clean) == .orderedSame }) { return }
+        userFolders.append(clean)
+        userFolders.sort { $0.localizedStandardCompare($1) == .orderedAscending }
     }
 
     func setFolderIcon(_ iconID: String?, for folder: String) {

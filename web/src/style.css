@@ -266,6 +266,46 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 .sidebar nav h2:first-child { margin-top: 0.15rem; }
 
+.nav-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin: 1.15rem 0.35rem 0.35rem;
+}
+
+.nav-heading h2 { margin: 0; }
+
+.nav-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 1px solid var(--dear-text);
+  background: transparent;
+  color: var(--text);
+}
+
+.nav-add .library-icon { width: 0.8rem; height: 0.8rem; }
+
+.folder-create { margin: 0 0.35rem 0.45rem; }
+
+.folder-create input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  padding: 0.4rem 0.45rem;
+  border: 1px solid var(--dear-text);
+  border-radius: 0;
+  background: var(--surface-canvas);
+  color: var(--text);
+}
+
+.shell .nav.drop-over { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
 .nav-group {
   display: flex;
   flex-direction: column;
@@ -520,6 +560,7 @@ kbd {
   font-weight: 450;
   letter-spacing: 0;
   text-transform: none;
+  cursor: grab;
   overflow-wrap: anywhere;
 }
 
@@ -2447,6 +2488,8 @@ textarea::placeholder { color: var(--subtle); }
   .sidebar nav h2 {
     margin: 0.65rem 0 0.3rem;
   }
+
+  .nav-heading { margin: 0.65rem 0 0.3rem; }
 
   .nav-group {
     flex-direction: row;

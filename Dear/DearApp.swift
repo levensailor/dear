@@ -49,8 +49,14 @@ struct DearApp: App {
                     guard phase == .active else { return }
                     await appearanceSync.refresh(settings)
                 }
+                .task(id: settings.userFolders) {
+                    guard phase == .active else { return }
+                    store.materializeFolders(settings.userFolders)
+                    await appearanceSync.refresh(settings)
+                }
                 .task {
                     store.start()
+                    store.materializeFolders(settings.userFolders)
                     integrations.start(notes: store, settings: settings)
                     if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {
                         Task {

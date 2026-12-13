@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, starterAccounts, uniquePath, withSkillIcon } from '../src/library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, starterAccounts, uniquePath, withSkillIcon } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('matches native source format actions and preserves unselected Markdown', () => {
@@ -114,6 +114,15 @@ test('keeps unified folder icon catalog in exact parity across JSON, Web, and Sw
   assert.ok(shared.icons.some(icon => icon.id === 'fa-openai'));
 });
 
+test('a typed folder name is kept, and a note drag is the only drop that counts', () => {
+  assert.equal(folderName('  Recipes  '), 'Recipes');
+  assert.equal(folderName('Work/Today'), 'Work-Today');
+  assert.equal(folderName('Skills'), undefined);
+  assert.equal(folderName('GitHub 2'), undefined);
+  assert.deepEqual(draggedNoteIDs('dear-notes:\nproject\nreading'), ['project', 'reading']);
+  assert.deepEqual(draggedNoteIDs('project'), []);
+});
+
 test('resolves and validates synced folder icons with safe fallbacks', () => {
   assert.equal(resolveFolderIconID('Crutch'), 'mic');
   assert.equal(resolveFolderIconID('GitLab'), 'git-branch');
@@ -129,6 +138,9 @@ test('resolves and validates synced folder icons with safe fallbacks', () => {
   const withoutIcons = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
   assert.deepEqual(parseAppearance(JSON.stringify(withoutIcons)).folderIcons, {});
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, folderIcons: { Bad: 'INVALID ICON!' } })));
+  assert.deepEqual(parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Recipes', 'House Projects'] })).userFolders, ['Recipes', 'House Projects']);
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Skills'] })));
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Recipes', 'recipes'] })));
 });
 
 test('a dev folder names its projects from the folder path', () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-13
+
+- Add a folder from the plus next to Folders on Mac, iPhone, and the web, then type its name. Drag a note onto a folder to move it there. An empty folder stays in the sidebar and syncs with the other devices.
+
 ## 2026-12-12
 
 - After a GitHub or GitLab token is saved, replace the token form with a short active line and buttons to update or revoke it.

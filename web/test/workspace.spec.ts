@@ -1,5 +1,20 @@
 import { expect, test, type Locator } from '@playwright/test';
 
+test('a new folder takes a typed name and a dragged note', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/?sample=1');
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  await nav.getByRole('button', { name: 'New folder' }).click();
+  await page.getByRole('textbox', { name: 'Folder name' }).fill('Travel');
+  await page.getByRole('textbox', { name: 'Folder name' }).press('Enter');
+  await expect(nav.getByRole('button', { name: 'Travel' })).toHaveAttribute('aria-pressed', 'true');
+  await nav.getByRole('button', { name: /^All notes/ }).click();
+  await page.locator('.note-row', { hasText: 'Studio' }).dragTo(nav.getByRole('button', { name: 'Travel' }));
+  await nav.getByRole('button', { name: 'Travel' }).click();
+  await expect(page.locator('.note-row', { hasText: 'Studio' })).toBeVisible();
+  await expect(page.locator('.note-row')).toHaveCount(1);
+});
+
 test('shift-click selects several notes and deletes them', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/?sample=1');

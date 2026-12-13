@@ -799,6 +799,16 @@ final class NoteStore {
         return uniquePath(folder: note.folder, base: base, excluding: note.id)
     }
 
+    /// A folder the user typed. Slashes become dashes. Integration names are refused.
+    nonisolated static func folderName(_ name: String) -> String? {
+        var s = name.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
+        let trim = CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines)
+        s = s.trimmingCharacters(in: trim)
+        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: trim) }
+        guard !s.isEmpty, s.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Crutch|_Trash)(?: \d+)?$"#, options: .regularExpression) == nil else { return nil }
+        return s
+    }
+
     private static func sanitize(_ title: String) -> String {
         var s = title.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
         s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
@@ -975,11 +985,25 @@ final class NoteStore {
     }
 
     func createFolder(_ name: String, seed: String? = nil) {
-        guard let root = rootURL else { return }
-        let clean = Self.sanitize(name)
+        guard let root = rootURL, let clean = Self.folderName(name) else { return }
         try? FileManager.default.createDirectory(at: root.appendingPathComponent(clean), withIntermediateDirectories: true)
         if let seed, !notes.contains(where: { $0.folder == clean }) { create(in: clean, body: seed) }
         reload()
+    }
+
+    /// Creates directories for folders named on another device. Existing directories stay.
+    func materializeFolders(_ names: [String]) {
+        guard let root = rootURL else { return }
+        let fm = FileManager.default
+        var created = false
+        for name in names {
+            guard let clean = Self.folderName(name) else { continue }
+            let url = root.appendingPathComponent(clean, isDirectory: true)
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { continue }
+            if (try? fm.createDirectory(at: url, withIntermediateDirectories: true)) != nil { created = true }
+        }
+        if created { reload() }
     }
 
     func addStarterFolders() {
