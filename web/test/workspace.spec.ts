@@ -588,6 +588,13 @@ test('a GitLab folder lists projects', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'GitLab', exact: true }).click();
   const row = page.locator('.gitlab-row');
   await expect(row).toContainText('Jeff Levensailor / dialops');
+  const chrome = await row.evaluate(node => {
+    const style = getComputedStyle(node);
+    return { radius: style.borderRadius, background: style.backgroundColor, border: style.borderTopWidth };
+  });
+  expect(chrome.radius).toBe('10px');
+  expect(chrome.border).toBe('1px');
+  expect(chrome.background).not.toBe('rgba(0, 0, 0, 0)');
   await expect(row).toContainText('Owner');
   await expect(row).toContainText('Telephony control');
   await expect(row).toContainText('Created');

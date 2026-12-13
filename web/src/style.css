@@ -1327,14 +1327,26 @@ article.repo-article {
 
 .repo-file-icon { width: 3.4rem; height: 3.4rem; }
 
-.gitlab-list { display: flex; flex-direction: column; }
+.gitlab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  width: 100%;
+}
 
 .gitlab-row {
   position: relative;
-  border-bottom: 1px solid color-mix(in srgb, var(--dear-text) 16%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dear-text) 22%, transparent);
+  border-radius: 10px;
+  background: var(--surface-canvas);
 }
 
-.gitlab-row[aria-current='true'] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.gitlab-row[aria-current='true'],
+.gitlab-row[aria-selected='true'] {
+  border-color: var(--accent);
+  border-width: 2px;
+  background: var(--surface-canvas);
+}
 
 .shell .gitlab-main {
   display: grid;
@@ -1343,6 +1355,7 @@ article.repo-article {
   width: 100%;
   padding: 0.75rem 2rem 0.75rem 0.75rem;
   border: 0;
+  border-radius: 10px;
   background: transparent;
   text-align: left;
   text-transform: none;

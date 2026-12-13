@@ -1160,7 +1160,7 @@ struct NoteListView: View {
 
     private func gitlabRows(_ items: [Note]) -> some View {
         ScrollView {
-            LazyVStack(spacing: 0) {
+            LazyVStack(spacing: 10) {
                 ForEach(items) { n in
                     let card = gitlabFields(n)
                     GitLabProjectRow(namespace: card.namespace, name: card.name, detail: card.detail, visibility: card.visibility, role: card.role, pipeline: card.pipeline, stars: card.stars, forks: card.forks, mergeRequests: card.mergeRequests, issues: card.issues, created: card.created, selected: selection.contains(n.id), open: { choose(n.id, in: items) }) {
@@ -1180,6 +1180,7 @@ struct NoteListView: View {
                     .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                 }
             }
+            .padding(12)
         }
         .onDeleteCommand { discard(selection) }
         .background(theme.backgroundColor)

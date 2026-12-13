@@ -541,9 +541,10 @@ struct GitLabProjectRow<MenuContent: View>: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? theme.accentColor.opacity(0.1) : Color.clear)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.secondaryColor.opacity(0.2)).frame(height: 1) }
-        .contentShape(Rectangle())
+        .background(theme.backgroundColor)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? theme.accentColor : theme.secondaryColor.opacity(0.35), lineWidth: selected ? 2 : 1))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
         .onTapGesture(perform: open)
     }
 
