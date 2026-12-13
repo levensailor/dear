@@ -261,18 +261,32 @@ struct ContentView: View {
         }
         // Dismissal goes through the buttons only, so closing the alert can't race the choice.
         .alert(deleteTitle, isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
-            Button("Delete Songs", role: .destructive) { integrations.confirmPendingDeletes(true) }
-            Button("Keep Songs", role: .cancel) { integrations.confirmPendingDeletes(false) }
+            Button(deleteConfirm, role: .destructive) { integrations.confirmPendingDeletes(true) }
+            Button(deleteCancel, role: .cancel) { integrations.confirmPendingDeletes(false) }
         } message: {
             let names = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
-            Text("These notes were moved to the Trash: \(names). Delete the songs from Lyrics too? Keeping them brings their notes back on the next sync.")
+            Text(deleteMessage(names))
         }
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
     }
 
-    private var deleteTitle: String { "Delete \(integrations.pendingDeletes?.items.count ?? 0) songs from Lyrics?" }
+    private var pendingBookmarkDeletes: Bool {
+        guard let id = integrations.pendingDeletes?.integration, let kind = integrations.config(id)?.kind else { return false }
+        return kind == .bookmarks
+    }
+    private var deleteTitle: String {
+        let count = integrations.pendingDeletes?.items.count ?? 0
+        return pendingBookmarkDeletes ? "Delete \(count) bookmarks from Chrome?" : "Delete \(count) songs from Lyrics?"
+    }
+    private var deleteConfirm: String { pendingBookmarkDeletes ? "Delete Bookmarks" : "Delete Songs" }
+    private var deleteCancel: String { pendingBookmarkDeletes ? "Keep Bookmarks" : "Keep Songs" }
+    private func deleteMessage(_ names: String) -> String {
+        pendingBookmarkDeletes
+            ? "These notes were moved to the Trash: \(names). Delete the bookmarks from Chrome too? Keeping them brings their notes back on the next sync."
+            : "These notes were moved to the Trash: \(names). Delete the songs from Lyrics too? Keeping them brings their notes back on the next sync."
+    }
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
 
@@ -1010,6 +1024,7 @@ struct TypingCaret: View {
 }
 
 func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
+    let notes = notes.filter { !BookmarkSync.isMarker($0) }
     switch item {
     case .all: return notes.filter { note in !note.isTrashed && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
     case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }

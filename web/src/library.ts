@@ -28,7 +28,7 @@ export function catalogNote(id: string, path: string, modified: number, pinned: 
 
 export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
-const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Crutch|_Trash)(?: \d+)?$/;
+const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|Crutch|_Trash)(?: \d+)?$/;
 
 /** A folder name the user typed. Slashes become dashes. Integration names are refused. */
 export function folderName(raw: string): string | undefined {
@@ -406,6 +406,7 @@ export function skillName(body: string): string | undefined {
 }
 
 export function matchesNote(note: Note, filter: string, query: string): boolean {
+  if (note.path.split('/').pop()?.toLowerCase() === '_folder.md') return false;
   if (isTrashed(note) !== (filter === 'trash')) return false;
   if (filter === 'pinned' && !note.pinned) return false;
   if (filter === 'tasks' && !/^\s*[-+*]\s+\[ \]/m.test(note.body)) return false;

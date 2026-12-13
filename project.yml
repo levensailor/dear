@@ -25,6 +25,12 @@ targets:
       - path: shared/welcome.md
         type: file
         buildPhase: resources
+      - path: chrome/dear-bookmarks
+        type: folder
+        buildPhase: resources
+      - path: chrome/dear-bookmarks-host.pl
+        type: file
+        buildPhase: resources
     dependencies:
       # Auto update. scripts/fetch-sparkle.sh downloads it (run it once before building).
       - framework: Vendor/Sparkle/Sparkle.framework

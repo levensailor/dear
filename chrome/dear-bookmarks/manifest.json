@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Dear Bookmarks",
+  "version": "0.1.0",
+  "description": "Syncs Chrome bookmarks with Dear. Dear is the only app that asks for a change.",
+  "permissions": ["bookmarks", "nativeMessaging"],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqPiKwYgZgbQyGuNbWnOf2Kv2dLoWVrHQswE5VTxGhoiw4CXpTc3WU6HugiWnpEAPk+tW9+CMDakDB4VtXciqtes5NZtAQv4QhlMrdSqToDHMm7exffOzL3NQb05u/r/75ceCk3oHXbPjBELA+PmIzjErTIg8dZTefPOvi70k+hyW+wI4FvAqpczRuixdguYNkIpz+cqFJYEINbbdaAT47DxPSBaUtS2UQgMtgBsMFxMg/lrdtguEsAXrnNa2F4C60we176dw4zrta9fl3pISPNIX9MScOFoEIFWtp7OYvdugegsu2dtjFASqP4Eiz6XnV56+3Q+kV3krxut055rvAQIDAQAB"
+}

@@ -1,0 +1,214 @@
+import Foundation
+import Darwin
+
+/// Listens for the Chrome extension's native-messaging host and installs that host on the Mac.
+final class BookmarksBridge: @unchecked Sendable {
+    static let shared = BookmarksBridge()
+    static let extensionID = "aokndmcookanboiiklabmamfancgakoh"
+    static let hostName = "com.levensailor.dear.bookmarks"
+
+    private let lock = NSLock()
+    private var listenFD: Int32 = -1
+    private var clientFD: Int32 = -1
+    private var starting = false
+    private var waiter: ((Result<[String: Any], Error>) -> Void)?
+    private var waiterID = 0
+    private var onChanged: (@MainActor () -> Void)?
+
+    private init() {}
+
+    static var realHome: String {
+        if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir { return String(cString: dir) }
+        return NSHomeDirectory()
+    }
+
+    static var socketPath: String { realHome + "/Library/Application Support/Dear/bookmarks.sock" }
+
+    var connected: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return clientFD >= 0
+    }
+
+    func start() {
+        lock.lock()
+        if listenFD >= 0 || starting { lock.unlock(); return }
+        starting = true
+        lock.unlock()
+        Thread.detachNewThread { [weak self] in self?.serve() }
+    }
+
+    func setHandler(_ handler: @escaping @MainActor () -> Void) {
+        lock.lock()
+        onChanged = handler
+        lock.unlock()
+    }
+
+    func roundTrip(_ object: [String: Any]) async throws -> [String: Any] {
+        let body = try JSONSerialization.data(withJSONObject: object)
+        var line = body
+        line.append(10)
+        return try await withCheckedThrowingContinuation { continuation in
+            lock.lock()
+            guard clientFD >= 0 else {
+                lock.unlock()
+                continuation.resume(throwing: IntegrationError("Install the Dear Bookmarks extension and open Chrome."))
+                return
+            }
+            waiterID += 1
+            let id = waiterID
+            let fd = clientFD
+            waiter = { continuation.resume(with: $0) }
+            lock.unlock()
+            let wrote = line.withUnsafeBytes { raw in write(fd, raw.baseAddress, line.count) }
+            guard wrote == line.count else {
+                finish(id, .failure(IntegrationError("The Chrome extension disconnected.")))
+                return
+            }
+            DispatchQueue.global().asyncAfter(deadline: .now() + 8) { [weak self] in
+                self?.finish(id, .failure(IntegrationError("Chrome did not answer.")))
+            }
+        }
+    }
+
+    private func serve() {
+        do {
+            let fd = try bindSocket()
+            lock.lock()
+            listenFD = fd
+            lock.unlock()
+            while true {
+                let client = accept(fd, nil, nil)
+                if client < 0 { break }
+                take(client)
+            }
+        } catch {
+            lock.lock()
+            listenFD = -1
+            lock.unlock()
+        }
+    }
+
+    private func bindSocket() throws -> Int32 {
+        let path = Self.socketPath
+        try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw IntegrationError("Could not open the bookmark connection.") }
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8CString)
+        guard bytes.count <= MemoryLayout.size(ofValue: addr.sun_path) else {
+            close(fd)
+            throw IntegrationError("The bookmark connection path is too long.")
+        }
+        withUnsafeMutablePointer(to: &addr.sun_path.0) { dest in
+            bytes.withUnsafeBufferPointer { src in
+                guard let source = src.baseAddress else { return }
+                _ = memcpy(UnsafeMutableRawPointer(dest), source, bytes.count)
+            }
+        }
+        unlink(path)
+        let size = socklen_t(MemoryLayout<sockaddr_un>.size)
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, size) }
+        }
+        guard bound == 0 else {
+            close(fd)
+            throw IntegrationError("Could not listen for the Chrome extension. \(String(cString: strerror(errno)))")
+        }
+        chmod(path, 0o600)
+        guard listen(fd, 1) == 0 else {
+            close(fd)
+            throw IntegrationError("Could not listen for the Chrome extension.")
+        }
+        return fd
+    }
+
+    private func take(_ client: Int32) {
+        lock.lock()
+        if clientFD >= 0 { close(clientFD) }
+        clientFD = client
+        lock.unlock()
+        Thread.detachNewThread { [weak self] in self?.readLoop(client) }
+    }
+
+    private func readLoop(_ client: Int32) {
+        var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 8192)
+        while true {
+            let count = chunk.withUnsafeMutableBytes { read(client, $0.baseAddress, $0.count) }
+            if count <= 0 { break }
+            buffer.append(contentsOf: chunk[0..<count])
+            while let newline = buffer.firstIndex(of: 10) {
+                let line = Data(buffer.prefix(upTo: newline))
+                buffer.removeSubrange(...newline)
+                deliver(line)
+            }
+        }
+        lock.lock()
+        if clientFD == client { clientFD = -1 }
+        lock.unlock()
+        close(client)
+        finish(waiterID, .failure(IntegrationError("The Chrome extension disconnected.")))
+    }
+
+    private func deliver(_ line: Data) {
+        guard !line.isEmpty, let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
+        let type = object["type"] as? String ?? ""
+        if type == "changed" || type == "hello" {
+            let handler = onChanged
+            DispatchQueue.main.async { handler?() }
+            return
+        }
+        finish(waiterID, .success(object))
+    }
+
+    private func finish(_ id: Int, _ result: Result<[String: Any], Error>) {
+        lock.lock()
+        guard id == waiterID, let waiter else { lock.unlock(); return }
+        waiterID += 1
+        self.waiter = nil
+        lock.unlock()
+        waiter(result)
+    }
+}
+
+enum BookmarksInstall {
+    /// Copies the extension and registers the native host. Returns the folder Chrome should load.
+    static func install() throws -> String {
+        let home = BookmarksBridge.realHome
+        let support = URL(fileURLWithPath: home + "/Library/Application Support/Dear", isDirectory: true)
+        let extensionDir = support.appendingPathComponent("ChromeExtension", isDirectory: true)
+        let hostDest = support.appendingPathComponent("dear-bookmarks-host.pl")
+        guard let script = Bundle.main.url(forResource: "dear-bookmarks-host", withExtension: "pl"),
+              let bundled = Bundle.main.url(forResource: "dear-bookmarks", withExtension: nil) else {
+            throw IntegrationError("The bookmark extension is not in this build of Dear.")
+        }
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: support, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: extensionDir.path) { try fm.removeItem(at: extensionDir) }
+            try fm.copyItem(at: bundled, to: extensionDir)
+            if fm.fileExists(atPath: hostDest.path) { try fm.removeItem(at: hostDest) }
+            try fm.copyItem(at: script, to: hostDest)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hostDest.path)
+            let manifest: [String: Any] = [
+                "name": BookmarksBridge.hostName,
+                "description": "Dear Chrome bookmarks",
+                "path": hostDest.path,
+                "type": "stdio",
+                "allowed_origins": ["chrome-extension://\(BookmarksBridge.extensionID)/"],
+            ]
+            let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted])
+            let hosts = URL(fileURLWithPath: home + "/Library/Application Support/Google/Chrome/NativeMessagingHosts", isDirectory: true)
+            try fm.createDirectory(at: hosts, withIntermediateDirectories: true)
+            try data.write(to: hosts.appendingPathComponent("\(BookmarksBridge.hostName).json"), options: .atomic)
+        } catch let error as IntegrationError {
+            throw error
+        } catch {
+            throw IntegrationError("Dear could not install the Chrome connection. \(error.localizedDescription)")
+        }
+        BookmarksBridge.shared.start()
+        return (extensionDir.path as NSString).abbreviatingWithTildeInPath
+    }
+}

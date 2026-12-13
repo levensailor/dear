@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch, skills, accounts
+    case github, gitlab, dev, crutch, skills, accounts, bookmarks
 
     var id: String { rawValue }
     var title: String {
@@ -18,6 +18,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .crutch: "Lyrics"
         case .skills: "Skills"
         case .accounts: "Accounts"
+        case .bookmarks: "Bookmarks"
         }
     }
     /// Canonical Lucide icon ID (shared with `shared/folder-icons.json` and Dear Web).
@@ -29,6 +30,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .crutch: "mic"
         case .skills: "file-text"
         case .accounts: "briefcase"
+        case .bookmarks: "bookmark"
         }
     }
     var summary: String {
@@ -39,6 +41,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .crutch: "Song lyrics, synced both ways with the Crutch site."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, and last month’s amount."
+        case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
         }
     }
     var defaultFolder: String {
@@ -49,6 +52,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .crutch: "Crutch"
         case .skills: "Skills"
         case .accounts: "Accounts"
+        case .bookmarks: "Bookmarks"
         }
     }
     var launchHelp: String {
@@ -59,6 +63,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .crutch: "Open lyrics"
         case .skills: "Open Skills Folder"
         case .accounts: "Open sign-in page"
+        case .bookmarks: "Open bookmark"
         }
     }
     var isAvailable: Bool {
@@ -68,7 +73,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .crutch && self != .skills && self != .accounts }
+    var allowsMultiple: Bool { self != .crutch && self != .skills && self != .accounts && self != .bookmarks }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -276,6 +281,9 @@ final class IntegrationStore {
         for c in configs where c.kind.usesToken { _ = Keychain.get(c.id.uuidString) }
         notes.onTrash = { [weak self] id in self?.noteTrashed(id) }
         notes.onRestore = { [weak self] id in self?.noteRestored(id) }
+        #if os(macOS)
+        if configs.contains(where: { $0.kind == .bookmarks }) { watchBookmarks() }
+        #endif
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
@@ -286,7 +294,28 @@ final class IntegrationStore {
         }
     }
 
-    /// Crutch every minute (it's two-way), Dev every 5 minutes, repositories every 30.
+    #if os(macOS)
+    @ObservationIgnored private var bookmarkWatch: Task<Void, Never>?
+
+    private func watchBookmarks() {
+        BookmarksBridge.shared.start()
+        BookmarksBridge.shared.setHandler { [weak self] in self?.bookmarksChanged() }
+    }
+
+    private func bookmarksChanged() {
+        bookmarkWatch?.cancel()
+        bookmarkWatch = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            for c in self.configs where c.kind == .bookmarks {
+                self.lastRun[c.id] = nil
+                self.sync(c.id)
+            }
+        }
+    }
+    #endif
+
+    /// Crutch every minute (it's two-way), Dev every 5 minutes, repositories every 30, bookmarks every minute.
     private func tick() {
         for c in configs {
             if c.kind == .accounts { continue }
@@ -296,6 +325,7 @@ final class IntegrationStore {
             case .github, .gitlab: 30 * 60
             case .skills: 15
             case .accounts: 24 * 60 * 60
+            case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
             sync(c.id)
@@ -324,6 +354,10 @@ final class IntegrationStore {
     var ownedFolders: Set<String> { Set(configs.map(\.folder).filter { !$0.isEmpty }) }
 
     func launchKind(for noteID: UUID) -> IntegrationKind? {
+        if let note = notes?.note(noteID), BookmarkSync.owns(note), !BookmarkSync.isMarker(note),
+           BookmarkSync.launchURL(body: notes?.currentBody(noteID) ?? "") != nil {
+            return .bookmarks
+        }
         guard let l = links[noteID], let c = config(l.integration) else { return nil }
         #if os(iOS)
         if c.kind == .dev { return nil }
@@ -356,6 +390,9 @@ final class IntegrationStore {
         publishFolders()
         save()
         if config.kind == .accounts { seedAccounts(config) } else { sync(config.id) }
+        #if os(macOS)
+        if config.kind == .bookmarks { watchBookmarks() }
+        #endif
     }
 
     /// The first time Accounts is added to an empty folder, start with the five common bills.
@@ -429,13 +466,27 @@ final class IntegrationStore {
             #endif
             return
         }
+        if c.kind == .bookmarks {
+            sync(c.id)
+            return
+        }
         guard c.kind.isRepoHost else { return }
         update(c.id) { $0.selected.remove(l.externalID) }
     }
 
     /// Restoring a removed repository's note chooses the repository again and puts the note back in its folder.
     private func noteRestored(_ id: UUID) {
-        guard !quiet, let l = links[id], let c = config(l.integration), c.kind.isRepoHost else { return }
+        guard !quiet, let l = links[id], let c = config(l.integration) else { return }
+        if c.kind == .bookmarks {
+            let relative = l.detail ?? ""
+            let dest = relative.isEmpty ? c.folder : "\(c.folder)/\(relative)"
+            quiet = true
+            notes?.moveNote(id, toFolder: dest)
+            quiet = false
+            sync(c.id)
+            return
+        }
+        guard c.kind.isRepoHost else { return }
         update(c.id) { $0.selected.insert(l.externalID) }
         var link = l
         link.hidden = nil
@@ -471,6 +522,12 @@ final class IntegrationStore {
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 case .accounts:
                     break
+                case .bookmarks:
+                    #if os(macOS)
+                    try await BookmarkSync.run(config: c, notes: notes, integrations: self)
+                    #else
+                    break
+                    #endif
                 }
                 update(id) { $0.lastSync = Date(); $0.lastError = nil }
                 askedSkillsAccess.remove(id)
@@ -563,6 +620,10 @@ final class IntegrationStore {
         guard let p = pendingDeletes, let c = config(p.integration) else { pendingDeletes = nil; return }
         pendingDeletes = nil
         Task { @MainActor in
+            if c.kind == .bookmarks {
+                await BookmarkSync.confirmDeletes(p.items, delete: delete, integrations: self)
+                return
+            }
             if delete {
                 for item in p.items { try? await CrutchAPI(host: c.host).delete(item.songID) }
             }
@@ -574,6 +635,11 @@ final class IntegrationStore {
     // MARK: Launch
 
     func launch(_ noteID: UUID) {
+        if let note = notes?.note(noteID), BookmarkSync.owns(note), !BookmarkSync.isMarker(note),
+           let url = BookmarkSync.launchURL(body: notes?.currentBody(noteID) ?? "") {
+            openExternal(url)
+            return
+        }
         guard let l = links[noteID], let c = config(l.integration) else { return }
         if c.kind == .skills {
             #if os(macOS)
@@ -593,6 +659,10 @@ final class IntegrationStore {
             return
         }
         guard let url = URL(string: l.target) else { return }
+        openExternal(url)
+    }
+
+    private func openExternal(_ url: URL) {
         #if os(macOS)
         NSWorkspace.shared.open(url)
         #else

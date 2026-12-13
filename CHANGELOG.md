@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- Add a Bookmarks integration. Chrome bookmarks become notes in the same folders. Adds, edits, and deletes on the Mac or iPhone are applied by a Chrome extension when the Mac app and Chrome are both open. The website shows the notes.
 - Keep the last 40 copies in a Clipboard view of tiles, on this device only. iPhone and the web ask before reading a copy made in another app. The Mac does not need that prompt.
 - Encrypt the local Dear library on disk with Apple file protection. Notes stay ordinary markdown while the Mac or iPhone is unlocked. Skills and iCloud are unchanged.
 - Show skill tiles at half the previous height, with the icon and name scaled to fit.

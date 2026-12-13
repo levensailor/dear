@@ -210,6 +210,11 @@ private struct IntegrationSetup: View {
                 Label("Dear adds Power, Water, Mortgage/Rent, Gym, and Internet when the folder is empty. A plus tile adds another bill.", systemImage: "rectangle.grid.2x2")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .bookmarks:
+            Section {
+                Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -255,6 +260,16 @@ private struct IntegrationSetup: View {
         case .accounts:
             Label("No sign-in is required. Bill amounts are the ones you enter.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
+        case .bookmarks:
+            #if os(macOS)
+            verifyRow("Connect", enabled: true) {
+                let path = try BookmarksInstall.install()
+                return "Host installed. In Chrome, turn on Developer mode and load \(path)"
+            }
+            #else
+            Label("The Mac app applies bookmark changes when Chrome is open.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+            #endif
         case .dev:
             HStack {
                 Text(folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen").foregroundStyle(folder == nil ? .secondary : .primary)
@@ -334,7 +349,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts:
+        case .accounts, .bookmarks:
             break
         }
         integrations.add(c, token: kind.usesToken ? token : nil, items: items)

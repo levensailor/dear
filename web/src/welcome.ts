@@ -49,7 +49,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'lyrics' | 'skills' | 'accounts'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'lyrics' | 'skills' | 'accounts' | 'bookmarks'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -59,6 +59,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'lyrics', label: 'Lyrics', icon: 'mic' },
   { id: 'skills', label: 'Skills', icon: 'file-text' },
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
+  { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
 ];
 
 export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, string> = {
@@ -68,4 +69,5 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   lyrics: 'Songs from the Crutch lyrics site, shown here as Lyrics. The Mac and iPhone apps sync the title and the lyrics both ways about once a minute. This page shows the notes.',
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
+  bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',
 };
