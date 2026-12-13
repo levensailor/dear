@@ -521,7 +521,12 @@ test('a GitHub folder sends the token saved in this browser', async ({ page }) =
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'GitHub', exact: true }).click();
   await page.getByLabel('GitHub token').fill('ghp_test_token');
   await page.getByRole('button', { name: 'Save token' }).click();
-  await expect(page.getByText('Signed in as octocat')).toBeVisible();
+  await expect(page.getByText('GitHub token active · octocat')).toBeVisible();
+  await expect(page.getByLabel('GitHub token')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Update' }).click();
+  await page.getByLabel('GitHub token').fill('ghp_replacement');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('GitHub token active · octocat')).toBeVisible();
   await page.locator('.repo-card-main').click();
   await expect(page.getByRole('heading', { name: 'ciscoaxl' })).toBeVisible();
   await expect(page.getByText('Hello from the token.')).toBeVisible();

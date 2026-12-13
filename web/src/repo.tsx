@@ -495,6 +495,8 @@ export function HostTokenForm({ kind, origin = 'https://gitlab.com' }: { kind: '
   const label = kind === 'github' ? 'GitHub token' : 'GitLab token';
   const [draft, setDraft] = useState('');
   const [saved, setSaved] = useState(() => hasHostToken(kind, host));
+  const [editing, setEditing] = useState(false);
+  const [account, setAccount] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => subscribeHostTokens(() => setSaved(hasHostToken(kind, host))), [kind, host]);
@@ -514,7 +516,9 @@ export function HostTokenForm({ kind, origin = 'https://gitlab.com' }: { kind: '
       metaCache.clear();
       setDraft('');
       setSaved(true);
-      setMessage(`Signed in as ${name}. The token stays in this browser.`);
+      setAccount(name);
+      setEditing(false);
+      setMessage('');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'The token was rejected.');
     } finally {
@@ -522,15 +526,38 @@ export function HostTokenForm({ kind, origin = 'https://gitlab.com' }: { kind: '
     }
   }
 
-  return <form className="host-token" onSubmit={event => void onSubmit(event)}>
-    <label>
-      <span>{label}{kind === 'gitlab' && host !== 'https://gitlab.com' ? ` · ${host.replace(/^https:\/\//, '')}` : ''}</span>
-      <input type="password" aria-label={kind === 'gitlab' && host !== 'https://gitlab.com' ? `${label} for ${host}` : label} autoComplete="off" spellCheck={false} value={draft} placeholder={saved ? 'Saved in this browser' : 'Personal access token'} onChange={event => setDraft(event.target.value)} />
-    </label>
+  function revoke() {
+    saveHostToken(kind, '', host);
+    metaCache.clear();
+    setDraft('');
+    setAccount('');
+    setEditing(false);
+    setMessage('');
+  }
+
+  const fieldLabel = kind === 'gitlab' && host !== 'https://gitlab.com' ? `${label} for ${host}` : label;
+  const hostNote = kind === 'gitlab' && host !== 'https://gitlab.com' ? ` · ${host.replace(/^https:\/\//, '')}` : '';
+  if (saved && !editing) {
+    return <div className="host-token host-token-active">
+      <p className="host-token-live">{label} active{account ? ` · ${account}` : ''}{hostNote}</p>
+      <span className="host-token-actions">
+        <button type="button" onClick={() => { setEditing(true); setMessage(''); }}>Update</button>
+        <button type="button" onClick={revoke}>Revoke</button>
+      </span>
+    </div>;
+  }
+
+  return <form className={saved ? 'host-token host-token-edit' : 'host-token'} onSubmit={event => void onSubmit(event)}>
+    {!saved && <label>
+      <span>{label}{hostNote}</span>
+      <input type="password" aria-label={fieldLabel} autoComplete="off" spellCheck={false} value={draft} placeholder="Personal access token" onChange={event => setDraft(event.target.value)} />
+    </label>}
+    {saved && <input type="password" aria-label={fieldLabel} autoComplete="off" spellCheck={false} value={draft} placeholder="New personal access token" onChange={event => setDraft(event.target.value)} />}
     <span className="host-token-actions">
       <button type="submit" disabled={busy || !draft.trim()}>{busy ? 'Checking…' : 'Save token'}</button>
-      {saved && <button type="button" onClick={() => { saveHostToken(kind, '', host); metaCache.clear(); setMessage('Removed from this browser.'); }}>Remove</button>}
-      <a href={createURL} target="_blank" rel="noreferrer">{kind === 'github' ? 'Create on GitHub' : 'Create on GitLab'}</a>
+      {saved
+        ? <button type="button" onClick={() => { setEditing(false); setDraft(''); setMessage(''); }}>Cancel</button>
+        : <a href={createURL} target="_blank" rel="noreferrer">{kind === 'github' ? 'Create on GitHub' : 'Create on GitLab'}</a>}
     </span>
     {message && <p className="host-token-status">{message}</p>}
   </form>;

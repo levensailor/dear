@@ -2,6 +2,7 @@
 
 ## 2026-12-12
 
+- After a GitHub or GitLab token is saved, replace the token form with a short active line and buttons to update or revoke it.
 - Sync last month’s bills from a Vercel bridge. ChatGPT stores each amount, and Mac, iPhone, and the web copy it onto the Accounts tile the next time Dear is opened.
 - Open a library with no note selected on a home page that can create a note, add an integration, or open the docs, with a bubble for a note and each integration.
 - Replace the stock Welcome to Dear note with a guide for the device you are using, and a switcher for macOS, iOS, and the web. New libraries already include that note.
