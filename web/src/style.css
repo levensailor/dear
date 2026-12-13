@@ -283,7 +283,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   width: 1.35rem;
   height: 1.35rem;
   padding: 0;
-  border: 1px solid var(--dear-text);
+  border: 0;
   background: transparent;
   color: var(--text);
 }
