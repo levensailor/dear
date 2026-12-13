@@ -11,7 +11,6 @@
 	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key><array><string>.agents/skills/</string></array>
 	<key>com.apple.application-identifier</key><string>__TEAMID__.com.levensailor.dear</string>
 	<key>com.apple.developer.team-identifier</key><string>__TEAMID__</string>
-	<key>com.apple.developer.default-data-protection</key><string>NSFileProtectionCompleteUntilFirstUserAuthentication</string>
 	<key>com.apple.developer.icloud-container-identifiers</key><array><string>iCloud.com.levensailor.dear</string></array>
 	<key>com.apple.developer.icloud-container-environment</key><string>Production</string>
 	<key>com.apple.developer.icloud-services</key><array><string>CloudKit</string></array>
