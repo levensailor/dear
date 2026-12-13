@@ -123,25 +123,19 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       const excerpt = note.partial ? '' : noteExcerpt(note.body);
       const modified = formatModified(note.modified);
       const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
-      return <div className="note-row" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined}>
-        <button className="note-open" type="button" onClick={event => onOpen(note.id, event)}>
-          <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
-          {excerpt && <span className="note-excerpt">{excerpt}</span>}
-          {(note.pinned || modified || folderName) && <small className="note-meta">
-            {note.pinned && <LibraryIcon name="pinned" />}
-            {modified && <span className="num">{modified}</span>}
-            {folderName && <span className="note-folder">· {folderName}</span>}
-          </small>}
-        </button>
-        <button className="note-drag" type="button" draggable aria-label={`Drag ${note.title} to a folder`} aria-roledescription="draggable" aria-grabbed="false" onClick={event => event.preventDefault()} onDragStart={event => {
-          event.currentTarget.setAttribute('aria-grabbed', 'true');
-          const ids = picked.includes(note.id) ? [...picked] : [note.id];
-          event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
-          event.dataTransfer.effectAllowed = 'move';
-        }} onDragEnd={event => event.currentTarget.setAttribute('aria-grabbed', 'false')}>
-          <span aria-hidden="true">⋮⋮</span>
-        </button>
-      </div>;
+      return <button className="note-row" type="button" key={note.id} draggable aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)} onDragStart={event => {
+        const ids = picked.includes(note.id) ? [...picked] : [note.id];
+        event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
+        event.dataTransfer.effectAllowed = 'move';
+      }}>
+        <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
+        {excerpt && <span className="note-excerpt">{excerpt}</span>}
+        {(note.pinned || modified || folderName) && <small className="note-meta">
+          {note.pinned && <LibraryIcon name="pinned" />}
+          {modified && <span className="num">{modified}</span>}
+          {folderName && <span className="note-folder">· {folderName}</span>}
+        </small>}
+      </button>;
     })}
     <div style={{ height: Math.max(0, notes.length - shown.end) * ROW_ESTIMATE }} />
   </div>;

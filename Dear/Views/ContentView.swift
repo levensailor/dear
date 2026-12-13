@@ -8,16 +8,11 @@ import QuickLook
 import UIKit
 #endif
 
-/// The rows currently selected, read when a drag starts. The list rows do not observe it, so a click does not rebuild them.
-private final class DragSelectionBox {
-    var ids: Set<UUID> = []
-}
-
 enum NoteDrag {
     static let marker = "dear-notes:"
 
-    static func text(_ ids: Set<UUID>) -> String {
-        ([marker] + ids.map(\.uuidString)).joined(separator: "\n")
+    static func payload(_ ids: Set<UUID>) -> NSItemProvider {
+        NSItemProvider(object: ([marker] + ids.map(\.uuidString)).joined(separator: "\n") as NSString)
     }
 
     static func ids(in raw: String) -> [UUID] {
@@ -40,127 +35,6 @@ private struct FolderDropTarget<Content: View>: View {
             .onDrop(of: [.plainText, .utf8PlainText], isTargeted: $targeted, perform: accept)
     }
 }
-
-/// Drag starts from the grip, after the pointer moves. A click on the note itself is not a drag.
-private struct NoteDragHandle: View {
-    var text: () -> String
-
-    var body: some View {
-        NoteDragHandleRep(text: text)
-            .frame(width: 44, height: 44)
-            .contentShape(Rectangle())
-            .accessibilityLabel("Drag to a folder")
-            .help("Drag onto a folder")
-    }
-}
-
-#if os(macOS)
-private struct NoteDragHandleRep: NSViewRepresentable {
-    var text: () -> String
-
-    func makeNSView(context: Context) -> NoteDragGrip {
-        let view = NoteDragGrip()
-        view.text = text
-        return view
-    }
-
-    func updateNSView(_ view: NoteDragGrip, context: Context) {
-        view.text = text
-    }
-}
-
-private final class NoteDragGrip: NSView, NSDraggingSource {
-    var text: () -> String = { "" }
-    private var origin: NSPoint?
-    private var sessionStarted = false
-
-    override init(frame frameRect: NSRect) {
-        super.init(frame: frameRect)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel("Drag to a folder")
-        let image = NSImageView()
-        image.image = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil)
-        image.contentTintColor = .secondaryLabelColor
-        image.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(image)
-        NSLayoutConstraint.activate([
-            image.centerXAnchor.constraint(equalTo: centerXAnchor),
-            image.centerYAnchor.constraint(equalTo: centerYAnchor),
-            image.widthAnchor.constraint(equalToConstant: 16),
-            image.heightAnchor.constraint(equalToConstant: 12),
-        ])
-    }
-
-    required init?(coder: NSCoder) { return nil }
-
-    override func mouseDown(with event: NSEvent) {
-        origin = event.locationInWindow
-        sessionStarted = false
-    }
-
-    override func mouseUp(with event: NSEvent) {
-        origin = nil
-        sessionStarted = false
-    }
-
-    override func mouseDragged(with event: NSEvent) {
-        guard let origin, !sessionStarted else { return }
-        let point = event.locationInWindow
-        guard hypot(point.x - origin.x, point.y - origin.y) >= 8 else { return }
-        sessionStarted = true
-        let item = NSDraggingItem(pasteboardWriter: text() as NSString)
-        let symbol = NSImage(systemSymbolName: "line.3.horizontal", accessibilityDescription: nil) ?? NSImage()
-        item.setDraggingFrame(NSRect(origin: .zero, size: CGSize(width: 28, height: 28)), contents: symbol)
-        beginDraggingSession(with: [item], event: event, source: self)
-    }
-
-    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
-        .move
-    }
-}
-#else
-private struct NoteDragHandleRep: UIViewRepresentable {
-    var text: () -> String
-
-    func makeUIView(context: Context) -> NoteDragGrip {
-        let view = NoteDragGrip()
-        view.text = text
-        return view
-    }
-
-    func updateUIView(_ view: NoteDragGrip, context: Context) {
-        view.text = text
-    }
-}
-
-private final class NoteDragGrip: UIView, UIDragInteractionDelegate {
-    var text: () -> String = { "" }
-
-    override init(frame: CGRect) {
-        super.init(frame: frame)
-        isAccessibilityElement = true
-        accessibilityLabel = "Drag to a folder"
-        let image = UIImageView(image: UIImage(systemName: "line.3.horizontal"))
-        image.tintColor = .secondaryLabel
-        image.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(image)
-        NSLayoutConstraint.activate([
-            image.centerXAnchor.constraint(equalTo: centerXAnchor),
-            image.centerYAnchor.constraint(equalTo: centerYAnchor),
-            image.widthAnchor.constraint(equalToConstant: 16),
-            image.heightAnchor.constraint(equalToConstant: 12),
-        ])
-        addInteraction(UIDragInteraction(delegate: self))
-    }
-
-    required init?(coder: NSCoder) { return nil }
-
-    func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: UIDragSession) -> [UIDragItem] {
-        [UIDragItem(itemProvider: NSItemProvider(object: text() as NSString))]
-    }
-}
-#endif
 
 enum SidebarItem: Hashable {
     case all, pinned, untagged, todo, trash
@@ -1058,7 +932,6 @@ struct NoteListView: View {
     #if os(iOS)
     @State private var choosing = false
     #endif
-    @State private var dragSelection = DragSelectionBox()
     let newNote: () -> Void
 
     private var skills: Bool {
@@ -1169,12 +1042,6 @@ struct NoteListView: View {
         }
         #endif
         .overlay { if items.isEmpty { Text(search.isEmpty ? "No \(nouns)" : "No results").foregroundStyle(theme.secondaryColor) } }
-        .onChange(of: selection, initial: true) { _, ids in dragSelection.ids = ids }
-    }
-
-    private func dragText(_ id: UUID) -> String {
-        let chosen = dragSelection.ids
-        return NoteDrag.text(chosen.contains(id) ? chosen : [id])
     }
 
     #if os(macOS)
@@ -1239,14 +1106,10 @@ struct NoteListView: View {
     private func noteRows(_ items: [Note]) -> some View {
         List(selection: $selection) {
             ForEach(items) { n in
-                HStack(spacing: 0) {
-                    NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    NoteDragHandle { dragText(n.id) }
-                }
-                .tag(n.id)
-                .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
-                .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
+                NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
+                    .onDrag { NoteDrag.payload(selection.contains(n.id) ? selection : [n.id]) }
+                    .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
+                    .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }
         }
         .onDeleteCommand { discard(selection) }
