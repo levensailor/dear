@@ -189,69 +189,12 @@ function quoteField(value: string): string {
   return `"${clean}"`;
 }
 
-/** Writes one front-matter field, adding a fence when the note has none. `key` must be a fixed name. */
-export function withFrontField(body: string, key: string, value: string): string {
-  const line = `${key}: ${value}`;
-  const fence = /^---\r?\n[\s\S]*?\r?\n---/.exec(body);
-  if (!fence) return `---\n${line}\n---\n\n${body}`;
-  const block = fence[0];
-  const inner = block.slice(block.indexOf('\n') + 1, block.lastIndexOf('\n'));
-  const pattern = new RegExp(`^${key}:[ \\t]*.*$`, 'm');
-  const next = pattern.test(inner) ? inner.replace(pattern, line) : `${line}\n${inner}`;
-  return `---\n${next}\n---${body.slice(block.length)}`;
-}
-
-export function accountBody(fields: AccountFields, previous = ''): string {
-  let text = `---\nprovider: ${quoteField(fields.provider)}\naccount: ${quoteField(fields.account)}\nsignin: ${quoteField(fields.signin)}\nautopay: ${fields.autopay ? 'yes' : 'no'}\nbill: ${quoteField(fields.bill)}\n---\n\n# ${fields.name.trim()}\n`;
-  for (const key of ['bill_period', 'bill_quality', 'bill_source'] as const) {
-    const value = frontField(previous, key);
-    if (value) text = withFrontField(text, key, quoteField(value));
-  }
-  return text;
-}
-
-/** First title is created when that bill has no tile yet. Later titles match an existing tile. */
-export const billTileTitles: Record<string, readonly string[]> = {
-  power: ['Power'],
-  water: ['Water'],
-  internet: ['Internet'],
-  cell_phone: ['Cell Phone'],
-  gas: ['Natural Gas', 'Gas'],
-  mortgage: ['Mortgage/Rent'],
-  daycare: ['Daycare'],
-  insurance: ['Insurance'],
-  support: ['Child Support'],
-  trash: ['Trash'],
-  other: ['Other'],
-};
-
-export type MonthlyBill = { category: string; period: string; amount: string; provider: string; quality: string; source: string };
-
-export function billPeriodOf(body: string): string {
-  return frontField(body, 'bill_period') ?? '';
+export function accountBody(fields: AccountFields): string {
+  return `---\nprovider: ${quoteField(fields.provider)}\naccount: ${quoteField(fields.account)}\nsignin: ${quoteField(fields.signin)}\nautopay: ${fields.autopay ? 'yes' : 'no'}\nbill: ${quoteField(fields.bill)}\n---\n\n# ${fields.name.trim()}\n`;
 }
 
 export function lastMonthText(body: string): string {
-  const bill = frontField(body, 'bill') ?? '';
-  const period = frontField(body, 'bill_period') ?? '';
-  if (bill && period) return `${bill} · ${period}`;
-  return bill || period;
-}
-
-export function applyMonthlyBill(body: string, bill: Pick<MonthlyBill, 'amount' | 'period' | 'quality' | 'source'>): string {
-  let next = withFrontField(body, 'bill', quoteField(bill.amount));
-  next = withFrontField(next, 'bill_period', quoteField(bill.period));
-  next = withFrontField(next, 'bill_quality', quoteField(bill.quality));
-  next = withFrontField(next, 'bill_source', quoteField(bill.source));
-  return next;
-}
-
-const billPeriodPattern = /^20\d\d-(0[1-9]|1[0-2])$/;
-
-/** An older snapshot must not replace a newer month already on the tile. */
-export function keepBill(existingPeriod: string, incoming: string): boolean {
-  if (!billPeriodPattern.test(incoming)) return false;
-  return !existingPeriod || incoming >= existingPeriod;
+  return frontField(body, 'bill') ?? '';
 }
 
 /** File name for an account. A slash in "Mortgage/Rent" is not a folder. */

@@ -1,19 +1,17 @@
 # Dear bill bridge
 
-One HTTPS app that ChatGPT calls to store last month’s utility amounts, and that Dear reads the next time Accounts is opened. The bridge does not write private CloudKit, and it does not talk to a bank. ChatGPT Finances already has the bank links. Dear copies the amounts onto the Accounts notes, and iCloud syncs those notes.
+One HTTPS app that ChatGPT calls to store last month’s utility amounts. Dear does not read this service. The bridge does not write private CloudKit, and it does not talk to a bank.
 
 ```
-ChatGPT Finances → OAuth tool call → this app → Dear on open → private CloudKit → Accounts tiles
+ChatGPT Finances → OAuth tool call → this app
 ```
-
-If Dear is never opened, the tiles do not change.
 
 ## What the app serves
 
 | Path | Who | Auth |
 | --- | --- | --- |
 | `POST /mcp` | ChatGPT, or Cursor/Claude when a dev bearer is set | OAuth access token, or `MCP_BEARER_TOKEN` |
-| `GET /v1/bills` | Mac, iPhone, and the web app | `DEAR_READ_TOKEN` only |
+| `GET /v1/bills` | A client with the read token | `DEAR_READ_TOKEN` only |
 | `GET /.well-known/oauth-protected-resource` | ChatGPT discovery | none |
 | `GET /.well-known/oauth-authorization-server` | ChatGPT discovery | none |
 | `GET/POST /oauth/authorize` | Owner consent | `BRIDGE_OWNER_SECRET` |
@@ -49,7 +47,7 @@ Create a separate Vercel project from this `dear_mcp_bridge` directory. Do not a
 1. Attach Vercel Postgres or Neon and copy its connection string into `DATABASE_URL`.
 2. Set `PUBLIC_ISSUER_URL` to the project’s public `https` origin, with no trailing slash. This value is the OAuth issuer and the token audience.
 3. Set `BRIDGE_OWNER_SECRET` to a password of at least 16 characters. You type it on the consent page. ChatGPT does not receive it.
-4. Set `DEAR_READ_TOKEN` to a different random value of at least 32 characters. This is what Mac, iPhone, and the web app send to `GET /v1/bills`.
+4. Set `DEAR_READ_TOKEN` to a different random value of at least 32 characters. `GET /v1/bills` accepts only this token.
 5. Leave `MCP_BEARER_TOKEN` unset.
 6. Deploy. Vercel loads `app.py`, which serves `bridge.app`.
 
@@ -96,9 +94,7 @@ That amount is an example. The bridge stores the monthly amount, provider, and p
 
 ## Dear
 
-On Mac and iPhone, open Accounts and choose **Configure bill sync**. Enter the bridge origin, such as `https://<your-project>`, and the read token. The token stays in the Keychain. **Sync bills** runs immediately, and Accounts pulls again at most once a day when you open it. Saving the note is the existing path, so CloudKit syncs the tile.
-
-On the web, the same buttons store the address and read token in this browser. A signed-in Accounts view pulls `/v1/bills` and saves the note. The billed month appears next to Last month when `bill_period` is present.
+Dear no longer reads this bridge. Accounts tiles stay in the app, and last month’s amount is whatever is typed on the tile.
 
 ## Tests
 

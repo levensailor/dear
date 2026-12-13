@@ -753,21 +753,6 @@ kbd {
   color: inherit;
 }
 
-.account-sync {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 1rem 1.15rem 0;
-}
-
-.account-sync p {
-  margin: 0;
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-}
-
 .account-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
