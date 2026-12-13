@@ -49,7 +49,9 @@ final class NoteHistory {
         let root = dir
         Self.io.async {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            NoteStore.protect(folder)
             try? Data(body.utf8).write(to: url, options: .atomic)
+            NoteStore.protect(url)
             Self.prune(folder, now: date)
             if checkSize { Self.enforceTotalCap(root) }
         }

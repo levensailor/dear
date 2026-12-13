@@ -2,6 +2,8 @@
 
 ## 2026-12-13
 
+- Encrypt the local Dear library on disk with Apple file protection. Notes stay ordinary markdown while the Mac or iPhone is unlocked. Skills and iCloud are unchanged.
+- Show skill tiles at half the previous height, with the icon and name scaled to fit.
 - Add a folder from the plus next to Folders on Mac, iPhone, and the web, then type its name. Drag a note onto a folder to move it there. An empty folder stays in the sidebar and syncs with the other devices.
 
 ## 2026-12-12

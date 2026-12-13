@@ -309,7 +309,10 @@ final class IntegrationStore {
             guard let self else { return }
             self.saveScheduled = false
             let p = Persisted(configs: self.configs, links: Dictionary(uniqueKeysWithValues: self.links.map { ($0.key.uuidString, $0.value) }))
-            if let d = try? JSONEncoder().encode(p) { try? d.write(to: Self.fileURL, options: .atomic) }
+            if let d = try? JSONEncoder().encode(p) {
+                try? d.write(to: Self.fileURL, options: .atomic)
+                NoteStore.protect(Self.fileURL)
+            }
         }
     }
 

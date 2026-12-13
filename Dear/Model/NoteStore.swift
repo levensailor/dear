@@ -126,7 +126,22 @@ final class NoteStore {
         let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Dear", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
+        Self.protect(u)
         return u
+    }
+
+    /// Apple file protection for the local library. The bytes stay ordinary markdown while this device is unlocked.
+    nonisolated static let fileProtection = FileProtectionType.completeUntilFirstUserAuthentication
+
+    nonisolated static func protect(_ url: URL) {
+        try? FileManager.default.setAttributes([.protectionKey: fileProtection], ofItemAtPath: url.path)
+    }
+
+    /// Marks a library directory and the files already in it. New files inherit the directory's class.
+    nonisolated static func protectTree(_ url: URL) {
+        Self.protect(url)
+        guard let enumerator = FileManager.default.enumerator(at: url, includingPropertiesForKeys: nil) else { return }
+        for case let item as URL in enumerator { Self.protect(item) }
     }
 
     func start() {
@@ -134,6 +149,14 @@ final class NoteStore {
         let fm = FileManager.default
         let root = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
+        Self.protect(root)
+        Self.protect(Self.supportDir)
+        let existing = root
+        let support = Self.supportDir
+        Task.detached(priority: .utility) {
+            NoteStore.protectTree(existing)
+            NoteStore.protectTree(support)
+        }
         rootURL = root
         loadIDs()
         loadOpened()
@@ -179,7 +202,8 @@ final class NoteStore {
 
     private func writeIDs() {
         let m = ids.mapValues(\.uuidString)
-        if let d = try? JSONEncoder().encode(m) { try? d.write(to: Self.supportDir.appendingPathComponent("ids.json"), options: .atomic) }
+        let url = Self.supportDir.appendingPathComponent("ids.json")
+        if let d = try? JSONEncoder().encode(m) { try? d.write(to: url, options: .atomic); Self.protect(url) }
     }
 
     // MARK: Attachments
@@ -213,8 +237,10 @@ final class NoteStore {
         let dest = dir.appendingPathComponent(name)
         let fm = FileManager.default
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        Self.protect(dir)
         try? fm.removeItem(at: dest)
         guard (try? fm.copyItem(at: source, to: dest)) != nil else { return nil }
+        Self.protect(dest)
         return register(noteID: noteID, name: name, url: dest)
     }
 
@@ -257,16 +283,21 @@ final class NoteStore {
         let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
             let fm = FileManager.default
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+            NoteStore.protect(dir)
             switch source {
             case .file(let url):
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
                 guard size <= NoteStore.attachmentLimit else { return false }
-                return (try? fm.copyItem(at: url, to: dest)) != nil
+                guard (try? fm.copyItem(at: url, to: dest)) != nil else { return false }
+                NoteStore.protect(dest)
+                return true
             case .data(let data, _):
                 guard data.count <= NoteStore.attachmentLimit else { return false }
-                return (try? data.write(to: dest, options: .atomic)) != nil
+                guard (try? data.write(to: dest, options: .atomic)) != nil else { return false }
+                NoteStore.protect(dest)
+                return true
             }
         }.value
         guard ok, position[noteID] != nil else { return nil }
@@ -769,8 +800,10 @@ final class NoteStore {
         let url = root.appendingPathComponent(note.path)
         let fm = FileManager.default
         try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        Self.protect(url.deletingLastPathComponent())
         try? Data(note.body.utf8).write(to: url, options: .atomic)
         try? fm.setAttributes([.modificationDate: note.modified], ofItemAtPath: url.path)
+        Self.protect(url)
         if notify { sync?.noteChanged(note, pinned: pinned.contains(note.path)) }
     }
 
@@ -779,7 +812,9 @@ final class NoteStore {
         let new = root.appendingPathComponent(newPath)
         let fm = FileManager.default
         try? fm.createDirectory(at: new.deletingLastPathComponent(), withIntermediateDirectories: true)
+        Self.protect(new.deletingLastPathComponent())
         guard (try? fm.moveItem(at: old, to: new)) != nil else { return }
+        Self.protect(new)
         if pinned.contains(note.path) { pinned.remove(note.path); pinned.insert(newPath); saveMeta() }
         ids[note.path] = nil
         ids[newPath] = note.id
@@ -902,7 +937,9 @@ final class NoteStore {
         guard let root = rootURL else { return }
         let obj: [String: Any] = ["pinned": pinned.sorted()]
         if let data = try? JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]) {
-            try? data.write(to: root.appendingPathComponent(Self.metaFile), options: .atomic)
+            let url = root.appendingPathComponent(Self.metaFile)
+            try? data.write(to: url, options: .atomic)
+            Self.protect(url)
         }
     }
 
@@ -986,7 +1023,9 @@ final class NoteStore {
 
     func createFolder(_ name: String, seed: String? = nil) {
         guard let root = rootURL, let clean = Self.folderName(name) else { return }
-        try? FileManager.default.createDirectory(at: root.appendingPathComponent(clean), withIntermediateDirectories: true)
+        let folder = root.appendingPathComponent(clean)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        Self.protect(folder)
         if let seed, !notes.contains(where: { $0.folder == clean }) { create(in: clean, body: seed) }
         reload()
     }
@@ -1001,7 +1040,7 @@ final class NoteStore {
             let url = root.appendingPathComponent(clean, isDirectory: true)
             var isDir: ObjCBool = false
             if fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue { continue }
-            if (try? fm.createDirectory(at: url, withIntermediateDirectories: true)) != nil { created = true }
+            if (try? fm.createDirectory(at: url, withIntermediateDirectories: true)) != nil { Self.protect(url); created = true }
         }
         if created { reload() }
     }
@@ -1028,7 +1067,10 @@ final class NoteStore {
             guard let self else { return }
             self.openedSaveScheduled = false
             let m = Dictionary(uniqueKeysWithValues: self.opened.map { ($0.key.uuidString, $0.value) })
-            if let d = try? JSONEncoder().encode(m) { try? d.write(to: Self.openedURL, options: .atomic) }
+            if let d = try? JSONEncoder().encode(m) {
+                try? d.write(to: Self.openedURL, options: .atomic)
+                Self.protect(Self.openedURL)
+            }
         }
     }
 
@@ -1153,8 +1195,10 @@ final class NoteStore {
             for n in toWrite {
                 let url = root.appendingPathComponent(n.path)
                 try? fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                NoteStore.protect(url.deletingLastPathComponent())
                 try? Data(n.body.utf8).write(to: url, options: .atomic)
                 try? fm.setAttributes([.modificationDate: n.modified], ofItemAtPath: url.path)
+                NoteStore.protect(url)
             }
             var count = 0
             for (noteID, atts) in work {
@@ -1164,7 +1208,8 @@ final class NoteStore {
                     if fm.fileExists(atPath: dest.path) { continue }
                     guard let data = a.read() else { continue }
                     try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-                    if (try? data.write(to: dest, options: .atomic)) != nil { count += 1 }
+                    NoteStore.protect(dir)
+                    if (try? data.write(to: dest, options: .atomic)) != nil { NoteStore.protect(dest); count += 1 }
                 }
             }
             return count

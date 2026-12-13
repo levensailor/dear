@@ -421,7 +421,12 @@ final class CloudSync: CKSyncEngineDelegate {
         saveScheduled = false
         let snapshot = p
         let url = fileURL
-        let work = { if let data = try? JSONEncoder().encode(snapshot) { try? data.write(to: url, options: .atomic) } }
+        let work = {
+            if let data = try? JSONEncoder().encode(snapshot) {
+                try? data.write(to: url, options: .atomic)
+                NoteStore.protect(url)
+            }
+        }
         if wait { Self.io.sync(execute: work) } else { Self.io.async(execute: work) }
     }
 
