@@ -240,7 +240,7 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   await expect(nav.getByRole('button', { name: 'My Songs', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'music');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
   await page.getByLabel('Theme', { exact: true }).selectOption('nord');
-  await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(46, 52, 64)');
+  await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(216, 222, 233)');
   await expect.poll(() => page.evaluate(() => (window as unknown as { savedAppearance?: { themeID: string } }).savedAppearance?.themeID)).toBe('nord');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
   const saved = await page.evaluate(() => (window as unknown as { savedAppearance: { themeID: string; folderIcons: Record<string, string> } }).savedAppearance);
@@ -325,7 +325,8 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
     const box = node.getBoundingClientRect();
     return { x: box.x, y: box.y, width: box.width, height: box.height };
   }));
-  expect(boxes[0].height).toBeGreaterThan(boxes[0].width);
+  expect(boxes[0].width).toBeGreaterThan(boxes[0].height);
+  expect(boxes[0].height * 1.7).toBeGreaterThan(boxes[0].width);
   expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(2);
   expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
   const fitted = await tiles.nth(1).evaluate(node => {
@@ -343,9 +344,14 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
     };
   });
   expect(fitted?.inside).toBe(true);
+  for (const label of ['review', 'field-guide']) {
+    const visible = await tiles.filter({ hasText: label }).locator('strong').evaluate(element => element.scrollWidth <= element.clientWidth + 1);
+    expect(visible, label).toBe(true);
+  }
   expect(fitted?.shadow).toContain('rgb(17, 17, 17)');
-  expect(fitted?.shadow).toMatch(/4px 4px 0px 0px|6px 6px 0px 0px/);
-  expect(fitted?.icon).toBeGreaterThan(32);
+  expect(fitted?.shadow).toMatch(/2px 2px 0px 0px|3px 3px 0px 0px/);
+  expect(fitted?.icon).toBeGreaterThan(16);
+  expect(fitted?.icon).toBeLessThan(24);
   expect(fitted?.ink).not.toBe('rgb(17, 17, 17)');
   await tiles.nth(0).click();
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/name: review/);

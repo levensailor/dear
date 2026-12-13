@@ -1234,7 +1234,7 @@ struct NoteListView: View {
 
     private func skillGrid(_ items: [Note]) -> some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible(), spacing: 16)], spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(items) { n in
                     SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? integrations.links[n.id]?.externalID ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), onOpen: { choose(n.id, in: items) }, onIcon: { icon in
                         store.flush(n.id)
@@ -1415,22 +1415,22 @@ struct SkillTile: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 6) {
             Button { choosingIcon = true } label: {
                 Group {
                     if case .glyph(let glyph) = mark {
-                        Text(glyph).font(.system(size: 34))
+                        Text(glyph).font(.system(size: 17))
                     } else {
-                        FolderIconView(iconID: currentID, size: 38, lineWidth: 2.25)
+                        FolderIconView(iconID: currentID, size: 19, lineWidth: 1.6)
                     }
                 }
                 .foregroundStyle(swatch.ink)
-                .frame(width: 56, height: 56)
+                .frame(width: 28, height: 28)
                 .background {
                     Rectangle()
                         .fill(swatch.plate)
-                        .overlay(Rectangle().stroke(Color.black, lineWidth: 2))
-                        .shadow(color: .black, radius: 0, x: 2, y: 2)
+                        .overlay(Rectangle().stroke(Color.black, lineWidth: 1))
+                        .shadow(color: .black, radius: 0, x: 1, y: 1)
                 }
             }
             .buttonStyle(.plain)
@@ -1446,20 +1446,20 @@ struct SkillTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-            Text(title).font(.system(size: 20, weight: .black)).textCase(.uppercase).tracking(-0.4).foregroundStyle(theme.textColor).lineLimit(2).minimumScaleFactor(0.55).multilineTextAlignment(.leading)
+            Text(title).font(.system(size: 13, weight: .black)).textCase(.uppercase).tracking(-0.3).foregroundStyle(theme.textColor).lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
         }
-        .padding(14)
+        .padding(7)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .aspectRatio(0.75, contentMode: .fit)
+        .aspectRatio(1.5, contentMode: .fit)
         .background {
             // Shadow the plate only. A shadow on the whole tile stamps a second copy of the black title.
             Rectangle()
                 .fill(theme.backgroundColor)
-                .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-                .shadow(color: .black, radius: 0, x: selected ? 6 : 4, y: selected ? 6 : 4)
+                .overlay(Rectangle().stroke(Color.black, lineWidth: 2))
+                .shadow(color: .black, radius: 0, x: selected ? 3 : 2, y: selected ? 3 : 2)
         }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
