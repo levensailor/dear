@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, type Database } from '../src/cloud.ts';
+import { clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, zoneReplacesSave, type Database } from '../src/cloud.ts';
 import { isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
 import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
@@ -143,9 +143,18 @@ test('recent notes and pinned notes are queried without blocking the zone scan',
 
 test('a newer zone copy replaces a cached save', () => {
   const saved = noteFromFields('OLD', 'Folder/Older.md', 'local', 5_000, false, 't1');
-  const remote = noteFromFields('OLD', 'Folder/Older.md', 'remote', 1_000, false, 't2');
+  const remote = noteFromFields('OLD', 'Folder/Older.md', 'remote', 9_000, false, 't2');
   const shown = overlayNotes({ notes: new Map([['OLD', remote]]), complete: true }, [saved], [saved]);
   assert.equal(shown.get('OLD')?.body, 'remote');
+  assert.equal(zoneReplacesSave(remote, saved), true);
+});
+
+test('a stale zone copy does not replace a logo just saved in this tab', () => {
+  const saved = noteFromFields('SKILL', 'Skills/Review.md', '---\nicon: lightbulb\n---\n# Review\n', 9_000, false, 't2');
+  const remote = noteFromFields('SKILL', 'Skills/Review.md', '---\nname: review\n---\n# Review\n', 1_000, false, 't1');
+  const shown = overlayNotes({ notes: new Map([['SKILL', remote]]), complete: true }, [], [saved]);
+  assert.equal(shown.get('SKILL')?.body, saved.body);
+  assert.equal(zoneReplacesSave(remote, saved), false);
 });
 
 test('integration notes stay out of All Notes and share links expire', () => {

@@ -141,6 +141,11 @@ function fieldsToNote(record: RecordData, allowPartial: boolean): Note {
   throw new Error('Incomplete Dear note record');
 }
 
+/** A zone record replaces a save from this tab only when it is a later edit. A poll can still hold the copy this tab just saved over. */
+export function zoneReplacesSave(remote: Note | undefined, saved: Note): boolean {
+  return !!remote && !remote.partial && !!remote.changeTag && remote.changeTag !== saved.changeTag && remote.modified > saved.modified;
+}
+
 // Zone records win for path and dates. Loaded text fills a shell unless the server copy moved on.
 export function overlayNotes(zone: Snapshot, loaded: Iterable<Note>, saved: Iterable<Note> = []): Map<string, Note> {
   const notes = new Map(zone.notes);
@@ -161,7 +166,7 @@ export function overlayNotes(zone: Snapshot, loaded: Iterable<Note>, saved: Iter
   }
   for (const note of saved) {
     const current = notes.get(note.id);
-    if (current && !current.partial && current.changeTag && current.changeTag !== note.changeTag) continue;
+    if (zoneReplacesSave(current, note)) continue;
     notes.set(note.id, note);
   }
   return notes;

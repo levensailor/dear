@@ -241,6 +241,7 @@ enum SkillsSync {
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let dirs = try directories(in: root)
         var onDisk: [String: String] = [:]
+        var onDiskModified: [String: Date] = [:]
         for dir in dirs {
             guard (try? dir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
             let name = folderName(dir.lastPathComponent)
@@ -248,6 +249,7 @@ enum SkillsSync {
             let file = dir.appendingPathComponent("SKILL.md")
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
             onDisk[name] = text
+            onDiskModified[name] = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
         }
         let linked = integrations.links.filter { $0.value.integration == config.id }
         for (name, text) in onDisk {
@@ -260,7 +262,10 @@ enum SkillsSync {
                 return file == name
             }?.id
             if let id {
-                if notes.currentBody(id) != body && !notes.isEditing(id) { notes.replaceBody(id, with: body) }
+                // The file wins only when it changed after the note. Otherwise a logo just set on the note is
+                // replaced by the previous SKILL.md, which still has the default icon.
+                let fileIsNewer = (onDiskModified[name] ?? .distantPast).timeIntervalSince(notes.note(id)?.modified ?? .distantPast) > 1
+                if fileIsNewer && notes.currentBody(id) != body && !notes.isEditing(id) { notes.replaceBody(id, with: body) }
                 if integrations.links[id]?.externalID != name {
                     integrations.setLink(id, ExternalLink(integration: config.id, externalID: name, target: root.appendingPathComponent(name).path))
                 }
