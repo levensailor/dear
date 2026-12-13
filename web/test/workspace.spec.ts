@@ -9,7 +9,7 @@ test('a new folder takes a typed name and a dragged note', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Folder name' }).press('Enter');
   await expect(nav.getByRole('button', { name: 'Travel' })).toHaveAttribute('aria-pressed', 'true');
   await nav.getByRole('button', { name: /^All notes/ }).click();
-  await page.locator('.note-row', { hasText: 'Studio' }).dragTo(nav.getByRole('button', { name: 'Travel' }));
+  await page.locator('.note-row', { hasText: 'Studio' }).getByRole('button', { name: 'Drag Studio to a folder' }).dragTo(nav.getByRole('button', { name: 'Travel' }));
   await nav.getByRole('button', { name: 'Travel' }).click();
   await expect(page.locator('.note-row', { hasText: 'Studio' })).toBeVisible();
   await expect(page.locator('.note-row')).toHaveCount(1);

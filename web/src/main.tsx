@@ -122,19 +122,25 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       const excerpt = note.partial ? '' : noteExcerpt(note.body);
       const modified = formatModified(note.modified);
       const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
-      return <button className="note-row" type="button" key={note.id} draggable aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)} onDragStart={event => {
-        const ids = picked.includes(note.id) ? [...picked] : [note.id];
-        event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
-        event.dataTransfer.effectAllowed = 'move';
-      }}>
-        <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
-        {excerpt && <span className="note-excerpt">{excerpt}</span>}
-        {(note.pinned || modified || folderName) && <small className="note-meta">
-          {note.pinned && <LibraryIcon name="pinned" />}
-          {modified && <span className="num">{modified}</span>}
-          {folderName && <span className="note-folder">· {folderName}</span>}
-        </small>}
-      </button>;
+      return <div className="note-row" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined}>
+        <button className="note-open" type="button" onClick={event => onOpen(note.id, event)}>
+          <strong>{note.pinned && <span className="sr-only">Pinned: </span>}{note.title}</strong>
+          {excerpt && <span className="note-excerpt">{excerpt}</span>}
+          {(note.pinned || modified || folderName) && <small className="note-meta">
+            {note.pinned && <LibraryIcon name="pinned" />}
+            {modified && <span className="num">{modified}</span>}
+            {folderName && <span className="note-folder">· {folderName}</span>}
+          </small>}
+        </button>
+        <button className="note-drag" type="button" draggable aria-label={`Drag ${note.title} to a folder`} aria-roledescription="draggable" aria-grabbed="false" onClick={event => event.preventDefault()} onDragStart={event => {
+          event.currentTarget.setAttribute('aria-grabbed', 'true');
+          const ids = picked.includes(note.id) ? [...picked] : [note.id];
+          event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
+          event.dataTransfer.effectAllowed = 'move';
+        }} onDragEnd={event => event.currentTarget.setAttribute('aria-grabbed', 'false')}>
+          <span aria-hidden="true">⋮⋮</span>
+        </button>
+      </div>;
     })}
     <div style={{ height: Math.max(0, notes.length - shown.end) * ROW_ESTIMATE }} />
   </div>;
@@ -1327,9 +1333,21 @@ function App() {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
     };
-    return <button key={`folder:${folder}`} type="button" className={dropFolder === folder ? 'nav drop-over' : 'nav'} aria-pressed={filter === `folder:${folder}`} onClick={() => show(`folder:${folder}`)} onDragEnter={takeDrop} onDragOver={event => { takeDrop(event); if (droppable) setDropFolder(folder); }} onDragLeave={() => { if (dropFolder === folder) setDropFolder(null); }} onDrop={event => {
+    return <button key={`folder:${folder}`} type="button" className={dropFolder === folder ? 'nav drop-over' : 'nav'} aria-pressed={filter === `folder:${folder}`} aria-dropeffect={droppable ? 'move' : undefined} onClick={() => show(`folder:${folder}`)} onDragEnter={event => {
+      takeDrop(event);
+      if (!droppable) return;
+      const depth = Number(event.currentTarget.dataset.dropDepth || 0) + 1;
+      event.currentTarget.dataset.dropDepth = String(depth);
+      setDropFolder(current => current === folder ? current : folder);
+    }} onDragOver={takeDrop} onDragLeave={event => {
+      const depth = Number(event.currentTarget.dataset.dropDepth || 1) - 1;
+      event.currentTarget.dataset.dropDepth = String(Math.max(0, depth));
+      if (depth > 0) return;
+      setDropFolder(current => current === folder ? null : current);
+    }} onDrop={event => {
       if (!droppable) return;
       event.preventDefault();
+      event.currentTarget.dataset.dropDepth = '0';
       setDropFolder(null);
       void moveNotes(draggedNoteIDs(event.dataTransfer.getData('text/plain')), folder);
     }}>
