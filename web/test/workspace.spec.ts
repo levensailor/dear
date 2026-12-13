@@ -707,3 +707,26 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
   expect(created.fields.body.value).toContain('# Phone');
   expect(created.fields.body.value).toContain('provider: "Carrier"');
 });
+
+test('clipboard hides the list and asks before reading other apps', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/?sample=1');
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  await nav.getByRole('button', { name: 'Clipboard' }).click();
+  await expect(page.locator('.list')).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Remember copies' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Allow clipboard' })).toBeVisible();
+  const brand = page.locator('.brand strong');
+  await brand.evaluate(node => {
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+    document.execCommand('copy');
+  });
+  await expect(page.locator('.clip-tile')).toContainText(/dear/i);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.locator('.clip-tile').getByRole('button', { name: 'Copy item' }).click();
+  await expect(page.locator('.clip-tile')).toContainText('Copied');
+});

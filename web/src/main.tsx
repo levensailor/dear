@@ -9,6 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
+import { clearClips, clipboardLimit, clipboardPermission, loadClips, rememberClip, removeClip, type Clip } from './clipboard.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
@@ -39,6 +40,7 @@ const iconPaths = {
   pinned: 'M9 3h6l-1 5 3 4v2H7v-2l3-4z M12 14v7',
   tasks: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M8 12l3 3 5-6',
   trash: 'M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',
+  clipboard: 'M9 4h6a1 1 0 0 1 1 1v1h2a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h2V5a1 1 0 0 1 1-1z M9 4a3 3 0 0 1 6 0',
   folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   tag: 'M3 4h8l10 10-7 7L3 10z M7 8h.01',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z M21 21l-4.35-4.35',
@@ -284,6 +286,39 @@ function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
   </div>;
 }
 
+function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, onAllow }: {
+  clips: Clip[];
+  copied: string;
+  permission: 'granted' | 'prompt' | 'denied' | 'unknown';
+  onCopy: (clip: Clip) => void;
+  onRemove: (id: string) => void;
+  onClear: () => void;
+  onAllow: () => void;
+}) {
+  const when = (at: number) => new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(Math.round((at - Date.now()) / 60_000), 'minute');
+  return <div className="account-grid">
+    <div className="clip-tools">
+      <p>{clips.length ? `${clips.length} of ${clipboardLimit}` : 'Clipboard'}</p>
+      {clips.length > 0 && <button type="button" className="btn-ghost" onClick={onClear}>Clear</button>}
+    </div>
+    {permission !== 'granted' && <div className="clip-ask">
+      <h3>Remember copies</h3>
+      <p>{permission === 'denied' ? 'Clipboard access is blocked in this browser.' : 'This browser asks before Dear reads something copied in another app. Copies you make in Dear are kept either way. The last 40 stay in this browser.'}</p>
+      {permission !== 'denied' && <button type="button" className="btn-primary-soft" onClick={onAllow}>Allow clipboard</button>}
+    </div>}
+    {!clips.length && permission === 'granted' && <p className="clip-empty">Copies show up here. The last {clipboardLimit} stay in this browser.</p>}
+    {clips.map(clip => <div className="account-tile clip-tile" key={clip.id}>
+      <button type="button" className="account-edit" aria-label="Copy item" onClick={() => onCopy(clip)} />
+      <button type="button" className="account-remove" aria-label="Remove copy" onClick={() => onRemove(clip.id)}>×</button>
+      <div className="account-body">
+        <time dateTime={new Date(clip.at).toISOString()}>{when(clip.at)}</time>
+        <p>{clip.text}</p>
+        <span>{copied === clip.id ? 'Copied' : 'Tap to copy'}</span>
+      </div>
+    </div>)}
+  </div>;
+}
+
 function SharePage({ token }: { token: string }) {
   const [state, setState] = useState<'loading' | 'used' | 'expired' | 'missing' | 'ready'>('loading');
   const [note, setNote] = useState<{ title: string; body: string } | null>(null);
@@ -330,6 +365,9 @@ function App() {
   const [skillDraft, setSkillDraft] = useState('');
   const [skillError, setSkillError] = useState('');
   const [accountForm, setAccountForm] = useState<(AccountFields & { id?: string }) | null>(null);
+  const [clips, setClips] = useState<Clip[]>(() => loadClips());
+  const [clipCopied, setClipCopied] = useState('');
+  const [clipPermission, setClipPermission] = useState<'granted' | 'prompt' | 'denied' | 'unknown'>('unknown');
   const [accountError, setAccountError] = useState('');
   const [librarySettled, setLibrarySettled] = useState(false);
   const [sampleDocs, setSampleDocs] = useState<Note | null>(null);
@@ -1225,6 +1263,36 @@ function App() {
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
   const accounts = isAccountsFolder(activeFolder, integrationFolders);
+  const clipboard = filter === 'clipboard';
+  useEffect(() => {
+    const onCopy = () => {
+      const text = document.getSelection()?.toString() ?? '';
+      if (text.trim()) setClips(rememberClip(text));
+    };
+    document.addEventListener('copy', onCopy);
+    return () => document.removeEventListener('copy', onCopy);
+  }, []);
+  useEffect(() => {
+    if (!clipboard) return;
+    let stop = false;
+    void clipboardPermission().then(state => { if (!stop) setClipPermission(state); });
+    return () => { stop = true; };
+  }, [clipboard]);
+  useEffect(() => {
+    if (!clipboard || clipPermission !== 'granted') return;
+    let stop = false;
+    const pull = async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!stop && text.trim()) setClips(rememberClip(text));
+      } catch {
+        if (!stop) setClipPermission('prompt');
+      }
+    };
+    void pull();
+    const id = window.setInterval(() => { void pull(); }, 1000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [clipboard, clipPermission]);
   const github = isGithubFolder(activeFolder, integrationFolders);
   const gitlab = isGitlabFolder(activeFolder, integrationFolders);
   const dev = isDevFolder(activeFolder, integrationFolders);
@@ -1281,6 +1349,7 @@ function App() {
           {nav('pinned', 'Pinned', 'pinned', counts.pinned)}
           {nav('tasks', 'To do', 'tasks', counts.tasks)}
           {nav('trash', 'Trash', 'trash', counts.trash)}
+          {nav('clipboard', 'Clipboard', 'clipboard', clips.length || undefined)}
         </div>
         {!!integrationFolders.length && <><h2>Integrations</h2><div className="nav-group">{integrationFolders.map(folder => folderNav(folder))}</div></>}
         <div className="nav-heading">
@@ -1299,7 +1368,7 @@ function App() {
         ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setGone([]); setTrashedDemo([]); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
         : <span className="sidebar-badge">iCloud Notes</span>}</footer>
     </aside>
-    <div className="list" hidden={!active || accounts} inert={showGate}>
+    <div className="list" hidden={!active || accounts || clipboard} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -1365,7 +1434,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void navigator.clipboard.writeText(clip.text).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void navigator.clipboard.readText().then(text => { setClipPermission('granted'); if (text.trim()) setClips(rememberClip(text)); }).catch(() => setClipPermission('denied')); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
@@ -1431,7 +1500,7 @@ function App() {
           {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2><div className="related-list">{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note =>
             <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
         </article>)}
-        {active && !current && <section className="welcome welcome-empty">
+        {active && !current && !clipboard && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>

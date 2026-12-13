@@ -36,6 +36,7 @@ enum SidebarItem: Hashable {
     case tag(String)
     case integration(UUID)
     case vault
+    case clipboard
 
     var title: String {
         switch self {
@@ -48,6 +49,7 @@ enum SidebarItem: Hashable {
         case .tag(let t): "#" + t
         case .integration: "Integration"
         case .vault: "Vault"
+        case .clipboard: "Clipboard"
         }
     }
 }
@@ -172,6 +174,13 @@ struct ContentView: View {
 
     private var accountsOpen: Bool { accountsFolder != nil }
 
+    private var clipboardOpen: Bool {
+        if case .clipboard = sidebar { return true }
+        return false
+    }
+
+    private var boardOpen: Bool { accountsOpen || clipboardOpen }
+
     /// On a phone the tiles replace the list. On a wider screen they fill the pane beside the sidebar.
     private var accountsUseDetail: Bool {
         #if os(iOS)
@@ -202,7 +211,7 @@ struct ContentView: View {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
                 .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                 .frame(maxHeight: .infinity)
-            if !accountsOpen {
+            if !boardOpen {
                 VStack(spacing: 0) {
                     macSearch
                     contentColumn
@@ -224,14 +233,16 @@ struct ContentView: View {
         } content: {
             if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
                 AccountBoard(folder: folder)
-            } else if !accountsOpen {
+            } else if clipboardOpen && !accountsUseDetail {
+                ClipboardBoard()
+            } else if !boardOpen {
                 contentColumn
                     .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
             }
         } detail: {
             detail
         }
-        .navigationSplitViewColumnVisibility(accountsOpen && accountsUseDetail ? .doubleColumn : .automatic)
+        .navigationSplitViewColumnVisibility(boardOpen && accountsUseDetail ? .doubleColumn : .automatic)
         #endif
     }
 
@@ -253,7 +264,9 @@ struct ContentView: View {
     #endif
 
     @ViewBuilder private var detail: some View {
-        if let folder = accountsFolder, accountsUseDetail {
+        if clipboardOpen && accountsUseDetail {
+            ClipboardBoard()
+        } else if let folder = accountsFolder, accountsUseDetail {
             AccountBoard(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
@@ -345,7 +358,7 @@ struct ContentView: View {
         let visible: Bool
         switch current {
         case .integration(let cid): visible = integrations.config(cid).map { n.folder == $0.folder } ?? false
-        case .vault: visible = false
+        case .vault, .clipboard: visible = false
         default: visible = !filter([n], item: current, pinned: store.pinned).isEmpty
         }
         if !visible {
@@ -584,6 +597,7 @@ struct SidebarView: View {
     @Environment(NoteStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(IntegrationStore.self) private var integrations
+    @Environment(ClipboardStore.self) private var clipboard
     @Environment(\.dearTheme) private var theme
     @Binding var selection: SidebarItem?
     @Binding var showImport: Bool
@@ -610,6 +624,7 @@ struct SidebarView: View {
         case .tag: return 0
         case .integration(let id): return integrations.config(id).map { c.folders[$0.folder] ?? 0 } ?? 0
         case .vault: return 0
+        case .clipboard: return clipboard.items.count
         }
     }
 
@@ -621,6 +636,7 @@ struct SidebarView: View {
                 row("Untagged", "tag.slash", .untagged)
                 row("Todo", "checkmark.circle", .todo)
                 row("Vault", "lock.shield", .vault)
+                row("Clipboard", "doc.on.clipboard", .clipboard)
                 row("Trash", "trash", .trash)
             } header: {
                 PlateHeader(title: "Library")
@@ -884,8 +900,8 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: 
     case .tag(let t):
         let sub = t + "/"
         return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
-    case .integration, .vault:
-        return []   // ContentView shows an integration's folder or the Vault instead
+    case .integration, .vault, .clipboard:
+        return []   // ContentView shows an integration's folder, the Vault, or the clipboard instead
     }
 }
 

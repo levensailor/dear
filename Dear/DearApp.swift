@@ -27,6 +27,7 @@ struct DearApp: App {
     @State private var settings = AppSettings()
     @State private var appearanceSync = AppearanceSync()
     @State private var integrations = IntegrationStore()
+    @State private var clipboard = ClipboardStore()
     #if os(macOS)
     @State private var updater = Updater()
     #endif
@@ -38,6 +39,7 @@ struct DearApp: App {
                 .environment(store)
                 .environment(settings)
                 .environment(integrations)
+                .environment(clipboard)
                 .task(id: phase) {
                     guard phase == .active else { return }
                     while !Task.isCancelled {
@@ -54,8 +56,12 @@ struct DearApp: App {
                     store.materializeFolders(settings.userFolders)
                     await appearanceSync.refresh(settings)
                 }
+                .onChange(of: phase) { _, phase in
+                    if phase == .active { clipboard.captureIfActive() }
+                }
                 .task {
                     store.start()
+                    clipboard.start()
                     store.materializeFolders(settings.userFolders)
                     integrations.start(notes: store, settings: settings)
                     if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {

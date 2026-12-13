@@ -803,6 +803,64 @@ kbd {
   padding: 1.15rem;
 }
 
+.clip-tools,
+.clip-ask,
+.clip-empty { grid-column: 1 / -1; }
+
+.clip-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.clip-tools p,
+.clip-tile time,
+.clip-tile span {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.clip-tile span { color: var(--accent); }
+
+.clip-tile p {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 8;
+  -webkit-box-orient: vertical;
+}
+
+.clip-ask {
+  display: grid;
+  gap: 0.7rem;
+  justify-items: start;
+  padding: 1.05rem;
+  border: 3px solid #111111;
+  background: var(--surface-canvas);
+  box-shadow: 4px 4px 0 #111111;
+}
+
+.clip-ask h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.clip-ask p,
+.clip-empty { margin: 0; color: var(--muted); }
+
 .account-tile {
   position: relative;
   display: flex;
