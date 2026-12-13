@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 
 enum WelcomeDoc {
     enum Device: String, CaseIterable, Identifiable {
@@ -83,22 +84,121 @@ struct WelcomeGuide: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(theme.sidebarColor)
-            ScrollView {
-                Text(attributed)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
-                    .textSelection(.enabled)
-            }
+            WelcomeHTML(html: page, background: theme.background)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(theme.backgroundColor)
     }
 
-    private var attributed: AttributedString {
-        let text = WelcomeDoc.slice(markdown, device: device)
-        var options = AttributedString.MarkdownParsingOptions()
-        options.interpretedSyntax = .full
-        options.failurePolicy = .returnPartiallyParsedIfPossible
-        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    private var page: String {
+        let fragment = MarkdownHTML.fragment(WelcomeDoc.slice(markdown, device: device))
+        func css(_ hex: String, _ fallback: String) -> String {
+            hex.range(of: "^#[0-9A-Fa-f]{3,8}$", options: .regularExpression) != nil ? hex : fallback
+        }
+        return """
+        <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+        <style>
+        html, body { margin: 0; background: \(css(theme.background, "#F4F4F0")); color: \(css(theme.text, "#111111")); }
+        body { padding: 8px 22px 48px; font: 17px/1.45 -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+        h1, h2, h3 { color: \(css(theme.heading, "#111111")); line-height: 1.15; }
+        body > :first-child { margin-top: 0; }
+        h1 { font-size: 2.2em; font-weight: 800; letter-spacing: -0.04em; margin: 0.15em 0 0.45em; }
+        h2 { font-size: 1.35em; font-weight: 750; letter-spacing: -0.03em; margin: 1.4em 0 0.4em; }
+        h3 { font-size: 1.12em; font-weight: 700; margin: 1.2em 0 0.3em; }
+        p { margin: 0.55em 0 0.85em; }
+        a { color: \(css(theme.link, "#9E0E0E")); }
+        code { font-family: ui-monospace, Menlo, monospace; font-size: .92em; background: \(css(theme.codeBackground, "#E4E2DC")); color: \(css(theme.code, "#111111")); padding: .1em .3em; }
+        </style></head><body>\(fragment)</body></html>
+        """
+    }
+}
+
+private struct WelcomeHTML: View {
+    var html: String
+    var background: String
+
+    var body: some View {
+        #if os(macOS)
+        WelcomeWeb(html: html, background: background)
+        #else
+        WelcomeWeb(html: html, background: background)
+        #endif
+    }
+}
+
+#if os(macOS)
+private struct WelcomeWeb: NSViewRepresentable {
+    var html: String
+    var background: String
+
+    func makeCoordinator() -> WelcomeWebCoordinator { WelcomeWebCoordinator() }
+
+    func makeNSView(context: Context) -> WKWebView {
+        let view = configured(context.coordinator)
+        context.coordinator.html = html
+        view.loadHTMLString(html, baseURL: nil)
+        return view
+    }
+
+    func updateNSView(_ view: WKWebView, context: Context) {
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        guard context.coordinator.html != html else { return }
+        context.coordinator.html = html
+        view.loadHTMLString(html, baseURL: nil)
+    }
+
+    private func configured(_ coordinator: WelcomeWebCoordinator) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = coordinator
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        return view
+    }
+}
+#else
+private struct WelcomeWeb: UIViewRepresentable {
+    var html: String
+    var background: String
+
+    func makeCoordinator() -> WelcomeWebCoordinator { WelcomeWebCoordinator() }
+
+    func makeUIView(context: Context) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.navigationDelegate = context.coordinator
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.isOpaque = true
+        context.coordinator.html = html
+        view.loadHTMLString(html, baseURL: nil)
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {
+        view.underPageBackgroundColor = PlatformColor(hex: background)
+        guard context.coordinator.html != html else { return }
+        context.coordinator.html = html
+        view.loadHTMLString(html, baseURL: nil)
+    }
+}
+#endif
+
+private final class WelcomeWebCoordinator: NSObject, WKNavigationDelegate {
+    var html = ""
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping @MainActor @Sendable (WKNavigationActionPolicy) -> Void) {
+        guard action.navigationType == .linkActivated, let url = action.request.url,
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" || scheme == "mailto" else {
+            decisionHandler(action.navigationType == .other ? .allow : .cancel)
+            return
+        }
+        decisionHandler(.cancel)
+        #if os(macOS)
+        NSWorkspace.shared.open(url)
+        #else
+        UIApplication.shared.open(url)
+        #endif
     }
 }
