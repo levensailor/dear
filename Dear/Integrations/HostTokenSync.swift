@@ -126,7 +126,8 @@ enum HostTokenSync {
         book.github = github.slot
         writeLocal = writeLocal || github.writeLocal
         writeRemote = writeRemote || github.writeRemote
-        let origins = Set(local.gitlab.keys).union(remote?.gitlab.keys ?? [])
+        var origins = Set(local.gitlab.keys)
+        if let remote { origins.formUnion(remote.gitlab.keys) }
         for origin in origins {
             let slot = mergeSlot(local.gitlab[origin], remote?.gitlab[origin], now: now, localIsSource: true)
             if let kept = slot.slot { book.gitlab[origin] = kept }
