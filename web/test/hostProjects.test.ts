@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { parseGitHubRepo, parseGitLabProject, projectsToAdd, repoNoteBody } from '../src/hostProjects.ts';
+import { noteFromFields, repoFromNote } from '../src/library.ts';
+
+test('a GitLab project uses the same fields the Mac list reads', () => {
+  const project = parseGitLabProject({
+    id: 7,
+    name: 'Display',
+    path: 'widget',
+    path_with_namespace: 'acme/widget',
+    web_url: 'https://gitlab.com/acme/widget',
+    description: 'A second project',
+    visibility: 'private',
+    namespace: { name: 'Acme', path: 'acme', kind: 'group' },
+    permissions: { group_access: { access_level: 30 } },
+    star_count: 3,
+    forks_count: 1,
+    open_issues_count: 4,
+    created_at: '2026-01-02T00:00:00.000Z',
+  });
+  assert.ok(project);
+  assert.equal(project.fullName, 'acme/widget');
+  assert.equal(project.name, 'widget');
+  assert.equal(project.namespace, 'Acme');
+  assert.equal(project.role, 'Developer');
+  assert.equal(project.stars, 3);
+  assert.equal(project.created, '2026-01-02T00:00:00Z');
+  const note = repoFromNote('widget', repoNoteBody(project));
+  assert.equal(note.fullName, 'acme/widget');
+  assert.equal(note.namespace, 'Acme');
+  assert.equal(note.role, 'Developer');
+  assert.equal(note.detail, 'A second project');
+  assert.equal(note.issues, 4);
+});
+
+test('a GitHub repository uses the Mac list fields', () => {
+  const repo = parseGitHubRepo({
+    id: 4,
+    name: 'ciscoaxl',
+    full_name: 'octocat/ciscoaxl',
+    html_url: 'https://github.com/octocat/ciscoaxl',
+    description: 'Private SDK',
+    private: true,
+    language: 'Python',
+    stargazers_count: 2,
+    forks_count: 1,
+    homepage: ' https://example.com ',
+  });
+  assert.equal(repo?.fullName, 'octocat/ciscoaxl');
+  assert.equal(repo?.visibility, 'private');
+  assert.equal(repo?.homepage, 'https://example.com');
+  assert.equal(repo?.language, 'Python');
+});
+
+test('projects that already have a note, including in the Trash, are not added again', () => {
+  const kept = noteFromFields('A', 'GitLab/dialops.md', repoNoteBody({
+    id: '1', name: 'dialops', fullName: 'group/dialops', url: 'https://gitlab.com/group/dialops', detail: '',
+    host: 'gitlab', stars: 0, forks: 0, visibility: 'private', homepage: '', namespace: 'Group', role: 'Owner',
+    issues: 0, mergeRequests: 0, pipeline: '', created: '',
+  }), 1, false);
+  const trashed = noteFromFields('B', '_Trash/widget.md', repoNoteBody({
+    id: '2', name: 'widget', fullName: 'acme/widget', url: 'https://gitlab.com/acme/widget', detail: '',
+    host: 'gitlab', stars: 0, forks: 0, visibility: 'private', homepage: '', namespace: 'Acme', role: '',
+    issues: 0, mergeRequests: 0, pipeline: '', created: '',
+  }), 1, false);
+  const shell = noteFromFields('C', 'GitLab/pending.md', '', 1, false);
+  shell.partial = true;
+  shell.body = '';
+  shell.title = 'pending';
+  const fresh = {
+    id: '3', name: 'fresh', fullName: 'acme/fresh', url: 'https://gitlab.com/acme/fresh', detail: '',
+    host: 'gitlab' as const, stars: 0, forks: 0, visibility: 'private', homepage: '', namespace: 'Acme', role: '',
+    issues: 0, mergeRequests: 0, pipeline: '', created: '',
+  };
+  const added = projectsToAdd([kept, trashed, shell], [
+    { ...fresh, id: '1', name: 'dialops', fullName: 'group/dialops' },
+    { ...fresh, id: '2', name: 'widget', fullName: 'acme/widget' },
+    { ...fresh, id: '9', name: 'pending', fullName: 'acme/pending' },
+    fresh,
+  ]);
+  assert.deepEqual(added.map(project => project.fullName), ['acme/fresh']);
+});

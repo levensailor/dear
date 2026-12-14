@@ -383,13 +383,21 @@ final class IntegrationStore {
     // MARK: Changes
 
     func add(_ config: IntegrationConfig, token: String?, items fetched: [RemoteItem]? = nil) {
-        if let token, !token.isEmpty { Keychain.set(token, for: config.id.uuidString) }
+        if let token, !token.isEmpty {
+            Keychain.set(token, for: config.id.uuidString)
+            if config.kind.usesToken {
+                let host = config.kind == .gitlab ? RepoSources.normalizedHost(config.host) : "https://github.com"
+                Keychain.set(token, for: config.kind == .github ? HostTokenSync.githubAccount : HostTokenSync.gitlabAccount(host))
+                HostTokenSync.markSaved(kind: config.kind, host: host)
+            }
+        }
         configs.append(config)
         if !config.folder.isEmpty { settings?.setFolderIcon(config.kind.icon, for: config.folder) }
         if let fetched { items[config.id] = fetched }
         publishFolders()
         save()
         if config.kind == .accounts { seedAccounts(config) } else { sync(config.id) }
+        if config.kind.usesToken { Task { await HostTokenSync.refresh(self) } }
         #if os(macOS)
         if config.kind == .bookmarks { watchBookmarks() }
         #endif
@@ -588,13 +596,42 @@ final class IntegrationStore {
         return (c.kind, try token(for: c), RepoSources.normalizedHost(c.host), link.externalID, fullName)
     }
 
-    /// Tokens stay on the device they were entered on, so a restored or migrated Mac needs them again.
+    /// The Keychain entry for this integration, or the token saved from another Dear app for the same host.
     private func token(for c: IntegrationConfig) throws -> String {
         guard c.kind.usesToken else { return "" }
-        guard let t = Keychain.get(c.id.uuidString), !t.isEmpty else {
-            throw IntegrationError("Add your token again on this device: right-click \(c.name) and choose Choose Repositories and Options.")
+        if let t = Keychain.get(c.id.uuidString), !t.isEmpty { return t }
+        let shared = c.kind == .github ? Keychain.get(HostTokenSync.githubAccount) : Keychain.get(HostTokenSync.gitlabAccount(c.host))
+        if let shared, !shared.isEmpty {
+            Keychain.set(shared, for: c.id.uuidString)
+            return shared
         }
-        return t
+        throw IntegrationError("Add your token again on this device: right-click \(c.name) and choose Choose Repositories and Options.")
+    }
+
+    /// Tokens stored for GitHub and GitLab, including an empty string when this device has no Keychain entry.
+    func repoHostTokens() -> [(kind: IntegrationKind, host: String, token: String)] {
+        configs.compactMap { c in
+            guard c.kind == .github || c.kind == .gitlab else { return nil }
+            let host = c.kind == .gitlab ? RepoSources.normalizedHost(c.host) : "https://github.com"
+            return (c.kind, host, Keychain.get(c.id.uuidString) ?? "")
+        }
+    }
+
+    /// Writes a token that arrived from iCloud. An unchanged token does not start another sync.
+    func useSharedToken(_ token: String, kind: IntegrationKind, host: String) {
+        let account = kind == .github ? HostTokenSync.githubAccount : HostTokenSync.gitlabAccount(host)
+        if (Keychain.get(account) ?? "") != token {
+            if token.isEmpty { Keychain.delete(account) } else { Keychain.set(token, for: account) }
+        }
+        let origin = RepoSources.normalizedHost(host)
+        for c in configs where c.kind == kind && (kind != .gitlab || RepoSources.normalizedHost(c.host) == origin) {
+            if (Keychain.get(c.id.uuidString) ?? "") == token { continue }
+            if token.isEmpty { Keychain.delete(c.id.uuidString) }
+            else { Keychain.set(token, for: c.id.uuidString) }
+            items[c.id] = nil
+            lastRun[c.id] = nil
+            sync(c.id)
+        }
     }
 
     /// Remembers a Skills folder the user chose and reads it again.
@@ -611,9 +648,13 @@ final class IntegrationStore {
     /// Replaces an integration's token (from the options sheet).
     func setToken(_ token: String, for id: UUID) {
         let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !t.isEmpty else { return }
+        guard !t.isEmpty, let c = config(id), c.kind.usesToken else { return }
         Keychain.set(t, for: id.uuidString)
+        let host = c.kind == .gitlab ? RepoSources.normalizedHost(c.host) : "https://github.com"
+        Keychain.set(t, for: c.kind == .github ? HostTokenSync.githubAccount : HostTokenSync.gitlabAccount(host))
+        HostTokenSync.markSaved(kind: c.kind, host: host)
         items[id] = nil
+        Task { await HostTokenSync.refresh(self) }
     }
 
     func confirmPendingDeletes(_ delete: Bool) {

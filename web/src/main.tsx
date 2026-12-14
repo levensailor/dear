@@ -15,6 +15,9 @@ import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCO
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
+import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTokens.ts';
+import { syncHostTokens } from './hostTokenSync.ts';
+import { listGitHubRepos, listGitLabProjects, projectsToAdd, repoFileBase, repoNoteBody } from './hostProjects.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -390,6 +393,9 @@ function App() {
   const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
   const persist = useRef<((note: Note, body: string) => Promise<Note | undefined>) | undefined>(undefined);
+  const hostDB = useRef<PrivateDatabase | undefined>(undefined);
+  const addingProjects = useRef(new Set<string>());
+  const [tokenEpoch, setTokenEpoch] = useState(0);
   const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
   const draftsRef = useRef<Record<string, string>>({});
@@ -503,6 +509,7 @@ function App() {
     void connectCloud(apiToken!, environment, containerID).then(container => {
       if (stopped) return;
       const database = container.privateCloudDatabase;
+      hostDB.current = database;
       const needsBody = (id: string) => {
         if (missing.has(id) || inflight.has(id)) return false;
         const zoneNote = zoneSnap.notes.get(id);
@@ -596,6 +603,7 @@ function App() {
         if (!session || stopped || document.hidden) return;
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         void syncAppearance();
+        void syncHostTokens(database).catch(() => {});
         if (running || Date.now() < nextFetch) return;
         const generation = epoch;
         const activeSession = session;
@@ -1302,6 +1310,44 @@ function App() {
     const stamp = repoFromNote(note.title, note.body);
     return stamp?.host === 'gitlab' && stamp.origin ? [stamp.origin] : [];
   }))] : [];
+  const folderShells = activeFolder ? library.filter(note => (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && (note.partial || !note.body)).length : 0;
+  useEffect(() => subscribeHostTokens(() => setTokenEpoch(value => value + 1)), []);
+  useEffect(() => {
+    if (demo || !librarySettled || !persist.current || !activeFolder) return;
+    if (!github && !gitlab) return;
+    const save = persist.current;
+    let stop = false;
+    const addProjects = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>) => {
+      let notes = notesRef.current;
+      for (const project of projectsToAdd(notes, remote)) {
+        const key = `${project.host}:${project.fullName.toLowerCase()}`;
+        if (stop || addingProjects.current.has(key)) continue;
+        addingProjects.current.add(key);
+        const path = uniquePath(notes, activeFolder, repoFileBase(project.name));
+        const body = repoNoteBody(project);
+        const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, body, Date.now(), false);
+        notes = [...notes, note];
+        try { await save(note, body); }
+        finally { addingProjects.current.delete(key); }
+        if (stop) return;
+      }
+    };
+    void (async () => {
+      try {
+        if (gitlab) {
+          const origins = [...new Set([...gitlabTokenOrigins(), ...gitlabHosts])];
+          for (const origin of origins) {
+            if (stop || !hasHostToken('gitlab', origin)) continue;
+            await addProjects(await listGitLabProjects(origin));
+          }
+        }
+        if (!stop && github && hasHostToken('github')) await addProjects(await listGitHubRepos());
+      } catch (error) {
+        if (!stop) setStatus(error instanceof Error ? error.message : 'The repository list did not load.');
+      }
+    })();
+    return () => { stop = true; };
+  }, [demo, librarySettled, github, gitlab, activeFolder, gitlabHosts.join('\0'), tokenEpoch, folderShells]);
   const noun = skills ? 'skill' : gitlab || dev ? 'project' : github ? 'repo' : 'note';
   const nouns = skills ? 'skills' : gitlab || dev ? 'projects' : github ? 'repos' : 'notes';
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);

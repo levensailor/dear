@@ -1,8 +1,19 @@
-// Personal access tokens for the web app. They stay in this browser, like the Mac Keychain copy,
-// and are never written into a note or the synced appearance.
+// Personal access tokens for GitHub and GitLab. This browser keeps a copy. The same tokens also
+// live in a private iCloud record so a token saved on the Mac, iPhone, or web app works on the others.
+// They are never written into a note.
 
-type Saved = { github: string; gitlab: Record<string, string> };
+export type TokenSlot = { token: string; modified: number };
+export type HostTokenBook = { github?: TokenSlot; gitlab: Record<string, TokenSlot> };
 type Jar = Pick<Storage, 'getItem' | 'setItem'>;
+
+const emptyBook = (): HostTokenBook => ({ gitlab: {} });
+
+function slot(token: unknown, modified: unknown): TokenSlot | undefined {
+  const value = typeof token === 'string' ? token.trim() : '';
+  const when = typeof modified === 'number' && Number.isFinite(modified) && modified >= 0 ? modified : 0;
+  if (!value && when <= 0) return;
+  return { token: value, modified: when };
+}
 
 const storageKey = 'dear.host-tokens';
 const listeners = new Set<() => void>();
@@ -26,26 +37,40 @@ function browserJar(): Jar | null {
   catch { return null; }
 }
 
-function read(jar: Jar | null = browserJar()): Saved {
-  const empty = { github: '', gitlab: {} as Record<string, string> };
-  if (!jar) return empty;
-  try {
-    const parsed = JSON.parse(jar.getItem(storageKey) ?? '') as { github?: unknown; gitlab?: unknown };
-    const gitlab: Record<string, string> = {};
-    if (parsed.gitlab && typeof parsed.gitlab === 'object') {
-      for (const [origin, token] of Object.entries(parsed.gitlab)) {
-        if (typeof token === 'string' && token.trim()) gitlab[normalizeOrigin(origin)] = token.trim();
-      }
-    }
-    return { github: typeof parsed.github === 'string' ? parsed.github.trim() : '', gitlab };
-  } catch {
-    return empty;
-  }
+function readSlot(value: unknown): TokenSlot | undefined {
+  if (typeof value === 'string') return slot(value, 0);
+  if (!value || typeof value !== 'object') return;
+  const row = value as { token?: unknown; modified?: unknown };
+  return slot(row.token, row.modified);
 }
 
-function write(saved: Saved, jar: Jar | null = browserJar()) {
-  jar?.setItem(storageKey, JSON.stringify(saved));
+export function hostTokenBook(jar: Jar | null = browserJar()): HostTokenBook {
+  const book = emptyBook();
+  if (!jar) return book;
+  try {
+    const parsed = JSON.parse(jar.getItem(storageKey) ?? '') as { github?: unknown; gitlab?: unknown };
+    const github = readSlot(parsed.github);
+    if (github) book.github = github;
+    if (parsed.gitlab && typeof parsed.gitlab === 'object') {
+      for (const [origin, token] of Object.entries(parsed.gitlab)) {
+        const entry = readSlot(token);
+        if (entry) book.gitlab[normalizeOrigin(origin)] = entry;
+      }
+    }
+  } catch { /* an unreadable copy is treated as no tokens */ }
+  return book;
+}
+
+function write(book: HostTokenBook, jar: Jar | null = browserJar()) {
+  const previous = jar?.getItem(storageKey);
+  const next = JSON.stringify(book);
+  if (previous === next) return;
+  jar?.setItem(storageKey, next);
   listeners.forEach(listener => listener());
+}
+
+export function replaceHostTokenBook(book: HostTokenBook, jar: Jar | null = browserJar()) {
+  write(book, jar);
 }
 
 export function subscribeHostTokens(listener: () => void): () => void {
@@ -54,19 +79,19 @@ export function subscribeHostTokens(listener: () => void): () => void {
 }
 
 export function hasHostToken(kind: 'github' | 'gitlab', origin = 'https://gitlab.com'): boolean {
-  const saved = read();
-  return kind === 'github' ? !!saved.github : !!saved.gitlab[normalizeOrigin(origin)];
+  const saved = hostTokenBook();
+  return kind === 'github' ? !!saved.github?.token : !!saved.gitlab[normalizeOrigin(origin)]?.token;
 }
 
-export function saveHostToken(kind: 'github' | 'gitlab', token: string, origin = 'https://gitlab.com') {
-  const saved = read();
-  const value = token.trim();
-  if (kind === 'github') saved.github = value;
-  else {
-    const host = normalizeOrigin(origin);
-    if (value) saved.gitlab[host] = value;
-    else delete saved.gitlab[host];
-  }
+export function gitlabTokenOrigins(): string[] {
+  return Object.entries(hostTokenBook().gitlab).filter(([, entry]) => entry.token).map(([origin]) => origin);
+}
+
+export function saveHostToken(kind: 'github' | 'gitlab', token: string, origin = 'https://gitlab.com', modified = Date.now()) {
+  const saved = hostTokenBook();
+  const entry = { token: token.trim(), modified };
+  if (kind === 'github') saved.github = entry;
+  else saved.gitlab[normalizeOrigin(origin)] = entry;
   write(saved);
 }
 
@@ -74,9 +99,9 @@ export function tokenForURL(url: string): string {
   let parsed: URL;
   try { parsed = new URL(url); }
   catch { return ''; }
-  const saved = read();
-  if (parsed.hostname === 'api.github.com') return saved.github;
-  if (parsed.pathname.startsWith('/api/v4/')) return saved.gitlab[parsed.origin] ?? '';
+  const saved = hostTokenBook();
+  if (parsed.hostname === 'api.github.com') return saved.github?.token ?? '';
+  if (parsed.pathname.startsWith('/api/v4/')) return saved.gitlab[parsed.origin]?.token ?? '';
   return '';
 }
 

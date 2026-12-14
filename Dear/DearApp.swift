@@ -44,6 +44,7 @@ struct DearApp: App {
                     guard phase == .active else { return }
                     while !Task.isCancelled {
                         await appearanceSync.refresh(settings)
+                        await HostTokenSync.refresh(integrations)
                         try? await Task.sleep(for: .seconds(5))
                     }
                 }

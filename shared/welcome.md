@@ -14,11 +14,11 @@ Add one from the sidebar plus button, or from Add Integration on the home page.
 
 ### GitHub
 
-A personal access token with the `repo` and `read:org` scopes. Dear keeps the token in the Keychain on this Mac, not in the note. You choose which repositories get a note. Selecting one opens the README and the files.
+A personal access token with the `repo` and `read:org` scopes. A token saved here, on iPhone, or on the web works in all three. It is kept out of the note. You choose which repositories get a note. Selecting one opens the README and the files.
 
 ### GitLab
 
-A personal access token with the `read_api` scope, for gitlab.com or your own server. The token stays in the Keychain. The list matches GitLab, and selecting a project opens the README and the files.
+A personal access token with the `read_api` scope, for gitlab.com or your own server. A token saved here, on iPhone, or on the web works in all three. The list matches GitLab, and selecting a project opens the README and the files.
 
 ### Dev folder
 
@@ -38,11 +38,11 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 ## Authentication
 
-Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token stored in the Keychain. Lyrics connects to the site you name. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
+Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Lyrics connects to the site you name. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
 
 ## Security
 
-Notes stay in your private iCloud database. This Mac also keeps a local copy. Tokens are in the Keychain and are not written into notes or synced as note text. The Vault looks for secrets on the device, keeps them masked until you reveal one, clears a copied value from the clipboard after a minute, and locks again after five minutes. A release build is signed and notarized when the release secrets are set. Without them, the first open uses the Finder Open control.
+Notes stay in your private iCloud database. This Mac also keeps a local copy. A GitHub or GitLab token is saved in that same private database so your other Dear apps can use it, and it is not written into a note. The Vault looks for secrets on the device, keeps them masked until you reveal one, clears a copied value from the clipboard after a minute, and locks again after five minutes. A release build is signed and notarized when the release secrets are set. Without them, the first open uses the Finder Open control.
 
 ## Runtime
 
@@ -68,11 +68,11 @@ Add one from the sidebar plus button, or from Add Integration on the home page. 
 
 ### GitHub
 
-A personal access token with the `repo` and `read:org` scopes. The token stays in this device's Keychain. You choose which repositories get a note. Selecting one opens the README and the files.
+A personal access token with the `repo` and `read:org` scopes. A token saved here, on the Mac, or on the web works in all three. You choose which repositories get a note. Selecting one opens the README and the files.
 
 ### GitLab
 
-A personal access token with the `read_api` scope, for gitlab.com or your own server. The token stays in the Keychain. Selecting a project opens the README and the files.
+A personal access token with the `read_api` scope, for gitlab.com or your own server. A token saved here, on the Mac, or on the web works in all three. Selecting a project opens the README and the files.
 
 ### Lyrics
 
@@ -88,11 +88,11 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 ## Authentication
 
-Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token in the Keychain. Lyrics connects to the site you name. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
+Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Lyrics connects to the site you name. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
 
 ## Security
 
-Notes stay in your private iCloud database. Tokens stay in the Keychain on this device and are not written into notes. The Vault searches on the device, masks values until you reveal one, clears a copied value after a minute, and locks again after five minutes. Dear does not send note text to a server of its own.
+Notes stay in your private iCloud database. A GitHub or GitLab token is saved in that same private database so your other Dear apps can use it, and it is not written into a note. The Vault searches on the device, masks values until you reveal one, clears a copied value after a minute, and locks again after five minutes. Dear does not send note text to a server of its own.
 
 ## Runtime
 
@@ -118,11 +118,11 @@ Folders created by the Mac or iPhone app show under Integrations. Add Integratio
 
 ### GitHub
 
-Open the GitHub folder and save a personal access token in this browser. It is sent only when Dear talks to GitHub. Scopes are `repo` and `read:org`. The token is not stored in the note.
+Open the GitHub folder and save a personal access token, or save it on the Mac or iPhone. Scopes are `repo` and `read:org`. The token is sent only when Dear talks to GitHub, and it is not stored in the note.
 
 ### GitLab
 
-Open the GitLab folder and save a personal access token in this browser, for gitlab.com or your own server. The scope is `read_api`. The token stays in this browser.
+Open the GitLab folder and save a personal access token, or save it on the Mac or iPhone, for gitlab.com or your own server. The scope is `read_api`. Dear then lists the projects that token can see.
 
 ### Lyrics
 
@@ -138,11 +138,11 @@ Bills are tiles: provider, account number, sign-in link, autopay, and last month
 
 ## Authentication
 
-Sign in with Apple. That sign-in is Apple's CloudKit sign-in for your private database. Dear's site does not take a separate password, and it does not keep your notes. GitHub and GitLab tokens, if you save them, stay in this browser. Signing out clears the CloudKit session in this browser.
+Sign in with Apple. That sign-in is Apple's CloudKit sign-in for your private database. Dear's site does not take a separate password, and it does not keep your notes. A GitHub or GitLab token saved here is stored in that private database so the Mac and iPhone can use it. Signing out clears the CloudKit session in this browser.
 
 ## Security
 
-The browser talks to Apple directly. Note text is not stored on the Dear website. A token you save for GitHub or GitLab stays in this browser and is not written into the note. Do not put a CloudKit API token, a signing key, or a password into a note. The sample library is local to the tab until you leave it.
+The browser talks to Apple directly. Note text is not stored on the Dear website. A token you save for GitHub or GitLab is stored in your private iCloud database and is not written into the note. Do not put a CloudKit API token, a signing key, or a password into a note. The sample library is local to the tab until you leave it.
 
 ## Runtime
 

@@ -63,8 +63,8 @@ export const homeBubbles: HomeBubble[] = [
 ];
 
 export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, string> = {
-  github: 'A personal access token with the repo and read:org scopes. On the Mac and iPhone it stays in the Keychain. On the web it stays in this browser. You choose which repositories get a note.',
-  gitlab: 'A personal access token with the read_api scope, for gitlab.com or your own server. The token stays on this device. Selecting a project opens the README and the files.',
+  github: 'A personal access token with the repo and read:org scopes. A token saved on the Mac, iPhone, or web app works on the others. You choose which repositories get a note.',
+  gitlab: 'A personal access token with the read_api scope, for gitlab.com or your own server. A token saved on the Mac, iPhone, or web app lists the same projects on the others.',
   dev: 'On a Mac, point Dear at a folder of projects, usually ~/dev. Each project becomes a note, and edits are saved in that folder. This integration is not on iPhone, iPad, or the web.',
   lyrics: 'Songs from the Crutch lyrics site, shown here as Lyrics. The Mac and iPhone apps sync the title and the lyrics both ways about once a minute. This page shows the notes.',
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',

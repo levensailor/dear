@@ -1,8 +1,8 @@
 import Foundation
 import Security
 
-/// Integration tokens live in the Keychain on this device only: never in the notes folder, the integrations file,
-/// iCloud Keychain, or a backup restored onto another device.
+/// The Keychain copy of an integration token stays on this device: never in the notes folder, the integrations
+/// file, or iCloud Keychain. GitHub and GitLab tokens are also copied to a private iCloud record by HostTokenSync.
 enum Keychain {
     private static let service = "com.levensailor.dear.integration"
 

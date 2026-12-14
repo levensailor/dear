@@ -444,7 +444,7 @@ struct IntegrationOptionsSheet: View {
                 Section("Token") {
                     EntryField(label: "Replace personal access token", prompt: "Paste a new token here", text: $newToken, secure: true, paste: true)
                     HStack {
-                        Text("Tokens stay in this device's Keychain and are never synced.").font(.caption).foregroundStyle(.secondary)
+                        Text("This token is saved for the Mac, iPhone, and web app. It stays out of your notes.").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button("Use This Token") {
                             integrations.setToken(newToken, for: draft.id)

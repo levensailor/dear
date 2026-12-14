@@ -511,6 +511,7 @@ test('a GitHub folder sends the token saved in this browser', async ({ page }) =
     const url = route.request().url();
     if (url.includes('/repos/')) authorization = route.request().headers().authorization ?? '';
     if (url.endsWith('/user')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ login: 'octocat' }) });
+    if (url.includes('/user/repos')) return route.fulfill({ contentType: 'application/json', body: '[]' });
     if (url.endsWith('/readme')) return route.fulfill({ body: '# ciscoaxl\n\nHello from the token.\n' });
     if (url.includes('/contents')) return route.fulfill({ contentType: 'application/json', body: '[]' });
     if (url.includes('/branches')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ name: 'main' }]) });
@@ -604,6 +605,53 @@ test('a GitLab folder lists projects', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'dialops' })).toBeVisible();
   await expect(page.getByText('1 Branch')).toBeVisible();
   await expect(page.getByRole('button', { name: 'README.md' })).toBeVisible();
+});
+
+test('a GitLab token saved in iCloud lists projects that are not notes yet', async ({ page }) => {
+  let tokenHeader = '';
+  const projects = [
+    { id: 1, name: 'Dialops', path: 'dialops', path_with_namespace: 'levensailor/dialops', web_url: 'https://gitlab.com/levensailor/dialops', description: 'Telephony control', visibility: 'private', namespace: { name: 'Jeff Levensailor', path: 'levensailor', kind: 'user' }, permissions: { project_access: { access_level: 50 } }, star_count: 0, forks_count: 1, open_issues_count: 0, created_at: '2026-11-20T00:00:00.000Z' },
+    { id: 2, name: 'Widget', path: 'widget', path_with_namespace: 'acme/widget', web_url: 'https://gitlab.com/acme/widget', description: 'A second project', visibility: 'private', namespace: { name: 'Acme', path: 'acme', kind: 'group' }, permissions: { group_access: { access_level: 30 } }, star_count: 3, forks_count: 0, open_issues_count: 1, created_at: '2026-01-02T00:00:00.000Z' },
+  ];
+  await page.route('https://gitlab.com/api/v4/**', route => {
+    const url = route.request().url();
+    tokenHeader = route.request().headers()['private-token'] ?? tokenHeader;
+    if (url.includes('/projects?')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify(projects) });
+    if (url.includes('/pipelines')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify([{ id: 9, status: 'success' }]) });
+    if (url.includes('/merge_requests')) return route.fulfill({ contentType: 'application/json', body: '[]', headers: { 'X-Total': '4' } });
+    return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ default_branch: 'main' }) });
+  });
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const container = {
+      async setUpAuth() { return { user: { recordName: 'fixture' } }; },
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        async fetchRecords(id) {
+          if (id === 'Dear-Appearance-v1') return { records: [appearance] };
+          if (id === 'Dear-Host-Tokens-v1') return { records: [tokens] };
+          return { records: [{ recordName: id, serverErrorCode: 'NOT_FOUND' }] };
+        },
+        async saveRecords(record) { return { records: [{ ...record, recordChangeTag: 'saved' }] }; },
+        async fetchRecordZoneChanges() { return { zones: [{ syncToken: 's1', records: [note] }] }; },
+      },
+    };
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['GitLab'] }) } } };
+    const tokens = { recordName: 'Dear-Host-Tokens-v1', recordChangeTag: 'k1', fields: { payload: { value:
+      JSON.stringify({ gitlab: { 'https://gitlab.com': { token: 'glpat-from-icloud', modified: 5000 } } }) } } };
+    const note = { recordName: 'GL', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'GitLab/dialops.md' }, modified: { value: 2000 }, body: { value:
+      '# dialops\\n\\n<https://gitlab.com/levensailor/dialops>\\n\\n> Telephony control\\n<!-- dear-repo {"fullName":"levensailor/dialops","host":"gitlab","namespace":"Jeff Levensailor","role":"Owner","stars":0,"forks":1,"issues":0,"mergeRequests":2,"pipeline":"success","visibility":"private","created":"2026-11-20T00:00:00Z"} -->\\n' } } };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'GitLab', exact: true }).click();
+  await expect(page.getByText('GitLab token active')).toBeVisible();
+  await expect(page.getByText('Acme / widget')).toBeVisible();
+  await expect(page.getByText('A second project')).toBeVisible();
+  await expect(page.getByText('Developer')).toBeVisible();
+  await expect(page.locator('.gitlab-row')).toHaveCount(2);
+  expect(tokenHeader).toBe('glpat-from-icloud');
 });
 
 test('a Dev folder lists projects and opens an editable file pane', async ({ page }) => {
