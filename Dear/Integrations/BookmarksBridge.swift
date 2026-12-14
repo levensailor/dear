@@ -90,8 +90,14 @@ final class BookmarksBridge: @unchecked Sendable {
     }
 
     private func bindSocket() throws -> Int32 {
-        let path = Self.socketPath
-        try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+        try BookmarksAccess.withGrant {
+            let path = Self.socketPath
+            try FileManager.default.createDirectory(at: URL(fileURLWithPath: path).deletingLastPathComponent(), withIntermediateDirectories: true)
+            return try openSocket(at: path)
+        }
+    }
+
+    private func openSocket(at path: String) throws -> Int32 {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
         guard fd >= 0 else { throw IntegrationError("Could not open the bookmark connection.") }
         var addr = sockaddr_un()
@@ -186,29 +192,89 @@ enum BookmarksInstall {
         }
         let fm = FileManager.default
         do {
-            try fm.createDirectory(at: support, withIntermediateDirectories: true)
-            if fm.fileExists(atPath: extensionDir.path) { try fm.removeItem(at: extensionDir) }
-            try fm.copyItem(at: bundled, to: extensionDir)
-            if fm.fileExists(atPath: hostDest.path) { try fm.removeItem(at: hostDest) }
-            try fm.copyItem(at: script, to: hostDest)
-            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hostDest.path)
-            let manifest: [String: Any] = [
-                "name": BookmarksBridge.hostName,
-                "description": "Dear Chrome bookmarks",
-                "path": hostDest.path,
-                "type": "stdio",
-                "allowed_origins": ["chrome-extension://\(BookmarksBridge.extensionID)/"],
-            ]
-            let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted])
-            let hosts = URL(fileURLWithPath: home + "/Library/Application Support/Google/Chrome/NativeMessagingHosts", isDirectory: true)
-            try fm.createDirectory(at: hosts, withIntermediateDirectories: true)
-            try data.write(to: hosts.appendingPathComponent("\(BookmarksBridge.hostName).json"), options: .atomic)
+            try BookmarksAccess.withGrant {
+                try fm.createDirectory(at: support, withIntermediateDirectories: true)
+                if fm.fileExists(atPath: extensionDir.path) { try fm.removeItem(at: extensionDir) }
+                try fm.copyItem(at: bundled, to: extensionDir)
+                if fm.fileExists(atPath: hostDest.path) { try fm.removeItem(at: hostDest) }
+                try fm.copyItem(at: script, to: hostDest)
+                try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: hostDest.path)
+                let manifest: [String: Any] = [
+                    "name": BookmarksBridge.hostName,
+                    "description": "Dear Chrome bookmarks",
+                    "path": hostDest.path,
+                    "type": "stdio",
+                    "allowed_origins": ["chrome-extension://\(BookmarksBridge.extensionID)/"],
+                ]
+                let data = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted])
+                let hosts = URL(fileURLWithPath: home + "/Library/Application Support/Google/Chrome/NativeMessagingHosts", isDirectory: true)
+                try fm.createDirectory(at: hosts, withIntermediateDirectories: true)
+                try data.write(to: hosts.appendingPathComponent("\(BookmarksBridge.hostName).json"), options: .atomic)
+            }
+        } catch let error as BookmarksAccess.AccessError {
+            throw error
         } catch let error as IntegrationError {
             throw error
         } catch {
+            if BookmarksAccess.isPermission(error) { throw BookmarksAccess.AccessError() }
             throw IntegrationError("Dear could not install the Chrome connection. \(error.localizedDescription)")
         }
         BookmarksBridge.shared.start()
         return (extensionDir.path as NSString).abbreviatingWithTildeInPath
+    }
+}
+
+/// Permission for the real Application Support folder. The sandbox can block creating it until the user allows that folder.
+enum BookmarksAccess {
+    static let defaultsKey = "dear.bookmarks.applicationSupport"
+
+    struct AccessError: LocalizedError {
+        var errorDescription: String? { "Dear needs permission to save the Chrome connection in Application Support." }
+    }
+
+    static var supportURL: URL {
+        URL(fileURLWithPath: BookmarksBridge.realHome + "/Library/Application Support", isDirectory: true)
+    }
+
+    @discardableResult
+    static func save(_ url: URL) -> Bool {
+        guard let data = RepoSources.makeBookmark(url) else { return false }
+        UserDefaults.standard.set(data, forKey: defaultsKey)
+        return true
+    }
+
+    static func withGrant<T>(_ body: () throws -> T) throws -> T {
+        let url = resolved()
+        let started = url?.startAccessingSecurityScopedResource() ?? false
+        defer { if started, let url { url.stopAccessingSecurityScopedResource() } }
+        return try body()
+    }
+
+    /// Application Support itself, or a parent folder whose access includes it.
+    static func accepts(_ url: URL) -> Bool {
+        let chosen = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let support = supportURL.resolvingSymlinksInPath().standardizedFileURL.path
+        if chosen.caseInsensitiveCompare(support) == .orderedSame { return true }
+        let parent = chosen.hasSuffix("/") ? chosen : chosen + "/"
+        return support.range(of: parent, options: [.anchored, .caseInsensitive]) != nil
+    }
+
+    static func isPermission(_ error: Error) -> Bool {
+        let ns = error as NSError
+        if ns.domain == NSCocoaErrorDomain && [NSFileReadNoPermissionError, NSFileWriteNoPermissionError].contains(ns.code) { return true }
+        if ns.domain == NSPOSIXErrorDomain && (ns.code == Int(EACCES) || ns.code == Int(EPERM)) { return true }
+        if let underlying = ns.userInfo[NSUnderlyingErrorKey] as? Error, isPermission(underlying) { return true }
+        let text = ns.localizedDescription.lowercased()
+        return text.contains("permission") || text.contains("not permitted")
+    }
+
+    private static func resolved() -> URL? {
+        guard let data = UserDefaults.standard.data(forKey: defaultsKey) else { return nil }
+        var stale = false
+        #if os(macOS)
+        return try? URL(resolvingBookmarkData: data, options: .withSecurityScope, relativeTo: nil, bookmarkDataIsStale: &stale)
+        #else
+        return nil
+        #endif
     }
 }
