@@ -36,6 +36,10 @@ On this Mac, Dear reads `~/.agents/skills/<name>/SKILL.md`, makes a note named a
 
 A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Amounts are what you type. Dear does not read your bank.
 
+### House
+
+A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks on ordinary schedules, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today. The X moves a chore to the Trash.
+
 ## Authentication
 
 Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Lyrics connects to the site you name. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
@@ -86,6 +90,10 @@ The skill notes sync here through iCloud. Creating and editing the `SKILL.md` fi
 
 A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Amounts are what you type.
 
+### House
+
+A tile for each chore, with how long is left before it is due. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today.
+
 ## Authentication
 
 Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Lyrics connects to the site you name. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
@@ -135,6 +143,10 @@ Skill notes from `~/.agents/skills` appear here after a Mac has synced them. Edi
 ### Accounts
 
 Bills are tiles: provider, account number, sign-in link, autopay, and last month's amount. Add a bill with the plus tile. The X moves it to the Trash. Amounts are what you type.
+
+### House
+
+Chores are tiles that show how long is left, such as the months before an air filter or a refrigerator water filter. Add one with the plus tile. Done records that you did it today. The X moves a chore to the Trash. The same notes sync to the Mac and iPhone.
 
 ## Authentication
 

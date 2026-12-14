@@ -26,6 +26,7 @@ enum FolderIcons {
         "prompts": "message-square",
         "recipes": "utensils",
         "house projects": "hammer",
+        "house": "home",
         "home maintenance": "bell",
         "band": "music",
     ]

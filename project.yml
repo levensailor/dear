@@ -25,6 +25,9 @@ targets:
       - path: shared/welcome.md
         type: file
         buildPhase: resources
+      - path: shared/house-chores.json
+        type: file
+        buildPhase: resources
       - path: chrome/dear-bookmarks
         type: folder
         buildPhase: resources

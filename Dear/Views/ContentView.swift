@@ -194,12 +194,27 @@ struct ContentView: View {
 
     private var accountsOpen: Bool { accountsFolder != nil }
 
+    /// The House folder open in the sidebar, from an integration or from a House folder in the library.
+    private var houseFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .house { return config.folder }
+        case .folder(let folder) where House.isHouseTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var houseOpen: Bool { houseFolder != nil }
+
     private var clipboardOpen: Bool {
         if case .clipboard = sidebar { return true }
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || clipboardOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || clipboardOpen }
 
     /// On a phone the tiles replace the list. On a wider screen they fill the pane beside the sidebar.
     private var accountsUseDetail: Bool {
@@ -253,6 +268,8 @@ struct ContentView: View {
         } content: {
             if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
                 AccountBoard(folder: folder)
+            } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
+                HouseBoard(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if !boardOpen {
@@ -288,6 +305,8 @@ struct ContentView: View {
             ClipboardBoard()
         } else if let folder = accountsFolder, accountsUseDetail {
             AccountBoard(folder: folder)
+        } else if let folder = houseFolder, accountsUseDetail {
+            HouseBoard(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
@@ -436,12 +455,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) { return }
             folder = f
         case .tag(let t): body = "\n\n#\(t)"
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts { return }
+                if config.kind == .accounts || config.kind == .house { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -818,7 +837,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder)
     }
 
     private func makeFolder() {

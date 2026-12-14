@@ -16,6 +16,7 @@ export const folderIconDefaults: Record<string, string> = {
   prompts: 'message-square',
   recipes: 'utensils',
   'house projects': 'hammer',
+  house: 'home',
   'home maintenance': 'bell',
   band: 'music',
 };

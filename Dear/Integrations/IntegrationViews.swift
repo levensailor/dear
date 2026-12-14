@@ -210,6 +210,11 @@ private struct IntegrationSetup: View {
                 Label("Dear adds Power, Water, Mortgage/Rent, Gym, and Internet when the folder is empty. A plus tile adds another bill.", systemImage: "rectangle.grid.2x2")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .house:
+            Section {
+                Label("Dear adds household chores when the folder is empty. Each tile shows the time left. Done records that you did it today.", systemImage: "house")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .bookmarks:
             Section {
                 Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
@@ -259,6 +264,9 @@ private struct IntegrationSetup: View {
             #endif
         case .accounts:
             Label("No sign-in is required. Bill amounts are the ones you enter.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .house:
+            Label("No sign-in is required. The schedule is the one you keep.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .bookmarks:
             #if os(macOS)
@@ -349,7 +357,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks:
+        case .accounts, .bookmarks, .house:
             break
         }
         integrations.add(c, token: kind.usesToken ? token : nil, items: items)

@@ -18,6 +18,7 @@ import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTokens.ts';
 import { syncHostTokens } from './hostTokenSync.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, repoFileBase, repoNoteBody } from './hostProjects.ts';
+import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -290,6 +291,41 @@ function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
   </div>;
 }
 
+function HouseTiles({ notes, watch, onEdit, onDone, onAdd, onRemove }: {
+  notes: Note[];
+  watch: { current: (ids: string[]) => void };
+  onEdit: (note: Note) => void;
+  onDone: (note: Note) => void;
+  onAdd: () => void;
+  onRemove: (note: Note) => void;
+}) {
+  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
+  const now = todayISO();
+  const days = (note: Note) => {
+    const fields = houseFields(note.title, note.body);
+    return fields ? houseStatus(fields, now).days : Number.POSITIVE_INFINITY;
+  };
+  const ordered = [...notes].sort((a, b) => days(a) - days(b) || a.title.localeCompare(b.title));
+  return <div className="account-grid accounts">
+    {ordered.map(note => {
+      const fields = note.partial ? undefined : houseFields(note.title, note.body);
+      const status = fields ? houseStatus(fields, now) : undefined;
+      const label = note.partial ? 'Loading' : status?.label ?? 'Set a schedule';
+      return <div className="account-tile house-tile" data-tone={status?.tone ?? 'later'} key={note.id}>
+        <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
+        <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
+        <div className="account-body">
+          <h3>{label}</h3>
+          <p className="house-name">{note.title}</p>
+          {fields && <p className="house-meta">{fields.room} · {houseEvery(fields.every, fields.unit)}</p>}
+        </div>
+        <button type="button" className="house-done" aria-label={`Mark ${note.title} done`} disabled={!fields} onClick={() => onDone(note)}>Done</button>
+      </div>;
+    })}
+    <button type="button" className="account-add" aria-label="Add chore" onClick={onAdd}>+</button>
+  </div>;
+}
+
 function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, onAllow }: {
   clips: Clip[];
   copied: string;
@@ -369,6 +405,8 @@ function App() {
   const [skillDraft, setSkillDraft] = useState('');
   const [skillError, setSkillError] = useState('');
   const [accountForm, setAccountForm] = useState<(AccountFields & { id?: string }) | null>(null);
+  const [houseForm, setHouseForm] = useState<(HouseFields & { id?: string }) | null>(null);
+  const [houseError, setHouseError] = useState('');
   const [clips, setClips] = useState<Clip[]>(() => loadClips());
   const [clipCopied, setClipCopied] = useState('');
   const [clipPermission, setClipPermission] = useState<'granted' | 'prompt' | 'denied' | 'unknown'>('unknown');
@@ -892,7 +930,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders)];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders)];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library]);
@@ -1138,6 +1176,7 @@ function App() {
     if (id === 'lyrics') return match(/^Crutch(?: \d+)?$/);
     if (id === 'skills') return match(/^Skills(?: \d+)?$/);
     if (id === 'bookmarks') return match(/^Bookmarks(?: \d+)?$/);
+    if (id === 'house') return match(/^House(?: \d+)?$/);
     return match(/^Accounts(?: \d+)?$/);
   };
   const createAccounts = async () => {
@@ -1150,10 +1189,29 @@ function App() {
     setAddIntegration(null);
     show('folder:Accounts');
   };
+  const createHouse = async () => {
+    if (!persist.current) return;
+    const done = todayISO();
+    let libraryNotes = notesRef.current;
+    setStatus('Creating chores...');
+    try {
+      for (const chore of houseChores) {
+        const text = houseBody({ ...chore, done });
+        const path = uniquePath(libraryNotes, 'House', houseFileBase(chore.name));
+        const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+        libraryNotes = [...libraryNotes, note];
+        await persist.current(note, text);
+      }
+      setAddIntegration(null);
+      show('folder:House');
+    } catch {
+      setStatus('Could not create the chores in iCloud. Try again.');
+    }
+  };
   const createNote = async (requested?: string) => {
     if (demo || !persist.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -1207,6 +1265,53 @@ function App() {
       setStatus(existing ? 'Account updated in iCloud' : 'Account created in iCloud');
     } catch {
       setStatus('Could not save the account in iCloud. Try again.');
+    } finally { setSaving(false); }
+  };
+  const blankHouse = (): HouseFields & { id?: string } => ({ name: '', room: 'Kitchen', every: 1, unit: 'month', done: todayISO() });
+  const editHouse = (note: Note) => {
+    if (note.partial) return;
+    const fields = houseFields(note.title, draftsRef.current[note.id] ?? note.body) ?? blankHouse();
+    setHouseError('');
+    setHouseForm({ ...fields, name: note.title === 'Untitled' ? fields.name : note.title, id: note.id });
+  };
+  const saveHouse = async (event: FormEvent) => {
+    event.preventDefault();
+    const draft = houseForm;
+    if (demo || !persist.current || !draft) return;
+    const name = draft.name.trim();
+    if (!name) { setHouseError('Enter a name.'); return; }
+    const every = Number(draft.every);
+    if (!Number.isInteger(every) || every < 1 || every > 120) { setHouseError('Enter an interval from 1 to 120.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.done)) { setHouseError('Enter the last time this was done.'); return; }
+    const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    if (!isHouseFolder(folder, integrationFolders)) return;
+    const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
+    const text = houseBody({ ...draft, name, every, room: draft.room.trim() || 'House' });
+    const path = uniquePath(library.filter(note => note.id !== existing?.id), folder, houseFileBase(name));
+    const note = existing
+      ? { ...existing, path }
+      : noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+    setSaving(true);
+    setStatus(existing ? 'Saving chore...' : 'Creating chore...');
+    try {
+      await persist.current(note, text);
+      setHouseForm(null);
+      setStatus(existing ? 'Chore updated in iCloud' : 'Chore created in iCloud');
+    } catch {
+      setStatus('Could not save the chore in iCloud. Try again.');
+    } finally { setSaving(false); }
+  };
+  const markHouseDone = async (note: Note) => {
+    if (demo || !persist.current || note.partial) return;
+    const fields = houseFields(note.title, draftsRef.current[note.id] ?? note.body);
+    if (!fields) return;
+    const text = houseBody({ ...fields, name: note.title, done: todayISO() });
+    setSaving(true);
+    try {
+      await persist.current(note, text);
+      setStatus('Chore updated in iCloud');
+    } catch {
+      setStatus('Could not save the chore in iCloud. Try again.');
     } finally { setSaving(false); }
   };
   const chooseSkillIcon = (note: Note, iconID: string) => {
@@ -1273,6 +1378,7 @@ function App() {
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
   const accounts = isAccountsFolder(activeFolder, integrationFolders);
+  const house = isHouseFolder(activeFolder, integrationFolders);
   const clipboard = filter === 'clipboard';
   useEffect(() => {
     const onCopy = () => {
@@ -1428,7 +1534,7 @@ function App() {
         ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setGone([]); setTrashedDemo([]); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
         : <span className="sidebar-badge">iCloud Notes</span>}</footer>
     </aside>
-    <div className="list" hidden={!active || accounts || clipboard} inert={showGate}>
+    <div className="list" hidden={!active || accounts || house || clipboard} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -1494,7 +1600,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void navigator.clipboard.writeText(clip.text).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void navigator.clipboard.readText().then(text => { setClipPermission('granted'); if (text.trim()) setClips(rememberClip(text)); }).catch(() => setClipPermission('denied')); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void navigator.clipboard.writeText(clip.text).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void navigator.clipboard.readText().then(text => { setClipPermission('granted'); if (text.trim()) setClips(rememberClip(text)); }).catch(() => setClipPermission('denied')); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
@@ -1565,7 +1671,7 @@ function App() {
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
-          {!github && !gitlab && !dev && !accounts && <div className="welcome-actions">
+          {!github && !gitlab && !dev && !accounts && !house && <div className="welcome-actions">
             <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>
@@ -1617,6 +1723,7 @@ function App() {
           <div className="skill-name-actions">
             {integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => { const folder = integrationFolder(addIntegration); setAddIntegration(null); if (folder) show(`folder:${folder}`); }}>Open</button>}
             {addIntegration === 'accounts' && !integrationFolder('accounts') && <button type="button" className="btn-primary-soft" onClick={() => void createAccounts()} disabled={!persist.current}>Create Accounts</button>}
+            {addIntegration === 'house' && !integrationFolder('house') && <button type="button" className="btn-primary-soft" onClick={() => void createHouse()} disabled={!persist.current}>Create House</button>}
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration(null)}>Close</button>
           </div>
@@ -1636,6 +1743,26 @@ function App() {
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setAccountForm(null)}>Cancel</button>
           <button type="submit" className="btn-primary-soft" disabled={saving || !accountForm.name.trim()}>Save account</button>
+        </div>
+      </div>
+    </form>}
+    {houseForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="house-form-title" onSubmit={event => { void saveHouse(event); }} onKeyDown={event => { if (event.key === 'Escape') setHouseForm(null); }} onClick={event => { if (event.target === event.currentTarget) setHouseForm(null); }}>
+      <div className="skill-name-card">
+        <h2 id="house-form-title">{houseForm.id ? 'Edit chore' : 'Add chore'}</h2>
+        <label>Name<input aria-label="Chore name" value={houseForm.name} placeholder="Replace or clean the air filter" onChange={event => { setHouseForm({ ...houseForm, name: event.target.value }); setHouseError(''); }} /></label>
+        <label>Room<input aria-label="Room" value={houseForm.room} placeholder="Kitchen" onChange={event => setHouseForm({ ...houseForm, room: event.target.value })} /></label>
+        <label>Every<input aria-label="Every" type="number" min={1} max={120} value={houseForm.every} onChange={event => setHouseForm({ ...houseForm, every: Number(event.target.value) })} /></label>
+        <label>Unit<select aria-label="Unit" value={houseForm.unit} onChange={event => setHouseForm({ ...houseForm, unit: event.target.value as HouseUnit })}>
+          <option value="day">Days</option>
+          <option value="week">Weeks</option>
+          <option value="month">Months</option>
+          <option value="year">Years</option>
+        </select></label>
+        <label>Last done<input aria-label="Last done" type="date" value={houseForm.done} onChange={event => setHouseForm({ ...houseForm, done: event.target.value })} /></label>
+        {houseError && <p className="skill-name-error" role="alert">{houseError}</p>}
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setHouseForm(null)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft" disabled={saving || !houseForm.name.trim()}>Save chore</button>
         </div>
       </div>
     </form>}

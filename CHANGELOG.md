@@ -2,6 +2,7 @@
 
 ## 2026-12-13
 
+- Add a House integration. Opening it shows how long is left on each household chore, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today, and the notes sync across the Mac, iPhone, and web.
 - Show four account tiles in a row on a wide window, with the type at three quarters of the previous size.
 - Use a GitHub or GitLab token saved on the Mac, iPhone, or web app on the other two. The website then lists every project that token can see, not only projects already opened on another device.
 - Add a Bookmarks integration. Chrome bookmarks become notes in the same folders. Adds, edits, and deletes on the Mac or iPhone are applied by a Chrome extension when the Mac app and Chrome are both open. The website shows the notes.

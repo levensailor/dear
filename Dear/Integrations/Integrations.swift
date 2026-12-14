@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch, skills, accounts, bookmarks
+    case github, gitlab, dev, crutch, skills, accounts, bookmarks, house
 
     var id: String { rawValue }
     var title: String {
@@ -19,6 +19,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
+        case .house: "House"
         }
     }
     /// Canonical Lucide icon ID (shared with `shared/folder-icons.json` and Dear Web).
@@ -31,6 +32,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "file-text"
         case .accounts: "briefcase"
         case .bookmarks: "bookmark"
+        case .house: "home"
         }
     }
     var summary: String {
@@ -42,6 +44,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, and last month’s amount."
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
+        case .house: "A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months."
         }
     }
     var defaultFolder: String {
@@ -53,6 +56,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
+        case .house: "House"
         }
     }
     var launchHelp: String {
@@ -64,6 +68,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "Open Skills Folder"
         case .accounts: "Open sign-in page"
         case .bookmarks: "Open bookmark"
+        case .house: "Mark the chore done"
         }
     }
     var isAvailable: Bool {
@@ -73,7 +78,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .crutch && self != .skills && self != .accounts && self != .bookmarks }
+    var allowsMultiple: Bool { self != .crutch && self != .skills && self != .accounts && self != .bookmarks && self != .house }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -318,13 +323,13 @@ final class IntegrationStore {
     /// Crutch every minute (it's two-way), Dev every 5 minutes, repositories every 30, bookmarks every minute.
     private func tick() {
         for c in configs {
-            if c.kind == .accounts { continue }
+            if c.kind == .accounts || c.kind == .house { continue }
             let every: TimeInterval = switch c.kind {
             case .crutch: 55
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
-            case .accounts: 24 * 60 * 60
+            case .accounts, .house: 24 * 60 * 60
             case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -396,7 +401,9 @@ final class IntegrationStore {
         if let fetched { items[config.id] = fetched }
         publishFolders()
         save()
-        if config.kind == .accounts { seedAccounts(config) } else { sync(config.id) }
+        if config.kind == .accounts { seedAccounts(config) }
+        else if config.kind == .house { seedHouse(config) }
+        else { sync(config.id) }
         if config.kind.usesToken { Task { await HostTokenSync.refresh(self) } }
         #if os(macOS)
         if config.kind == .bookmarks { watchBookmarks() }
@@ -411,6 +418,20 @@ final class IntegrationStore {
         if occupied { return }
         for title in Accounts.starterTitles {
             notes.createNamed(in: folder, body: Accounts.body(title: title), name: title)
+        }
+    }
+
+    /// The first time House is added to an empty folder, start the catch-up chores from today.
+    private func seedHouse(_ config: IntegrationConfig) {
+        guard let notes else { return }
+        let folder = config.folder
+        let occupied = notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+        if occupied { return }
+        let done = House.today()
+        for seed in House.seeds {
+            guard let unit = House.Unit(rawValue: seed.unit) else { continue }
+            let chore = House.Chore(room: seed.room, name: seed.name, every: seed.every, unit: unit, done: done)
+            notes.createNamed(in: folder, body: House.body(chore), name: seed.name)
         }
     }
 
@@ -528,7 +549,7 @@ final class IntegrationStore {
                     try await CrutchSync.run(config: c, notes: notes, integrations: self)
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
-                case .accounts:
+                case .accounts, .house:
                     break
                 case .bookmarks:
                     #if os(macOS)
