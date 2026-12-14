@@ -266,7 +266,7 @@ function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
 }) {
   useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
   const ordered = [...notes].sort((a, b) => compareAccounts(a.title, b.title));
-  return <div className="account-grid">
+  return <div className="account-grid accounts">
     {ordered.map(note => {
       const fields = accountFields(note.title, note.body);
       const link = accountSignInURL(fields.signin);

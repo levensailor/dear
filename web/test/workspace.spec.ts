@@ -733,7 +733,13 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
   await expect(page.locator('.list')).toBeHidden();
   const grid = page.locator('main .account-grid');
   await expect(grid).toBeVisible();
-  await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length)).toBe(3);
+  await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length)).toBe(4);
+  const type = await grid.locator('.account-tile h3').first().evaluate(node => {
+    const title = parseFloat(getComputedStyle(node).fontSize);
+    const root = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    return title / root;
+  });
+  expect(type).toBeCloseTo(1.35, 2);
   for (const title of titles) await expect(grid.getByRole('button', { name: `Edit ${title}` })).toBeVisible();
   await expect(grid.getByRole('button', { name: 'Add account' })).toBeVisible();
   const power = grid.locator('.account-tile').first();

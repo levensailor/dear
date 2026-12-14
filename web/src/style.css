@@ -990,6 +990,12 @@ kbd {
 
 @media (min-width: 1180px) {
   .account-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .account-grid.accounts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .account-grid.accounts .account-tile h3 { font-size: calc(1.8rem * 3 / 4); }
+  .account-grid.accounts .account-tile dt { font-size: calc(0.62rem * 3 / 4); }
+  .account-grid.accounts .account-tile dd { font-size: calc(0.95rem * 3 / 4); }
+  .account-grid.accounts .account-remove { font-size: calc(1.15rem * 3 / 4); }
+  .account-grid.accounts .account-add { font-size: calc(4rem * 3 / 4); }
 }
 
 .skill-glyph {

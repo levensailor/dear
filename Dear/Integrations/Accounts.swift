@@ -70,9 +70,26 @@ enum Accounts {
 struct AccountBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
     let folder: String
     @State private var adding = false
     @State private var editing: Note?
+
+    /// Four across where the board used to fit three. Type scales by the same 3/4.
+    private var wide: Bool {
+        #if os(iOS)
+        sizeClass != .compact
+        #else
+        true
+        #endif
+    }
+
+    private var columns: [GridItem] {
+        if wide { return Array(repeating: GridItem(.flexible(), spacing: 18), count: 4) }
+        return [GridItem(.adaptive(minimum: 240), spacing: 18)]
+    }
 
     private var notes: [Note] {
         store.ordered
@@ -82,13 +99,13 @@ struct AccountBoard: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 240), spacing: 18)], spacing: 18) {
+            LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(notes) { note in
-                    AccountTile(note: note, onEdit: { editing = note }, onRemove: { store.trash(note.id) })
+                    AccountTile(note: note, scale: wide ? 0.75 : 1, onEdit: { editing = note }, onRemove: { store.trash(note.id) })
                 }
                 Button { adding = true } label: {
                 Text("+")
-                    .font(.system(size: 64, weight: .medium))
+                    .font(.system(size: 64 * (wide ? 0.75 : 1), weight: .medium))
                     .foregroundStyle(theme.textColor)
                     .frame(maxWidth: .infinity, minHeight: 300)
                     .background {
@@ -112,6 +129,7 @@ struct AccountBoard: View {
 private struct AccountTile: View {
     @Environment(\.dearTheme) private var theme
     let note: Note
+    var scale: CGFloat = 1
     let onEdit: () -> Void
     let onRemove: () -> Void
 
@@ -123,7 +141,7 @@ private struct AccountTile: View {
         let bill = Accounts.field("bill", in: body)
         VStack(alignment: .leading, spacing: 10) {
             Text(note.title)
-                .font(.system(size: 28, weight: .black))
+                .font(.system(size: 28 * scale, weight: .black))
                 .textCase(.uppercase)
                 .tracking(-0.4)
                 .foregroundStyle(theme.textColor)
@@ -137,16 +155,16 @@ private struct AccountTile: View {
             row("Account", account)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Sign in")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.system(size: 10 * scale, weight: .bold, design: .monospaced))
                     .textCase(.uppercase)
                     .tracking(0.6)
                     .foregroundStyle(theme.secondaryColor)
                 if let url = Accounts.webURL(signin) {
                     Link(destination: url) { Text("Sign in") }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15 * scale, weight: .semibold))
                         .buttonStyle(.borderless)
                 } else {
-                    Text("—").font(.system(size: 15)).foregroundStyle(theme.textColor)
+                    Text("—").font(.system(size: 15 * scale)).foregroundStyle(theme.textColor)
                 }
             }
             row("Autopay", Accounts.autopay(in: body) ? "Yes" : "No")
@@ -167,7 +185,7 @@ private struct AccountTile: View {
         .overlay(alignment: .topTrailing) {
             Button(action: onRemove) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13 * scale, weight: .bold))
                     .foregroundStyle(theme.textColor)
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())
@@ -183,12 +201,12 @@ private struct AccountTile: View {
     private func row(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(.system(size: 10 * scale, weight: .bold, design: .monospaced))
                 .textCase(.uppercase)
                 .tracking(0.6)
                 .foregroundStyle(theme.secondaryColor)
             Text(value.isEmpty ? "—" : value)
-                .font(.system(size: 15))
+                .font(.system(size: 15 * scale))
                 .foregroundStyle(theme.textColor)
                 .lineLimit(2)
         }
