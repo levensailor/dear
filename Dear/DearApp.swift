@@ -15,9 +15,8 @@ struct ThemedRoot<Content: View>: View {
             .environment(\.dearTheme, t)
             .preferredColorScheme(settings.themeID == AppSettings.systemThemeID ? nil : (t.isDark ? .dark : .light))
             .tint(t.accentColor)
-            .buttonBorderShape(.roundedRectangle(radius: 0))
-            .background(t.backgroundColor)
-            .overlay { IndustrialField(dark: t.isDark) }
+            .buttonBorderShape(.roundedRectangle(radius: 12))
+            .background { LiquidBackdrop(dark: t.isDark).ignoresSafeArea() }
     }
 }
 
@@ -167,11 +166,12 @@ private struct MainWindowChrome: NSViewRepresentable {
 
     private static func apply(_ window: NSWindow?) {
         guard let window else { return }
-        window.styleMask.formUnion([.titled, .closable, .miniaturizable, .resizable])
-        window.styleMask.remove(.fullSizeContentView)
+        window.styleMask.formUnion([.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView])
         window.titleVisibility = .hidden
-        window.titlebarAppearsTransparent = false
+        window.titlebarAppearsTransparent = true
         window.titlebarSeparatorStyle = .none
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.toolbar?.isVisible = true
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             guard let button = window.standardWindowButton(kind) else { continue }

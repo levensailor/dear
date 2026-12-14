@@ -15,8 +15,8 @@ const builtIn = (id: string, name: string, isDark: boolean, hex: string) => ({ i
 
 // Match the palettes in Dear/Model/Theme.swift, in the order of `colors` above.
 export const themes = [
-  builtIn('dear-light', 'Dear Light', false, 'F4F4F0 EAE8E3 111111 4A4844 E61919 111111 111111 E4E2DC 3A3935 9E0E0E 111111'),
-  builtIn('dear-dark', 'Dear Dark', true, '121212 0A0A0A EAEAEA A3A3A3 E61919 EAEAEA EAEAEA 1C1C1C C8C8C8 FF5A5A EAEAEA'),
+  builtIn('dear-light', 'Dear Light', false, 'FBFAF7 F4F1EB 2A2826 7A746C 5B6CFF 2A2826 7C4DFF F3EEF8 6E675F 3D5BD9 7A5EA7'),
+  builtIn('dear-dark', 'Dear Dark', true, '1C1A24 16141E F4F0EA A39C94 9AA6FF F4F0EA D4B4FF 2A2636 C8C0B6 A8B6FF E2B6F0'),
   builtIn('paper', 'Paper', false, 'FFFFFF F4F4F5 1C1C1E 8E8E93 007AFF 000000 C7254E F2F2F4 6C6C70 007AFF AF52DE'),
   builtIn('solarized-light', 'Solarized Light', false, 'FDF6E3 EEE8D5 586E75 93A1A1 CB4B16 B58900 2AA198 EEE8D5 839496 268BD2 6C71C4'),
   builtIn('solarized-dark', 'Solarized Dark', true, '002B36 00212B 93A1A1 586E75 CB4B16 B58900 2AA198 073642 839496 268BD2 6C71C4'),

@@ -215,12 +215,7 @@ struct ClipboardBoard: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            Rectangle()
-                .fill(theme.backgroundColor)
-                .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-                .shadow(color: .black, radius: 0, x: 4, y: 4)
-        }
+        .paperPlate()
     }
 }
 
@@ -246,12 +241,7 @@ private struct ClipboardTile: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 220, alignment: .topLeading)
-        .background {
-            Rectangle()
-                .fill(theme.backgroundColor)
-                .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-                .shadow(color: .black, radius: 0, x: 4, y: 4)
-        }
+        .paperPlate()
         .overlay(alignment: .topTrailing) {
             Button(action: onRemove) {
                 Image(systemName: "xmark")
