@@ -1506,10 +1506,6 @@ function App() {
   const pathParts = current ? current.path.split('/') : [];
 
   return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
-    <div className="window-chrome" aria-hidden="true">
-      <span className="traffic-lights"><i /><i /><i /></span>
-      <span className="window-title">Dear</span>
-    </div>
     <aside className="sidebar" inert={showGate}>
       <div className="brand"><img className="monogram" src="/deer.png" alt="" /><strong>Dear</strong></div>
       {active && <nav aria-label="Note collections">

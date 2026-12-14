@@ -538,12 +538,11 @@ export function HostTokenForm({ kind, origin = 'https://gitlab.com' }: { kind: '
   const fieldLabel = kind === 'gitlab' && host !== 'https://gitlab.com' ? `${label} for ${host}` : label;
   const hostNote = kind === 'gitlab' && host !== 'https://gitlab.com' ? ` · ${host.replace(/^https:\/\//, '')}` : '';
   if (saved && !editing) {
+    const status = `${label} active${account ? ` · ${account}` : ''}${hostNote}`;
     return <div className="host-token host-token-active">
-      <p className="host-token-live">{label} active{account ? ` · ${account}` : ''}{hostNote}</p>
-      <span className="host-token-actions">
-        <button type="button" onClick={() => { setEditing(true); setMessage(''); }}>Update</button>
-        <button type="button" onClick={revoke}>Revoke</button>
-      </span>
+      <button type="button" className="host-token-pill" onClick={() => { setEditing(true); setMessage(''); }}>
+        <span className="host-token-live">{status}</span>
+      </button>
     </div>;
   }
 
@@ -556,7 +555,10 @@ export function HostTokenForm({ kind, origin = 'https://gitlab.com' }: { kind: '
     <span className="host-token-actions">
       <button type="submit" disabled={busy || !draft.trim()}>{busy ? 'Checking…' : 'Save token'}</button>
       {saved
-        ? <button type="button" onClick={() => { setEditing(false); setDraft(''); setMessage(''); }}>Cancel</button>
+        ? <>
+          <button type="button" onClick={revoke}>Revoke</button>
+          <button type="button" onClick={() => { setEditing(false); setDraft(''); setMessage(''); }}>Cancel</button>
+        </>
         : <a href={createURL} target="_blank" rel="noreferrer">{kind === 'github' ? 'Create on GitHub' : 'Create on GitLab'}</a>}
     </span>
     {message && <p className="host-token-status">{message}</p>}
