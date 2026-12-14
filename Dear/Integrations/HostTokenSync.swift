@@ -71,14 +71,18 @@ enum HostTokenSync {
         do {
             let now = Date().timeIntervalSince1970 * 1000
             let local = localBook(integrations)
-            let record: CKRecord
-            let remote: Book?
+            let fetched: CKRecord?
             do {
-                record = try await database.record(for: recordID)
-                guard let json = record["payload"] as? String else { return }
-                remote = try parse(json)
+                fetched = try await database.record(for: recordID)
             } catch let error as CKError where error.code == .unknownItem {
-                record = CKRecord(recordType: "DearAppearance", recordID: recordID)
+                fetched = nil
+            }
+            let record = fetched ?? CKRecord(recordType: "DearAppearance", recordID: recordID)
+            let remote: Book?
+            if let fetched {
+                guard let json = fetched["payload"] as? String else { return }
+                remote = try parse(json)
+            } else {
                 remote = nil
             }
             let merged = merge(local, remote, now: now)
