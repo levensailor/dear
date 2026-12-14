@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent } from 'react';
+import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
@@ -32,6 +32,29 @@ const containerID = import.meta.env.VITE_CLOUDKIT_CONTAINER || 'iCloud.com.leven
 const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === 'https://dearnotes.app');
 const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
 const signInTagline = "A notes app you'll fawn over";
+const sidebarPaneMin = 168;
+const listPaneMin = 220;
+const editorPaneMin = 320;
+const defaultSidebarPane = 228;
+const defaultListPane = 296;
+
+function readPaneWidths() {
+  try {
+    const raw = JSON.parse(localStorage.getItem('dear.paneWidths') || '') as { sidebar?: unknown; list?: unknown };
+    const sidebar = Number(raw.sidebar);
+    const list = Number(raw.list);
+    return {
+      sidebar: Number.isFinite(sidebar) ? sidebar : defaultSidebarPane,
+      list: Number.isFinite(list) ? list : defaultListPane,
+    };
+  } catch {
+    return { sidebar: defaultSidebarPane, list: defaultListPane };
+  }
+}
+
+function clampPane(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), Math.max(min, max));
+}
 const demoNotes = [
   noteFromFields('field', 'Personal/Field Notes.md', '# Field Notes\n\nAn evening walk, the river after rain, and a few things worth keeping.\n\n## Before the next walk\n\n- [x] Clean the binoculars\n- [ ] Mark the footbridge on the map\n- [ ] Bring a pencil\n\nSee [[Reading List]] for the book about river birds.\n\n#outside/walks', Date.UTC(2026, 0, 14), true),
   noteFromFields('reading', 'Personal/Reading List.md', '# Reading List\n\n- *The Living Mountain*, Nan Shepherd\n- *The Peregrine*, J. A. Baker\n\n#books', Date.UTC(2026, 0, 13), false),
@@ -417,6 +440,8 @@ function App() {
   const welcomeSeeded = useRef(false);
   const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') !== '0');
+  const [sidebarWidth, setSidebarWidth] = useState(() => readPaneWidths().sidebar);
+  const [listWidth, setListWidth] = useState(() => readPaneWidths().list);
   const renderedEditor = useRef<RenderedHandle>(null);
   const toggleRendered = () => setRendered(value => { localStorage.setItem('dear.renderMarkdown', value ? '0' : '1'); return !value; });
   const toggleShortcut = useRef(toggleRendered);
@@ -456,6 +481,7 @@ function App() {
   const filterRef = useRef('all');
   const queryRef = useRef('');
   const listRef = useRef<HTMLDivElement>(null);
+  const shellRef = useRef<HTMLDivElement>(null);
   const shareDB = useRef<PrivateDatabase | null>(null);
   const typingTimer = useRef(0);
   const watchRows = useRef<(ids: string[]) => void>(() => {});
@@ -1068,6 +1094,8 @@ function App() {
     ...Object.fromEntries(colors.map(key => [`--dear-${key}`, theme[key]])),
     '--editor-font': ({ System: 'system-ui', Serif: 'Georgia, serif', Mono: 'ui-monospace, monospace' } as Record<string, string>)[appearance.fontName] ?? `"${appearance.fontName}", system-ui`,
     '--editor-size': `${appearance.fontSize}px`, '--editor-spacing': `${appearance.lineSpacing}px`,
+    '--pane-sidebar': `${sidebarWidth}px`,
+    '--pane-list': `${listWidth}px`,
     colorScheme: theme.isDark ? 'dark' : 'light',
   } as CSSProperties;
   const changeAppearance = (value: Appearance) => {
@@ -1504,8 +1532,65 @@ function App() {
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
+  const listOpen = active && !accounts && !house && !clipboard;
+  const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const origin = which === 'sidebar' ? sidebarWidth : listWidth;
+    const shellWidth = shellRef.current?.clientWidth ?? 0;
+    const other = which === 'sidebar' ? (listOpen ? listWidth : 0) : sidebarWidth;
+    const gaps = listOpen ? 20 : 10;
+    const max = shellWidth - 20 - gaps - other - editorPaneMin;
+    const min = which === 'sidebar' ? sidebarPaneMin : listPaneMin;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    handle.dataset.dragging = 'true';
+    const previousCursor = document.body.style.cursor;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    const finish = (clientX: number) => {
+      const next = clampPane(origin + clientX - startX, min, max);
+      const widths = { sidebar: which === 'sidebar' ? next : sidebarWidth, list: which === 'list' ? next : listWidth };
+      if (which === 'sidebar') setSidebarWidth(widths.sidebar);
+      else setListWidth(widths.list);
+      localStorage.setItem('dear.paneWidths', JSON.stringify(widths));
+      return next;
+    };
+    const move = (pointer: PointerEvent) => {
+      const next = clampPane(origin + pointer.clientX - startX, min, max);
+      if (which === 'sidebar') setSidebarWidth(next);
+      else setListWidth(next);
+    };
+    const stop = (pointer: PointerEvent) => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', stop);
+      handle.removeEventListener('pointercancel', stop);
+      delete handle.dataset.dragging;
+      document.body.style.cursor = previousCursor;
+      document.body.style.userSelect = previousSelect;
+      finish(pointer.clientX);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', stop);
+    handle.addEventListener('pointercancel', stop);
+  };
+  const nudgePane = (which: 'sidebar' | 'list', delta: number) => {
+    const shellWidth = shellRef.current?.clientWidth ?? 0;
+    const other = which === 'sidebar' ? (listOpen ? listWidth : 0) : sidebarWidth;
+    const gaps = listOpen ? 20 : 10;
+    const max = shellWidth - 20 - gaps - other - editorPaneMin;
+    const min = which === 'sidebar' ? sidebarPaneMin : listPaneMin;
+    const current = which === 'sidebar' ? sidebarWidth : listWidth;
+    const next = clampPane(current + delta, min, max);
+    const widths = { sidebar: which === 'sidebar' ? next : sidebarWidth, list: which === 'list' ? next : listWidth };
+    setSidebarWidth(widths.sidebar);
+    setListWidth(widths.list);
+    localStorage.setItem('dear.paneWidths', JSON.stringify(widths));
+  };
 
-  return <div className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
+  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
     <aside className="sidebar" inert={showGate}>
       <div className="brand"><img className="monogram" src="/deer.png" alt="" /><strong>Dear</strong></div>
       {active && <nav aria-label="Note collections">
@@ -1534,6 +1619,10 @@ function App() {
         ? <button type="button" className="btn-subtle" onClick={() => { if (Object.keys(drafts).length && !confirm('Discard sample drafts?')) return; setDemo(false); setGone([]); setTrashedDemo([]); setPage('library'); draftsRef.current = {}; setDrafts({}); }}>Exit sample library</button>
         : <span className="sidebar-badge">iCloud Notes</span>}</footer>
     </aside>
+    <div className="pane-sash" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin={sidebarPaneMin} aria-valuenow={Math.round(sidebarWidth)} tabIndex={0} onPointerDown={event => resizePane('sidebar', event)} onKeyDown={event => {
+      if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('sidebar', -16); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('sidebar', 16); }
+    }} />
     <div className="list" hidden={!active || accounts || house || clipboard} inert={showGate}>
       <div className="list-top">
         <label className="search">
@@ -1583,6 +1672,10 @@ function App() {
         </div>}
       </div>
     </div>
+    {listOpen && <div className="pane-sash" role="separator" aria-orientation="vertical" aria-label="Resize note list" aria-valuemin={listPaneMin} aria-valuenow={Math.round(listWidth)} tabIndex={0} onPointerDown={event => resizePane('list', event)} onKeyDown={event => {
+      if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('list', -16); }
+      if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('list', 16); }
+    }} />}
     <main inert={showGate}>
       <header className="topbar">
         {active && <button type="button" className="back btn-ghost" onClick={() => setPage('library')}><span aria-hidden="true">‹</span> Library</button>}

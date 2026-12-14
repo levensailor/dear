@@ -4,6 +4,7 @@
 
 - Restyle the Mac, iPhone, and web apps as a liquid-glass window: a warm gradient behind a frosted frame, rounded paper panes, and quiet controls.
 - On the web, drop the floating window frame so the panes fill the page. A saved GitHub or GitLab token is a pill; click it to replace or revoke the token.
+- Drag the edges between the sidebar, note list, and editor on the web, the way a code editor resizes its panes. The widths stay on this browser.
 
 ## 2026-12-13
 

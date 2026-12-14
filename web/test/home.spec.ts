@@ -1,5 +1,31 @@
 import { expect, test } from '@playwright/test';
 
+test('the sidebar and note list resize by dragging their edges', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?sample=1');
+  const sidebar = page.locator('.sidebar');
+  const list = page.locator('.list');
+  const beforeSide = (await sidebar.boundingBox())!.width;
+  const beforeList = (await list.boundingBox())!.width;
+  const sideSash = page.getByRole('separator', { name: 'Resize sidebar' });
+  const sideBox = (await sideSash.boundingBox())!;
+  await page.mouse.move(sideBox.x + sideBox.width / 2, sideBox.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(sideBox.x + sideBox.width / 2 + 90, sideBox.y + 80);
+  await page.mouse.up();
+  expect((await sidebar.boundingBox())!.width).toBeGreaterThan(beforeSide + 70);
+  const listSash = page.getByRole('separator', { name: 'Resize note list' });
+  const listBox = (await listSash.boundingBox())!;
+  await page.mouse.move(listBox.x + listBox.width / 2, listBox.y + 80);
+  await page.mouse.down();
+  await page.mouse.move(listBox.x + listBox.width / 2 - 80, listBox.y + 80);
+  await page.mouse.up();
+  expect((await list.boundingBox())!.width).toBeLessThan(beforeList - 60);
+  await page.reload();
+  expect((await sidebar.boundingBox())!.width).toBeGreaterThan(beforeSide + 70);
+});
+
 test('an empty library can add an integration and open the device guide', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.setViewportSize({ width: 1280, height: 800 });

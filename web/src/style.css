@@ -88,8 +88,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 
 .shell {
+  position: relative;
   display: grid;
-  grid-template-columns: 14.25rem 18.5rem minmax(0, 1fr);
+  grid-template-columns: var(--pane-sidebar, 14.25rem) var(--pane-list, 18.5rem) minmax(0, 1fr);
   gap: 10px;
   height: 100dvh;
   margin: 0;
@@ -99,7 +100,42 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 
 .shell:has(.list[hidden]) {
-  grid-template-columns: 14.25rem minmax(0, 1fr);
+  grid-template-columns: var(--pane-sidebar, 14.25rem) minmax(0, 1fr);
+}
+
+.pane-sash {
+  position: absolute;
+  z-index: 6;
+  top: 10px;
+  bottom: 10px;
+  width: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.pane-sash[aria-label="Resize sidebar"] { left: calc(10px + var(--pane-sidebar, 14.25rem)); }
+.pane-sash[aria-label="Resize note list"] { left: calc(20px + var(--pane-sidebar, 14.25rem) + var(--pane-list, 18.5rem)); }
+
+.pane-sash::after {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.pane-sash:hover::after,
+.pane-sash:focus-visible::after,
+.pane-sash[data-dragging="true"]::after {
+  background: color-mix(in srgb, var(--accent) 65%, transparent);
 }
 
 .shell :focus-visible {
@@ -2569,6 +2605,7 @@ textarea::placeholder { color: var(--subtle); }
 
 /* Responsive: Tablet (<= 900px) */
 @media (max-width: 900px) {
+  .pane-sash { display: none; }
   .shell,
   .shell:has(.list[hidden]) {
     grid-template-columns: 12.75rem minmax(0, 1fr);
