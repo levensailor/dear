@@ -10,13 +10,15 @@ import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
 import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
-import { clearClips, clipboardLimit, clipboardPermission, loadClips, rememberClip, removeClip, type Clip } from './clipboard.ts';
+import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
+import { syncClipboard } from './clipboardSync.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTokens.ts';
 import { syncHostTokens } from './hostTokenSync.ts';
+import { imageFiles, imagePasteWins, markdownForImageFiles } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, repoFileBase, repoNoteBody } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -366,16 +368,17 @@ function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, 
     </div>
     {permission !== 'granted' && <div className="clip-ask">
       <h3>Remember copies</h3>
-      <p>{permission === 'denied' ? 'Clipboard access is blocked in this browser.' : 'This browser asks before Dear reads something copied in another app. Copies you make in Dear are kept either way. The last 40 stay in this browser.'}</p>
+      <p>{permission === 'denied' ? 'Clipboard access is blocked in this browser.' : 'This browser asks before Dear reads something copied in another app. Copies you make in Dear are kept either way. The last 40 sync with your other devices.'}</p>
       {permission !== 'denied' && <button type="button" className="btn-primary-soft" onClick={onAllow}>Allow clipboard</button>}
     </div>}
-    {!clips.length && permission === 'granted' && <p className="clip-empty">Copies show up here. The last {clipboardLimit} stay in this browser.</p>}
+    {!clips.length && permission === 'granted' && <p className="clip-empty">Copies show up here. The last {clipboardLimit} sync with your other devices.</p>}
     {clips.map(clip => <div className="account-tile clip-tile" key={clip.id}>
       <button type="button" className="account-edit" aria-label="Copy item" onClick={() => onCopy(clip)} />
       <button type="button" className="account-remove" aria-label="Remove copy" onClick={() => onRemove(clip.id)}>×</button>
       <div className="account-body">
         <time dateTime={new Date(clip.at).toISOString()}>{when(clip.at)}</time>
-        <p>{clip.text}</p>
+        {clip.image && <img className="clip-image" alt="" src={clip.image} />}
+        {clip.text.trim() && <p>{clip.text}</p>}
         <span>{copied === clip.id ? 'Copied' : 'Tap to copy'}</span>
       </div>
     </div>)}
@@ -668,6 +671,7 @@ function App() {
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         void syncAppearance();
         void syncHostTokens(database).catch(() => {});
+        void syncClipboard(database).catch(() => {});
         if (running || Date.now() < nextFetch) return;
         const generation = epoch;
         const activeSession = session;
@@ -1109,6 +1113,18 @@ function App() {
     const timer = setTimeout(() => refresh.current(), 400);
     return () => clearTimeout(timer);
   }, [appearance, connected]);
+  const pasteImages = (data: DataTransfer | null, event: { preventDefault(): void; currentTarget: HTMLTextAreaElement }) => {
+    const files = imageFiles(data);
+    if (!imagePasteWins(data?.getData('text/plain') ?? '', files)) return;
+    event.preventDefault();
+    const field = event.currentTarget;
+    const start = field.selectionStart ?? field.value.length;
+    const end = field.selectionEnd ?? start;
+    const currentBody = field.value;
+    void markdownForImageFiles(files).then(markdown => {
+      if (markdown) editDraft(currentBody.slice(0, start) + markdown + currentBody.slice(end));
+    });
+  };
   const editDraft = (value: string) => {
     if (!current || current.partial) return;
     setTyping(true);
@@ -1408,6 +1424,7 @@ function App() {
   const accounts = isAccountsFolder(activeFolder, integrationFolders);
   const house = isHouseFolder(activeFolder, integrationFolders);
   const clipboard = filter === 'clipboard';
+  useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
   useEffect(() => {
     const onCopy = () => {
       const text = document.getSelection()?.toString() ?? '';
@@ -1427,8 +1444,8 @@ function App() {
     let stop = false;
     const pull = async () => {
       try {
-        const text = await navigator.clipboard.readText();
-        if (!stop && text.trim()) setClips(rememberClip(text));
+        const snap = await readClipboard();
+        if (!stop && (snap.text.trim() || snap.image)) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image));
       } catch {
         if (!stop) setClipPermission('prompt');
       }
@@ -1699,7 +1716,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void navigator.clipboard.writeText(clip.text).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void navigator.clipboard.readText().then(text => { setClipPermission('granted'); if (text.trim()) setClips(rememberClip(text)); }).catch(() => setClipPermission('denied')); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
@@ -1755,7 +1772,7 @@ function App() {
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
                 ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
-                : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} />}
+                : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
           </div>
           {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
             const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));

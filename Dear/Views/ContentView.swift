@@ -1791,7 +1791,7 @@ struct EditorPane: View {
             if showRendered {
                 let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
                 RenderedMarkdownEditor(text: store.currentBody(noteID), revision: store.externalRevision[noteID] ?? 0,
-                                       style: style, controller: controller, files: files, onOpenLink: follow, onChange: changed)
+                                       style: style, controller: controller, files: files, onOpenLink: follow, onAttach: attach, onChange: changed)
             } else {
                 sourceEditor(style: style)
             }

@@ -1,3 +1,4 @@
+import CloudKit
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -5,7 +6,7 @@ import AppKit
 import UIKit
 #endif
 
-/// One thing the user copied. Kept on this device only, never in a note or iCloud.
+/// One thing the user copied. The history syncs across Dear apps. It is never written into a note.
 struct ClipboardEntry: Identifiable, Codable, Equatable {
     var id: UUID
     var text: String
@@ -23,9 +24,24 @@ final class ClipboardStore {
     private static let textCap = 50_000
 
     private(set) var items: [ClipboardEntry] = []
+    private var removed: [ClipboardTomb] = []
+    private var cleared: Double = 0
     private var lastChange = -1
     private var timer: Timer?
     private var loaded = false
+    private var cloudRunning = false
+    private var applyingCloud = false
+
+    private struct ClipboardTomb: Codable, Equatable {
+        var id: UUID
+        var at: Double
+    }
+
+    private struct ClipboardDisk: Codable {
+        var items: [ClipboardEntry]
+        var removed: [ClipboardTomb]
+        var cleared: Double
+    }
 
     /// iPhone and iPad ask before Dear reads a copy made in another app. The Mac does not.
     var needsPrompt: Bool {
@@ -81,13 +97,81 @@ final class ClipboardStore {
     }
 
     func remove(_ id: UUID) {
+        guard items.contains(where: { $0.id == id }) else { return }
         items.removeAll { $0.id == id }
+        removed.removeAll { $0.id == id }
+        removed.insert(ClipboardTomb(id: id, at: Date().timeIntervalSince1970 * 1000), at: 0)
+        if removed.count > 200 { removed.removeLast(removed.count - 200) }
         save()
     }
 
     func clear() {
         items = []
+        removed = []
+        cleared = Date().timeIntervalSince1970 * 1000
         save()
+    }
+
+    /// Pulls copies saved on the Mac, iPhone, or web, and publishes this device's copies.
+    func refreshCloud() async {
+        guard CloudSync.isEntitled, !cloudRunning else { return }
+        cloudRunning = true
+        defer { cloudRunning = false }
+        load()
+        let container = CKContainer(identifier: CloudSync.containerID)
+        let database = container.privateCloudDatabase
+        let recordID = CKRecord.ID(recordName: ClipboardCloud.recordName)
+        do {
+            let now = Date().timeIntervalSince1970 * 1000
+            let local = ClipboardCloud.book(items: items, removed: removed.map { (id: $0.id, at: $0.at) }, cleared: cleared)
+            let fetched: CKRecord?
+            do {
+                fetched = try await database.record(for: recordID)
+            } catch let error as CKError where error.code == .unknownItem {
+                fetched = nil
+            }
+            let remote: ClipboardCloud.Book?
+            if let fetched {
+                guard let json = fetched["payload"] as? String else { return }
+                remote = try ClipboardCloud.parse(json)
+            } else {
+                remote = nil
+            }
+            let merged = ClipboardCloud.merge(local, remote, now: now)
+            if merged.writeLocal {
+                let previous = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+                let nextItems = merged.book.items.compactMap { item -> ClipboardEntry? in
+                    guard let id = UUID(uuidString: item.id) else { return nil }
+                    if let existing = previous[id], existing.text == item.text,
+                       (existing.date.timeIntervalSince1970 * 1000).rounded() == item.at.rounded() {
+                        var kept = existing
+                        if kept.image == nil, let data = ClipboardCloud.imageData(item.image) { kept.image = data }
+                        return kept
+                    }
+                    return ClipboardCloud.entry(item)
+                }
+                let nextRemoved = merged.book.removed.compactMap { tomb -> ClipboardTomb? in
+                    guard let id = UUID(uuidString: tomb.id) else { return nil }
+                    return ClipboardTomb(id: id, at: tomb.at)
+                }
+                if nextItems != items || nextRemoved != removed || merged.book.cleared != cleared {
+                    applyingCloud = true
+                    items = nextItems
+                    removed = nextRemoved
+                    cleared = merged.book.cleared
+                    saveLocal()
+                    applyingCloud = false
+                }
+            }
+            guard merged.writeRemote, let json = ClipboardCloud.encode(ClipboardCloud.fit(merged.book)), json.utf8.count <= ClipboardCloud.payloadLimit else { return }
+            let record = fetched ?? CKRecord(recordType: "DearAppearance", recordID: recordID)
+            record["payload"] = json
+            let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
+            guard let saved = result.saveResults[recordID] else { return }
+            _ = try saved.get()
+        } catch {
+            // A missing schema or a conflict waits for the next refresh. The copies stay on this device.
+        }
     }
 
     private func watch() {
@@ -149,15 +233,209 @@ final class ClipboardStore {
     private func load() {
         guard !loaded else { return }
         loaded = true
-        guard let data = try? Data(contentsOf: Self.fileURL),
-              let saved = try? JSONDecoder().decode([ClipboardEntry].self, from: data) else { return }
-        items = Array(saved.prefix(Self.limit))
+        guard let data = try? Data(contentsOf: Self.fileURL) else { return }
+        if let disk = try? JSONDecoder().decode(ClipboardDisk.self, from: data) {
+            items = Array(disk.items.prefix(Self.limit))
+            removed = Array(disk.removed.prefix(200))
+            cleared = disk.cleared
+            items.removeAll { $0.date.timeIntervalSince1970 * 1000 <= cleared }
+        } else if let saved = try? JSONDecoder().decode([ClipboardEntry].self, from: data) {
+            items = Array(saved.prefix(Self.limit))
+        }
     }
 
     private func save() {
-        guard let data = try? JSONEncoder().encode(items) else { return }
+        saveLocal()
+        guard !applyingCloud else { return }
+        Task { await refreshCloud() }
+    }
+
+    private func saveLocal() {
+        let disk = ClipboardDisk(items: items, removed: removed, cleared: cleared)
+        guard let data = try? JSONEncoder().encode(disk) else { return }
         try? data.write(to: Self.fileURL, options: .atomic)
         NoteStore.protect(Self.fileURL)
+    }
+}
+
+/// The private `Dear-Clipboard-v1` record. Same merge rules as `web/src/clipboard.ts`.
+enum ClipboardCloud {
+    static let recordName = "Dear-Clipboard-v1"
+    static let payloadLimit = 700_000
+    private static let textCap = 50_000
+    private static let imageCap = 500_000
+    private static let limit = 40
+    private static let tombstoneWindow = 30.0 * 86_400_000
+    private static let mimes = ["image/png", "image/jpeg", "image/gif", "image/webp"]
+
+    struct Item: Equatable {
+        var id: String
+        var text: String
+        var at: Double
+        var image: String?
+    }
+
+    struct Tomb: Equatable {
+        var id: String
+        var at: Double
+    }
+
+    struct Book: Equatable {
+        var items: [Item]
+        var removed: [Tomb]
+        var cleared: Double
+    }
+
+    struct Merge {
+        var book: Book
+        var writeLocal: Bool
+        var writeRemote: Bool
+    }
+
+    private struct CloudError: Error {}
+
+    static func book(items: [ClipboardEntry], removed: [(id: UUID, at: Double)], cleared: Double) -> Book {
+        Book(
+            items: items.map { item in
+                var image: String?
+                if let data = item.image {
+                    let url = "data:image/png;base64," + data.base64EncodedString()
+                    if url.count <= imageCap { image = url }
+                }
+                return Item(id: item.id.uuidString.lowercased(), text: String(item.text.prefix(textCap)), at: (item.date.timeIntervalSince1970 * 1000).rounded(), image: image)
+            },
+            removed: removed.map { Tomb(id: $0.id.uuidString.lowercased(), at: $0.at.rounded()) },
+            cleared: cleared.rounded()
+        )
+    }
+
+    static func entry(_ item: Item) -> ClipboardEntry? {
+        guard let id = UUID(uuidString: item.id) else { return nil }
+        return ClipboardEntry(id: id, text: item.text, image: imageData(item.image), date: Date(timeIntervalSince1970: item.at / 1000))
+    }
+
+    static func imageData(_ value: String?) -> Data? {
+        guard let value = cleanImage(value), let range = value.range(of: ";base64,") else { return nil }
+        return Data(base64Encoded: String(value[range.upperBound...]))
+    }
+
+    static func encode(_ book: Book) -> String? {
+        var rows: [[String: Any]] = []
+        for item in book.items {
+            var row: [String: Any] = ["id": item.id, "text": item.text, "at": item.at]
+            if let image = item.image { row["image"] = image }
+            rows.append(row)
+        }
+        var payload: [String: Any] = ["items": rows]
+        if !book.removed.isEmpty { payload["removed"] = book.removed.map { ["id": $0.id, "at": $0.at] } }
+        if book.cleared > 0 { payload["cleared"] = book.cleared }
+        guard JSONSerialization.isValidJSONObject(payload),
+              let data = try? JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8) else { return nil }
+        return json
+    }
+
+    static func fit(_ book: Book) -> Book {
+        var items = book.items.map { Item(id: $0.id, text: $0.text, at: $0.at, image: nil) }
+        func size(_ rows: [Item]) -> Int { encode(Book(items: rows, removed: book.removed, cleared: book.cleared))?.utf8.count ?? .max }
+        while !items.isEmpty, size(items) > payloadLimit { items.removeLast() }
+        for source in book.items {
+            guard let image = source.image else { continue }
+            let next = items.map { $0.id == source.id ? Item(id: $0.id, text: $0.text, at: $0.at, image: image) : $0 }
+            if size(next) <= payloadLimit { items = next }
+        }
+        return Book(items: items, removed: book.removed, cleared: book.cleared)
+    }
+
+    static func parse(_ payload: String) throws -> Book {
+        guard payload.utf8.count <= payloadLimit, let data = payload.data(using: .utf8),
+              let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = object["items"] as? [[String: Any]], rows.count <= limit else { throw CloudError() }
+        let cleared = number(object["cleared"]).map { max(0, $0.rounded()) } ?? 0
+        let tombs = object["removed"] as? [[String: Any]] ?? []
+        if tombs.count > 200 { throw CloudError() }
+        let items = rows.compactMap { cleanItem($0) }.filter { $0.at > cleared }
+        let removed = tombs.compactMap { cleanTomb($0, cleared: cleared) }
+        return Book(items: items, removed: removed, cleared: cleared)
+    }
+
+    static func merge(_ local: Book, _ remote: Book?, now: Double) -> Merge {
+        let book = collect(local, remote, now: now)
+        let published = remote.map { collect($0, nil, now: now) } ?? Book(items: [], removed: [], cleared: 0)
+        return Merge(book: book, writeLocal: book != local, writeRemote: fit(book) != fit(published))
+    }
+
+    private static func collect(_ local: Book, _ remote: Book?, now: Double) -> Book {
+        let cleared = max(local.cleared, remote?.cleared ?? 0)
+        var tombs: [String: Double] = [:]
+        for row in local.removed + (remote?.removed ?? []) {
+            guard UUID(uuidString: row.id) != nil, row.at > cleared, now - row.at <= tombstoneWindow else { continue }
+            tombs[row.id.lowercased()] = max(tombs[row.id.lowercased()] ?? 0, row.at)
+        }
+        var byID: [String: Item] = [:]
+        for item in (remote?.items ?? []) + local.items {
+            guard let clean = cleanStored(item), clean.at > cleared else { continue }
+            if let tomb = tombs[clean.id], tomb >= clean.at { continue }
+            if let previous = byID[clean.id] {
+                let newer = clean.at >= previous.at ? clean : previous
+                let older = clean.at >= previous.at ? previous : clean
+                byID[clean.id] = Item(id: newer.id, text: newer.text, at: max(newer.at, older.at), image: newer.image ?? older.image)
+            } else {
+                byID[clean.id] = clean
+            }
+        }
+        let ordered = byID.values.sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }
+        var byText: [String: Item] = [:]
+        var pictures: [Item] = []
+        var seenPictures = Set<String>()
+        for item in ordered {
+            if !item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if var previous = byText[item.text] {
+                    if previous.image == nil, let image = item.image { previous.image = image; byText[item.text] = previous }
+                } else {
+                    byText[item.text] = item
+                }
+                continue
+            }
+            if let image = item.image, seenPictures.insert(image).inserted { pictures.append(item) }
+        }
+        let items = (Array(byText.values) + pictures).sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }.prefix(limit)
+        let removed = tombs.map { Tomb(id: $0.key, at: $0.value) }.sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }.prefix(200)
+        return Book(items: Array(items), removed: Array(removed), cleared: cleared)
+    }
+
+    private static func cleanStored(_ item: Item) -> Item? {
+        guard UUID(uuidString: item.id) != nil, item.at > 0, item.at <= 1e15 else { return nil }
+        let text = String(item.text.prefix(textCap))
+        let image = cleanImage(item.image)
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || image != nil else { return nil }
+        return Item(id: item.id.lowercased(), text: text, at: item.at.rounded(), image: image)
+    }
+
+    private static func cleanItem(_ row: [String: Any]) -> Item? {
+        guard let id = row["id"] as? String, let text = row["text"] as? String, let at = number(row["at"]) else { return nil }
+        return cleanStored(Item(id: id, text: text, at: at, image: row["image"] as? String))
+    }
+
+    private static func cleanTomb(_ row: [String: Any], cleared: Double) -> Tomb? {
+        guard let id = row["id"] as? String, UUID(uuidString: id) != nil, let at = number(row["at"]) else { return nil }
+        let when = at.rounded()
+        guard when > cleared, when <= 1e15 else { return nil }
+        return Tomb(id: id.lowercased(), at: when)
+    }
+
+    private static func cleanImage(_ value: String?) -> String? {
+        guard let value, value.count <= imageCap, let range = value.range(of: ";base64,") else { return nil }
+        let mime = String(value[..<range.lowerBound].dropFirst("data:".count))
+        guard mimes.contains(mime) else { return nil }
+        let body = String(value[range.upperBound...])
+        let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
+        guard !body.isEmpty, body.unicodeScalars.allSatisfy({ allowed.contains($0) }), Data(base64Encoded: body) != nil else { return nil }
+        return value
+    }
+
+    private static func number(_ value: Any?) -> Double? {
+        (value as? NSNumber)?.doubleValue
     }
 }
 
@@ -183,7 +461,7 @@ struct ClipboardBoard: View {
                     prompt
                 }
                 if clipboard.items.isEmpty && !clipboard.needsPrompt {
-                    Text("Copies show up here. The last \(ClipboardStore.limit) stay on this device.")
+                    Text("Copies show up here. The last \(ClipboardStore.limit) sync with your other devices.")
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(theme.secondaryColor)
                         .frame(maxWidth: .infinity, minHeight: 160, alignment: .leading)
@@ -207,7 +485,7 @@ struct ClipboardBoard: View {
             Text("Remember copies")
                 .font(.system(size: 22, weight: .black))
                 .foregroundStyle(theme.textColor)
-            Text("iOS asks before Dear reads something copied in another app. The last \(ClipboardStore.limit) stay on this device.")
+            Text("iOS asks before Dear reads something copied in another app. The last \(ClipboardStore.limit) sync with your other devices.")
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(theme.secondaryColor)
             Button("Remember copies") { clipboard.allow() }

@@ -921,6 +921,14 @@ kbd {
 
 .clip-tile span { color: var(--accent); }
 
+.clip-tile img {
+  display: block;
+  max-width: 100%;
+  max-height: 120px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
 .clip-tile p {
   margin: 0;
   font-size: 0.95rem;
@@ -2482,6 +2490,7 @@ textarea::placeholder { color: var(--subtle); }
 
 .markdown-body h3 { font-size: 1.15rem; margin: 1.25em 0 0.35em; }
 .markdown-body p { margin: 0.65em 0; }
+.markdown-body img { max-width: 100%; height: auto; }
 
 .markdown-body a {
   color: var(--dear-link);

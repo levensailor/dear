@@ -151,13 +151,59 @@ enum RenderedEditing {
       doc.addEventListener('compositionstart', () => composing = true);
       doc.addEventListener('compositionend', () => { composing = false; commit(); });
       doc.addEventListener('input', event => { if (!composing && !event.isComposing) commit(); });
-      // Never insert arbitrary HTML or external images from the pasteboard.
+      const chunkSize = 200000;
+      function imageFiles(data) {
+        const out = [];
+        for (const item of Array.from((data && data.items) || [])) {
+          if (item.kind === 'file' && String(item.type || '').indexOf('image/') === 0) {
+            const file = item.getAsFile();
+            if (file) out.push(file);
+          }
+        }
+        return out;
+      }
+      function pictureWins(text, files) {
+        if (!files.length) return false;
+        const trimmed = String(text || '').trim();
+        if (!trimmed) return true;
+        if (trimmed.indexOf('\n') !== -1 || trimmed.length > 300) return false;
+        return /^https?:\/\//i.test(trimmed) || /\.(png|jpe?g|gif|webp|heic|tiff?|bmp)$/i.test(trimmed);
+      }
+      function sendFile(file) {
+        if (!file || file.size <= 0 || file.size > 20000000) return Promise.resolve();
+        return new Promise(resolve => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const raw = String(reader.result || '');
+            const data = raw.slice(raw.indexOf(',') + 1);
+            if (!data) { resolve(); return; }
+            const id = String(Date.now()) + Math.random().toString(16).slice(2);
+            const total = Math.ceil(data.length / chunkSize);
+            bridge.postMessage({generation, imageStart: id, type: file.type || 'image/png', total: String(total)});
+            for (let i = 0; i < total; i++) {
+              bridge.postMessage({generation, imageChunk: id, index: String(i), data: data.slice(i * chunkSize, (i + 1) * chunkSize)});
+            }
+            bridge.postMessage({generation, imageEnd: id});
+            resolve();
+          };
+          reader.onerror = () => resolve();
+          reader.readAsDataURL(file);
+        });
+      }
+      async function sendFiles(files) {
+        for (const file of files) await sendFile(file);
+      }
+      // Never insert arbitrary HTML or a remote image address. A picture becomes an attachment.
       doc.addEventListener('paste', event => {
         event.preventDefault();
-        const text = event.clipboardData?.getData('text/plain');
+        const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
+        const files = imageFiles(event.clipboardData);
+        if (pictureWins(text, files)) { sendFiles(files); return; }
         if (text) document.execCommand('insertText', false, text);
       });
       doc.addEventListener('drop', event => {
+        const files = imageFiles(event.dataTransfer);
+        if (files.length) { event.preventDefault(); sendFiles(files); return; }
         if (Array.from(event.dataTransfer?.types || []).some(t => t !== 'text/plain') || !doc.contains(getSelection()?.anchorNode)) {
           event.preventDefault();
         }

@@ -1,6 +1,19 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// A picture on the pasteboard wins over a link or a file name. A paragraph of text still wins.
+enum PastedImage {
+    static func textAllowsPicture(_ text: String?) -> Bool {
+        let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return true }
+        if trimmed.contains(where: \.isNewline) || trimmed.count > 300 { return false }
+        if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") { return true }
+        let ext = (trimmed as NSString).pathExtension.lowercased()
+        return ["png", "jpg", "jpeg", "gif", "webp", "heic", "tif", "tiff", "bmp"].contains(ext)
+            && !trimmed.contains("/") && !trimmed.contains("\\")
+    }
+}
+
 /// Shared incremental-restyle bookkeeping for both platforms.
 /// A keystroke restyles only the edited lines; a full pass happens on load, style change, or when a code fence changes.
 final class RestyleTracker {
@@ -245,10 +258,10 @@ final class DearTextView: NSTextView {
             let files = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
             return files.isEmpty ? nil : files.map { .file($0) }
         }
-        if pb.availableType(from: [.string]) != nil { return nil }
-        if let png = pb.data(forType: .png) { return [.data(png, ext: "png")] }
+        if let png = pb.data(forType: .png), PastedImage.textAllowsPicture(pb.string(forType: .string)) { return [.data(png, ext: "png")] }
         if let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
-           let png = rep.representation(using: .png, properties: [:]) { return [.data(png, ext: "png")] }
+           let png = rep.representation(using: .png, properties: [:]),
+           PastedImage.textAllowsPicture(pb.string(forType: .string)) { return [.data(png, ext: "png")] }
         return nil
     }
 
@@ -519,10 +532,10 @@ final class DearUITextView: UITextView {
         if abs(bounds.width - lastWidth) > 0.5 { lastWidth = bounds.width; onWidthChange?() }
     }
 
-    /// A picture on the pasteboard with no text or link (text wins, as on the Mac).
+    /// A picture on the pasteboard. A paragraph of text still wins; a link or file name does not.
     static func pastedPicture() -> AttachmentSource? {
         let pb = UIPasteboard.general
-        guard pb.hasImages, !pb.hasStrings, !pb.hasURLs else { return nil }
+        guard pb.hasImages, PastedImage.textAllowsPicture(pb.string) else { return nil }
         for (type, ext) in [(UTType.png, "png"), (UTType.jpeg, "jpg"), (UTType.heic, "heic"), (UTType.gif, "gif")] {
             if let d = pb.data(forPasteboardType: type.identifier) { return .data(d, ext: ext) }
         }

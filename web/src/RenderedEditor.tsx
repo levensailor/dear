@@ -1,8 +1,9 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import Markdown from 'react-markdown';
+import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Format } from './format.ts';
+import { imageFiles, imagePasteWins, markdownForImageFiles } from './pasteImage.ts';
 
 // Editable rendered Markdown, ported from the Mac app's RenderedEditing.swift. Each top-level block remembers the exact
 // source it came from, so blocks you don't touch are written back byte for byte and only edited blocks are re-serialised.
@@ -15,11 +16,16 @@ const annotate = () => (tree: Root) => {
   }
 };
 const safeLink = (href = '') => /^(https?:|mailto:)/i.test(href);
+const noteURL = (value: string) => /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/]+=*$/i.test(value) && value.length <= 1_200_000 ? value : defaultUrlTransform(value);
 
 export function renderHTML(markdown: string): string {
-  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml components={{
-    // Pictures never load (no tracking); the chip keeps the original Markdown so edits around it don't lose it.
-    img: ({ alt, src }) => <span className="image-chip" contentEditable={false} data-markdown={`![${(alt ?? '').replace(/[\\[\]]/g, '\\$&')}](${src ?? ''})`}>[Image: {alt || 'attachment'}]</span>,
+  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
+    // A pasted picture stays in the note. Other pictures stay chips so the page never fetches a remote image.
+    img: ({ alt, src }) => {
+      const markdown = `![${(alt ?? '').replace(/[\\[\]]/g, '\\$&')}](${src ?? ''})`;
+      if (src?.startsWith('data:image/')) return <img alt={alt ?? ''} src={src} data-markdown={markdown} />;
+      return <span className="image-chip" contentEditable={false} data-markdown={markdown}>[Image: {alt || 'attachment'}]</span>;
+    },
     a: ({ href, children }) => <a href={safeLink(href) ? href : undefined} data-destination={href}>{children}</a>,
     input: ({ type, checked }) => type === 'checkbox' ? <input type="checkbox" aria-label="Task" defaultChecked={!!checked} /> : null,
   }}>{markdown}</Markdown>);
@@ -183,12 +189,28 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     const onInput = (event: Event) => { if (!(event as InputEvent).isComposing) commit(); };
     const onStart = () => { s.composing = true; };
     const onEnd = () => { s.composing = false; commit(); };
-    const onPaste = (event: ClipboardEvent) => {   // never insert HTML or remote images from the clipboard
+    const placeImages = (files: File[]) => {
+      void markdownForImageFiles(files).then(markdown => {
+        if (!markdown || !root.isConnected) return;
+        root.focus();
+        const src = markdown.match(/\((data:image\/[^)]+)\)$/)?.[1] ?? '';
+        const attr = markdown.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+        document.execCommand('insertHTML', false, `<img alt="" src="${src}" data-markdown="${attr}">`);
+        commit();
+      });
+    };
+    const onPaste = (event: ClipboardEvent) => {   // never insert HTML or a remote image address from the clipboard
       event.preventDefault();
-      const text = event.clipboardData?.getData('text/plain');
+      const text = event.clipboardData?.getData('text/plain') ?? '';
+      const files = imageFiles(event.clipboardData);
+      if (imagePasteWins(text, files)) { placeImages(files); return; }
       if (text) document.execCommand('insertText', false, text);
     };
-    const onDrop = (event: DragEvent) => { if (Array.from(event.dataTransfer?.types ?? []).some(t => t !== 'text/plain')) event.preventDefault(); };
+    const onDrop = (event: DragEvent) => {
+      const files = imageFiles(event.dataTransfer);
+      if (files.length) { event.preventDefault(); placeImages(files); return; }
+      if (Array.from(event.dataTransfer?.types ?? []).some(t => t !== 'text/plain')) event.preventDefault();
+    };
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
       if (target instanceof HTMLInputElement && target.type === 'checkbox') {

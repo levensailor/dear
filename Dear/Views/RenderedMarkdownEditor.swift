@@ -12,6 +12,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
     /// The note's attachments by lowercased file name.
     var files: [String: URL]
     var onOpenLink: (LinkTarget) -> Void
+    var onAttach: (([AttachmentSource]) -> Void)? = nil
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -25,7 +26,8 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         config.userContentController.add(c, contentWorld: Coordinator.world, name: "renderedEditor")
         config.userContentController.addUserScript(WKUserScript(source: RenderedEditing.script, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: Coordinator.world))
-        let wv = WKWebView(frame: .zero, configuration: config)
+        let wv = DearRenderedWebView(frame: .zero, configuration: config)
+        wv.onAttach = onAttach
         wv.navigationDelegate = c
         wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
         c.webView = wv
@@ -39,6 +41,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         let c = context.coordinator
         let previous = c.parent
         c.parent = self
+        (wv as? DearRenderedWebView)?.onAttach = onAttach
         let filesChanged = files != c.assets.files
         if filesChanged { c.assets.files = files }
         if revision != previous.revision {
@@ -66,7 +69,16 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         let assets = AssetSchemeHandler()
         private var generation = ""
         private var windowsNewlines = false
+        private var incoming: [String: IncomingImage] = [:]
+        private var pending: [AttachmentSource] = []
+        private var flushScheduled = false
         init(_ p: RenderedMarkdownEditor) { parent = p }
+
+        private struct IncomingImage {
+            var type: String
+            var total: Int
+            var parts: [Int: String] = [:]
+        }
 
         func load() {
             generation = UUID().uuidString
@@ -106,10 +118,57 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard message.frameInfo.isMainFrame, let payload = message.body as? [String: String],
                   payload["generation"] == generation else { return }
+            if let id = payload["imageStart"] {
+                let total = Int(payload["total"] ?? "") ?? 0
+                guard (1...80).contains(total) else { return }
+                incoming[id] = IncomingImage(type: payload["type"] ?? "image/png", total: total)
+                return
+            }
+            if let id = payload["imageChunk"], var image = incoming[id], let index = Int(payload["index"] ?? ""), let data = payload["data"] {
+                let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=")
+                guard index >= 0, index < image.total, data.count <= 250_000, data.unicodeScalars.allSatisfy({ allowed.contains($0) }) else {
+                    incoming[id] = nil
+                    return
+                }
+                image.parts[index] = data
+                incoming[id] = image
+                return
+            }
+            if let id = payload["imageEnd"], let image = incoming.removeValue(forKey: id) {
+                guard image.parts.count == image.total else { return }
+                let joined = (0..<image.total).compactMap { image.parts[$0] }.joined()
+                guard let bytes = Data(base64Encoded: joined), !bytes.isEmpty, bytes.count <= NoteStore.attachmentLimit else { return }
+                queue(.data(bytes, ext: Self.imageExtension(image.type)))
+                return
+            }
             if let text = payload["text"] {
                 parent.onChange(windowsNewlines ? text.replacingOccurrences(of: "\n", with: "\r\n") : text)
             } else if let link = payload["link"], let url = URL(string: link), let target = MarkdownHTML.target(of: url) {
                 parent.onOpenLink(target)
+            }
+        }
+
+        private func queue(_ source: AttachmentSource) {
+            pending.append(source)
+            guard !flushScheduled else { return }
+            flushScheduled = true
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                let batch = self.pending
+                self.pending = []
+                self.flushScheduled = false
+                if !batch.isEmpty { self.parent.onAttach?(batch) }
+            }
+        }
+
+        private static func imageExtension(_ type: String) -> String {
+            switch type.lowercased() {
+            case "image/jpeg", "image/jpg": return "jpg"
+            case "image/gif": return "gif"
+            case "image/webp": return "webp"
+            case "image/heic": return "heic"
+            case "image/bmp": return "bmp"
+            default: return "png"
             }
         }
 
@@ -123,6 +182,19 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
             decisionHandler(.cancel)
             if action.navigationType == .linkActivated, let url, let t = MarkdownHTML.target(of: url) { parent.onOpenLink(t) }
         }
+    }
+}
+
+/// Cmd-V reaches the web view. A picture becomes an attachment before the page can turn it into HTML.
+final class DearRenderedWebView: WKWebView {
+    var onAttach: (([AttachmentSource]) -> Void)?
+
+    override func paste(_ sender: Any?) {
+        if let onAttach, let items = DearTextView.attachments(from: .general) {
+            onAttach(items)
+            return
+        }
+        super.paste(sender)
     }
 }
 

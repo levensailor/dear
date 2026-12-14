@@ -795,6 +795,24 @@ test('clipboard hides the list and asks before reading other apps', async ({ pag
   await expect(page.locator('.clip-tile')).toContainText('Copied');
 });
 
+test('dropping a picture into a note keeps the image', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/?sample=1');
+  await page.locator('.note-row', { hasText: 'Studio' }).click();
+  const editor = page.locator('.rendered-editor');
+  await expect(editor).toBeVisible();
+  await editor.evaluate(node => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), char => char.charCodeAt(0));
+    const file = new File([png], 'pixel.png', { type: 'image/png' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  });
+  await expect(editor.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  await page.getByRole('button', { name: 'Show Markdown' }).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/!\[[^\]]*\]\(data:image\/png;base64,/);
+});
+
 test('house hides the list and shows how long is left', async ({ page }) => {
   const today = todayISO();
   const airDone = addInterval(today, -3, 'month');
