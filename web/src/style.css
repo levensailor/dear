@@ -277,28 +277,52 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 .brand {
   display: flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.2rem 0.35rem 0.85rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.4rem;
+  padding: 0.15rem 0.2rem 0.85rem;
   border-bottom: 0;
-  font-size: 1.15rem;
+  font-size: clamp(2.1rem, 3vw, 2.8rem);
 }
 
-.brand strong {
+.brand-mark {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+}
+
+.brand strong,
+.sign-in-mark h1 {
   display: block;
-  font-family: var(--font-display);
-  font-weight: 620;
+  margin: 0;
+  font-family: "Arial Black", "Helvetica Neue", Helvetica, Impact, sans-serif;
+  font-weight: 900;
   font-size: 1em;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
-  text-transform: none;
+  line-height: 0.82;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
 }
 
-.monogram {
+.monogram,
+.sign-in-mark img {
   display: block;
   height: 0.82em;
   width: auto;
   flex: none;
+  object-fit: contain;
+}
+
+.brand-tagline {
+  margin: 0;
+  max-width: 11rem;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  color: var(--muted);
 }
 
 .sidebar nav {
@@ -2083,20 +2107,8 @@ main {
   gap: 0.7rem;
 }
 
-.sign-in-card img {
-  width: auto;
-  height: 4.75rem;
-  object-fit: contain;
-}
-
-.sign-in-card h1 {
-  margin: 0.15rem 0 0;
-  font-family: var(--font-display);
-  font-weight: 900;
+.sign-in-mark {
   font-size: 2.7rem;
-  line-height: 0.9;
-  letter-spacing: -0.055em;
-  text-transform: uppercase;
   color: #111;
 }
 
@@ -2105,6 +2117,19 @@ main {
   max-width: 16rem;
   font-size: 0.84rem;
   line-height: 1.4;
+  color: #7d96a1;
+}
+
+.sign-in-card p.brand-tagline {
+  max-width: 14rem;
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.25;
+  text-transform: uppercase;
+  text-align: center;
   color: #7d96a1;
 }
 

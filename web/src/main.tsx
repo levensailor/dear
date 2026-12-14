@@ -1592,7 +1592,13 @@ function App() {
 
   return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
     <aside className="sidebar" inert={showGate}>
-      <div className="brand"><img className="monogram" src="/deer.png" alt="" /><strong>Dear</strong></div>
+      <div className="brand">
+        <div className="brand-mark">
+          <img className="monogram" src="/deer.png" alt="" />
+          <strong>DEAR</strong>
+        </div>
+        <p className="brand-tagline">Data Encrypted At Rest</p>
+      </div>
       {active && <nav aria-label="Note collections">
         <h2>Library</h2>
         <div className="nav-group">
@@ -1786,8 +1792,11 @@ function App() {
       <div className="sign-in-scrim" />
       <div className="sign-in-gate" role="dialog" aria-modal="true" aria-labelledby="sign-in-title">
         <div className="sign-in-card">
-          <img src="/deer.png" alt="" width="76" height="76" />
-          <h1 id="sign-in-title">DEAR</h1>
+          <div className="brand-mark sign-in-mark">
+            <img src="/deer.png" alt="" />
+            <h1 id="sign-in-title">DEAR</h1>
+          </div>
+          <p className="brand-tagline">Data Encrypted At Rest</p>
           <p>{/unable|could not|expired|offline|not found|not configured|did not complete|reload/i.test(status) ? status : signInTagline}</p>
           <button type="button" className="apple-auth" onClick={startAppleSignIn}>
             <svg viewBox="0 0 18 22" aria-hidden="true"><path fill="currentColor" d="M14.94 11.64c.02-2.35 1.92-3.48 2.01-3.53-1.1-1.6-2.8-1.82-3.41-1.84-1.45-.15-2.84.86-3.57.86-.74 0-1.88-.83-3.09-.81-1.59.02-3.05.92-3.87 2.35-1.65 2.86-.42 7.1 1.19 9.42.79 1.14 1.73 2.42 2.96 2.37 1.19-.05 1.64-.77 3.08-.77 1.43 0 1.84.77 3.09.74 1.28-.02 2.09-1.16 2.87-2.31.9-1.32 1.27-2.6 1.29-2.66-.03-.01-2.48-.95-2.5-3.77zM12.6 5.05c.65-.79 1.09-1.89.97-2.98-.94.04-2.08.63-2.75 1.41-.6.7-1.13 1.82-.99 2.89 1.05.08 2.12-.53 2.77-1.32z" /></svg>
