@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-14
+
+- Restyle the Mac, iPhone, and web apps as a liquid-glass window: a warm gradient behind a frosted frame, rounded paper panes, and quiet controls.
+
 ## 2026-12-13
 
 - Add a House integration. Opening it shows how long is left on each household chore, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today, and the notes sync across the Mac, iPhone, and web.

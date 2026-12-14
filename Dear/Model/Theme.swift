@@ -73,11 +73,11 @@ struct Theme: Identifiable, Codable, Hashable {
 
 extension Theme {
     static let dearLight = Theme(id: "dear-light", name: "Dear Light", isDark: false,
-        background: "#F4F4F0", sidebar: "#EAE8E3", text: "#111111", secondary: "#4A4844", accent: "#E61919",
-        heading: "#111111", code: "#111111", codeBackground: "#E4E2DC", quote: "#3A3935", link: "#9E0E0E", tag: "#111111")
+        background: "#FBFAF7", sidebar: "#F4F1EB", text: "#2A2826", secondary: "#7A746C", accent: "#5B6CFF",
+        heading: "#2A2826", code: "#7C4DFF", codeBackground: "#F3EEF8", quote: "#6E675F", link: "#3D5BD9", tag: "#7A5EA7")
     static let dearDark = Theme(id: "dear-dark", name: "Dear Dark", isDark: true,
-        background: "#121212", sidebar: "#0A0A0A", text: "#EAEAEA", secondary: "#A3A3A3", accent: "#E61919",
-        heading: "#EAEAEA", code: "#EAEAEA", codeBackground: "#1C1C1C", quote: "#C8C8C8", link: "#FF5A5A", tag: "#EAEAEA")
+        background: "#1C1A24", sidebar: "#16141E", text: "#F4F0EA", secondary: "#A39C94", accent: "#9AA6FF",
+        heading: "#F4F0EA", code: "#D4B4FF", codeBackground: "#2A2636", quote: "#C8C0B6", link: "#A8B6FF", tag: "#E2B6F0")
     static let paper = Theme(id: "paper", name: "Paper", isDark: false,
         background: "#FFFFFF", sidebar: "#F4F4F5", text: "#1C1C1E", secondary: "#8E8E93", accent: "#007AFF",
         heading: "#000000", code: "#C7254E", codeBackground: "#F2F2F4", quote: "#6C6C70", link: "#007AFF", tag: "#AF52DE")

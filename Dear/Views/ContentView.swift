@@ -83,7 +83,6 @@ struct ContentView: View {
 
     var body: some View {
         columns
-        .background(theme.backgroundColor)
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
         .onChange(of: store.quickOpenTick) { _, _ in showQuickOpen = true }
@@ -123,8 +122,8 @@ struct ContentView: View {
             if store.importing {
                 ProgressView("Importing notes…")
                     .padding(24)
-                    .background(theme.backgroundColor)
-                    .overlay(Rectangle().stroke(theme.accentColor, lineWidth: 2))
+                    .background(theme.backgroundColor.opacity(0.92), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.accentColor.opacity(0.45), lineWidth: 1))
             }
         }
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
@@ -242,10 +241,11 @@ struct ContentView: View {
 
     @ViewBuilder private var columns: some View {
         #if os(macOS)
-        HStack(spacing: 1) {
+        HStack(spacing: 10) {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
                 .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                 .frame(maxHeight: .infinity)
+                .paperCard(dark: theme.isDark)
             if !boardOpen {
                 VStack(spacing: 0) {
                     macSearch
@@ -253,14 +253,19 @@ struct ContentView: View {
                 }
                 .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
                 .frame(maxHeight: .infinity)
-                .background(theme.backgroundColor)
+                .background(theme.backgroundColor.opacity(0.9))
+                .paperCard(dark: theme.isDark)
             }
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(theme.backgroundColor)
+                .background(theme.backgroundColor.opacity(0.92))
+                .paperCard(dark: theme.isDark)
         }
+        .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.textColor)
+        .glassWindow()
+        .padding(16)
+        .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
         #else
         NavigationSplitView {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
@@ -280,23 +285,26 @@ struct ContentView: View {
             detail
         }
         .navigationSplitViewColumnVisibility(boardOpen && accountsUseDetail ? .doubleColumn : .automatic)
+        .padding(sizeClass == .compact ? 8 : 14)
+        .glassWindow()
+        .padding(sizeClass == .compact ? 8 : 16)
+        .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
         #endif
     }
 
     #if os(macOS)
     private var macSearch: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
+            Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
             TextField(searchPrompt, text: $search)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .font(.system(size: 13, weight: .medium))
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
+        .background(theme.backgroundColor.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
         .padding(10)
-        .background(theme.backgroundColor)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
     }
     #endif
 
@@ -490,13 +498,11 @@ struct MultiNoteSelection: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("\(count)")
-                .font(.system(size: 88, weight: .black))
-                .tracking(-3)
+                .font(.system(size: 64, weight: .semibold))
                 .foregroundStyle(theme.textColor)
-            Text(item.uppercased())
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
-                .tracking(2)
-                .foregroundStyle(theme.accentColor)
+            Text(item)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(theme.secondaryColor)
             Button(permanent ? "Delete Forever" : "Move to Trash", role: .destructive, action: delete)
                 .buttonStyle(.borderedProminent)
         }
@@ -521,8 +527,7 @@ struct EmptyState: View {
                 Image("DeerMark").resizable().scaledToFit().frame(width: home ? 56 : 72, height: home ? 56 : 72)
                 if home {
                     Text("Open a note.")
-                        .font(.system(size: 40, weight: .black))
-                        .tracking(-1)
+                        .font(.system(size: 32, weight: .semibold))
                         .foregroundStyle(theme.textColor)
                         .multilineTextAlignment(.center)
                     Text("Choose a note from your library, or search by title, tag, or text.")
@@ -545,14 +550,12 @@ struct EmptyState: View {
                     .frame(maxWidth: 520)
                     .padding(.top, 8)
                 } else {
-                    Text("DEAR")
-                        .font(.system(size: 64, weight: .black))
-                        .tracking(-2)
+                    Text("Dear")
+                        .font(.system(size: 40, weight: .semibold))
                         .foregroundStyle(theme.textColor)
-                    Text("[ NO \(item.uppercased()) SELECTED ]")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .tracking(1.4)
-                        .foregroundStyle(theme.accentColor)
+                    Text("No \(item) selected")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(theme.secondaryColor)
                 }
             }
             .padding(28)
@@ -568,13 +571,14 @@ struct EmptyState: View {
                 FolderIconView(iconID: icon, size: 22, lineWidth: 1.75)
                     .foregroundStyle(theme.textColor)
                 Text(title)
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(theme.textColor)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
             .frame(maxWidth: .infinity, minHeight: 84)
-            .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
+            .background(theme.backgroundColor.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -743,23 +747,21 @@ struct SidebarView: View {
                 }
             }
         }
-        .font(.system(size: 13, weight: .medium, design: .monospaced))
+        .font(.system(size: 13, weight: .medium))
         #if os(macOS)
         .listStyle(.plain)
         #endif
         .scrollContentBackground(.hidden)
-        .background(theme.sidebarColor)
+        .background(theme.sidebarColor.opacity(0.9))
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
-            Text("DEAR")
-                .font(.system(size: 28, weight: .black))
-                .tracking(-1)
+            Text("Dear")
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(theme.textColor)
                 .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(theme.sidebarColor)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.accentColor).frame(height: 3) }
+            .padding(.top, 12)
+            .padding(.bottom, 8)
         }
         #endif
         .safeAreaInset(edge: .bottom) {
@@ -780,7 +782,7 @@ struct SidebarView: View {
                 Button { showSettings = true } label: { Image(systemName: "gearshape") }
                 #endif
             }
-            .padding(10).background(theme.sidebarColor)
+            .padding(10)
         }
         .alert("New Folder", isPresented: $askNewFolder) {
             TextField("Name", text: $newFolderName)
@@ -1067,12 +1069,11 @@ struct NoteListView: View {
     private func macListBar(_ count: Int) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
-                Text((title ?? item.title).uppercased())
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .tracking(1.2)
+                Text(title ?? item.title)
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(theme.textColor)
-                Text("\(count) \(nouns.uppercased())")
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                Text("\(count) \(nouns)")
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(theme.secondaryColor)
             }
             Spacer(minLength: 8)
@@ -1092,9 +1093,7 @@ struct NoteListView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(theme.sidebarColor)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
+        .padding(.vertical, 10)
     }
     #endif
 
@@ -1385,9 +1384,7 @@ struct NoteRow: View {
                 Text(note.modified, format: .dateTime.month(.abbreviated).day().year())
                 if !note.folder.isEmpty && !note.isTrashed { Text("· " + (note.folder as NSString).lastPathComponent) }
             }
-            .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .textCase(.uppercase)
-            .tracking(0.6)
+            .font(.system(size: 12, weight: .medium))
             .foregroundStyle(theme.secondaryColor)
         }
         .padding(.vertical, 3)
@@ -1474,10 +1471,9 @@ struct SkillTile: View {
                 .foregroundStyle(swatch.ink)
                 .frame(width: 28, height: 28)
                 .background {
-                    Rectangle()
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(swatch.plate)
-                        .overlay(Rectangle().stroke(Color.black, lineWidth: 1))
-                        .shadow(color: .black, radius: 0, x: 1, y: 1)
+                        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
                 }
             }
             .buttonStyle(.plain)
@@ -1493,7 +1489,7 @@ struct SkillTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
-            Text(title).font(.system(size: 13, weight: .black)).textCase(.uppercase).tracking(-0.3).foregroundStyle(theme.textColor).lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.textColor).lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onOpen)
@@ -1502,11 +1498,11 @@ struct SkillTile: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .aspectRatio(1.5, contentMode: .fit)
         .background {
-            // Shadow the plate only. A shadow on the whole tile stamps a second copy of the black title.
-            Rectangle()
+            // Shadow the plate only. A shadow on the whole tile stamps a second copy of the title.
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .fill(theme.backgroundColor)
-                .overlay(Rectangle().stroke(Color.black, lineWidth: 2))
-                .shadow(color: .black, radius: 0, x: selected ? 3 : 2, y: selected ? 3 : 2)
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.textColor.opacity(selected ? 0.28 : 0.1), lineWidth: 1))
+                .shadow(color: .black.opacity(0.08), radius: selected ? 10 : 6, y: 3)
         }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -1765,11 +1761,9 @@ struct EditorPane: View {
                 }
                 .buttonStyle(.borderless)
             }
-            .font(.system(size: 12, weight: .bold, design: .monospaced))
+            .font(.system(size: 12, weight: .medium))
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .background(theme.sidebarColor)
-            .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor).frame(height: 1) }
             if !showingWelcomeGuide {
                 HStack(spacing: 10) { FormatButtons(perform: controller.perform) }
                     .labelStyle(.iconOnly)

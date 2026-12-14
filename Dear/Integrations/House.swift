@@ -221,12 +221,7 @@ struct HouseBoard: View {
                         .font(.system(size: 64 * (wide ? 0.75 : 1), weight: .medium))
                         .foregroundStyle(theme.textColor)
                         .frame(maxWidth: .infinity, minHeight: 300)
-                        .background {
-                            Rectangle()
-                                .fill(theme.backgroundColor)
-                                .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-                                .shadow(color: .black, radius: 0, x: 4, y: 4)
-                        }
+                        .paperPlate()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add chore")
@@ -287,12 +282,7 @@ private struct HouseTile: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
-        .background {
-            Rectangle()
-                .fill(theme.backgroundColor)
-                .overlay(Rectangle().stroke(Color.black, lineWidth: 3))
-                .shadow(color: .black, radius: 0, x: 4, y: 4)
-        }
+        .paperPlate()
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
         .overlay(alignment: .topTrailing) {
