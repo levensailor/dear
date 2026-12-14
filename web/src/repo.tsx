@@ -538,7 +538,7 @@ export function HostTokenForm({ kind, origin = 'https://gitlab.com' }: { kind: '
   const fieldLabel = kind === 'gitlab' && host !== 'https://gitlab.com' ? `${label} for ${host}` : label;
   const hostNote = kind === 'gitlab' && host !== 'https://gitlab.com' ? ` · ${host.replace(/^https:\/\//, '')}` : '';
   if (saved && !editing) {
-    const status = `${label} active${account ? ` · ${account}` : ''}${hostNote}`;
+    const status = `${label} active${account ? ` · ${account}` : ''}`;
     return <div className="host-token host-token-active">
       <button type="button" className="host-token-pill" onClick={() => { setEditing(true); setMessage(''); }}>
         <span className="host-token-live">{status}</span>
