@@ -1,5 +1,5 @@
-Settings can look through Gmail for account statements.
-A month is saved when one bill amount is clear, including a statement PDF.
-Each account tile draws the last twelve months as a small line.
-The same history shows on the Mac, iPhone, and web.
-Dear still does not read your bank.
+Account tiles can fill in from Gmail statement mail.
+A month is kept only when the bill amount is unambiguous, including from a PDF.
+The tile draws those months as a small line under last month.
+The Mac, iPhone, and web share the same history.
+The scan does not read your bank.

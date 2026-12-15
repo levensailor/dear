@@ -97,6 +97,7 @@ enum Accounts {
         }
     }
 
+    @MainActor
     static func withHistory(_ body: String, _ line: String, newest: String) -> String {
         let period = line.split(separator: ",").last?.split(separator: ":").first.map(String.init) ?? ""
         guard historyPoint(period, newest) else { return body }
