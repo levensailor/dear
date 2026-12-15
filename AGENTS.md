@@ -18,7 +18,7 @@ After that push, check GitHub Actions for the commit with `gh`. If a job this ch
 - Images in a note are inline on every client: paste, scale, move, backspace, and delete from the context menu.
 - Drag a note by the whole row. Do not add a separate drag-handle box.
 - Keep the brutalist wordmark: bold DEAR, a deer of the same height to its right, and "Data Encrypted At Rest" across the full sidebar. The web app does not use the Mac window chrome.
-- A note title shows once in the header, and a repeated heading under that title stays hidden on macOS, iOS, and web. You can name a note when creating it and rename it later. Deleting text stays on that note, and trashing a note removes it without creating another.
+- A note title shows once in the header, and a repeated heading under that title stays hidden on macOS, iOS, and web. You can name a note when creating it and rename it later. A rename keeps the same note id, and iPhone and the web add a cloud note only when that note is not already on the device. Deleting text stays on that note, and trashing a note removes it without creating another.
 - A selected note row keeps its accent color whether the pointer is on the row or not.
 
 ## Learned Workspace Facts
@@ -31,3 +31,4 @@ After that push, check GitHub Actions for the commit with `gh`. If a job this ch
 - Clipboard history keeps the last 40 items and syncs across clients. The sandboxed Mac app should prompt when it needs `~/.agents/skills` or Application Support instead of failing silently.
 - macOS releases build on the self-hosted `dear-mac` GitHub Actions runner and ship through Sparkle. The web app is the `web/` Vite project on Vercel, production branch `main`.
 - Bookmarks connects Chrome through the macOS folder prompt. Connect opens that prompt in Library, keeps the Application Support permission, and installs the connection.
+- Settings can find account statements in Gmail through the `dear_mcp_bridge` bill service on Vercel, including while the Mac is closed. A daily scan matches each account by provider, and by the last four digits when the account number is set. A month is saved only when one amount is clear, including from a statement PDF. Each tile draws the last twelve months as a small line, with a gap where a month is missing, on macOS, iOS, and web. Dear does not read the bank, and Gmail sign-in stays on the service.
