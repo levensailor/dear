@@ -77,18 +77,31 @@ notarize() {
     log "skipping notarization of $(basename "$1") (identity or credentials not configured)"; return 0
   fi
   log "notarizing $(basename "$1")"
-  local attempt
+  # The upload can sit forever on "initiating connection". Processing after Apple
+  # has the file is a separate wait, so a slow check is not uploaded again.
+  local attempt output id=""
   for attempt in 1 2 3; do
-    # notarytool can sit forever on "initiating connection" before Apple accepts the file.
-    if perl -e 'alarm shift; exec @ARGV or die $!' 120 xcrun notarytool submit "$1" "${auth[@]}" --wait; then
-      xcrun stapler staple "$2"
-      return 0
+    if output="$(perl -e 'alarm shift; exec @ARGV or die $!' 120 xcrun notarytool submit "$1" "${auth[@]}" --no-wait --output-format json)"; then
+      id="$(printf '%s\n' "$output" | sed -n 's/.*"id" *: *"\([^"]*\)".*/\1/p' | head -1)"
+      if [ -n "$id" ]; then
+        log "Apple has $(basename "$1") as $id"
+        break
+      fi
     fi
-    log "notarization attempt $attempt of $(basename "$1") did not finish"
+    log "upload attempt $attempt of $(basename "$1") did not finish"
     sleep 10
+    id=""
   done
-  echo "notarization failed for $(basename "$1")" >&2
-  return 1
+  if [ -z "$id" ]; then
+    echo "notarization failed for $(basename "$1")" >&2
+    return 1
+  fi
+  if ! xcrun notarytool wait "$id" "${auth[@]}" --timeout 8m \
+    && ! xcrun notarytool wait "$id" "${auth[@]}" --timeout 6m; then
+    echo "notarization failed for $(basename "$1")" >&2
+    return 1
+  fi
+  xcrun stapler staple "$2"
 }
 
 if [ "$identity" != "-" ]; then

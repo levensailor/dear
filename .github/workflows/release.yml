@@ -15,7 +15,7 @@ jobs:
   dmg:
     if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: [self-hosted, macOS, ARM64, dear-mac]
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       DEVELOPER_ID_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
     steps:
