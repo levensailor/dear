@@ -9,7 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, billHistoryText, byRecent, chartValues, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFileBase, noteFromFields, parseBillHistory, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, sparklinePaths, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, billHistoryText, byRecent, chartValues, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, enteredBill, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, gmailBill, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, parseBillHistory, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, sparklinePaths, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -328,7 +328,8 @@ function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
             <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
             <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
             <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
-            <div><dt>Last month</dt><dd>{show(lastMonthText(note.body))}</dd></div>
+            <div><dt>Entered</dt><dd>{show(enteredBill(note.body))}</dd></div>
+            <div><dt>Gmail</dt><dd className={gmailBill(note.body) ? 'gmail-amount' : undefined}>{show(gmailBill(note.body))}</dd></div>
           </dl>
           <BillSparkline body={note.body} />
         </div>
@@ -341,7 +342,7 @@ function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
 function BillSparkline({ body }: { body: string }) {
   const paths = sparklinePaths(chartValues(parseBillHistory(billHistoryText(body))));
   if (!paths.length) return null;
-  return <svg className="bill-spark" viewBox="0 0 120 28" role="img" aria-label="Twelve month bill chart">
+  return <svg className="bill-spark" viewBox="0 0 120 28" role="img" aria-label="Twelve month bill chart from Gmail">
     {paths.map((path, index) => <path key={index} d={path} />)}
   </svg>;
 }
@@ -2019,7 +2020,7 @@ function App() {
         <label>Account number<input aria-label="Account number" value={accountForm.account} onChange={event => setAccountForm({ ...accountForm, account: event.target.value })} /></label>
         <label>Sign-in link<input aria-label="Sign-in link" type="url" value={accountForm.signin} placeholder="https://" onChange={event => setAccountForm({ ...accountForm, signin: event.target.value })} /></label>
         <label className="account-autopay"><input aria-label="Autopay" type="checkbox" checked={accountForm.autopay} onChange={event => setAccountForm({ ...accountForm, autopay: event.target.checked })} />Autopay</label>
-        <label>Last month's bill<input aria-label="Last month's bill" value={accountForm.bill} placeholder="0.00" onChange={event => setAccountForm({ ...accountForm, bill: event.target.value })} /></label>
+        <label>Entered<input aria-label="Entered" value={accountForm.bill} placeholder="0.00" onChange={event => setAccountForm({ ...accountForm, bill: event.target.value })} /></label>
         {accountError && <p className="skill-name-error" role="alert">{accountError}</p>}
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setAccountForm(null)}>Cancel</button>

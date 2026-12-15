@@ -78,9 +78,15 @@ enum Accounts {
         }.sorted { $0.period < $1.period }
     }
 
-    static func displayBill(in body: String) -> String {
-        if let newest = history(in: body).last { return String(format: "%.2f", newest.amount) }
-        return field("bill", in: body)
+    /// The amount typed on the account. Gmail history does not replace it.
+    static func enteredBill(in body: String) -> String {
+        field("bill", in: body)
+    }
+
+    /// The newest statement month saved from Gmail.
+    static func gmailBill(in body: String) -> String {
+        guard let newest = history(in: body).last else { return "" }
+        return String(format: "%.2f", newest.amount)
     }
 
     static func chartValues(in body: String) -> [Double?] {
@@ -101,9 +107,7 @@ enum Accounts {
     static func withHistory(_ body: String, _ line: String, newest: String) -> String {
         let period = line.split(separator: ",").last?.split(separator: ":").first.map(String.init) ?? ""
         guard historyPoint(period, newest) else { return body }
-        var result = SkillsSync.withField(body, "bill_history", quote(line))
-        result = SkillsSync.withField(result, "bill", quote(newest))
-        return result
+        return SkillsSync.withField(body, "bill_history", quote(line))
     }
 
     /// A quoted scalar. Quotes and slashes in the value are dropped so the reader can strip one pair of quotes.
@@ -187,7 +191,8 @@ private struct AccountTile: View {
         let provider = Accounts.field("provider", in: body)
         let account = Accounts.field("account", in: body)
         let signin = Accounts.field("signin", in: body)
-        let bill = Accounts.displayBill(in: body)
+        let entered = Accounts.enteredBill(in: body)
+        let gmail = Accounts.gmailBill(in: body)
         let chart = Accounts.chartValues(in: body)
         VStack(alignment: .leading, spacing: 10) {
             Text(note.title)
@@ -218,7 +223,8 @@ private struct AccountTile: View {
                 }
             }
             row("Autopay", Accounts.autopay(in: body) ? "Yes" : "No")
-            row("Last month", bill)
+            row("Entered", entered)
+            row("Gmail", gmail, accent: !gmail.isEmpty)
             if chart.contains(where: { $0 != nil }) { BillSparkline(values: chart) }
             Spacer(minLength: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -244,7 +250,7 @@ private struct AccountTile: View {
         .accessibilityAction(named: "Edit \(note.title)") { onEdit() }
     }
 
-    private func row(_ label: String, _ value: String) -> some View {
+    private func row(_ label: String, _ value: String, accent: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(label)
                 .font(.system(size: 10 * scale, weight: .bold, design: .monospaced))
@@ -253,7 +259,7 @@ private struct AccountTile: View {
                 .foregroundStyle(theme.secondaryColor)
             Text(value.isEmpty ? "—" : value)
                 .font(.system(size: 15 * scale))
-                .foregroundStyle(theme.textColor)
+                .foregroundStyle(accent ? theme.accentColor : theme.textColor)
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -301,7 +307,7 @@ private struct BillSparkline: View {
         }
         .frame(maxWidth: .infinity)
         .frame(height: 28)
-        .accessibilityLabel("Twelve month bill chart")
+        .accessibilityLabel("Twelve month bill chart from Gmail")
     }
 }
 
@@ -339,7 +345,7 @@ private struct AccountSheet: View {
                 EntryField(label: "Account number", prompt: "Account number", text: $account)
                 EntryField(label: "Sign-in link", prompt: "https://", text: $signin)
                 Toggle("Autopay", isOn: $autopay)
-                EntryField(label: "Last month's bill", prompt: "0.00", text: $bill)
+                EntryField(label: "Entered", prompt: "0.00", text: $bill)
             }
             .formStyle(.grouped)
             .navigationTitle(note == nil ? "Add account" : "Edit account")

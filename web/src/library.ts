@@ -266,8 +266,14 @@ export function billHistoryText(body: string): string {
   return frontField(body, 'bill_history') ?? '';
 }
 
-export function lastMonthText(body: string): string {
-  return parseBillHistory(billHistoryText(body)).at(-1)?.amount || frontField(body, 'bill') || '';
+/** The amount typed on the account. Gmail history does not replace it. */
+export function enteredBill(body: string): string {
+  return frontField(body, 'bill') ?? '';
+}
+
+/** The newest statement month saved from Gmail. */
+export function gmailBill(body: string): string {
+  return parseBillHistory(billHistoryText(body)).at(-1)?.amount ?? '';
 }
 
 export function accountLast4(account: string): string {
@@ -334,9 +340,8 @@ export function applyBillHistory(body: string, months: BillPoint[]): string | un
   const clean = parseBillHistory(formatBillHistory(months));
   if (!clean.length) return;
   const line = formatBillHistory(clean);
-  const newest = clean[clean.length - 1].amount;
-  if (billHistoryText(body) === line && (frontField(body, 'bill') ?? '') === newest) return;
-  return withFront(withFront(body, 'bill_history', line), 'bill', newest);
+  if (billHistoryText(body) === line) return;
+  return withFront(body, 'bill_history', line);
 }
 
 /** File name for an account. A slash in "Mortgage/Rent" is not a folder. */

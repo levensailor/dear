@@ -11,7 +11,7 @@ test('bill history round-trips onto the note and the line breaks at a missing mo
   ]);
   assert.ok(next);
   assert.match(next, /bill_history: "2026-01:10\.00,2026-02:20\.00,2026-04:30\.00"/);
-  assert.match(next, /bill: "30\.00"/);
+  assert.match(next, /bill: "1\.00"/);
   assert.match(next, /provider: "Duke Energy"/);
   assert.equal(applyBillHistory(next, parseBillHistory('2026-01:10.00,2026-02:20.00,2026-04:30.00')), undefined);
   const gapped = sparklinePaths(chartValues(parseBillHistory('2026-01:10.00,2026-02:20.00,2026-04:30.00')));

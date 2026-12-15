@@ -707,7 +707,7 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
         modified: { value: 1000 + index },
         pinned: { value: 0 },
         body: { value: index === 0
-          ? '---\nprovider: "Progress Energy"\naccount: "123456"\nsignin: "https://example.com/power"\nautopay: yes\nbill: "142.18"\n---\n\n# Power\n'
+          ? '---\nprovider: "Progress Energy"\naccount: "123456"\nsignin: "https://example.com/power"\nautopay: yes\nbill: "142.18"\nbill_history: "2026-01:88.00"\n---\n\n# Power\n'
           : `---\nprovider: ""\naccount: ""\nsignin: ""\nautopay: no\nbill: ""\n---\n\n# ${title}\n` },
       },
     })),
@@ -754,7 +754,10 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
   await expect(power).toContainText('Progress Energy');
   await expect(power).toContainText('123456');
   await expect(power.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', 'https://example.com/power');
+  await expect(power).toContainText('Entered');
   await expect(power).toContainText('142.18');
+  await expect(power).toContainText('Gmail');
+  await expect(power).toContainText('88.00');
   await expect(power).toContainText('Yes');
   await power.getByRole('button', { name: 'Remove Power' }).click();
   await expect(grid.getByRole('button', { name: 'Edit Power' })).toHaveCount(0);
@@ -768,7 +771,7 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
   const dialog = page.getByRole('dialog', { name: 'Add account' });
   await dialog.getByLabel('Account name').fill('Phone');
   await dialog.getByLabel('Provider').fill('Carrier');
-  await dialog.getByLabel("Last month's bill").fill('40');
+  await dialog.getByLabel('Entered').fill('40');
   await dialog.getByRole('button', { name: 'Save account' }).click();
   await expect(grid.getByRole('button', { name: 'Edit Phone' })).toBeVisible();
   const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
