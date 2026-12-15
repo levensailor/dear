@@ -5,3 +5,5 @@ authlib>=1.3,<2
 psycopg[binary]>=3.2,<4
 httpx>=0.27,<1
 python-multipart>=0.0.9,<1
+cryptography>=43,<47
+pypdf>=5,<7

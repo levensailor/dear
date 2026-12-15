@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import hmac
 import json
 import os
+import secrets
+import time
 from contextlib import asynccontextmanager
 from html import escape
 from urllib.parse import urlencode
@@ -14,13 +17,27 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 
-from . import oauth, store
+from . import gmail_api, log as bill_log, mailstore, oauth, scan, store
 from .mcp_server import current, mcp, principal_from_header
 
 store.configure_from_env()
+bill_log.configure()
+
+ALLOWED_ORIGINS = {"https://dearnotes.app", "http://localhost:5173", "http://127.0.0.1:5173"}
 
 def read_token() -> str:
     return os.environ.get("DEAR_READ_TOKEN", "")
+
+
+def _cors(origin: str) -> dict[str, str]:
+    if origin not in ALLOWED_ORIGINS:
+        return {}
+    return {
+        "Access-Control-Allow-Origin": origin,
+        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+        "Vary": "Origin",
+    }
 
 
 def _json(status: int, body: dict, extra_headers: dict[str, str] | None = None) -> JSONResponse:
@@ -28,6 +45,22 @@ def _json(status: int, body: dict, extra_headers: dict[str, str] | None = None) 
     if extra_headers:
         headers.update(extra_headers)
     return JSONResponse(body, status_code=status, headers=headers)
+
+
+def _bearer_ok(presented: str, token: str) -> bool:
+    if len(token) < 16:
+        return False
+    expected = "Bearer " + token
+    if len(presented) != len(expected):
+        return False
+    return hmac.compare_digest(presented, expected)
+
+
+def _read_ok(request: Request) -> bool:
+    presented = request.headers.get("authorization", "")
+    if _bearer_ok(presented, read_token()):
+        return True
+    return _bearer_ok(presented, os.environ.get("CRON_SECRET", ""))
 
 
 async def protected_resource(_: Request) -> JSONResponse:
@@ -203,9 +236,157 @@ async def bills(request: Request) -> JSONResponse:
         return _json(401, {"error": "unauthorized"})
     period = request.query_params.get("period")
     try:
-        return _json(200, store.get_bills(period, user_id=store.OWNER))
+        return _json(200, store.get_bills(period, user_id=store.OWNER), _cors(request.headers.get("origin", "")))
     except ValueError as error:
         return _json(400, {"error": str(error)})
+
+
+def _start_signature(exp: str) -> str:
+    return hmac.new(read_token().encode("utf-8"), exp.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _start_ok(exp: str, sig: str) -> bool:
+    if len(read_token()) < 32 or not exp.isdigit() or len(sig) != 64:
+        return False
+    try:
+        when = int(exp)
+    except ValueError:
+        return False
+    now = int(time.time())
+    if when < now - 30 or when > now + 660:
+        return False
+    return hmac.compare_digest(_start_signature(exp), sig)
+
+
+def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
+    html = f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>{escape(title)}</title></head>
+<body><h1>{escape(title)}</h1><p>{escape(message)}</p></body></html>"""
+    return HTMLResponse(html, status_code=status, headers={"Cache-Control": "no-store"})
+
+
+async def gmail_start(request: Request) -> Response:
+    exp = request.query_params.get("exp", "")
+    sig = request.query_params.get("sig", "")
+    if not _start_ok(exp, sig):
+        return _page("Connect Gmail", "Open Connect Gmail from Dear settings.", 401)
+    if not gmail_api.client_id() or not gmail_api.client_secret():
+        return _page("Connect Gmail", "Gmail is not configured on the bill service.", 503)
+    state = secrets.token_urlsafe(32)
+    mailstore.put_state(state)
+    query = urlencode({
+        "client_id": gmail_api.client_id(),
+        "redirect_uri": gmail_api.redirect_uri(oauth.issuer()),
+        "response_type": "code",
+        "scope": gmail_api.SCOPE,
+        "access_type": "offline",
+        "prompt": "consent",
+        "state": state,
+    })
+    return RedirectResponse(f"{gmail_api.AUTH_URL}?{query}", status_code=302)
+
+
+async def gmail_callback(request: Request) -> HTMLResponse:
+    if request.query_params.get("error") or not mailstore.take_state(request.query_params.get("state", "")):
+        return _page("Gmail", "Gmail did not connect.", 400)
+    try:
+        refresh, email = gmail_api.exchange(request.query_params.get("code", ""), oauth.issuer())
+        mailstore.save_connection(refresh, email)
+    except (gmail_api.ScanError, ValueError, RuntimeError):
+        bill_log.log.info("gmail connect failed")
+        return _page("Gmail", "Gmail did not connect.", 400)
+    return _page("Gmail", "Gmail is connected. You can close this window.")
+
+
+async def gmail_status(request: Request) -> JSONResponse:
+    if len(read_token()) < 32:
+        return _json(503, {"error": "read feed is not configured"})
+    if not _read_ok(request):
+        return _json(401, {"error": "unauthorized"}, _cors(request.headers.get("origin", "")))
+    return _json(200, mailstore.status(), _cors(request.headers.get("origin", "")))
+
+
+async def register_accounts(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    if len(read_token()) < 32:
+        return _json(503, {"error": "read feed is not configured"})
+    if not _read_ok(request):
+        return _json(401, {"error": "unauthorized"}, _cors(origin))
+    raw = await request.body()
+    if len(raw) > 64_000:
+        return _json(400, {"error": "invalid accounts"}, _cors(origin))
+    try:
+        payload = json.loads(raw)
+        rows = payload.get("accounts") if isinstance(payload, dict) else None
+        if not isinstance(rows, list):
+            raise ValueError("invalid accounts")
+        count = mailstore.replace_accounts(rows)
+    except (ValueError, json.JSONDecodeError, UnicodeError):
+        bill_log.log.info("accounts rejected")
+        return _json(400, {"error": "invalid accounts"}, _cors(origin))
+    return _json(200, {"ok": True, "accounts": count}, _cors(origin))
+
+
+async def scan_flag(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    if len(read_token()) < 32:
+        return _json(503, {"error": "read feed is not configured"})
+    if not _read_ok(request):
+        return _json(401, {"error": "unauthorized"}, _cors(origin))
+    try:
+        payload = await request.json()
+        if not isinstance(payload, dict) or not isinstance(payload.get("enabled"), bool):
+            raise ValueError("invalid scan")
+        mailstore.set_enabled(payload["enabled"])
+    except (ValueError, json.JSONDecodeError):
+        return _json(400, {"error": "invalid scan"}, _cors(origin))
+    return _json(200, mailstore.status(), _cors(origin))
+
+
+async def bill_history(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    if len(read_token()) < 32:
+        return _json(503, {"error": "read feed is not configured"})
+    if not _read_ok(request):
+        return _json(401, {"error": "unauthorized"}, _cors(origin))
+    return _json(200, mailstore.history(), _cors(origin))
+
+
+async def gmail_scan(request: Request) -> JSONResponse:
+    if len(read_token()) < 32 and len(os.environ.get("CRON_SECRET", "")) < 16:
+        return _json(503, {"error": "read feed is not configured"})
+    if not _read_ok(request):
+        return _json(401, {"error": "unauthorized"})
+    try:
+        return _json(200, scan.execute())
+    except gmail_api.ScanError:
+        bill_log.log.info("scan failed")
+        return _json(502, {"error": "scan_failed"})
+
+
+class CORSGuard:
+    """Answers browser preflight and echoes a known Dear origin. Native apps send no origin."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        if scope.get("method") == "OPTIONS":
+            origin = ""
+            for key, value in scope.get("headers") or []:
+                if key == b"origin":
+                    origin = value.decode("latin-1")
+            headers = [(b"cache-control", b"no-store")]
+            extra = _cors(origin)
+            for name, header in extra.items():
+                headers.append((name.lower().encode(), header.encode()))
+            await send({"type": "http.response.start", "status": 204, "headers": headers})
+            await send({"type": "http.response.body", "body": b""})
+            return
+        await self.app(scope, receive, send)
 
 
 class MCPGuard:
@@ -254,15 +435,22 @@ async def lifespan(_app):
 
 mcp_app = MCPGuard(mcp_starlette)
 
-app = Starlette(lifespan=lifespan, routes=[
+app = CORSGuard(Starlette(lifespan=lifespan, routes=[
     Route("/.well-known/oauth-protected-resource", protected_resource),
     Route("/.well-known/oauth-authorization-server", authorization_metadata),
     Route("/oauth/authorize", authorize, methods=["GET", "POST"]),
     Route("/oauth/token", token, methods=["POST"]),
     Route("/oauth/register", register, methods=["POST"]),
-    Route("/v1/bills", bills),
+    Route("/v1/bills", bills, methods=["GET", "OPTIONS"]),
+    Route("/v1/bills/history", bill_history, methods=["GET", "OPTIONS"]),
+    Route("/v1/accounts", register_accounts, methods=["POST", "OPTIONS"]),
+    Route("/v1/scan", scan_flag, methods=["POST", "OPTIONS"]),
+    Route("/v1/gmail", gmail_status, methods=["GET", "OPTIONS"]),
+    Route("/v1/gmail/scan", gmail_scan, methods=["GET", "POST"]),
+    Route("/gmail/start", gmail_start),
+    Route("/gmail/callback", gmail_callback),
     Mount("/", app=mcp_app),
-])
+]))
 
 
 def main() -> None:

@@ -34,7 +34,7 @@ On this Mac, Dear reads `~/.agents/skills/<name>/SKILL.md`, makes a note named a
 
 ### Accounts
 
-A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Amounts are what you type. Dear does not read your bank.
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Settings can read statement mail and draw the last twelve months on the tile. Dear does not read your bank.
 
 ### House
 
@@ -88,7 +88,7 @@ The skill notes sync here through iCloud. Creating and editing the `SKILL.md` fi
 
 ### Accounts
 
-A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Amounts are what you type.
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month's amount. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Settings can read statement mail and draw the last twelve months on the tile.
 
 ### House
 
@@ -142,7 +142,7 @@ Skill notes from `~/.agents/skills` appear here after a Mac has synced them. Edi
 
 ### Accounts
 
-Bills are tiles: provider, account number, sign-in link, autopay, and last month's amount. Add a bill with the plus tile. The X moves it to the Trash. Amounts are what you type.
+Bills are tiles: provider, account number, sign-in link, autopay, and last month's amount. Add a bill with the plus tile. The X moves it to the Trash. Settings can read statement mail and draw the last twelve months on the tile.
 
 ### House
 

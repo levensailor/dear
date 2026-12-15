@@ -4,5 +4,11 @@
     "app.py": {
       "excludeFiles": "{tests/**,Dear/**,scripts/**,AccountsBoard.patch}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/v1/gmail/scan",
+      "schedule": "0 13 * * *"
+    }
+  ]
 }

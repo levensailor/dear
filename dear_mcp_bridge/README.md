@@ -1,6 +1,6 @@
 # Dear bill bridge
 
-One HTTPS app that ChatGPT calls to store last month’s utility amounts. Dear does not read this service. The bridge does not write private CloudKit, and it does not talk to a bank.
+One HTTPS app that stores monthly bill amounts. ChatGPT can still write a month. Dear reads the month-by-month history after Gmail finds a statement. The bridge does not write private CloudKit, and it does not talk to a bank.
 
 ```
 ChatGPT Finances → OAuth tool call → this app
@@ -12,6 +12,11 @@ ChatGPT Finances → OAuth tool call → this app
 | --- | --- | --- |
 | `POST /mcp` | ChatGPT, or Cursor/Claude when a dev bearer is set | OAuth access token, or `MCP_BEARER_TOKEN` |
 | `GET /v1/bills` | A client with the read token | `DEAR_READ_TOKEN` only |
+| `GET /v1/bills/history` | Dear | `DEAR_READ_TOKEN` only |
+| `POST /v1/accounts` | Dear | `DEAR_READ_TOKEN` only |
+| `POST /v1/scan` | Dear | `DEAR_READ_TOKEN` only |
+| `GET /v1/gmail/scan` | Daily cron | `CRON_SECRET` or `DEAR_READ_TOKEN` |
+| `GET /gmail/start` | Dear settings | short-lived signature |
 | `GET /.well-known/oauth-protected-resource` | ChatGPT discovery | none |
 | `GET /.well-known/oauth-authorization-server` | ChatGPT discovery | none |
 | `GET/POST /oauth/authorize` | Owner consent | `BRIDGE_OWNER_SECRET` |
@@ -92,9 +97,19 @@ Example tool arguments:
 
 That amount is an example. The bridge stores the monthly amount, provider, and provenance. It does not store transactions, bank logins, or CloudKit credentials.
 
+## Gmail statements
+
+A daily cron, `GET /v1/gmail/scan` at 13:00 UTC, reads Gmail when Dear has turned scanning on. Set `CRON_SECRET` to at least 16 characters so Vercel can call that route. Without it, the cron is rejected. The Google OAuth client stays in Testing, with the Gmail account added as a test user. The scope is `https://www.googleapis.com/auth/gmail.readonly`. Set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `TOKEN_ENCRYPTION_KEY` (at least 16 characters) on the project. The redirect URI is `PUBLIC_ISSUER_URL` plus `/gmail/callback`.
+
+Dear settings send a short-lived signature to `GET /gmail/start`. The refresh token is encrypted in this database. It is not returned by any route and it is not written to CloudKit.
+
+`POST /v1/accounts` replaces the tiles used for matching: note id, title, provider, and the last four digits only. `POST /v1/scan` stores the on/off switch so the cron obeys it while every Dear app is closed. `GET /v1/bills/history` returns every saved month for those tiles. `GET /v1/bills` is unchanged.
+
+A message matches when the sender, subject, or body contains the provider. If the tile has an account number, those last four digits must appear too. The month is the statement month printed in the message, otherwise the message’s own month, including the current month. The amount is saved only when the body has one distinct dollar amount. If the body has none, text is taken from one PDF. Two amounts, or two messages in that month that disagree, leave the month unchanged. The message, the PDF, and the amount are not written to the log.
+
 ## Dear
 
-Dear no longer reads this bridge. Accounts tiles stay in the app, and last month’s amount is whatever is typed on the tile.
+Dear reads `GET /v1/bills/history` with `DEAR_READ_TOKEN` and writes `bill_history` onto the account note. iCloud then shows the same months on the other devices. The read token and the bridge URL sync across Dear. The Gmail refresh token does not.
 
 ## Tests
 

@@ -1,11 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
+import type { BridgeSettings } from './statements.ts';
 
-export function AppearancePanel({ value, theme, status, activeFolder, change }: {
+export function AppearancePanel({ value, theme, status, activeFolder, change, statements, statementStatus, saveStatements, connectStatements }: {
   value: Appearance; theme: Theme; status: string; activeFolder?: string; change: (value: Appearance) => void;
+  statements: BridgeSettings; statementStatus: string; saveStatements: (value: BridgeSettings) => void; connectStatements: (value: BridgeSettings) => void;
 }) {
   const details = useRef<HTMLDetailsElement>(null);
+  const [draft, setDraft] = useState(statements);
+  useEffect(() => { setDraft(statements); }, [statements]);
   const update = (delta: Partial<Appearance>) => change({ ...value, ...delta });
   const customize = (delta: Partial<Theme>) => update({ customThemes: value.customThemes.map(item => item.id === theme.id ? { ...item, ...delta } : item) });
   const setFolderIcon = (folder: string, iconID: string) => {
@@ -100,6 +104,14 @@ export function AppearancePanel({ value, theme, status, activeFolder, change }: 
         </div>
         <button type="button" className="btn-danger" onClick={() => update({ themeID: 'system', customThemes: value.customThemes.filter(item => item.id !== theme.id) })}>Delete custom theme</button>
       </div>}
+      <div className="statement-block">
+        <strong>Statements</strong>
+        <label>Bridge URL<input aria-label="Bridge URL" value={draft.url} placeholder="https://" onChange={event => setDraft({ ...draft, url: event.target.value })} onBlur={event => { const next = { ...draft, url: event.target.value }; setDraft(next); if (next.url !== statements.url) saveStatements(next); }} /></label>
+        <label>Read token<input aria-label="Read token" type="password" value={draft.token} onChange={event => setDraft({ ...draft, token: event.target.value })} onBlur={event => { const next = { ...draft, token: event.target.value }; setDraft(next); if (next.token !== statements.token) saveStatements(next); }} /></label>
+        <label className="checkbox-field"><span>Find account statements in email</span><input aria-label="Find account statements in email" type="checkbox" checked={draft.enabled} onChange={event => { const next = { ...draft, enabled: event.target.checked }; setDraft(next); saveStatements(next); }} /></label>
+        <button type="button" className="btn-subtle" onClick={() => connectStatements(draft)}>Connect Gmail</button>
+        {statementStatus && <p role="status">{statementStatus}</p>}
+      </div>
     </div>
   </details>;
 }

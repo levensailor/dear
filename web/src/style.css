@@ -1042,6 +1042,9 @@ kbd {
   letter-spacing: 0.04em;
 }
 
+.bill-spark { display: block; width: 100%; height: 28px; }
+.bill-spark path { fill: none; stroke: var(--accent); stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+
 .account-tile dl { display: grid; gap: 0.45rem; margin: 0; }
 
 .account-tile dt {
@@ -1798,6 +1801,39 @@ main {
   flex-direction: column;
   gap: 0.65rem;
 }
+
+.appearance-popover .statement-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+
+.appearance-popover .statement-block strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+}
+
+.appearance-popover .statement-block label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.25rem;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 0.8rem;
+}
+
+.appearance-popover .statement-block input {
+  width: 100%;
+  font: inherit;
+}
+
+.appearance-popover .statement-block p { margin: 0; color: var(--muted); font-size: 0.75rem; }
 
 .appearance-popover label {
   display: flex;

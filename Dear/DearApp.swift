@@ -44,6 +44,7 @@ struct DearApp: App {
                     while !Task.isCancelled {
                         await appearanceSync.refresh(settings)
                         await HostTokenSync.refresh(integrations)
+                        await Statements.refresh()
                         await clipboard.refreshCloud()
                         try? await Task.sleep(for: .seconds(5))
                     }

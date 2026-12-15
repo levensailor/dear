@@ -15,11 +15,10 @@ os.environ.pop("MCP_BEARER_TOKEN", None)
 os.environ.pop("DATABASE_URL", None)
 
 from authlib.oauth2.rfc7636.challenge import create_s256_code_challenge
-from starlette.testclient import TestClient
 
 from bridge import oauth, store
-from bridge.app import app
 from bridge.mcp_server import current, upsert_monthly_bill
+from tests.app_client import client
 
 REDIRECT = "https://chatgpt.com/connector_platform_oauth_redirect"
 VERIFIER = "a" * 50
@@ -33,21 +32,11 @@ def completed_month() -> str:
 
 
 class OAuthTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        # The MCP session manager starts once for the process. Enter the app once.
-        cls._client = TestClient(app, follow_redirects=False)
-        cls._client.__enter__()
-
-    @classmethod
-    def tearDownClass(cls):
-        cls._client.__exit__(None, None, None)
-
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.original = store.DB_PATH
         store.use_sqlite(Path(self.temp.name) / "oauth.sqlite")
-        self.client = self._client
+        self.client = client
         self.period = completed_month()
 
     def tearDown(self):

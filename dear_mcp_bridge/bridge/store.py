@@ -69,6 +69,43 @@ TOKENS_SQL = """CREATE TABLE IF NOT EXISTS oauth_tokens (
   rotated INTEGER NOT NULL
 )"""
 
+MAIL_ACCOUNTS_SQL = """CREATE TABLE IF NOT EXISTS mail_accounts (
+  user_id TEXT NOT NULL,
+  note_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  account_last4 TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, note_id)
+)"""
+
+STATEMENTS_SQL = """CREATE TABLE IF NOT EXISTS statements (
+  user_id TEXT NOT NULL,
+  note_id TEXT NOT NULL,
+  period TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, note_id, period)
+)"""
+
+GMAIL_SQL = """CREATE TABLE IF NOT EXISTS gmail_connection (
+  user_id TEXT PRIMARY KEY,
+  refresh_token TEXT NOT NULL,
+  email TEXT NOT NULL,
+  scan_enabled INTEGER NOT NULL,
+  updated_at TEXT NOT NULL
+)"""
+
+GMAIL_STATES_SQL = """CREATE TABLE IF NOT EXISTS gmail_states (
+  state_hash TEXT PRIMARY KEY,
+  expires_at TEXT NOT NULL
+)"""
+
+SCHEMA = (
+    BILLS_SQL, CLIENTS_SQL, CODES_SQL, TOKENS_SQL,
+    MAIL_ACCOUNTS_SQL, STATEMENTS_SQL, GMAIL_SQL, GMAIL_STATES_SQL,
+)
+
 
 def use_sqlite(path: Path | None = None) -> None:
     """Force the SQLite backend. Tests call this before the app opens a database."""
@@ -118,7 +155,7 @@ class SqliteDatabase(Database):
         self.conn = sqlite3.connect(str(path), timeout=15)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
-        for statement in (BILLS_SQL, CLIENTS_SQL, CODES_SQL, TOKENS_SQL):
+        for statement in SCHEMA:
             self.conn.execute(statement)
         self.conn.commit()
 
@@ -145,7 +182,7 @@ class PostgresDatabase(Database):
         import psycopg
         from psycopg.rows import dict_row
         self.conn = psycopg.connect(url, row_factory=dict_row)
-        for statement in (BILLS_SQL, CLIENTS_SQL, CODES_SQL, TOKENS_SQL):
+        for statement in SCHEMA:
             self.conn.execute(statement)
         self.conn.commit()
 

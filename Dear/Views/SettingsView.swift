@@ -5,6 +5,11 @@ struct SettingsView: View {
     @Environment(NoteStore.self) private var store
     @Environment(IntegrationStore.self) private var integrations
     @State private var organizeResult: String?
+    @State private var bridgeURL = ""
+    @State private var bridgeToken = ""
+    @State private var findStatements = false
+    @State private var statementNote = ""
+    @Environment(\.openURL) private var openURL
     #if os(macOS)
     @Environment(Updater.self) private var updater
     #endif
@@ -60,6 +65,29 @@ struct SettingsView: View {
                 Text("Empty notes go to the Trash. Notes you haven't opened or edited in that long move to the \(NoteStore.archiveFolder) folder. Pinned notes and integration folders are left alone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("Statements") {
+                TextField("Bridge URL", text: $bridgeURL, prompt: Text("https://"))
+                SecureField("Read token", text: $bridgeToken)
+                Toggle("Find account statements in email", isOn: $findStatements)
+                HStack {
+                    Button("Save") {
+                        statementNote = Statements.save(url: bridgeURL, token: bridgeToken, enabled: findStatements) ?? "Saved"
+                    }
+                    Button("Connect Gmail") {
+                        if let problem = Statements.save(url: bridgeURL, token: bridgeToken, enabled: findStatements) {
+                            statementNote = problem
+                        } else if let url = Statements.connectURL() {
+                            statementNote = "Saved"
+                            openURL(url)
+                        } else {
+                            statementNote = "Add the bridge address and read token first."
+                        }
+                    }
+                }
+                if !statementNote.isEmpty { Text(statementNote).font(.caption).foregroundStyle(.secondary) }
+                Text("Dear matches each tile’s provider, and the last four digits of the account number when you set one. A month is saved only when the message has one amount. The Gmail sign-in stays on the bill service.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             #if os(macOS)
             Section("Updates") {
                 if updater.isAvailable {
@@ -77,9 +105,14 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear {
+            bridgeURL = Statements.url
+            bridgeToken = Statements.token
+            findStatements = Statements.enabled
+        }
         .navigationTitle("Settings")
         #if os(macOS)
-        .frame(width: 520, height: 600)
+        .frame(width: 520, height: 720)
         #endif
     }
 

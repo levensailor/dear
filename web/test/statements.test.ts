@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { accountBody, applyBillHistory, chartValues, parseBillHistory, sparklinePaths } from '../src/library.ts';
+
+test('bill history round-trips onto the note and the line breaks at a missing month', () => {
+  const body = accountBody({ name: 'Power', provider: 'Duke Energy', account: '123456', signin: 'https://example.com', autopay: true, bill: '1.00' });
+  const next = applyBillHistory(body, [
+    { period: '2026-01', amount: '10.00' },
+    { period: '2026-02', amount: '20.00' },
+    { period: '2026-04', amount: '30.00' },
+  ]);
+  assert.ok(next);
+  assert.match(next, /bill_history: "2026-01:10\.00,2026-02:20\.00,2026-04:30\.00"/);
+  assert.match(next, /bill: "30\.00"/);
+  assert.match(next, /provider: "Duke Energy"/);
+  assert.equal(applyBillHistory(next, parseBillHistory('2026-01:10.00,2026-02:20.00,2026-04:30.00')), undefined);
+  const gapped = sparklinePaths(chartValues(parseBillHistory('2026-01:10.00,2026-02:20.00,2026-04:30.00')));
+  const continuous = sparklinePaths(chartValues(parseBillHistory('2026-01:10.00,2026-02:20.00')));
+  assert.equal(gapped.length, 2);
+  assert.equal(continuous.length, 1);
+});

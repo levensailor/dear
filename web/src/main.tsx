@@ -9,7 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, billHistoryText, byRecent, chartValues, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFileBase, noteFromFields, parseBillHistory, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, sparklinePaths, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -18,6 +18,7 @@ import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTokens.ts';
 import { syncHostTokens } from './hostTokenSync.ts';
+import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, subscribeBridge, syncBridge, type BridgeSettings } from './statements.ts';
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, repoFileBase, repoNoteBody } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
@@ -329,11 +330,20 @@ function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
             <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
             <div><dt>Last month</dt><dd>{show(lastMonthText(note.body))}</dd></div>
           </dl>
+          <BillSparkline body={note.body} />
         </div>
       </div>;
     })}
     <button type="button" className="account-add" aria-label="Add account" onClick={onAdd}>+</button>
   </div>;
+}
+
+function BillSparkline({ body }: { body: string }) {
+  const paths = sparklinePaths(chartValues(parseBillHistory(billHistoryText(body))));
+  if (!paths.length) return null;
+  return <svg className="bill-spark" viewBox="0 0 120 28" role="img" aria-label="Twelve month bill chart">
+    {paths.map((path, index) => <path key={index} d={path} />)}
+  </svg>;
 }
 
 function HouseTiles({ notes, watch, onEdit, onDone, onAdd, onRemove }: {
@@ -484,6 +494,9 @@ function App() {
   const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
   const persist = useRef<((note: Note, body: string) => Promise<Note | undefined>) | undefined>(undefined);
+  const bridgeDB = useRef<PrivateDatabase | undefined>(undefined);
+  const [bridge, setBridge] = useState<BridgeSettings>(() => bridgeSettings());
+  const [statementStatus, setStatementStatus] = useState('');
   const hostDB = useRef<PrivateDatabase | undefined>(undefined);
   const addingProjects = useRef(new Set<string>());
   const [tokenEpoch, setTokenEpoch] = useState(0);
@@ -696,6 +709,7 @@ function App() {
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         void syncAppearance();
         void syncHostTokens(database).catch(() => {});
+        void syncBridge(database).catch(() => {});
         void syncClipboard(database).catch(() => {});
         if (running || Date.now() < nextFetch) return;
         const generation = epoch;
@@ -780,6 +794,7 @@ function App() {
         finally { if (generation === epoch) { running = false; setSyncing(false); } }
       };
       refresh.current = () => { void update(); };
+      bridgeDB.current = database;
       persist.current = async (note, body) => {
         if (!session) throw new Error('Not signed in');
         const generation = epoch;
@@ -1401,7 +1416,7 @@ function App() {
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     if (!isAccountsFolder(folder, integrationFolders)) return;
     const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
-    const text = accountBody({ ...draft, name });
+    const text = accountBody({ ...draft, name }, existing ? billHistoryText(existing.body) : '');
     const path = uniquePath(library.filter(note => note.id !== existing?.id), folder, accountFileBase(name));
     const note = existing
       ? { ...existing, path }
@@ -1527,6 +1542,22 @@ function App() {
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
   const accounts = isAccountsFolder(activeFolder, integrationFolders);
+  const accountSyncKey = library.filter(note => !note.partial && isAccountsFolder(note.folder, integrationFolders)).map(note => `${note.id}|${accountFields(note.title, note.body).provider}|${accountFields(note.title, note.body).account}`).join('\n');
+  useEffect(() => subscribeBridge(() => setBridge(bridgeSettings())), []);
+  useEffect(() => {
+    if (!accounts || demo) return;
+    const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders));
+    if (!notes.length) return;
+    let stop = false;
+    void pullBillHistory(notes).then(async updates => {
+      for (const update of updates) {
+        const note = notes.find(item => item.id === update.id);
+        if (stop || !note || !persist.current) return;
+        await persist.current(note, update.body);
+      }
+    }).catch(() => {});
+    return () => { stop = true; };
+  }, [accounts, accountSyncKey, demo, integrationFolders]);
   const house = isHouseFolder(activeFolder, integrationFolders);
   const clipboard = filter === 'clipboard';
   useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
@@ -1812,7 +1843,32 @@ function App() {
           {demo ? 'Sample library · draft edits stay in this tab' : status}
         </small>
         <div className="topbar-end">
-          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} />}
+          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} statements={bridge} statementStatus={statementStatus} saveStatements={next => {
+            const url = normalizeBridge(next.url);
+            const token = next.token.trim();
+            if (next.url.trim() && !url) { setStatementStatus('The bridge address must be https.'); return; }
+            if (token && token.length < 32) { setStatementStatus('The read token must be at least 32 characters.'); return; }
+            if (next.enabled && (!url || token.length < 32)) { setStatementStatus('Add the bridge address and read token before finding statements.'); return; }
+            saveBridge({ url, token, enabled: next.enabled });
+            setBridge(bridgeSettings());
+            setStatementStatus('Saved');
+            const database = bridgeDB.current;
+            if (database) void syncBridge(database).catch(() => {});
+            void pushScan().catch(() => {});
+          }} connectStatements={next => {
+            const url = normalizeBridge(next.url);
+            const token = next.token.trim();
+            if (!url || token.length < 32) { setStatementStatus('Add the bridge address and read token first.'); return; }
+            saveBridge({ url, token, enabled: next.enabled });
+            setBridge(bridgeSettings());
+            setStatementStatus('Saved');
+            const database = bridgeDB.current;
+            if (database) void syncBridge(database).catch(() => {});
+            void pushScan().then(async () => {
+              const link = await connectGmail();
+              if (link) window.open(link, '_blank', 'noopener');
+            }).catch(() => {});
+          }} />}
           <div style={{ display: 'contents' }} onClickCapture={event => {
             if (Object.keys(drafts).length && !confirm('Sign out and discard local drafts? Download them first to keep your edits.')) {
               event.preventDefault(); event.stopPropagation();

@@ -42,7 +42,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "A project for every folder in your dev directory. Selecting one opens its files, and edits are saved in the folder."
         case .crutch: "Song lyrics, synced both ways with the Crutch site."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
-        case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, and last month’s amount."
+        case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
         case .house: "A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months."
         }

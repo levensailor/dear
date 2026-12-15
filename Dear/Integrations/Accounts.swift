@@ -41,18 +41,68 @@ enum Accounts {
         }
     }
 
-    static func body(title: String, provider: String = "", account: String = "", signin: String = "", autopay: Bool = false, bill: String = "") -> String {
-        """
+    static func body(title: String, provider: String = "", account: String = "", signin: String = "", autopay: Bool = false, bill: String = "", history: String = "") -> String {
+        let months = history.isEmpty ? "" : "\nbill_history: \(quote(history))"
+        return """
         ---
         provider: \(quote(provider))
         account: \(quote(account))
         signin: \(quote(signin))
         autopay: \(autopay ? "yes" : "no")
-        bill: \(quote(bill))
+        bill: \(quote(bill))\(months)
         ---
 
         # \(title)
         """
+    }
+
+    static func last4(_ account: String) -> String {
+        let digits = account.filter(\.isNumber)
+        guard digits.count >= 4 else { return "" }
+        return String(digits.suffix(4))
+    }
+
+    static func historyPoint(_ period: String, _ amount: String) -> Bool {
+        guard period.range(of: #"^20\d\d-(0[1-9]|1[0-2])$"#, options: .regularExpression) != nil,
+              amount.range(of: #"^\d{1,6}\.\d{2}$"#, options: .regularExpression) != nil,
+              let value = Double(amount), value >= 0, value <= 100_000 else { return false }
+        return true
+    }
+
+    /// Months in calendar order. The chart uses the twelve that end on the newest one.
+    static func history(in body: String) -> [(period: String, amount: Double)] {
+        field("bill_history", in: body).split(separator: ",").compactMap { part in
+            let pieces = part.split(separator: ":", maxSplits: 1).map(String.init)
+            guard pieces.count == 2, historyPoint(pieces[0], pieces[1]), let amount = Double(pieces[1]) else { return nil }
+            return (pieces[0], amount)
+        }.sorted { $0.period < $1.period }
+    }
+
+    static func displayBill(in body: String) -> String {
+        if let newest = history(in: body).last { return String(format: "%.2f", newest.amount) }
+        return field("bill", in: body)
+    }
+
+    static func chartValues(in body: String) -> [Double?] {
+        let points = Dictionary(history(in: body).map { ($0.period, $0.amount) }, uniquingKeysWith: { _, latest in latest })
+        guard let latest = points.keys.max(),
+              let year = Int(latest.prefix(4)), let month = Int(latest.suffix(2)) else { return [] }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .gmt
+        guard let end = calendar.date(from: DateComponents(year: year, month: month, day: 1)) else { return [] }
+        return (0..<12).reversed().map { offset in
+            guard let date = calendar.date(byAdding: .month, value: -offset, to: end) else { return nil }
+            let key = String(format: "%04d-%02d", calendar.component(.year, from: date), calendar.component(.month, from: date))
+            return points[key]
+        }
+    }
+
+    static func withHistory(_ body: String, _ line: String, newest: String) -> String {
+        let period = line.split(separator: ",").last?.split(separator: ":").first.map(String.init) ?? ""
+        guard historyPoint(period, newest) else { return body }
+        var result = SkillsSync.withField(body, "bill_history", quote(line))
+        result = SkillsSync.withField(result, "bill", quote(newest))
+        return result
     }
 
     /// A quoted scalar. Quotes and slashes in the value are dropped so the reader can strip one pair of quotes.
@@ -118,6 +168,9 @@ struct AccountBoard: View {
         .background(theme.backgroundColor)
         .sheet(isPresented: $adding) { AccountSheet(folder: folder, note: nil) }
         .sheet(item: $editing) { note in AccountSheet(folder: folder, note: note) }
+        .task(id: notes.map { "\($0.id.uuidString)|\(Accounts.field("provider", in: $0.body))|\(Accounts.field("account", in: $0.body))" }.joined(separator: "\n")) {
+            await Statements.syncTiles(notes, store: store)
+        }
     }
 }
 
@@ -133,7 +186,8 @@ private struct AccountTile: View {
         let provider = Accounts.field("provider", in: body)
         let account = Accounts.field("account", in: body)
         let signin = Accounts.field("signin", in: body)
-        let bill = Accounts.field("bill", in: body)
+        let bill = Accounts.displayBill(in: body)
+        let chart = Accounts.chartValues(in: body)
         VStack(alignment: .leading, spacing: 10) {
             Text(note.title)
                 .font(.system(size: 28 * scale, weight: .black))
@@ -164,6 +218,7 @@ private struct AccountTile: View {
             }
             row("Autopay", Accounts.autopay(in: body) ? "Yes" : "No")
             row("Last month", bill)
+            if chart.contains(where: { $0 != nil }) { BillSparkline(values: chart) }
             Spacer(minLength: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
@@ -203,6 +258,49 @@ private struct AccountTile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
+    }
+}
+
+private struct BillSparkline: View {
+    @Environment(\.dearTheme) private var theme
+    let values: [Double?]
+
+    var body: some View {
+        Canvas { context, size in
+            let present = values.compactMap { $0 }
+            guard let low = present.min(), let high = present.max() else { return }
+            let span = high == low ? 1 : high - low
+            let pad: CGFloat = 3
+            func x(_ index: Int) -> CGFloat {
+                guard values.count > 1 else { return size.width / 2 }
+                return pad + CGFloat(index) * (size.width - pad * 2) / CGFloat(values.count - 1)
+            }
+            func y(_ value: Double) -> CGFloat {
+                pad + (1 - CGFloat((value - low) / span)) * (size.height - pad * 2)
+            }
+            var run: [CGPoint] = []
+            func stroke() {
+                guard !run.isEmpty else { return }
+                var path = Path()
+                if run.count == 1 {
+                    path.move(to: CGPoint(x: run[0].x - 4, y: run[0].y))
+                    path.addLine(to: CGPoint(x: run[0].x + 4, y: run[0].y))
+                } else {
+                    path.move(to: run[0])
+                    for point in run.dropFirst() { path.addLine(to: point) }
+                }
+                context.stroke(path, with: .color(theme.accentColor), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                run = []
+            }
+            for (index, value) in values.enumerated() {
+                guard let value else { stroke(); continue }
+                run.append(CGPoint(x: x(index), y: y(value)))
+            }
+            stroke()
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 28)
+        .accessibilityLabel("Twelve month bill chart")
     }
 }
 
@@ -257,7 +355,8 @@ private struct AccountSheet: View {
     private func save() {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
-        let text = Accounts.body(title: title, provider: provider, account: account, signin: signin, autopay: autopay, bill: bill)
+        let history = Accounts.field("bill_history", in: note?.body ?? "")
+        let text = Accounts.body(title: title, provider: provider, account: account, signin: signin, autopay: autopay, bill: bill, history: history)
         if let note {
             store.replaceBody(note.id, with: text)
         } else {

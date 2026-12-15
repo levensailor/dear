@@ -238,12 +238,105 @@ function quoteField(value: string): string {
   return `"${clean}"`;
 }
 
-export function accountBody(fields: AccountFields): string {
-  return `---\nprovider: ${quoteField(fields.provider)}\naccount: ${quoteField(fields.account)}\nsignin: ${quoteField(fields.signin)}\nautopay: ${fields.autopay ? 'yes' : 'no'}\nbill: ${quoteField(fields.bill)}\n---\n\n# ${fields.name.trim()}\n`;
+export function accountBody(fields: AccountFields, history = ''): string {
+  const months = history ? `\nbill_history: ${quoteField(history)}` : '';
+  return `---\nprovider: ${quoteField(fields.provider)}\naccount: ${quoteField(fields.account)}\nsignin: ${quoteField(fields.signin)}\nautopay: ${fields.autopay ? 'yes' : 'no'}\nbill: ${quoteField(fields.bill)}${months}\n---\n\n# ${fields.name.trim()}\n`;
+}
+
+export type BillPoint = { period: string; amount: string };
+const billPoint = /^(20\d\d-(?:0[1-9]|1[0-2])):(\d{1,6}\.\d{2})$/;
+
+export function parseBillHistory(raw: string): BillPoint[] {
+  const byPeriod = new Map<string, string>();
+  for (const part of raw.split(',')) {
+    const match = billPoint.exec(part.trim());
+    if (!match) continue;
+    const amount = Number(match[2]);
+    if (!Number.isFinite(amount) || amount < 0 || amount > 100000) continue;
+    byPeriod.set(match[1], match[2]);
+  }
+  return [...byPeriod.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([period, amount]) => ({ period, amount }));
+}
+
+export function formatBillHistory(points: BillPoint[]): string {
+  return parseBillHistory(points.map(point => `${point.period}:${point.amount}`).join(',')).map(point => `${point.period}:${point.amount}`).join(',');
+}
+
+export function billHistoryText(body: string): string {
+  return frontField(body, 'bill_history') ?? '';
 }
 
 export function lastMonthText(body: string): string {
-  return frontField(body, 'bill') ?? '';
+  return parseBillHistory(billHistoryText(body)).at(-1)?.amount || frontField(body, 'bill') || '';
+}
+
+export function accountLast4(account: string): string {
+  const digits = account.replace(/\D/g, '');
+  return digits.length >= 4 ? digits.slice(-4) : '';
+}
+
+/** Twelve months ending on the newest statement. A missing month is a gap, not zero. */
+export function chartValues(points: BillPoint[]): Array<number | null> {
+  if (!points.length) return [];
+  const latest = points[points.length - 1].period;
+  const [year, month] = latest.split('-').map(Number);
+  const values: Array<number | null> = [];
+  for (let i = 11; i >= 0; i--) {
+    const date = new Date(Date.UTC(year, month - 1 - i, 1));
+    const period = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+    const found = points.find(point => point.period === period);
+    values.push(found ? Number(found.amount) : null);
+  }
+  return values;
+}
+
+/** One path per run of months. A gap starts a new path so the line does not fall to zero. */
+export function sparklinePaths(values: Array<number | null>, width = 120, height = 28): string[] {
+  const present = values.filter((value): value is number => value != null);
+  if (!present.length) return [];
+  const min = Math.min(...present);
+  const max = Math.max(...present);
+  const span = max - min || 1;
+  const pad = 3;
+  const x = (index: number) => values.length <= 1 ? width / 2 : pad + (index * (width - pad * 2)) / (values.length - 1);
+  const y = (value: number) => pad + (1 - (value - min) / span) * (height - pad * 2);
+  const paths: string[] = [];
+  let run: string[] = [];
+  const flush = () => {
+    if (run.length > 1) paths.push(run.join(' '));
+    else if (run.length === 1) {
+      const [mx, my] = run[0].slice(1).split(',').map(Number);
+      paths.push(`M${(mx - 4).toFixed(1)},${my.toFixed(1)} L${(mx + 4).toFixed(1)},${my.toFixed(1)}`);
+    }
+    run = [];
+  };
+  values.forEach((value, index) => {
+    if (value == null) { flush(); return; }
+    run.push(`${run.length ? 'L' : 'M'}${x(index).toFixed(1)},${y(value).toFixed(1)}`);
+  });
+  flush();
+  return paths;
+}
+
+function withFront(body: string, key: string, value: string): string {
+  const line = `${key}: ${quoteField(value)}`;
+  const fence = /^---\r?\n[\s\S]*?\r?\n---/.exec(body);
+  if (!fence) return `---\n${line}\n---\n\n${body}`;
+  const block = fence[0];
+  const inner = block.slice(block.indexOf('\n') + 1, block.lastIndexOf('\n'));
+  const pattern = new RegExp(`^${key}:[ \\t]*.*$`, 'm');
+  const next = pattern.test(inner) ? inner.replace(pattern, line) : `${inner}\n${line}`;
+  return `---\n${next}\n---${body.slice(block.length)}`;
+}
+
+/** Writes the saved months onto the note. Returns undefined when the note already has them. */
+export function applyBillHistory(body: string, months: BillPoint[]): string | undefined {
+  const clean = parseBillHistory(formatBillHistory(months));
+  if (!clean.length) return;
+  const line = formatBillHistory(clean);
+  const newest = clean[clean.length - 1].amount;
+  if (billHistoryText(body) === line && (frontField(body, 'bill') ?? '') === newest) return;
+  return withFront(withFront(body, 'bill_history', line), 'bill', newest);
 }
 
 /** File name for an account. A slash in "Mortgage/Rent" is not a folder. */
