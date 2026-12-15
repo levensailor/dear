@@ -110,6 +110,8 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
   watch: { current: (ids: string[]) => void };
   scroller: { current: HTMLDivElement | null };
 }) {
+  // A row is draggable so it can move to a folder. The browser starts that drag after a few pixels and then swallows the click.
+  const press = useRef<{ id: string; x: number; y: number; moved: boolean } | null>(null);
   const [range, setRange] = useState({ start: 0, end: 0 });
   const [ready, setReady] = useState(false);
   const measure = () => {
@@ -152,7 +154,22 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       const excerpt = note.partial ? '' : noteExcerpt(note.body);
       const modified = formatModified(note.modified);
       const folderName = note.folder && !isTrashed(note) ? note.folder.split('/').at(-1) : '';
-      return <button className="note-row" type="button" key={note.id} draggable aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)} onDragStart={event => {
+      return <button className="note-row" type="button" key={note.id} draggable aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onPointerDown={event => {
+        if (event.button !== 0) { press.current = null; return; }
+        press.current = { id: note.id, x: event.clientX, y: event.clientY, moved: false };
+      }} onPointerMove={event => {
+        const start = press.current;
+        if (start?.id === note.id && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8) start.moved = true;
+      }} onClick={event => { press.current = null; onOpen(note.id, event); }} onDrag={event => {
+        const start = press.current;
+        if (!start || start.id !== note.id || (event.clientX === 0 && event.clientY === 0)) return;
+        if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8) start.moved = true;
+      }} onDragEnd={() => {
+        const start = press.current;
+        if (!start || start.id !== note.id) return;
+        press.current = null;
+        if (!start.moved) onOpen(note.id, { shiftKey: false, metaKey: false, ctrlKey: false });
+      }} onDragStart={event => {
         const ids = picked.includes(note.id) ? [...picked] : [note.id];
         event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
         event.dataTransfer.effectAllowed = 'move';

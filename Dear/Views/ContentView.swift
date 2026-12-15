@@ -1125,6 +1125,8 @@ struct NoteListView: View {
         List(selection: $selection) {
             ForEach(items) { n in
                 NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
+                    // A tap selects at once. The drag is only for moving the note onto a folder.
+                    .simultaneousGesture(TapGesture().onEnded { selection = [n.id] })
                     .onDrag { NoteDrag.payload(selection.contains(n.id) ? selection : [n.id]) }
                     .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
