@@ -80,6 +80,9 @@ struct ContentView: View {
     @State private var showQuickOpen = false
     @State private var importMessage: String?
     @State private var namingSkill = false
+    @State private var namingNote = false
+    @State private var pendingNoteFolder = ""
+    @State private var pendingNoteTag = ""
 
     var body: some View {
         columns
@@ -97,6 +100,15 @@ struct ContentView: View {
                         newSkill(in: folder, name: slug)
                     }
                 } cancel: { namingSkill = false }
+            }
+            .environment(settings)
+        }
+        .sheet(isPresented: $namingNote) {
+            ThemedRoot {
+                NoteNameSheet { title in
+                    namingNote = false
+                    createAskedNote(title)
+                } cancel: { namingNote = false }
             }
             .environment(settings)
         }
@@ -459,13 +471,13 @@ struct ContentView: View {
 
     private func newNote() {
         var folder = ""
-        var body = ""
+        var tag = ""
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
             if Accounts.isAccountTree(f) || House.isHouseTree(f) { return }
             folder = f
-        case .tag(let t): body = "\n\n#\(t)"
+        case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
                 if config.kind == .accounts || config.kind == .house { return }
@@ -475,7 +487,17 @@ struct ContentView: View {
             }
         default: break
         }
-        if let id = store.create(in: folder, body: body) {
+        pendingNoteFolder = folder
+        pendingNoteTag = tag
+        namingNote = true
+    }
+
+    private func createAskedNote(_ title: String) {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        var body = "# \(name)\n\n"
+        if !pendingNoteTag.isEmpty { body += "#\(pendingNoteTag)\n" }
+        if let id = store.createNamed(in: pendingNoteFolder, body: body, name: name) {
             if case .trash = sidebar { sidebar = .all }
             selection = [id]
         }
@@ -1406,6 +1428,49 @@ struct NoteRow: View {
     }
 }
 
+struct NoteNameSheet: View {
+    @Environment(\.dearTheme) private var theme
+    let create: (String) -> Void
+    let cancel: () -> Void
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    private var name: String {
+        draft.replacingOccurrences(of: "[\r\n]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Name this note")
+                .font(.system(size: 32, weight: .black))
+                .tracking(-1)
+                .textCase(.uppercase)
+            Text("You can rename it later from the title at the top of the note.")
+                .font(.system(size: 13, weight: .medium, design: .monospaced))
+                .foregroundStyle(theme.secondaryColor)
+            TextField("Note name", text: $draft)
+                .textFieldStyle(.plain)
+                .font(.system(size: 16, weight: .medium, design: .monospaced))
+                .padding(10)
+                .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
+                .focused($focused)
+                .onSubmit { if !name.isEmpty { create(name) } }
+            HStack {
+                Button("Cancel", action: cancel)
+                Spacer()
+                Button("Create note") { create(name) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(name.isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 420)
+        .background(theme.backgroundColor)
+        .onAppear { focused = true }
+    }
+}
+
 struct SkillNameSheet: View {
     @Environment(\.dearTheme) private var theme
     let taken: Set<String>
@@ -1620,6 +1685,8 @@ struct EditorPane: View {
     @State private var attachError: String?
     @State private var copied = false
     @State private var welcomeSource = false
+    @State private var titleDraft = ""
+    @FocusState private var titleFocused: Bool
     #if os(macOS)
     /// A new key so a stored showPreview=false from earlier builds does not keep the source view.
     @AppStorage("renderMarkdown") private var renderMarkdown = true
@@ -1631,6 +1698,9 @@ struct EditorPane: View {
         VStack(spacing: 0) {
             #if os(macOS)
             macEditorBar
+            #endif
+            if showsTitleField { titleField }
+            #if os(macOS)
             editor(style: style)
                 .overlay(alignment: .topLeading) {
                     if !showRendered && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
@@ -1744,6 +1814,39 @@ struct EditorPane: View {
         } message: {
             Text(attachError ?? "")
         }
+    }
+
+    private var showsTitleField: Bool {
+        guard store.note(noteID) != nil else { return false }
+        if isSkillDocument || integrations.links[noteID] != nil { return false }
+        return true
+    }
+
+    private var editableTitle: String {
+        let title = store.note(noteID)?.title ?? ""
+        return title == "Untitled" ? "" : title
+    }
+
+    private var titleField: some View {
+        TextField("Note title", text: $titleDraft)
+            .textFieldStyle(.plain)
+            .font(.system(size: 28, weight: .bold))
+            .foregroundStyle(theme.textColor)
+            .focused($titleFocused)
+            .onSubmit { commitTitle() }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 2)
+            .onAppear { titleDraft = editableTitle }
+            .onChange(of: noteID) { _, _ in titleDraft = editableTitle }
+            .onChange(of: store.note(noteID)?.title) { _, _ in if !titleFocused { titleDraft = editableTitle } }
+            .onChange(of: titleFocused) { _, focused in if !focused { commitTitle() } }
+    }
+
+    private func commitTitle() {
+        let name = titleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { titleDraft = editableTitle; return }
+        store.rename(noteID, to: name)
     }
 
     #if os(macOS)

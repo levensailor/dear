@@ -2,6 +2,8 @@
 
 ## 2026-12-15
 
+- Name a note when you create it, and rename it from the title at the top of the note, on the Mac, iPhone, and web.
+- Trashing a note no longer makes another Untitled copy appear in the library.
 - The Mac update window shows a short summary from RELEASE-NOTES.md instead of the GitHub release page. Each push replaces that file.
 
 ## 2026-12-14

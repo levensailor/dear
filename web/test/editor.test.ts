@@ -4,8 +4,19 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, starterAccounts, uniquePath, withSkillIcon } from '../src/library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFileBase, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, starterAccounts, uniquePath, withSkillIcon, withTitle } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
+
+test('a title replaces the first line and becomes the file name', () => {
+  assert.equal(withTitle('', 'Grocery list'), '# Grocery list\n');
+  assert.equal(withTitle('# Old\n\nKeep this', 'Grocery list'), '# Grocery list\n\nKeep this');
+  assert.equal(withTitle('Old\n\nKeep this', 'Grocery list'), 'Grocery list\n\nKeep this');
+  assert.equal(withTitle('## Old\n', 'Grocery list'), '## Grocery list\n');
+  assert.equal(withTitle('---\nicon: book\n---\n# Old\n', 'Grocery list'), '---\nicon: book\n---\n# Grocery list\n');
+  assert.equal(noteFileBase('Mortgage/Rent'), 'Mortgage-Rent');
+  assert.equal(noteFileBase('   '), 'Untitled');
+  assert.equal(noteFromFields('N', 'Grocery list.md', withTitle('', 'Grocery list'), 1, false).title, 'Grocery list');
+});
 
 test('matches native source format actions and preserves unselected Markdown', () => {
   const first = formatMarkdown('alpha beta', 2, 2, 'bold');

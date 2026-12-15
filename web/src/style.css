@@ -2319,6 +2319,26 @@ article:not(.repo-article) .rendered-editor {
   border-bottom: 1px solid var(--line);
 }
 
+.note-title-input {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.75rem;
+  padding: 0 0 0.35rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--editor-font);
+  font-size: 1.7rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.note-title-input::placeholder { color: var(--subtle); }
+.note-title-input:focus { outline: none; border-bottom-color: var(--accent); }
+
 .document-tools {
   display: flex;
   flex-wrap: wrap;

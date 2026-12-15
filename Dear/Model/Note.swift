@@ -94,10 +94,35 @@ struct Note: Identifiable, Equatable, Hashable {
     }
 
     private static func withoutFrontMatter(_ body: String) -> String {
+        let split = splittingFrontMatter(body)
+        return split.rest
+    }
+
+    /// The front matter fence, when the note starts with one, and everything after it.
+    private static func splittingFrontMatter(_ body: String) -> (head: String, rest: String) {
         let ns = body as NSString
         let full = NSRange(location: 0, length: ns.length)
-        guard let match = frontMatterRE.firstMatch(in: body, range: full), match.range.location == 0 else { return body }
-        return ns.substring(from: match.range.location + match.range.length)
+        guard let match = frontMatterRE.firstMatch(in: body, range: full), match.range.location == 0 else { return ("", body) }
+        let end = match.range.location + match.range.length
+        return (ns.substring(to: end), ns.substring(from: end))
+    }
+
+    /// Puts `title` on the first line of the note. A heading keeps its level. An empty note becomes a heading.
+    static func replacingTitle(_ body: String, with title: String) -> String {
+        let name = title.replacingOccurrences(of: "[\r\n]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return body }
+        let split = splittingFrontMatter(body)
+        var lines = split.rest.components(separatedBy: "\n")
+        let index = lines.firstIndex { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let index else { return split.head + "# \(name)\n" }
+        let trimmed = lines[index].trimmingCharacters(in: .whitespaces)
+        if let hashes = trimmed.range(of: #"^#{1,6}(?=[ \t])"#, options: .regularExpression) {
+            lines[index] = String(trimmed[hashes]) + " " + name
+        } else {
+            lines[index] = name
+        }
+        return split.head + lines.joined(separator: "\n")
     }
 
     static func fold(_ s: String) -> String { s.folding(options: .caseInsensitive, locale: .current) }

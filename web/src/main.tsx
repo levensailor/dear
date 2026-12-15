@@ -9,7 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -450,6 +450,11 @@ function App() {
   const [skillAsk, setSkillAsk] = useState(false);
   const [skillDraft, setSkillDraft] = useState('');
   const [skillError, setSkillError] = useState('');
+  const [noteAsk, setNoteAsk] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [noteError, setNoteError] = useState('');
+  const [titleDraft, setTitleDraft] = useState('');
+  const titleFocus = useRef(false);
   const [accountForm, setAccountForm] = useState<(AccountFields & { id?: string }) | null>(null);
   const [houseForm, setHouseForm] = useState<(HouseFields & { id?: string }) | null>(null);
   const [houseError, setHouseError] = useState('');
@@ -977,6 +982,9 @@ function App() {
     return () => button?.removeEventListener('click', onSignInClick, true);
   }, [showGate]);
   const current = library.find(note => note.id === selected);
+  useEffect(() => {
+    if (!titleFocus.current) setTitleDraft(current && current.title !== 'Untitled' ? current.title : '');
+  }, [current?.id, current?.title]);
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
@@ -1032,7 +1040,24 @@ function App() {
           const path = trashPath(working, loaded);
           const index = working.findIndex(item => item.id === loaded.id);
           if (index >= 0) working[index] = { ...working[index], path };
-          await persist.current?.({ ...loaded, path }, loaded.body);
+          const text = draftsRef.current[loaded.id] ?? loaded.body;
+          const tag = draftBase.current[loaded.id]?.tag ?? loaded.changeTag;
+          const moved = { ...loaded, path, ...(tag ? { changeTag: tag } : {}) };
+          try {
+            await persist.current?.(moved, text);
+          } catch (error) {
+            if (errorCode(error) !== 'CONFLICT') throw error;
+            const server = await load.current?.(loaded.id);
+            if (!server) throw error;
+            await persist.current?.({ ...server, path }, text);
+          }
+          if (draftsRef.current[loaded.id] === text) {
+            const next = { ...draftsRef.current };
+            delete next[loaded.id];
+            delete draftBase.current[loaded.id];
+            draftsRef.current = next;
+            setDrafts(next);
+          }
         }
       }
       setPicked(current => current.filter(id => !unique.includes(id)));
@@ -1316,6 +1341,12 @@ function App() {
       path = uniquePath(library, folder, slug);
       text = skillScaffold(slug, slug);
       setSkillAsk(false);
+    } else {
+      const name = (requested ?? '').trim().replace(/[\r\n]+/g, ' ');
+      if (!name) { setNoteError('Enter a name.'); return; }
+      path = uniquePath(library, folder, noteFileBase(name));
+      text = withTitle('', name);
+      setNoteAsk(false);
     }
     // Upper-case UUID record names match the native apps' note IDs; no change tag means CloudKit creates, never overwrites.
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
@@ -1330,6 +1361,29 @@ function App() {
     finally { setSaving(false); }
   };
   const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
+  const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
+  const renameCurrent = async () => {
+    const note = notesRef.current.find(item => item.id === selectedRef.current);
+    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders)) return;
+    const name = titleDraft.trim();
+    if (!name || name === note.title) return;
+    const text = withTitle(draftsRef.current[note.id] ?? note.body, name);
+    const path = uniquePath(notesRef.current.filter(item => item.id !== note.id), note.folder, noteFileBase(name));
+    const tag = draftBase.current[note.id]?.tag ?? note.changeTag;
+    try {
+      await persist.current({ ...note, path, ...(tag ? { changeTag: tag } : {}) }, text);
+      if (Object.hasOwn(draftsRef.current, note.id)) {
+        const next = { ...draftsRef.current };
+        delete next[note.id];
+        delete draftBase.current[note.id];
+        draftsRef.current = next;
+        setDrafts(next);
+      }
+      setTitleDraft(name);
+    } catch {
+      setStatus('Could not rename the note. Try again.');
+    }
+  };
   const blankAccount = (): AccountFields & { id?: string } => ({ name: '', provider: '', account: '', signin: '', autopay: false, bill: '' });
   const editAccount = (note: Note) => {
     if (note.partial) return;
@@ -1710,7 +1764,7 @@ function App() {
               <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
             </button>}
             {!demo && <>
-              {!github && !gitlab && !dev && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
+              {!github && !gitlab && !dev && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
               </button>}
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
@@ -1767,6 +1821,7 @@ function App() {
       <div className="main-scroll">
         {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
+            {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
                 {pathParts.slice(0, -1).map((part, i) => <span key={i} className="path-seg">{part} <span aria-hidden="true">/</span> </span>)}
@@ -1837,7 +1892,7 @@ function App() {
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
           {!github && !gitlab && !dev && !accounts && !house && <div className="welcome-actions">
-            <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : void createNote()} disabled={saving}>
+            <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>
             {filter === 'all' && <>
@@ -1846,7 +1901,7 @@ function App() {
             </>}
           </div>}
           {filter === 'all' && <div className="home-bubbles">
-            {homeBubbles.map(item => <button key={item.id} type="button" className="home-bubble" onClick={() => item.id === 'note' ? void createNote() : setAddIntegration(item.id)}>
+            {homeBubbles.map(item => <button key={item.id} type="button" className="home-bubble" onClick={() => item.id === 'note' ? askForNote() : setAddIntegration(item.id)}>
               <FolderIcon iconID={item.icon} className="ui-icon" />
               {item.label}
             </button>)}
@@ -1931,6 +1986,18 @@ function App() {
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setHouseForm(null)}>Cancel</button>
           <button type="submit" className="btn-primary-soft" disabled={saving || !houseForm.name.trim()}>Save chore</button>
+        </div>
+      </div>
+    </form>}
+    {noteAsk && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="note-name-title" onSubmit={event => { event.preventDefault(); void createNote(noteDraft); }} onKeyDown={event => { if (event.key === 'Escape') setNoteAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setNoteAsk(false); }}>
+      <div className="skill-name-card">
+        <h2 id="note-name-title">Name this note</h2>
+        <p>You can rename it later from the title at the top of the note.</p>
+        <input autoFocus aria-label="Note name" value={noteDraft} placeholder="Grocery list" onChange={event => { setNoteDraft(event.target.value); setNoteError(''); }} />
+        {noteError && <p className="skill-name-error" role="alert">{noteError}</p>}
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setNoteAsk(false)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft" disabled={saving || !noteDraft.trim()}>Create note</button>
         </div>
       </div>
     </form>}

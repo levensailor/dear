@@ -447,14 +447,29 @@ final class NoteStore {
         var existing: [String: Note] = [:]
         existing.reserveCapacity(notes.count)
         for n in notes { existing[n.path] = n }
+        let scannedPaths = Set(s.files.map(\.path))
+        var movedOff = existing.filter { !scannedPaths.contains($0.key) }.map(\.value)
+        var adopted = Set<UUID>()
+        var seenIDs = Set<UUID>()
         for f in s.files {
             guard let fresh = f.note else {
-                if let n = existing[f.path] { out.append(n); newIDs[f.path] = n.id }
+                if let n = existing[f.path] {
+                    if seenIDs.insert(n.id).inserted { out.append(n); newIDs[f.path] = n.id }
+                }
                 continue
             }
             // A file new to us must still exist: a local rename may have moved it after the scan read it.
             if existing[f.path] == nil && !FileManager.default.fileExists(atPath: root.appendingPathComponent(f.path).path) { continue }
-            let id = ids[f.path] ?? fresh.id
+            var id = ids[f.path] ?? fresh.id
+            // A rename during the scan shows up as a new file. Keep the note's id so iCloud does not create another one.
+            if ids[f.path] == nil, existing[f.path] == nil {
+                let candidates = movedOff.filter { !adopted.contains($0.id) && $0.body == fresh.body && !FileManager.default.fileExists(atPath: root.appendingPathComponent($0.path).path) }
+                if candidates.count == 1, let match = candidates.first {
+                    id = match.id
+                    adopted.insert(match.id)
+                }
+            }
+            if !seenIDs.insert(id).inserted { continue }
             newIDs[f.path] = id
             if let n = existing[f.path], pendingWrites[id] != nil || drafts[id] != nil { out.append(n); continue }
             if let n = existing[f.path], n.body == fresh.body { out.append(n); continue }
@@ -468,9 +483,9 @@ final class NoteStore {
         }
         // Keep notes the scan missed because they were written after it started (or are still being typed).
         // Dropping one would also drop its ID, and it would come back as a new note (and a new CloudKit record).
-        for (path, n) in existing where newIDs[path] == nil &&
+        for (path, n) in existing where newIDs[path] == nil && !seenIDs.contains(n.id) &&
             (pendingWrites[n.id] != nil || drafts[n.id] != nil || FileManager.default.fileExists(atPath: root.appendingPathComponent(path).path)) {
-            out.append(n); newIDs[path] = n.id
+            out.append(n); newIDs[path] = n.id; seenIDs.insert(n.id)
         }
         if ids != newIDs { ids = newIDs; saveIDs() }
         if out != notes { notes = out; rebuildPositions(); scheduleDerived() }
@@ -754,6 +769,17 @@ final class NoteStore {
         }
     }
 
+    /// Renames a note. The first line and the file name both follow the new title.
+    func rename(_ id: UUID, to raw: String) {
+        let name = raw.replacingOccurrences(of: "[\r\n]+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, position[id] != nil else { return }
+        let body = Note.replacingTitle(currentBody(id), with: name)
+        guard body != currentBody(id) else { return }
+        drafts[id] = body
+        flush(id)
+    }
+
     func flush(_ id: UUID) {
         pendingWrites[id]?.cancel()
         pendingWrites[id] = nil
@@ -953,6 +979,12 @@ final class NoteStore {
         let dir = dirRaw == "." ? "" : dirRaw
         let baseName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         guard let i = position[id] else {
+            // An empty note already occupies this file. Another record with the same text is the duplicate
+            // that showed up again after Trash, so drop that record instead of writing "Untitled 2".
+            if Self.isEmpty(body), let occupied = notes.first(where: { $0.path == path }), Self.isEmpty(occupied.body) {
+                sync?.noteDeleted(id)
+                return
+            }
             let target = uniquePath(folder: dir, base: baseName, excluding: nil)
             let n = Note(id: id, path: target, body: body, modified: modified)
             ids[target] = id

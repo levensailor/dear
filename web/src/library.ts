@@ -5,6 +5,26 @@ export const wikiPattern = () => /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
 
 const frontMatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
+/** File name for a note title. A slash in the title is not a folder. */
+export function noteFileBase(title: string): string {
+  const cleaned = title.replace(/[\r\n]/g, ' ').replace(/[/\\:*?"<>|]/g, '-').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60).trim();
+  return cleaned || 'Untitled';
+}
+
+/** Puts `title` on the first line. A heading keeps its level. An empty note becomes a heading. */
+export function withTitle(body: string, title: string): string {
+  const name = title.replace(/[\r\n]+/g, ' ').trim();
+  if (!name) return body;
+  const head = body.match(frontMatter)?.[0] ?? '';
+  const lines = body.slice(head.length).split('\n');
+  const index = lines.findIndex(line => line.trim());
+  if (index < 0) return `${head}# ${name}\n`;
+  const trimmed = lines[index].trim();
+  const hashes = /^(#{1,6})(?=[ \t])/.exec(trimmed);
+  lines[index] = hashes ? `${hashes[1]} ${name}` : name;
+  return head + lines.join('\n');
+}
+
 export function noteFromFields(id: string, path: string, body: string, modified: number, pinned: boolean, changeTag?: string): Note {
   const titled = body.replace(frontMatter, '');
   const title = titled.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') || 'Untitled';
