@@ -52,6 +52,7 @@ export function trackCanvasImages(root: HTMLElement, commit: () => void): () => 
   let drag: Drag | null = null;
   const element = (target: EventTarget | null) => target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
   const down = (event: PointerEvent) => {
+    if (event.button !== 0) return;
     const target = element(event.target);
     const frame = target?.closest<HTMLElement>('.canvas-image');
     if (!frame || !root.contains(frame)) return;
@@ -156,4 +157,166 @@ export async function markdownForImageFiles(files: File[], box?: ImageBox): Prom
     if (markdown) parts.push(markdown);
   }
   return parts.join('\n\n');
+}
+
+const imageSelector = '.canvas-image, .image-chip';
+
+/** Grows a deletion so an image markdown token, and a line that is only that image, goes in one piece. */
+export function expandImageSpan(text: string, start: number, end: number): { start: number; end: number } {
+  let from = start;
+  let to = end;
+  let changed = false;
+  for (const match of text.matchAll(/!\[[^\]\n]*\]\([^)\n]*\)/g)) {
+    const tokenStart = match.index ?? 0;
+    const tokenEnd = tokenStart + match[0].length;
+    if (tokenStart >= to || tokenEnd <= from) continue;
+    from = Math.min(from, tokenStart);
+    to = Math.max(to, tokenEnd);
+    const lineStart = text.lastIndexOf('\n', tokenStart - 1) + 1;
+    const lineBreak = text.indexOf('\n', tokenEnd);
+    const lineEnd = lineBreak === -1 ? text.length : lineBreak;
+    if (!text.slice(lineStart, tokenStart).trim() && !text.slice(tokenEnd, lineEnd).trim()) {
+      from = Math.min(from, lineStart);
+      to = Math.max(to, lineBreak === -1 ? lineEnd : lineEnd + 1);
+    }
+    changed = true;
+  }
+  return changed ? { start: from, end: to } : { start, end };
+}
+
+/** The menu for an image. One is open at a time. */
+export function openImageMenu(x: number, y: number, paint: CSSStyleDeclaration, onDelete: () => void) {
+  document.querySelectorAll('.image-menu').forEach(node => node.remove());
+  const panel = document.createElement('div');
+  panel.className = 'image-menu';
+  panel.setAttribute('role', 'menu');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = 'Delete Image';
+  const close = () => { panel.remove(); document.removeEventListener('pointerdown', dismiss, true); };
+  button.addEventListener('click', event => { event.preventDefault(); close(); onDelete(); });
+  panel.append(button);
+  panel.style.setProperty('--menu-bg', paint.getPropertyValue('--dear-background').trim() || paint.backgroundColor);
+  panel.style.setProperty('--menu-fg', paint.getPropertyValue('--text').trim() || paint.color);
+  panel.style.setProperty('--menu-accent', paint.getPropertyValue('--accent').trim() || paint.color);
+  document.body.append(panel);
+  panel.style.left = `${Math.min(x, window.innerWidth - panel.offsetWidth - 8)}px`;
+  panel.style.top = `${Math.min(y, window.innerHeight - panel.offsetHeight - 8)}px`;
+  const dismiss = (event: Event) => { if (event.target instanceof Node && panel.contains(event.target)) return; close(); };
+  document.addEventListener('pointerdown', dismiss, true);
+}
+
+/** An image is one object in the note: Backspace removes it, and the menu deletes it. */
+export function trackImageEditing(root: HTMLElement, commit: () => void): () => void {
+  let menu: HTMLElement | null = null;
+  let stickUntil = 0;
+  const frames = () => Array.from(root.querySelectorAll<HTMLElement>(imageSelector));
+  const closeMenu = () => { menu?.remove(); menu = null; };
+  const clear = () => frames().forEach(frame => frame.classList.remove('is-selected'));
+  const select = (frame: HTMLElement) => { clear(); frame.classList.add('is-selected'); };
+  const imageOf = (target: EventTarget | null) => {
+    const node = target instanceof Element ? target : target instanceof Node ? target.parentElement : null;
+    const frame = node?.closest<HTMLElement>(imageSelector);
+    return frame && root.contains(frame) ? frame : null;
+  };
+  const remove = (frame: HTMLElement) => {
+    const parent = frame.parentNode;
+    const next = frame.nextSibling;
+    frame.remove();
+    closeMenu();
+    if (parent) {
+      const range = document.createRange();
+      const offset = next ? Array.prototype.indexOf.call(parent.childNodes, next) : parent.childNodes.length;
+      range.setStart(parent, Math.max(0, offset));
+      range.collapse(true);
+      const selection = getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    }
+    commit();
+  };
+  const showMenu = (frame: HTMLElement, x: number, y: number) => {
+    select(frame);
+    openImageMenu(x, y, getComputedStyle(root), () => remove(frame));
+    menu = document.querySelector<HTMLElement>('.image-menu');
+  };
+  const step = (node: Node | null, backward: boolean): Node | null => {
+    if (!node || node === root) return null;
+    const sibling = backward ? node.previousSibling : node.nextSibling;
+    if (sibling) return sibling;
+    return node.parentNode && node.parentNode !== root ? step(node.parentNode, backward) : null;
+  };
+  const neighbor = (range: Range, backward: boolean): HTMLElement | null => {
+    let node: Node | null = range.startContainer;
+    const offset = range.startOffset;
+    if (node.nodeType === Node.TEXT_NODE) {
+      const text = node as Text;
+      if (backward ? offset > 0 : offset < text.length) return null;
+      node = step(node, backward);
+    } else {
+      node = node.childNodes[backward ? offset - 1 : offset] ?? step(node, backward);
+    }
+    for (let i = 0; node && i < 6; i++) {
+      if (node instanceof HTMLElement && node.matches(imageSelector)) return node;
+      if (node instanceof HTMLElement && node.matches('br')) { node = step(node, backward); continue; }
+      if (node.nodeType === Node.TEXT_NODE && /^[\s\u00a0]*$/.test((node as Text).data)) { node = step(node, backward); continue; }
+      if (node instanceof HTMLElement && node.querySelector(imageSelector) && !node.textContent?.trim()) {
+        const found = (backward ? node.lastElementChild : node.firstElementChild)?.closest<HTMLElement>(imageSelector);
+        if (found) return found;
+      }
+      return null;
+    }
+    return null;
+  };
+  const onPointerDown = (event: PointerEvent) => {
+    if (menu && event.target instanceof Node && menu.contains(event.target)) return;
+    const frame = imageOf(event.target);
+    if (!frame) { if (event.button === 0) { clear(); closeMenu(); } return; }
+    stickUntil = performance.now() + 400;
+    select(frame);
+    root.focus();
+    if (event.button !== 0) closeMenu();
+  };
+  const onKey = (event: KeyboardEvent) => {
+    if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.altKey || event.metaKey || event.ctrlKey) return;
+    const selected = root.querySelector<HTMLElement>(`${imageSelector}.is-selected`);
+    if (selected) { event.preventDefault(); remove(selected); return; }
+    const selection = getSelection();
+    if (!selection?.rangeCount || !root.contains(selection.anchorNode)) return;
+    const range = selection.getRangeAt(0);
+    if (!range.collapsed) {
+      const hit = frames().filter(frame => range.intersectsNode(frame));
+      if (!hit.length) return;
+      event.preventDefault();
+      hit.forEach(frame => frame.remove());
+      closeMenu();
+      commit();
+      return;
+    }
+    const frame = neighbor(range, event.key === 'Backspace');
+    if (!frame) return;
+    event.preventDefault();
+    remove(frame);
+  };
+  const onMenu = (event: MouseEvent) => {
+    const frame = imageOf(event.target);
+    if (!frame) { closeMenu(); return; }
+    event.preventDefault();
+    showMenu(frame, event.clientX, event.clientY);
+  };
+  const onSelection = () => { if (performance.now() < stickUntil) return; clear(); };
+  const onDismiss = (event: Event) => { if (menu && event.target instanceof Node && !menu.contains(event.target)) closeMenu(); };
+  root.addEventListener('pointerdown', onPointerDown);
+  root.addEventListener('keydown', onKey);
+  root.addEventListener('contextmenu', onMenu);
+  document.addEventListener('selectionchange', onSelection);
+  document.addEventListener('pointerdown', onDismiss);
+  return () => {
+    closeMenu();
+    root.removeEventListener('pointerdown', onPointerDown);
+    root.removeEventListener('keydown', onKey);
+    root.removeEventListener('contextmenu', onMenu);
+    document.removeEventListener('selectionchange', onSelection);
+    document.removeEventListener('pointerdown', onDismiss);
+  };
 }

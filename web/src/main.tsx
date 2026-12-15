@@ -1,4 +1,4 @@
-import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
@@ -18,7 +18,7 @@ import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTokens.ts';
 import { syncHostTokens } from './hostTokenSync.ts';
-import { imageFiles, imagePasteWins, markdownForImageFiles } from './pasteImage.ts';
+import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, repoFileBase, repoNoteBody } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -1113,6 +1113,35 @@ function App() {
     const timer = setTimeout(() => refresh.current(), 400);
     return () => clearTimeout(timer);
   }, [appearance, connected]);
+  const onSourceKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.altKey || event.metaKey || event.ctrlKey) return;
+    const field = event.currentTarget;
+    let start = field.selectionStart ?? 0;
+    let end = field.selectionEnd ?? start;
+    if (start === end) {
+      if (event.key === 'Backspace') { if (!start) return; start -= 1; }
+      else { if (end >= field.value.length) return; end += 1; }
+    }
+    const span = expandImageSpan(field.value, start, end);
+    if (span.start === start && span.end === end) return;
+    event.preventDefault();
+    editDraft(field.value.slice(0, span.start) + field.value.slice(span.end));
+    const caret = span.start;
+    requestAnimationFrame(() => { field.selectionStart = caret; field.selectionEnd = caret; });
+  };
+  const onSourceMenu = (event: ReactMouseEvent<HTMLTextAreaElement>) => {
+    const field = event.currentTarget;
+    const start = field.selectionStart ?? 0;
+    const end = field.selectionEnd ?? start;
+    const from = start === end ? Math.max(0, start - 1) : start;
+    const to = start === end ? Math.min(field.value.length, start + 1) : end;
+    const span = expandImageSpan(field.value, from, to);
+    if (span.start === from && span.end === to) return;
+    event.preventDefault();
+    openImageMenu(event.clientX, event.clientY, getComputedStyle(field), () => {
+      editDraft(field.value.slice(0, span.start) + field.value.slice(span.end));
+    });
+  };
   const pasteImages = (data: DataTransfer | null, event: { preventDefault(): void; currentTarget: HTMLTextAreaElement }) => {
     const files = imageFiles(data);
     if (!imagePasteWins(data?.getData('text/plain') ?? '', files)) return;
@@ -1772,7 +1801,7 @@ function App() {
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
                 ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
-                : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
+                : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
           </div>
           {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
             const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));

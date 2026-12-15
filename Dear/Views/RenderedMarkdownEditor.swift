@@ -322,6 +322,10 @@ enum RenderedPage {
         .canvas-image:not(.placed) img { max-width: min(100%, 480px); }
         .canvas-image.placed img { width: 100%; }
         .canvas-resize { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); cursor: nwse-resize; box-shadow: 0 0 0 1px rgba(0,0,0,.28); }
+        .canvas-image.is-selected, .image-chip.is-selected { outline: 2px solid var(--accent); outline-offset: 2px; }
+        .image-menu { position: fixed; z-index: 50; min-width: 9rem; padding: 4px; background: var(--menu-bg, var(--bg)); color: var(--menu-fg, var(--text)); border: 1px solid var(--menu-fg, var(--text)); }
+        .image-menu button { display: block; width: 100%; text-align: left; background: transparent; color: inherit; border: 0; padding: 6px 10px; font: inherit; cursor: pointer; }
+        .image-menu button:hover { background: var(--menu-accent, var(--accent)); color: var(--menu-bg, var(--bg)); }
         h1, h2, h3, h4, h5, h6 { color: var(--heading); line-height: 0.95; letter-spacing: -0.03em; margin: 1.1em 0 .45em; }
         article > :first-child { margin-top: 0; }
         h1 { font-size: 2em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; } h4 { font-size: 1.1em; } h5 { font-size: 1.05em; } h6 { font-size: 1em; }

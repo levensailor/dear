@@ -254,6 +254,105 @@ enum RenderedEditing {
         }
         if (!composing) commit();
       };
+      const imageSelector = '.canvas-image, .image-chip';
+      let stickUntil = 0;
+      const imageFrames = () => Array.from(doc.querySelectorAll(imageSelector));
+      const clearImages = () => imageFrames().forEach(frame => frame.classList.remove('is-selected'));
+      const selectImage = frame => { clearImages(); frame.classList.add('is-selected'); };
+      const imageOf = target => {
+        const node = target && target.nodeType === 1 ? target : target && target.parentElement;
+        const frame = node && node.closest(imageSelector);
+        return frame && doc.contains(frame) ? frame : null;
+      };
+      const removeImage = frame => {
+        const parent = frame.parentNode, next = frame.nextSibling;
+        frame.remove();
+        document.querySelectorAll('.image-menu').forEach(node => node.remove());
+        if (parent) {
+          const range = document.createRange();
+          range.setStart(parent, next ? Array.prototype.indexOf.call(parent.childNodes, next) : parent.childNodes.length);
+          range.collapse(true);
+          const selection = getSelection();
+          if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+        }
+        commit();
+      };
+      function openImageMenu(x, y, onDelete) {
+        document.querySelectorAll('.image-menu').forEach(node => node.remove());
+        const panel = document.createElement('div');
+        panel.className = 'image-menu';
+        panel.setAttribute('role', 'menu');
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Delete Image';
+        const close = () => { panel.remove(); document.removeEventListener('pointerdown', dismiss, true); };
+        button.addEventListener('click', event => { event.preventDefault(); close(); onDelete(); });
+        panel.append(button);
+        const paint = getComputedStyle(doc);
+        panel.style.setProperty('--menu-bg', paint.getPropertyValue('--bg').trim() || paint.backgroundColor);
+        panel.style.setProperty('--menu-fg', paint.getPropertyValue('--text').trim() || paint.color);
+        panel.style.setProperty('--menu-accent', paint.getPropertyValue('--accent').trim() || paint.color);
+        document.body.append(panel);
+        panel.style.left = Math.min(x, innerWidth - panel.offsetWidth - 8) + 'px';
+        panel.style.top = Math.min(y, innerHeight - panel.offsetHeight - 8) + 'px';
+        const dismiss = event => { if (panel.contains(event.target)) return; close(); };
+        document.addEventListener('pointerdown', dismiss, true);
+      }
+      const stepNode = (node, backward) => {
+        if (!node || node === doc) return null;
+        const sibling = backward ? node.previousSibling : node.nextSibling;
+        if (sibling) return sibling;
+        return node.parentNode && node.parentNode !== doc ? stepNode(node.parentNode, backward) : null;
+      };
+      const imageNeighbor = (range, backward) => {
+        let node = range.startContainer;
+        if (node.nodeType === Node.TEXT_NODE) {
+          if (backward ? range.startOffset > 0 : range.startOffset < node.length) return null;
+          node = stepNode(node, backward);
+        } else node = node.childNodes[backward ? range.startOffset - 1 : range.startOffset] || stepNode(node, backward);
+        for (let i = 0; node && i < 6; i++) {
+          if (node.nodeType === 1 && node.matches(imageSelector)) return node;
+          if (node.nodeType === 1 && node.localName === 'br') { node = stepNode(node, backward); continue; }
+          if (node.nodeType === Node.TEXT_NODE && /^[\s\u00a0]*$/.test(node.data)) { node = stepNode(node, backward); continue; }
+          return null;
+        }
+        return null;
+      };
+      doc.addEventListener('pointerdown', event => {
+        const frame = imageOf(event.target);
+        if (!frame) { if (event.button === 0) clearImages(); return; }
+        stickUntil = Date.now() + 400;
+        selectImage(frame);
+        doc.focus();
+      });
+      doc.addEventListener('keydown', event => {
+        if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.altKey || event.metaKey || event.ctrlKey) return;
+        const selected = doc.querySelector(imageSelector + '.is-selected');
+        if (selected) { event.preventDefault(); removeImage(selected); return; }
+        const selection = getSelection();
+        if (!selection.rangeCount || !doc.contains(selection.anchorNode)) return;
+        const range = selection.getRangeAt(0);
+        if (!range.collapsed) {
+          const hit = imageFrames().filter(frame => range.intersectsNode(frame));
+          if (!hit.length) return;
+          event.preventDefault();
+          hit.forEach(frame => frame.remove());
+          commit();
+          return;
+        }
+        const frame = imageNeighbor(range, event.key === 'Backspace');
+        if (!frame) return;
+        event.preventDefault();
+        removeImage(frame);
+      });
+      doc.addEventListener('contextmenu', event => {
+        const frame = imageOf(event.target);
+        if (!frame) return;
+        event.preventDefault();
+        selectImage(frame);
+        openImageMenu(event.clientX, event.clientY, () => removeImage(frame));
+      });
+      document.addEventListener('selectionchange', () => { if (Date.now() < stickUntil) return; clearImages(); });
       let drag = null;
       function place(node, width, x, y) {
         const bounds = doc.getBoundingClientRect();
@@ -275,6 +374,7 @@ enum RenderedEditing {
         return node && node.nodeType === 1 ? node : node && node.parentElement;
       }
       doc.addEventListener('pointerdown', event => {
+        if (event.button !== 0) return;
         const target = targetElement(event);
         const frame = target && target.closest('.canvas-image');
         if (!frame || !doc.contains(frame)) return;

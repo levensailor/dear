@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Format } from './format.ts';
-import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages } from './pasteImage.ts';
+import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages, trackImageEditing } from './pasteImage.ts';
 
 // Editable rendered Markdown, ported from the Mac app's RenderedEditing.swift. Each top-level block remembers the exact
 // source it came from, so blocks you don't touch are written back byte for byte and only edited blocks are re-serialised.
@@ -230,6 +230,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       if ((event.metaKey || event.ctrlKey) && link.getAttribute('href')) window.open(link.getAttribute('href')!, '_blank', 'noopener,noreferrer');
     };
     const stopCanvas = trackCanvasImages(root, commit);
+    const stopImages = trackImageEditing(root, commit);
     root.addEventListener('input', onInput);
     root.addEventListener('compositionstart', onStart);
     root.addEventListener('compositionend', onEnd);
@@ -239,6 +240,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     document.execCommand('defaultParagraphSeparator', false, 'p');
     return () => {
       stopCanvas();
+      stopImages();
       root.removeEventListener('input', onInput);
       root.removeEventListener('compositionstart', onStart);
       root.removeEventListener('compositionend', onEnd);

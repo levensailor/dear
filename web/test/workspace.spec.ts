@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { addInterval, daysBetween, houseBody, houseLabel, todayISO } from '../src/house.ts';
 
 test('a new folder takes a typed name and a dragged note', async ({ page }) => {
@@ -828,6 +828,40 @@ test('dropping a picture into a note keeps the image', async ({ page }) => {
   expect(layout).toBeTruthy();
   expect(Number(layout?.[1])).toBeGreaterThan(320);
   expect(Number(layout?.[2])).toBeGreaterThan(36);
+});
+
+async function dropPixel(page: Page) {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/?sample=1');
+  await page.locator('.note-row', { hasText: 'Studio' }).click();
+  const editor = page.locator('.rendered-editor');
+  await expect(editor).toBeVisible();
+  await editor.evaluate(node => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), char => char.charCodeAt(0));
+    const file = new File([png], 'pixel.png', { type: 'image/png' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+  });
+  await expect(page.locator('.canvas-image img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+}
+
+test('backspace removes a pasted picture', async ({ page }) => {
+  await dropPixel(page);
+  await page.locator('.canvas-image').click();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.canvas-image')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show Markdown' }).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).not.toHaveValue(/data:image\/png/);
+});
+
+test('the image menu deletes a pasted picture', async ({ page }) => {
+  await dropPixel(page);
+  await page.locator('.canvas-image').click({ button: 'right' });
+  await page.getByRole('button', { name: 'Delete Image' }).click();
+  await expect(page.locator('.canvas-image')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Show Markdown' }).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).not.toHaveValue(/data:image\/png/);
 });
 
 test('house hides the list and shows how long is left', async ({ page }) => {

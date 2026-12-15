@@ -203,6 +203,56 @@ enum EditorHit {
     }
 }
 
+/// An image line is one object. Backspace and Delete remove the whole picture, not one markdown character.
+enum ImageText {
+    static func line(covering index: Int, in storage: NSTextStorage) -> NSRange? {
+        guard index >= 0, index < storage.length else { return nil }
+        var range = NSRange()
+        guard storage.attribute(.dearImage, at: index, effectiveRange: &range) != nil else { return nil }
+        return (storage.string as NSString).lineRange(for: range)
+    }
+
+    /// The image a backspace at `caret` should remove: the picture under the caret, or the one on the line just above.
+    static func backwardLine(caret: Int, in storage: NSTextStorage) -> NSRange? {
+        guard caret > 0, let direct = line(covering: caret - 1, in: storage) else {
+            let ns = storage.string as NSString
+            guard caret >= 2, ns.character(at: caret - 1) == 10, let line = line(covering: caret - 2, in: storage),
+                  NSMaxRange(line) == caret else { return nil }
+            return line
+        }
+        return direct
+    }
+
+    /// Grows a selection so every image it touches is removed whole.
+    static func deletion(_ proposed: NSRange, in storage: NSTextStorage) -> NSRange {
+        let ns = storage.string as NSString
+        guard proposed.length > 0, ns.length > 0 else { return proposed }
+        var start = proposed.location
+        var end = min(NSMaxRange(proposed), ns.length)
+        var index = start
+        var changed = false
+        while index < end {
+            if let line = line(covering: index, in: storage) {
+                start = min(start, line.location)
+                end = max(end, min(NSMaxRange(line), ns.length))
+                changed = true
+                index = max(index + 1, NSMaxRange(line))
+            } else {
+                index += 1
+            }
+        }
+        return changed ? NSRange(location: start, length: end - start) : proposed
+    }
+
+    /// The picture drawn under a line, when the click lands on the bitmap rather than the markdown.
+    static func pictureLine(at point: CGPoint, origin: CGPoint, layout: NSTextLayoutManager, storage: NSTextStorage) -> NSRange? {
+        let local = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
+        guard let fragment = layout.textLayoutFragment(for: local) as? ImageLayoutFragment,
+              let rect = fragment.pictureRect(in: fragment.layoutFragmentFrame), rect.contains(local) else { return nil }
+        return line(covering: fragment.characterIndex, in: storage)
+    }
+}
+
 #if canImport(AppKit)
 /// The Mac editor: clicking a task box toggles it, and Cmd-click (or the menu) opens a link.
 final class DearTextView: NSTextView {
@@ -235,16 +285,75 @@ final class DearTextView: NSTextView {
         if hit(event, links: event.modifierFlags.contains(.command)) != nil { NSCursor.pointingHand.set() }
     }
 
+    override func deleteBackward(_ sender: Any?) {
+        if deleteImage(forward: false) { return }
+        super.deleteBackward(sender)
+    }
+
+    override func deleteForward(_ sender: Any?) {
+        if deleteImage(forward: true) { return }
+        super.deleteForward(sender)
+    }
+
+    /// Removes a whole picture when Backspace or Delete touches its line.
+    private func deleteImage(forward: Bool) -> Bool {
+        guard let storage = textStorage else { return false }
+        let sel = selectedRange()
+        let target: NSRange
+        if sel.length > 0 {
+            let expanded = ImageText.deletion(sel, in: storage)
+            guard expanded != sel else { return false }
+            target = expanded
+        } else if forward {
+            guard let line = ImageText.line(covering: sel.location, in: storage) else { return false }
+            target = line
+        } else if let line = ImageText.backwardLine(caret: sel.location, in: storage) {
+            target = line
+        } else {
+            return false
+        }
+        insertText("", replacementRange: target)
+        return true
+    }
+
+    private func imageLine(at event: NSEvent) -> NSRange? {
+        guard let storage = textStorage, storage.length > 0 else { return nil }
+        let point = convert(event.locationInWindow, from: nil)
+        if let layout = textLayoutManager,
+           let line = ImageText.pictureLine(at: point, origin: textContainerOrigin, layout: layout, storage: storage) {
+            return line
+        }
+        let i = index(at: event)
+        guard i != NSNotFound else { return nil }
+        let probe = min(i, storage.length - 1)
+        return ImageText.line(covering: probe, in: storage) ?? ImageText.backwardLine(caret: min(i, storage.length), in: storage)
+    }
+
     override func menu(for event: NSEvent) -> NSMenu? {
-        let menu = super.menu(for: event)
+        var menu = super.menu(for: event)
+        if let line = imageLine(at: event) {
+            let host = menu ?? NSMenu()
+            menu = host
+            let item = NSMenuItem(title: "Delete Image", action: #selector(deleteImageItem(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = NSValue(range: line)
+            host.insertItem(item, at: 0)
+        }
         if case .link(let t)? = hit(event, links: true) {
+            let host = menu ?? NSMenu()
+            menu = host
             let item = NSMenuItem(title: "Open Link", action: #selector(openLinkItem(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = t.encoded
-            menu?.insertItem(.separator(), at: 0)
-            menu?.insertItem(item, at: 0)
+            host.insertItem(.separator(), at: 0)
+            host.insertItem(item, at: 0)
         }
         return menu
+    }
+
+    @objc private func deleteImageItem(_ sender: NSMenuItem) {
+        guard let value = sender.representedObject as? NSValue else { return }
+        insertText("", replacementRange: value.rangeValue)
     }
 
     @objc private func openLinkItem(_ sender: NSMenuItem) {
@@ -544,7 +653,13 @@ struct MarkdownEditor: NSViewRepresentable {
 final class DearUITextView: UITextView {
     var onAttach: (([AttachmentSource]) -> Void)?
     var onWidthChange: (() -> Void)?
+    var lastTouch = CGPoint.zero
     private var lastWidth: CGFloat = 0
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        if let point = touches.first?.location(in: self) { lastTouch = point }
+        super.touchesBegan(touches, with: event)
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -714,11 +829,40 @@ struct MarkdownEditor: UIViewRepresentable {
         }
 
         func textView(_ tv: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard range.location < tv.textStorage.length,
-                  let s = tv.textStorage.attribute(.dearLink, at: range.location, effectiveRange: nil) as? String,
-                  let t = LinkTarget(encoded: s) else { return nil }
-            let open = UIAction(title: "Open Link", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in self?.parent.onOpenLink?(t) }
-            return UIMenu(children: [open] + suggestedActions)
+            var items: [UIMenuElement] = []
+            if let line = imageLine(range, in: tv) {
+                items.append(UIAction(title: "Delete Image", image: UIImage(systemName: "trash")) { [weak self] _ in
+                    guard let self, let tv = self.textView else { return }
+                    self.replace(line, with: "", in: tv)
+                })
+            }
+            if range.location < tv.textStorage.length,
+               let s = tv.textStorage.attribute(.dearLink, at: range.location, effectiveRange: nil) as? String,
+               let t = LinkTarget(encoded: s) {
+                items.append(UIAction(title: "Open Link", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in self?.parent.onOpenLink?(t) })
+            }
+            return items.isEmpty ? nil : UIMenu(children: items + suggestedActions)
+        }
+
+        private func imageLine(_ range: NSRange, in tv: UITextView) -> NSRange? {
+            guard tv.textStorage.length > 0 else { return nil }
+            if let view = tv as? DearUITextView, let layout = tv.textLayoutManager,
+               let line = ImageText.pictureLine(at: view.lastTouch, origin: tv.textContainerOrigin, layout: layout, storage: tv.textStorage) {
+                return line
+            }
+            let probe = min(max(0, range.location), tv.textStorage.length - 1)
+            if let line = ImageText.line(covering: probe, in: tv.textStorage) { return line }
+            return range.location > 0 ? ImageText.line(covering: range.location - 1, in: tv.textStorage) : nil
+        }
+
+        @discardableResult
+        private func replace(_ range: NSRange, with text: String, in tv: UITextView) -> Bool {
+            guard let start = tv.position(from: tv.beginningOfDocument, offset: range.location),
+                  let end = tv.position(from: start, offset: range.length),
+                  let span = tv.textRange(from: start, to: end) else { return false }
+            tv.replace(span, withText: text)
+            sync(tv)
+            return true
         }
 
         // MARK: Editing
@@ -776,6 +920,13 @@ struct MarkdownEditor: UIViewRepresentable {
         }
 
         func textView(_ tv: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            if range.length > 0 {
+                var target = ImageText.deletion(range, in: tv.textStorage)
+                if target == range, range.length == 1, let line = ImageText.backwardLine(caret: NSMaxRange(range), in: tv.textStorage) {
+                    target = line
+                }
+                if target != range { return !replace(target, with: replacement, in: tv) }
+            }
             guard replacement == "\n", range.length == 0,
                   let r = ListContinuation.handleNewline(in: tv.text as NSString, selection: range),
                   let start = tv.position(from: tv.beginningOfDocument, offset: r.range.location),

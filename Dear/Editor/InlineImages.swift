@@ -159,6 +159,9 @@ final class InlineImages: NSObject, NSTextLayoutManagerDelegate {
         let f = ImageLayoutFragment(textElement: textElement, range: range)
         f.source = self
         f.name = name
+        if let content = textLayoutManager.textContentManager {
+            f.characterIndex = content.offset(from: content.documentRange.location, to: range.location)
+        }
         return f
     }
 }
@@ -167,8 +170,15 @@ final class InlineImages: NSObject, NSTextLayoutManagerDelegate {
 final class ImageLayoutFragment: NSTextLayoutFragment {
     weak var source: InlineImages?
     var name = ""
+    /// Document offset of this paragraph, so a click on the picture can find its line.
+    var characterIndex = -1
 
     var picture: (size: CGSize, image: CGImage?)? { source?.picture(name) }
+
+    func pictureRect(in frame: CGRect) -> CGRect? {
+        guard let size = picture?.size else { return nil }
+        return imageRect(size).offsetBy(dx: frame.minX, dy: frame.minY)
+    }
 
     private func imageRect(_ size: CGSize) -> CGRect {
         // The note's last paragraph also has an empty line for the caret after the final newline; skip it.

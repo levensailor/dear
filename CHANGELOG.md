@@ -7,6 +7,7 @@
 - Drag the edges between the sidebar, note list, and editor on the web, the way a code editor resizes its panes. The widths stay on this browser.
 - Keep the last 40 copies in sync across the Mac, iPhone, and web. iPhone and the web still ask before reading a copy made in another app.
 - Drag a pasted picture to move it on the note, and drag its corner to resize it, on the Mac and the web.
+- A picture is part of the note: Backspace removes it, and Delete Image is on the menu you get from a right-click, on the Mac, iPhone, and web.
 - Restore the brutalist DEAR wordmark: heavy capitals beside a deer of the same height, with the tagline Data Encrypted At Rest.
 - Put the deer to the right of DEAR, and let Data Encrypted At Rest run the full width of the sidebar.
 
