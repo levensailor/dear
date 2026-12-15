@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-15
+
+- The Mac update window shows a short summary from RELEASE-NOTES.md instead of the GitHub release page. Each push replaces that file.
+
 ## 2026-12-14
 
 - Restyle the Mac, iPhone, and web apps as a liquid-glass window: a warm gradient behind a frosted frame, rounded paper panes, and quiet controls.

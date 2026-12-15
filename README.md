@@ -52,7 +52,7 @@ With these repo secrets set, the DMG is signed (Developer ID, hardened runtime),
 | `DEVELOPER_ID_CERT_P12` | `base64 -i cert.p12` of the Developer ID Application cert |
 | `DEVELOPER_ID_CERT_PASSWORD` | p12 export password |
 | `APPLE_ID`, `APPLE_NOTARIZATION_PASSWORD`, `APPLE_TEAM_ID` | Apple ID, app-specific password, team id (or use `AC_API_KEY_ID`, `AC_API_ISSUER_ID`, `AC_API_KEY_P8` instead) |
-| `SPARKLE_ED_PRIVATE_KEY` | Auto-update signing key: `Vendor/Sparkle/bin/generate_keys --account dear -x key.txt`, then `gh secret set SPARKLE_ED_PRIVATE_KEY < key.txt` and delete `key.txt`. Its public half is `SUPublicEDKey` in `Dear/Resources/Info.plist`. With it set, each release also publishes `appcast.xml`, the feed installed copies check. |
+| `SPARKLE_ED_PRIVATE_KEY` | Auto-update signing key: `Vendor/Sparkle/bin/generate_keys --account dear -x key.txt`, then `gh secret set SPARKLE_ED_PRIVATE_KEY < key.txt` and delete `key.txt`. Its public half is `SUPublicEDKey` in `Dear/Resources/Info.plist`. With it set, each release also publishes `appcast.xml`, the feed installed copies check. The update window shows `RELEASE-NOTES.md` from that commit. |
 
 ### iCloud (CloudKit) in the DMG
 End users configure nothing: the app syncs through whichever iCloud account the device is signed into. The signed app must carry a Developer ID provisioning profile with the CloudKit container.

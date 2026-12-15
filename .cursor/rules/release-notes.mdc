@@ -1,0 +1,20 @@
+---
+description: Replace RELEASE-NOTES.md with a fresh 3 to 8 line summary on every push
+alwaysApply: true
+---
+
+# Release notes
+
+Before every commit that will be pushed, replace `RELEASE-NOTES.md` at the repo root with a fresh summary of that push. Write the whole file again. Do not append, and do not keep lines from the previous copy.
+
+- 3 to 8 lines. One sentence per line. No title and no blank lines.
+- Say what changed: new features and bug fixes. Write for someone reading the Mac update window.
+- Do not include secrets, commit hashes, or file paths.
+
+```markdown
+The Mac update window shows this summary instead of the GitHub release page.
+Each push replaces this file with a fresh summary of that change.
+Sparkle reads the file when it builds the update feed.
+```
+
+The appcast build reads this file and fails if it is missing or outside 3 to 8 lines.

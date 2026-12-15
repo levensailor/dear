@@ -109,23 +109,46 @@ if [ -n "${SPARKLE_ED_PRIVATE_KEY:-}" ]; then
   swift scripts/verify-update-signature.swift "$pubkey" "$edsig" "$DMG"
   REPO="${GITHUB_REPOSITORY:-levensailor/dear}"
   TAG="v$VERSION"
-  cat > "$OUT/appcast.xml" <<XML
-<?xml version="1.0" encoding="utf-8"?>
+  notes_html="$(python3 - <<'PY'
+import html, pathlib, sys
+path = pathlib.Path("RELEASE-NOTES.md")
+if not path.is_file():
+    sys.exit("RELEASE-NOTES.md is missing")
+lines = [line.strip() for line in path.read_text().splitlines() if line.strip()]
+if not 3 <= len(lines) <= 8:
+    sys.exit(f"RELEASE-NOTES.md must be 3 to 8 lines, found {len(lines)}")
+parts = []
+for line in lines:
+    text = line[2:].strip() if line.startswith("- ") else line
+    parts.append("<p>" + html.escape(text).replace("]]>", "]]&gt;") + "</p>")
+print("".join(parts))
+PY
+)"
+  APPCAST="$OUT/appcast.xml" NOTES_HTML="$notes_html" VERSION="$VERSION" BUILD="$BUILD" \
+    PUBDATE="$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")" \
+    REPO="$REPO" TAG="$TAG" DMG_NAME="$(basename "$DMG")" SIG="$sig" \
+    python3 - <<'PY'
+import os
+from pathlib import Path
+repo, tag, dmg, sig = os.environ["REPO"], os.environ["TAG"], os.environ["DMG_NAME"], os.environ["SIG"]
+xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
   <channel>
     <title>Dear</title>
     <item>
-      <title>Dear $VERSION</title>
-      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
-      <sparkle:version>$BUILD</sparkle:version>
-      <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
+      <title>Dear {os.environ["VERSION"]}</title>
+      <pubDate>{os.environ["PUBDATE"]}</pubDate>
+      <sparkle:version>{os.environ["BUILD"]}</sparkle:version>
+      <sparkle:shortVersionString>{os.environ["VERSION"]}</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/$REPO/releases/tag/$TAG</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/$REPO/releases/download/$TAG/$(basename "$DMG")" $sig type="application/octet-stream"/>
+      <description><![CDATA[{os.environ["NOTES_HTML"]}]]></description>
+      <enclosure url="https://github.com/{repo}/releases/download/{tag}/{dmg}" {sig} type="application/octet-stream"/>
     </item>
   </channel>
 </rss>
-XML
+"""
+Path(os.environ["APPCAST"]).write_text(xml)
+PY
   log "wrote $OUT/appcast.xml"
 else
   log "SPARKLE_ED_PRIVATE_KEY not set: no appcast (installed copies won't see this release as an update)"
