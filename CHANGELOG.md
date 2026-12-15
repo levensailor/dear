@@ -7,6 +7,7 @@
 - Drag the edges between the sidebar, note list, and editor on the web, the way a code editor resizes its panes. The widths stay on this browser.
 - Keep the last 40 copies in sync across the Mac, iPhone, and web. iPhone and the web still ask before reading a copy made in another app.
 - Restore the brutalist DEAR wordmark: heavy capitals beside a deer of the same height, with the tagline Data Encrypted At Rest.
+- Put the deer to the right of DEAR, and let Data Encrypted At Rest run the full width of the sidebar.
 
 ## 2026-12-13
 

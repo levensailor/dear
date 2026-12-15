@@ -279,6 +279,8 @@ button, input, textarea, select { font: inherit; color: inherit; }
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  align-self: stretch;
+  width: 100%;
   gap: 0.4rem;
   padding: 0.15rem 0.2rem 0.85rem;
   border-bottom: 0;
@@ -315,13 +317,17 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 .brand-tagline {
   margin: 0;
-  max-width: 11rem;
+  width: 100%;
+  max-width: 15rem;
   font-family: var(--font-mono);
-  font-size: 0.58rem;
+  font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.25;
   text-transform: uppercase;
+  text-align: justify;
+  text-align-last: justify;
+  white-space: nowrap;
   color: var(--muted);
 }
 
@@ -2138,6 +2144,8 @@ main {
   line-height: 1.25;
   text-transform: uppercase;
   text-align: center;
+  text-align-last: center;
+  white-space: normal;
   color: #7d96a1;
 }
 

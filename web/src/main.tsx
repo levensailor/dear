@@ -1611,8 +1611,8 @@ function App() {
     <aside className="sidebar" inert={showGate}>
       <div className="brand">
         <div className="brand-mark">
-          <img className="monogram" src="/deer.png" alt="" />
           <strong>DEAR</strong>
+          <img className="monogram" src="/deer.png" alt="" />
         </div>
         <p className="brand-tagline">Data Encrypted At Rest</p>
       </div>
@@ -1810,8 +1810,8 @@ function App() {
       <div className="sign-in-gate" role="dialog" aria-modal="true" aria-labelledby="sign-in-title">
         <div className="sign-in-card">
           <div className="brand-mark sign-in-mark">
-            <img src="/deer.png" alt="" />
             <h1 id="sign-in-title">DEAR</h1>
+            <img src="/deer.png" alt="" />
           </div>
           <p className="brand-tagline">Data Encrypted At Rest</p>
           <p>{/unable|could not|expired|offline|not found|not configured|did not complete|reload/i.test(status) ? status : signInTagline}</p>
