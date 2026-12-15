@@ -1,3 +1,3 @@
-Notarization now waits for Apple instead of skipping ahead.
-A stalled connection still stops after two minutes, and it is tried three times.
-The notes app in this update is otherwise unchanged.
+Creating a note and renaming it stays one note on iPhone and the web.
+A cloud copy that is already on the device is not added again.
+The renamed note keeps its original id, so iCloud does not save a second one.

@@ -1,4 +1,4 @@
-import { catalogNote, noteFromFields, type Note } from './library.ts';
+import { catalogNote, noteFromFields, splitTitleHeading, type Note } from './library.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
@@ -141,6 +141,45 @@ function fieldsToNote(record: RecordData, allowPartial: boolean): Note {
   throw new Error('Incomplete Dear note record');
 }
 
+function sameIdentity(a: string, b: string) {
+  return a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
+}
+
+function noteTitle(body: string) {
+  const titled = body.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
+  return titled.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') ?? '';
+}
+
+/** A cloud record that is a note this device already has: same file, or the same text under a renamed title. */
+export function duplicateOf(notes: Iterable<Note>, incoming: Note): Note | undefined {
+  for (const note of notes) {
+    if (sameIdentity(note.id, incoming.id)) continue;
+    if (note.path.localeCompare(incoming.path, undefined, { sensitivity: 'accent' }) === 0) return note;
+    if (note.partial || incoming.partial || note.folder !== incoming.folder) continue;
+    const localRest = splitTitleHeading(note.body).rest.trim();
+    const incomingRest = splitTitleHeading(incoming.body).rest.trim();
+    if (localRest && localRest === incomingRest && noteTitle(note.body) !== noteTitle(incoming.body)) return note;
+  }
+  return;
+}
+
+/** Insert a cloud note only when this device does not already have it. A rename keeps the newer of the two. */
+export function absorbNote(notes: Map<string, Note>, incoming: Note, merge: (current: Note, incoming: Note) => Note = (_current, next) => next) {
+  const key = [...notes.keys()].find(id => sameIdentity(id, incoming.id));
+  if (key) {
+    const merged = merge(notes.get(key)!, incoming);
+    if (key !== incoming.id) notes.delete(key);
+    notes.set(incoming.id, merged);
+    return;
+  }
+  const twin = duplicateOf(notes.values(), incoming);
+  if (!twin) { notes.set(incoming.id, incoming); return; }
+  if (!incoming.partial && incoming.modified >= twin.modified) {
+    notes.delete(twin.id);
+    notes.set(incoming.id, incoming);
+  }
+}
+
 /** A zone record replaces a save from this tab only when it is a later edit. A poll can still hold the copy this tab just saved over. */
 export function zoneReplacesSave(remote: Note | undefined, saved: Note): boolean {
   return !!remote && !remote.partial && !!remote.changeTag && remote.changeTag !== saved.changeTag && remote.modified > saved.modified;
@@ -148,12 +187,13 @@ export function zoneReplacesSave(remote: Note | undefined, saved: Note): boolean
 
 // Zone records win for path and dates. Loaded text fills a shell unless the server copy moved on.
 export function overlayNotes(zone: Snapshot, loaded: Iterable<Note>, saved: Iterable<Note> = []): Map<string, Note> {
-  const notes = new Map(zone.notes);
+  const notes = new Map<string, Note>();
+  for (const note of zone.notes.values()) absorbNote(notes, note);
   for (const note of loaded) {
     if (note.partial) continue;
     const current = notes.get(note.id);
     if (!current) {
-      if (!zone.complete) notes.set(note.id, note);
+      if (!zone.complete) absorbNote(notes, note);
       continue;
     }
     if (!current.partial) {
@@ -167,7 +207,7 @@ export function overlayNotes(zone: Snapshot, loaded: Iterable<Note>, saved: Iter
   for (const note of saved) {
     const current = notes.get(note.id);
     if (zoneReplacesSave(current, note)) continue;
-    notes.set(note.id, note);
+    absorbNote(notes, note);
   }
   return notes;
 }
@@ -287,11 +327,12 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       if (record.serverErrorCode) throw record;
       if (record.deleted) { notes.delete(record.recordName); continue; }
       if (record.recordType !== 'Note') continue;
-      const existing = notes.get(record.recordName);
       const incoming = fieldsToNote(record, allowPartial);
-      if (existing && !existing.partial && incoming.partial && (!incoming.changeTag || !existing.changeTag || incoming.changeTag === existing.changeTag)) {
-        notes.set(record.recordName, { ...existing, path: incoming.path, folder: incoming.folder, modified: incoming.modified, pinned: incoming.pinned, ...(incoming.changeTag ? { changeTag: incoming.changeTag } : {}) });
-      } else notes.set(record.recordName, incoming);
+      absorbNote(notes, incoming, (existing, incoming) => (
+        !existing.partial && incoming.partial && (!incoming.changeTag || !existing.changeTag || incoming.changeTag === existing.changeTag)
+          ? { ...existing, path: incoming.path, folder: incoming.folder, modified: incoming.modified, pinned: incoming.pinned, ...(incoming.changeTag ? { changeTag: incoming.changeTag } : {}) }
+          : incoming
+      ));
       applied++;
       if (!token && applied % 40 === 0) {
         await publish(false);

@@ -100,6 +100,8 @@ final class NoteStore {
     @ObservationIgnored private var ids: [String: UUID] = [:]
     @ObservationIgnored private var takenPaths: Set<String> = []          // lowercased note paths
     @ObservationIgnored private var drafts: [UUID: String] = [:]
+    /// New path of a note this device just renamed, so a scan keeps that id instead of uploading a second record.
+    @ObservationIgnored private var movedIdentity: [UUID: String] = [:]
     @ObservationIgnored private var pendingWrites: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var sync: CloudSync?
     @ObservationIgnored private var timer: Timer?
@@ -463,10 +465,26 @@ final class NoteStore {
             var id = ids[f.path] ?? fresh.id
             // A rename during the scan shows up as a new file. Keep the note's id so iCloud does not create another one.
             if ids[f.path] == nil, existing[f.path] == nil {
-                let candidates = movedOff.filter { !adopted.contains($0.id) && $0.body == fresh.body && !FileManager.default.fileExists(atPath: root.appendingPathComponent($0.path).path) }
-                if candidates.count == 1, let match = candidates.first {
+                let available = movedOff.filter { !adopted.contains($0.id) && !FileManager.default.fileExists(atPath: root.appendingPathComponent($0.path).path) }
+                if let match = available.first(where: { movedIdentity[$0.id] == f.path }) {
                     id = match.id
                     adopted.insert(match.id)
+                } else {
+                    let sameBody = available.filter { $0.body == fresh.body }
+                    if sameBody.count == 1, let match = sameBody.first {
+                        id = match.id
+                        adopted.insert(match.id)
+                    } else {
+                        let rest = Note.titleHeadingSplit(fresh.body).rest.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let sameRest = available.filter { note in
+                            let old = Note.titleHeadingSplit(note.body).rest.trimmingCharacters(in: .whitespacesAndNewlines)
+                            return !rest.isEmpty && old == rest && note.folder == fresh.folder && note.title != fresh.title
+                        }
+                        if sameRest.count == 1, let match = sameRest.first {
+                            id = match.id
+                            adopted.insert(match.id)
+                        }
+                    }
                 }
             }
             if !seenIDs.insert(id).inserted { continue }
@@ -488,6 +506,7 @@ final class NoteStore {
             out.append(n); newIDs[path] = n.id; seenIDs.insert(n.id)
         }
         if ids != newIDs { ids = newIDs; saveIDs() }
+        for id in movedIdentity.filter({ newIDs[$0.value] == $0.key }).map(\.key) { movedIdentity.removeValue(forKey: id) }
         if out != notes { notes = out; rebuildPositions(); scheduleDerived() }
         let fl = s.folders.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         if fl != folders { folders = fl }
@@ -851,6 +870,7 @@ final class NoteStore {
         takenPaths.insert(newPath.lowercased())
         saveIDs()
         note.path = newPath
+        movedIdentity[note.id] = newPath
     }
 
     /// Filename follows the first line, like Bear's title. Trash and folder are preserved.
@@ -988,6 +1008,13 @@ final class NoteStore {
                 sync?.noteDeleted(id)
                 return
             }
+            // The note is already here under another id (this device renamed it while another client still had the old record).
+            if let twin = twinNote(id: id, path: path, body: body) {
+                if modified > twin.modified {
+                    adoptRemote(twin.id, path: path, folder: dir, base: baseName, body: body, modified: modified, pinned: want)
+                }
+                return
+            }
             let target = uniquePath(folder: dir, base: baseName, excluding: nil)
             let n = Note(id: id, path: target, body: body, modified: modified)
             ids[target] = id
@@ -1016,6 +1043,20 @@ final class NoteStore {
         case .adoptRemoteCopyLocal:
             createNamed(in: notes[i].folder, body: Conflict.copyBody(local))
             adoptRemote(id, path: path, folder: dir, base: baseName, body: body, modified: modified, pinned: want)
+        }
+    }
+
+    /// A cloud record for a note already stored here under a different id.
+    private func twinNote(id: UUID, path: String, body: String) -> Note? {
+        let dirRaw = (path as NSString).deletingLastPathComponent
+        let folder = dirRaw == "." ? "" : dirRaw
+        let rest = Note.titleHeadingSplit(body).rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        let incoming = Note(id: id, path: path, body: body, modified: Date())
+        return notes.first { note in
+            guard note.id != id else { return false }
+            if note.path.compare(path, options: [.caseInsensitive]) == .orderedSame { return true }
+            let old = Note.titleHeadingSplit(note.body).rest.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !rest.isEmpty && old == rest && note.folder == folder && note.title != incoming.title
         }
     }
 

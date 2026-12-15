@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, zoneReplacesSave, type Database } from '../src/cloud.ts';
+import { absorbNote, clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, duplicateOf, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, zoneReplacesSave, type Database } from '../src/cloud.ts';
 import { isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
 import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
@@ -16,7 +16,7 @@ test('reads all historical pages starting without a cursor, then applies increme
     assert.equal(options.zoneID.zoneName, 'Notes');
     tokens.push(options.syncToken);
     if (!options.syncToken) return { zones: [{ records: [record('OLD')], moreComing: true, syncToken: 'page' }] };
-    if (options.syncToken === 'page') return { zones: [{ records: [record('NEW')], syncToken: 'complete' }] };
+    if (options.syncToken === 'page') return { zones: [{ records: [record('NEW', 'Folder/Newer.md')], syncToken: 'complete' }] };
     return { zones: [{ records: [{ recordName: 'NEW', deleted: true }], syncToken: 'updated' }] };
   } };
   const initial = await fetchNotes(db, emptySnapshot(), signal());
@@ -139,6 +139,19 @@ test('recent notes and pinned notes are queried without blocking the zone scan',
   const shown = overlayNotes(zone, notes);
   assert.equal(shown.size, 2);
   assert.equal(overlayNotes({ ...zone, complete: true }, notes).size, 1);
+});
+
+test('a renamed note already on this device is not fetched again as a second note', () => {
+  const local = noteFromFields('LOCAL', 'Inbox/Grocery.md', '# Grocery\n\nMilk\n', 5_000, false);
+  const created = noteFromFields('CLOUD', 'Inbox/Shopping.md', '# Shopping\n\nMilk\n', 1_000, false);
+  const notes = new Map([[local.id, local]]);
+  assert.equal(duplicateOf(notes.values(), created)?.id, 'LOCAL');
+  absorbNote(notes, created);
+  assert.deepEqual([...notes.keys()], ['LOCAL']);
+  const renamed = noteFromFields('CLOUD', 'Inbox/Grocery.md', '# Grocery\n\nMilk and eggs\n', 9_000, false);
+  absorbNote(notes, renamed);
+  assert.deepEqual([...notes.keys()], ['CLOUD']);
+  assert.equal(notes.get('CLOUD')?.title, 'Grocery');
 });
 
 test('a newer zone copy replaces a cached save', () => {
