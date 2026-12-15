@@ -159,8 +159,8 @@ final class InlineImages: NSObject, NSTextLayoutManagerDelegate {
         let f = ImageLayoutFragment(textElement: textElement, range: range)
         f.source = self
         f.name = name
-        if let content = textLayoutManager.textContentManager {
-            f.characterIndex = content.offset(from: content.documentRange.location, to: range.location)
+        if let content = textLayoutManager.textContentManager, let start = range?.location {
+            f.characterIndex = content.offset(from: content.documentRange.location, to: start)
         }
         return f
     }
