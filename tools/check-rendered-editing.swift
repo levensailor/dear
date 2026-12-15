@@ -28,7 +28,7 @@ import WebKit
             loaded = continuation
             web.loadHTMLString("""
             <!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src dear-asset:; style-src 'unsafe-inline'">
-            <article id="doc" contenteditable="true" data-generation="test" data-trailing="\(MarkdownHTML.attr(page.trailing))">\(page.html)</article>
+            <article id="doc" contenteditable="true" data-generation="test" data-title-prefix="\(MarkdownHTML.attr(page.titlePrefix))" data-trailing="\(MarkdownHTML.attr(page.trailing))">\(page.html)</article>
             """, baseURL: nil)
         }
     }

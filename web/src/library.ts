@@ -11,6 +11,18 @@ export function noteFileBase(title: string): string {
   return cleaned || 'Untitled';
 }
 
+/** The leading heading, including its trailing newline, and the text below it. The title field shows the heading. */
+export function splitTitleHeading(body: string): { prefix: string; rest: string } {
+  const normalized = body.replace(/\r\n/g, '\n');
+  const lines = normalized.split('\n');
+  let index = 0;
+  while (index < lines.length && lines[index].trim() === '') index += 1;
+  if (index >= lines.length || !/^ {0,3}#{1,6}[ \t]+/.test(lines[index])) return { prefix: '', rest: body };
+  let prefix = lines.slice(0, index + 1).join('\n');
+  if (index + 1 < lines.length || normalized.endsWith('\n')) prefix += '\n';
+  return { prefix, rest: lines.slice(index + 1).join('\n') };
+}
+
 /** Puts `title` on the first line. A heading keeps its level. An empty note becomes a heading. */
 export function withTitle(body: string, title: string): string {
   const name = title.replace(/[\r\n]+/g, ' ').trim();

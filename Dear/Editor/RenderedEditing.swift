@@ -144,7 +144,7 @@ enum RenderedEditing {
       }
 
       function source() {
-        return flow(children(doc), true) + doc.dataset.trailing;
+        return (doc.dataset.titlePrefix || '') + flow(children(doc), true) + doc.dataset.trailing;
       }
 
       let last = source(), composing = false;

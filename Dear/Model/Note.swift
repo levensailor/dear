@@ -107,6 +107,26 @@ struct Note: Identifiable, Equatable, Hashable {
         return (ns.substring(to: end), ns.substring(from: end))
     }
 
+    /// The leading heading line, including the newline after it, and everything below.
+    /// The title field shows this line. The rendered note does not, and deleting body text must not remove it.
+    static func titleHeadingSplit(_ body: String) -> (prefix: String, rest: String) {
+        let normalized = body.replacingOccurrences(of: "\r\n", with: "\n")
+        let lines = normalized.components(separatedBy: "\n")
+        var index = 0
+        while index < lines.count, lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
+        guard index < lines.count, lines[index].range(of: #"^ {0,3}#{1,6}[ \t]+"#, options: .regularExpression) != nil else { return ("", body) }
+        var prefix = lines[0...index].joined(separator: "\n")
+        if index + 1 < lines.count || normalized.hasSuffix("\n") { prefix += "\n" }
+        return (prefix, lines[(index + 1)...].joined(separator: "\n"))
+    }
+
+    /// Puts a dropped title heading back. A body edit that already has a heading is left alone, so a rename can change it.
+    static func keepingTitleHeading(previous: String, edited: String) -> String {
+        let old = titleHeadingSplit(previous)
+        guard !old.prefix.isEmpty, titleHeadingSplit(edited).prefix.isEmpty else { return edited }
+        return old.prefix + edited
+    }
+
     /// Puts `title` on the first line of the note. A heading keeps its level. An empty note becomes a heading.
     static func replacingTitle(_ body: String, with title: String) -> String {
         let name = title.replacingOccurrences(of: "[\r\n]+", with: " ", options: .regularExpression)

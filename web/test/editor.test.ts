@@ -4,7 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFileBase, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, starterAccounts, uniquePath, withSkillIcon, withTitle } from '../src/library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFileBase, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, splitTitleHeading, starterAccounts, uniquePath, withSkillIcon, withTitle } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
 test('a title replaces the first line and becomes the file name', () => {
@@ -16,6 +16,12 @@ test('a title replaces the first line and becomes the file name', () => {
   assert.equal(noteFileBase('Mortgage/Rent'), 'Mortgage-Rent');
   assert.equal(noteFileBase('   '), 'Untitled');
   assert.equal(noteFromFields('N', 'Grocery list.md', withTitle('', 'Grocery list'), 1, false).title, 'Grocery list');
+  const headed = '\n# Top10movies\n\nEyes Wide Shut\n';
+  const split = splitTitleHeading(headed);
+  assert.equal(split.prefix + split.rest, headed);
+  assert.equal(split.prefix, '\n# Top10movies\n');
+  assert.equal(splitTitleHeading('Eyes Wide Shut\n').prefix, '');
+  assert.equal(splitTitleHeading('# Only\n').prefix + splitTitleHeading('# Only\n').rest, '# Only\n');
 });
 
 test('matches native source format actions and preserves unselected Markdown', () => {

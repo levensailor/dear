@@ -13,8 +13,9 @@ enum MarkdownHTML {
         return html
     }
 
-    static func editableBody(_ markdown: String) -> (html: String, trailing: String) {
-        let lines = markdown.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    static func editableBody(_ markdown: String) -> (html: String, trailing: String, titlePrefix: String) {
+        let split = Note.titleHeadingSplit(markdown)
+        let lines = split.rest.components(separatedBy: "\n")
         var out = ""
         var end = 0
         renderBlocks(lines[...], into: &out) { range, html in
@@ -27,7 +28,7 @@ enum MarkdownHTML {
             return html[..<tagEnd] + attributes + html[tagEnd...].dropLast()
         }
         let trailing = lines[end...].joined(separator: "\n")
-        return (out, end > 0 && end < lines.count ? "\n" + trailing : trailing)
+        return (out, end > 0 && end < lines.count ? "\n" + trailing : trailing, split.prefix)
     }
 
     // MARK: Blocks

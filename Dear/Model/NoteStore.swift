@@ -760,6 +760,8 @@ final class NoteStore {
     /// Per keystroke: O(1), no observed state changes. The text is committed when typing pauses.
     func update(_ id: UUID, body: String) {
         guard position[id] != nil else { return }
+        // The first heading is the title. Deleting it in the note must not rename the file or mint another note.
+        let body = Note.keepingTitleHeading(previous: currentBody(id), edited: body)
         drafts[id] = body
         pendingWrites[id]?.cancel()
         pendingWrites[id] = Task { [weak self] in
@@ -778,6 +780,7 @@ final class NoteStore {
         guard body != currentBody(id) else { return }
         drafts[id] = body
         flush(id)
+        externalRevision[id, default: 0] += 1
     }
 
     func flush(_ id: UUID) {

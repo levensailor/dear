@@ -299,7 +299,7 @@ enum RenderedPage {
         <html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(MarkdownHTML.assetScheme): data:; style-src 'unsafe-inline'">
         <style>\(css(style))</style></head>
-        <body><article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
+        <body><article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-title-prefix="\(MarkdownHTML.attr(body.titlePrefix))" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
         """
     }
 

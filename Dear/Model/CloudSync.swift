@@ -259,6 +259,13 @@ final class CloudSync: CKSyncEngineDelegate {
 
     private func recordID(_ name: String) -> CKRecord.ID { CKRecord.ID(recordName: name, zoneID: zoneID) }
 
+    private func isPendingDelete(_ name: String) -> Bool {
+        engine.state.pendingRecordZoneChanges.contains { change in
+            if case .deleteRecord(let id) = change { return id.recordName == name }
+            return false
+        }
+    }
+
     private func makeRecord(_ rid: CKRecord.ID) -> CKRecord? {
         if rid.recordName.hasPrefix("A-") {
             // Returning nil drops the pending save; the 60 s resync queues it again once the block expires.
@@ -293,6 +300,8 @@ final class CloudSync: CKSyncEngineDelegate {
             return
         }
         guard let id = UUID(uuidString: name), let path = rec["path"] as? String, let body = rec["body"] as? String else { return }
+        // A delete is already queued. Applying this record would write the note back as a new file.
+        if isPendingDelete(name) { return }
         store?.applyRemote(id: id, path: path, body: body,
                            modified: (rec["modified"] as? Date) ?? Date(),
                            pinned: ((rec["pinned"] as? Int) ?? 0) != 0,
@@ -305,6 +314,11 @@ final class CloudSync: CKSyncEngineDelegate {
         for saved in e.savedRecords {
             let name = saved.recordID.recordName
             p.systemFields[name] = archive(saved)
+            // The save landed after the note was deleted here. Remove the server record instead of letting the next fetch recreate it.
+            if !name.hasPrefix("A-"), let id = UUID(uuidString: name), store?.note(id) == nil {
+                engine.state.add(pendingRecordZoneChanges: [.deleteRecord(saved.recordID)])
+                continue
+            }
             if let d = inflight[name] { p.digests[name] = d }
             if let b = inflightBase.removeValue(forKey: name) { p.bodyBase[name] = b }
         }

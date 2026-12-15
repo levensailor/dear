@@ -9,7 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, byRecent, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, lastMonthText, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -1326,8 +1326,9 @@ function App() {
       setStatus('Could not create the chores in iCloud. Try again.');
     }
   };
+  const creating = useRef(false);
   const createNote = async (requested?: string) => {
-    if (demo || !persist.current) return;
+    if (demo || !persist.current || creating.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
@@ -1349,6 +1350,7 @@ function App() {
       setNoteAsk(false);
     }
     // Upper-case UUID record names match the native apps' note IDs; no change tag means CloudKit creates, never overwrites.
+    creating.current = true;
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
     setSaving(true); setStatus(skills ? 'Creating skill...' : 'Creating note...');
     try {
@@ -1358,7 +1360,7 @@ function App() {
       setStatus(skills ? 'Skill created in iCloud' : 'Note created in iCloud');
       requestAnimationFrame(() => (editor.current ?? renderedEditor.current)?.focus());
     } catch { setStatus(skills ? 'Could not create the skill in iCloud. Try again.' : 'Could not create the note in iCloud. Try again.'); }
-    finally { setSaving(false); }
+    finally { creating.current = false; setSaving(false); }
   };
   const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
   const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
@@ -1876,7 +1878,7 @@ function App() {
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
                 ? <RenderedEditor ref={renderedEditor} body={body} onChange={editDraft} />
-                : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
+                : <textarea ref={editor} aria-label="Markdown source" value={(openSkill || openRepo || openDev || accounts || house ? { prefix: '', rest: body } : splitTitleHeading(body)).rest} spellCheck={false} placeholder="Start writing..." onChange={event => { const split = openSkill || openRepo || openDev || accounts || house ? { prefix: '', rest: body } : splitTitleHeading(body); editDraft(split.prefix + event.target.value); }} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
           </div>
           {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
             const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));

@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Format } from './format.ts';
+import { splitTitleHeading } from './library.ts';
 import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages, trackImageEditing } from './pasteImage.ts';
 
 // Editable rendered Markdown, ported from the Mac app's RenderedEditing.swift. Each top-level block remembers the exact
@@ -151,12 +152,12 @@ export type RenderedHandle = { perform(action: Format): void; focus(): void };
 
 export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChange(text: string): void }>(function RenderedEditor({ body, onChange }, ref) {
   const doc = useRef<HTMLDivElement>(null);
-  const state = useRef({ last: '', originals: new Map<string, Original>(), trailing: '', composing: false, onChange });
+  const state = useRef({ last: '', prefix: '', originals: new Map<string, Original>(), trailing: '', composing: false, onChange });
   state.current.onChange = onChange;
 
   const source = () => {
     const s = state.current;
-    return flow(kids(doc.current!), s.originals) + s.trailing;
+    return s.prefix + flow(kids(doc.current!), s.originals) + s.trailing;
   };
   const commit = () => {
     const s = state.current;
@@ -171,16 +172,18 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
   useLayoutEffect(() => {
     const s = state.current, root = doc.current!;
     if (body === s.last && root.childNodes.length) return;
-    root.innerHTML = renderHTML(body);
+    const split = splitTitleHeading(body);
+    root.innerHTML = renderHTML(split.rest);
+    s.prefix = split.prefix;
     s.originals = new Map();
     let end = 0;
     for (const element of Array.from(root.children) as HTMLElement[]) {
       const start = Number(element.dataset.start), stop = Number(element.dataset.end);
       if (!Number.isFinite(start) || !Number.isFinite(stop)) continue;
-      s.originals.set(String(start), { html: element.outerHTML, source: body.slice(start, stop), before: body.slice(end, start) });
+      s.originals.set(String(start), { html: element.outerHTML, source: split.rest.slice(start, stop), before: split.rest.slice(end, start) });
       end = stop;
     }
-    s.trailing = body.slice(end);
+    s.trailing = split.rest.slice(end);
     s.last = body;
   }, [body]);
 

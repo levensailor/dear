@@ -1433,7 +1433,14 @@ struct NoteNameSheet: View {
     let create: (String) -> Void
     let cancel: () -> Void
     @State private var draft = ""
+    @State private var created = false
     @FocusState private var focused: Bool
+
+    private func submit() {
+        guard !created, !name.isEmpty else { return }
+        created = true
+        create(name)
+    }
 
     private var name: String {
         draft.replacingOccurrences(of: "[\r\n]+", with: " ", options: .regularExpression)
@@ -1455,13 +1462,13 @@ struct NoteNameSheet: View {
                 .padding(10)
                 .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
                 .focused($focused)
-                .onSubmit { if !name.isEmpty { create(name) } }
+                .onSubmit { submit() }
             HStack {
                 Button("Cancel", action: cancel)
                 Spacer()
-                Button("Create note") { create(name) }
+                Button("Create note") { submit() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(name.isEmpty)
+                    .disabled(name.isEmpty || created)
             }
         }
         .padding(24)
@@ -1941,10 +1948,14 @@ struct EditorPane: View {
 
     private func sourceEditor(style: EditorStyle) -> some View {
         let id = noteID
+        let full = store.currentBody(id)
+        let split = showsTitleField ? Note.titleHeadingSplit(full) : (prefix: "", rest: full)
         let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-        return MarkdownEditor(noteID: id, text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+        return MarkdownEditor(noteID: id, text: split.rest, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
                               onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
-                              images: images, onAttach: attach, onChange: changed)
+                              images: images, onAttach: attach, onChange: { edited in
+                                  changed(split.prefix.isEmpty ? edited : split.prefix + edited)
+                              })
     }
 
     private func changed(_ text: String) {
