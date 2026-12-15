@@ -80,7 +80,7 @@ notarize() {
   local attempt
   for attempt in 1 2 3; do
     # notarytool can sit forever on "initiating connection" before Apple accepts the file.
-    if perl -e 'alarm shift; exec @ARGV' 120 -- xcrun notarytool submit "$1" "${auth[@]}" --wait; then
+    if perl -e 'alarm shift; exec @ARGV or die $!' 120 xcrun notarytool submit "$1" "${auth[@]}" --wait; then
       xcrun stapler staple "$2"
       return 0
     fi
