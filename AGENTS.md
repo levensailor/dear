@@ -3,3 +3,26 @@
 After completing and verifying a requested repository update, commit the changes for that update and push the current branch to its upstream in the same session, unless the user asks otherwise. Treat this as standing authorization for those commits and pushes. Do not include unrelated changes or secrets, commit empty updates, or force-push.
 
 After that push, check GitHub Actions for the commit with `gh`. If a job this change triggered failed, read the failed log, fix the cause, commit, and push again. Repeat until those jobs pass. Do not ask for a pasted log. Warnings are not failures. Stop only when the failure is outside this repo, such as missing secrets, billing, or an offline runner, and say what is blocking it. Use the Actions log as the Mac compile check instead of a local `xcodebuild`.
+
+## Learned User Preferences
+
+- Apply shared behavior to macOS, iOS, and web together unless the change is explicitly scoped to one client. Theme, tokens, clipboard, notes, folders, images, and multi-select delete are shared.
+- Notes open as rendered markdown, with show-source as the alternate. Skills stay raw markdown and have no render toggle.
+- Skills are tiles with a name and icon, not note rows. Names wrap or shrink to stay inside the tile. Icons must stay visible in light and dark mode, and the icon picker shows the glyph rather than the name.
+- Default to `main`. Use a feature branch when asked, and return to `main` after that branch is merged.
+- The web sign-in title is DEAR and the tagline is "A notes app you'll fawn over". Leave the tagline up while Sign in with Apple is in progress. Clear stale iCloud cookies when showing sign-in, and cache notes behind a separate login page so a refresh does not reload the library.
+- A GitHub or GitLab token saved on any client works on the others. Once it is saved, replace the token form with a compact active control for update or revoke, and do not show the GitLab host on that control.
+- GitHub and GitLab use repo cards, and GitLab cards borrow the GitHub card styling. The Dev integration is a project list with a read/write editor above a folder navigator, not a notes list.
+- Images in a note are inline on every client: paste, scale, move, backspace, and delete from the context menu.
+- Drag a note by the whole row. Do not add a separate drag-handle box.
+- Keep the brutalist wordmark: bold DEAR, a deer of the same height to its right, and "Data Encrypted At Rest" across the full sidebar. The web app does not use the Mac window chrome.
+
+## Learned Workspace Facts
+
+- Dear is a CloudKit-synced markdown notes app for macOS, iOS, and the web (`https://dearnotes.app`). DEAR means Data Encrypted At Rest. The library signs in with the user's iCloud account; Google OAuth does not authorize the private CloudKit database.
+- On a Mac, skills are `~/.agents/skills/<name>/SKILL.md`. Dear imports every skill folder there, names the note after the folder, uses a default icon when the file has none, and must be allowed to read and write that directory. A new skill asks for the name first; that name is the folder and the markdown `name` field. iPhone and web show the synced notes; creating and editing the files is a Mac action.
+- Lyrics is the sidebar name for the Crutch lyrics integration. The on-disk folder stays `Crutch`. Title and lyrics sync both ways; trashing a note deletes the song, and more than three at once asks first.
+- New libraries get one "Welcome to Dear" note, written for the current device, with a switcher for macOS, iOS, and web.
+- GitHub and GitLab personal access tokens are stored in the private iCloud database. GitLab can be gitlab.com or a self-hosted server.
+- Clipboard history keeps the last 40 items and syncs across clients. The sandboxed Mac app should prompt when it needs `~/.agents/skills` or Application Support instead of failing silently.
+- macOS releases build on the self-hosted `dear-mac` GitHub Actions runner and ship through Sparkle. The web app is the `web/` Vite project on Vercel, production branch `main`.
