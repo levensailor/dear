@@ -210,7 +210,7 @@ enum MarkdownHighlighter {
             if hasBracket {
                 mdLink.enumerateMatches(in: str, range: line) { m, _, _ in
                     guard let m else { return }
-                    let dest = LinkTarget.destination(ns.substring(with: m.range(at: 2)))
+                    let dest = LinkTarget.destination(ImageLayout.split(ns.substring(with: m.range(at: 2))).src)
                     storage.addAttributes([.foregroundColor: linkC, .underlineStyle: NSUnderlineStyle.single.rawValue,
                                            .dearLink: dest.encoded], range: m.range)
                     if case .file(let name) = dest, ns.character(at: m.range.location) == 0x21, // "!"

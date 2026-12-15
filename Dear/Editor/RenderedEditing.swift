@@ -42,6 +42,12 @@ enum RenderedEditing {
           const ticks = '`'.repeat(1 + Math.max(0, ...Array.from(value.matchAll(/`+/g), m => m[0].length)));
           return value ? ticks + (value.startsWith('`') || value.endsWith('`') ? ` ${value} ` : value) + ticks : '';
         }
+        if (node.classList && node.classList.contains('canvas-image')) {
+          const alt = escapeLabel(node.dataset.alt || '');
+          const dest = node.dataset.destination || '';
+          const w = node.dataset.width, x = node.dataset.x, y = node.dataset.y;
+          return w && x !== '' && y !== '' ? `![${alt}](${dest} "${w} ${x} ${y}")` : `![${alt}](${dest})`;
+        }
         if (name === 'img') return `![${escapeLabel(node.alt)}](${node.dataset.destination || node.getAttribute('src')})`;
         if (name === 'a') {
           const label = plain(node.textContent), dest = node.dataset.destination;
@@ -199,7 +205,13 @@ enum RenderedEditing {
         const text = event.clipboardData ? event.clipboardData.getData('text/plain') : '';
         const files = imageFiles(event.clipboardData);
         if (pictureWins(text, files)) { sendFiles(files); return; }
-        if (text) document.execCommand('insertText', false, text);
+        // A screenshot has no file the page can read. A paragraph of text still wins.
+        const trimmed = text.trim();
+        if (trimmed.indexOf('\n') !== -1 || trimmed.length > 300) {
+          if (text) document.execCommand('insertText', false, text);
+          return;
+        }
+        bridge.postMessage({generation, readPasteboard: '1', fallback: text});
       });
       doc.addEventListener('drop', event => {
         const files = imageFiles(event.dataTransfer);
@@ -242,6 +254,51 @@ enum RenderedEditing {
         }
         if (!composing) commit();
       };
+      let drag = null;
+      function place(node, width, x, y) {
+        const bounds = doc.getBoundingClientRect();
+        const maxW = Math.max(48, bounds.width);
+        const maxH = Math.max(bounds.height, doc.scrollHeight);
+        width = Math.round(Math.max(48, Math.min(width, maxW)));
+        x = Math.round(Math.max(0, Math.min(x, maxW - 24)));
+        y = Math.round(Math.max(0, Math.min(y, maxH - 24)));
+        node.classList.add('placed');
+        node.dataset.width = String(width);
+        node.dataset.x = String(x);
+        node.dataset.y = String(y);
+        node.style.width = width + 'px';
+        node.style.left = x + 'px';
+        node.style.top = y + 'px';
+      }
+      function targetElement(event) {
+        const node = event.target;
+        return node && node.nodeType === 1 ? node : node && node.parentElement;
+      }
+      doc.addEventListener('pointerdown', event => {
+        const target = targetElement(event);
+        const frame = target && target.closest('.canvas-image');
+        if (!frame || !doc.contains(frame)) return;
+        event.preventDefault();
+        const rect = frame.getBoundingClientRect();
+        const canvas = doc.getBoundingClientRect();
+        drag = {
+          frame,
+          mode: target.closest('.canvas-resize') ? 'resize' : 'move',
+          sx: event.clientX, sy: event.clientY,
+          x: rect.left - canvas.left + doc.scrollLeft,
+          y: rect.top - canvas.top + doc.scrollTop,
+          width: rect.width || Number(frame.dataset.width) || 320,
+        };
+        frame.setPointerCapture(event.pointerId);
+      });
+      doc.addEventListener('pointermove', event => {
+        if (!drag) return;
+        if (drag.mode === 'resize') place(drag.frame, drag.width + event.clientX - drag.sx, drag.x, drag.y);
+        else place(drag.frame, drag.width, drag.x + event.clientX - drag.sx, drag.y + event.clientY - drag.sy);
+      });
+      const endDrag = () => { if (!drag) return; drag = null; commit(); };
+      doc.addEventListener('pointerup', endDrag);
+      doc.addEventListener('pointercancel', endDrag);
       document.execCommand('defaultParagraphSeparator', false, 'p');
       doc.focus({preventScroll: true});
     })();

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Format } from './format.ts';
-import { imageFiles, imagePasteWins, markdownForImageFiles } from './pasteImage.ts';
+import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages } from './pasteImage.ts';
 
 // Editable rendered Markdown, ported from the Mac app's RenderedEditing.swift. Each top-level block remembers the exact
 // source it came from, so blocks you don't touch are written back byte for byte and only edited blocks are re-serialised.
@@ -21,9 +21,10 @@ const noteURL = (value: string) => /^data:image\/(png|jpeg|gif|webp);base64,[a-z
 export function renderHTML(markdown: string): string {
   return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
     // A pasted picture stays in the note. Other pictures stay chips so the page never fetches a remote image.
-    img: ({ alt, src }) => {
-      const markdown = `![${(alt ?? '').replace(/[\\[\]]/g, '\\$&')}](${src ?? ''})`;
-      if (src?.startsWith('data:image/')) return <img alt={alt ?? ''} src={src} data-markdown={markdown} />;
+    img: ({ alt, src, title }) => {
+      const box = parseLayout(title);
+      const markdown = layoutMarkdown(alt ?? '', src ?? '', box);
+      if (src?.startsWith('data:image/')) return <span className={box ? 'canvas-image placed' : 'canvas-image'} contentEditable={false} data-markdown={markdown} data-destination={src} data-alt={alt ?? ''} data-width={box ? String(box.width) : undefined} data-x={box ? String(box.x) : undefined} data-y={box ? String(box.y) : undefined} style={box ? { width: box.width, left: box.x, top: box.y } : undefined}><img alt={alt ?? ''} src={src} draggable={false} /><i className="canvas-resize" aria-label="Resize image" /></span>;
       return <span className="image-chip" contentEditable={false} data-markdown={markdown}>[Image: {alt || 'attachment'}]</span>;
     },
     a: ({ href, children }) => <a href={safeLink(href) ? href : undefined} data-destination={href}>{children}</a>,
@@ -190,12 +191,17 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     const onStart = () => { s.composing = true; };
     const onEnd = () => { s.composing = false; commit(); };
     const placeImages = (files: File[]) => {
-      void markdownForImageFiles(files).then(markdown => {
+      const count = root.querySelectorAll('.canvas-image').length;
+      void markdownForImageFiles(files, { width: 320, x: 36, y: 36 + count * 36 }).then(markdown => {
         if (!markdown || !root.isConnected) return;
         root.focus();
-        const src = markdown.match(/\((data:image\/[^)]+)\)$/)?.[1] ?? '';
-        const attr = markdown.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-        document.execCommand('insertHTML', false, `<img alt="" src="${src}" data-markdown="${attr}">`);
+        const html = markdown.split('\n\n').map(block => {
+          const match = /^!\[([^\]]*)\]\((data:image\/[^ )]+) "(\d+) (\d+) (\d+)"\)$/.exec(block);
+          if (!match) return '';
+          const attr = block.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+          return `<span class="canvas-image placed" contenteditable="false" data-markdown="${attr}" data-destination="${match[2]}" data-alt="${match[1]}" data-width="${match[3]}" data-x="${match[4]}" data-y="${match[5]}" style="width:${match[3]}px;left:${match[4]}px;top:${match[5]}px"><img alt="" src="${match[2]}" draggable="false"><i class="canvas-resize" aria-label="Resize image"></i></span>`;
+        }).join('');
+        if (html) document.execCommand('insertHTML', false, html);
         commit();
       });
     };
@@ -223,6 +229,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       event.preventDefault();
       if ((event.metaKey || event.ctrlKey) && link.getAttribute('href')) window.open(link.getAttribute('href')!, '_blank', 'noopener,noreferrer');
     };
+    const stopCanvas = trackCanvasImages(root, commit);
     root.addEventListener('input', onInput);
     root.addEventListener('compositionstart', onStart);
     root.addEventListener('compositionend', onEnd);
@@ -231,6 +238,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     root.addEventListener('click', onClick);
     document.execCommand('defaultParagraphSeparator', false, 'p');
     return () => {
+      stopCanvas();
       root.removeEventListener('input', onInput);
       root.removeEventListener('compositionstart', onStart);
       root.removeEventListener('compositionend', onEnd);

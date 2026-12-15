@@ -5,12 +5,18 @@ import UniformTypeIdentifiers
 enum PastedImage {
     static func textAllowsPicture(_ text: String?) -> Bool {
         let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !Self.singleLine(text) { return false }
         if trimmed.isEmpty { return true }
-        if trimmed.contains(where: \.isNewline) || trimmed.count > 300 { return false }
         if trimmed.hasPrefix("http://") || trimmed.hasPrefix("https://") { return true }
         let ext = (trimmed as NSString).pathExtension.lowercased()
         return ["png", "jpg", "jpeg", "gif", "webp", "heic", "tif", "tiff", "bmp"].contains(ext)
             && !trimmed.contains("/") && !trimmed.contains("\\")
+    }
+
+    /// A paragraph of text still wins. A caption, file name, or link does not.
+    static func singleLine(_ text: String?) -> Bool {
+        let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.contains(where: \.isNewline) && trimmed.count <= 300
     }
 }
 
@@ -252,17 +258,30 @@ final class DearTextView: NSTextView {
     /// Files or a picture pasted or dropped in become attachments. Set this, then call `updateDragTypeRegistration()`.
     var onAttach: (([AttachmentSource]) -> Void)?
 
-    /// What on a pasteboard should become attachments: files (not folders), or a picture when there's no text.
+    /// What on a pasteboard should become attachments. Picture bytes win over a file URL, which the sandbox often cannot read.
     static func attachments(from pb: NSPasteboard) -> [AttachmentSource]? {
+        if let image = pastedImage(from: pb), PastedImage.singleLine(pb.string(forType: .string)) { return [image] }
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             let files = urls.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) != true }
             return files.isEmpty ? nil : files.map { .file($0) }
         }
-        if let png = pb.data(forType: .png), PastedImage.textAllowsPicture(pb.string(forType: .string)) { return [.data(png, ext: "png")] }
-        if let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
-           let png = rep.representation(using: .png, properties: [:]),
-           PastedImage.textAllowsPicture(pb.string(forType: .string)) { return [.data(png, ext: "png")] }
         return nil
+    }
+
+    /// PNG, JPEG, TIFF, or any picture AppKit can read from the pasteboard, including a screenshot.
+    private static func pastedImage(from pb: NSPasteboard) -> AttachmentSource? {
+        if let png = pb.data(forType: .png), png.count > 8 { return .data(png, ext: "png") }
+        for (type, ext) in [(NSPasteboard.PasteboardType("public.jpeg"), "jpg"), (NSPasteboard.PasteboardType("public.jpg"), "jpg")] {
+            if let data = pb.data(forType: type), data.count > 8 { return .data(data, ext: ext) }
+        }
+        if let tiff = pb.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
+           let png = rep.representation(using: .png, properties: [:]), png.count > 8 {
+            return .data(png, ext: "png")
+        }
+        guard NSImage.canInit(with: pb), let image = NSImage(pasteboard: pb),
+              let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+              let png = rep.representation(using: .png, properties: [:]), png.count > 8 else { return nil }
+        return .data(png, ext: "png")
     }
 
     override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {

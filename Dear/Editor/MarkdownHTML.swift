@@ -261,13 +261,17 @@ enum MarkdownHTML {
             return "<code>\(escape(code))</code>"
         case .image:
             let alt = unescapeLabel(group(m, ns, 1) ?? "")
-            let src = group(m, ns, 2) ?? ""
-            switch LinkTarget.destination(src) {
+            let raw = group(m, ns, 2) ?? ""
+            let image = ImageLayout.split(raw)
+            if image.src.hasPrefix("data:image/") {
+                return ImageLayout.html(alt: alt, destination: image.src, asset: image.src, box: image.box)
+            }
+            switch LinkTarget.destination(image.src) {
             case .file(let path):
-                return "<img src=\"\(attr(assetURL(path)))\" alt=\"\(attr(alt))\" data-destination=\"\(attr(src))\">"
+                return ImageLayout.html(alt: alt, destination: image.src, asset: assetURL(path), box: image.box)
             case .url(let u):
                 // Not loaded: a link instead, so the editor never fetches images from the web.
-                return "<a href=\"\(attr(u.absoluteString))\" class=\"remote-image\" data-destination=\"\(attr(src))\" data-alt=\"\(attr(alt))\">\(escape(alt.isEmpty ? u.absoluteString : alt))</a>"
+                return "<a href=\"\(attr(u.absoluteString))\" class=\"remote-image\" data-destination=\"\(attr(image.src))\" data-alt=\"\(attr(alt))\">\(escape(alt.isEmpty ? u.absoluteString : alt))</a>"
             case .wiki:
                 return escape(whole)
             }
@@ -344,4 +348,27 @@ enum MarkdownHTML {
     }
 
     static func attr(_ s: String) -> String { escape(s) }
+}
+
+/// A pasted picture's size and position, stored as the image title: `![](src "width x y")`.
+enum ImageLayout {
+    struct Box: Equatable { var width: Int; var x: Int; var y: Int }
+
+    static func split(_ raw: String) -> (src: String, box: Box?) {
+        guard raw.hasSuffix("\""), let mark = raw.range(of: " \"", options: .backwards) else { return (raw, nil) }
+        let src = String(raw[..<mark.lowerBound])
+        let parts = raw[mark.upperBound...].dropLast().split(separator: " ")
+        guard parts.count == 3, let width = Int(parts[0]), let x = Int(parts[1]), let y = Int(parts[2]),
+              (48...4000).contains(width), (0...8000).contains(x), (0...8000).contains(y), !src.isEmpty else { return (raw, nil) }
+        return (src, Box(width: width, x: x, y: y))
+    }
+
+    static func html(alt: String, destination: String, asset: String, box: Box?) -> String {
+        let placed = box == nil ? "" : " placed"
+        let style = box.map { " style=\"width:\($0.width)px;left:\($0.x)px;top:\($0.y)px\"" } ?? ""
+        let width = box.map { String($0.width) } ?? ""
+        let x = box.map { String($0.x) } ?? ""
+        let y = box.map { String($0.y) } ?? ""
+        return "<span class=\"canvas-image\(placed)\" contenteditable=\"false\" data-destination=\"\(MarkdownHTML.attr(destination))\" data-alt=\"\(MarkdownHTML.attr(alt))\" data-width=\"\(width)\" data-x=\"\(x)\" data-y=\"\(y)\"\(style)><img src=\"\(MarkdownHTML.attr(asset))\" alt=\"\(MarkdownHTML.attr(alt))\" draggable=\"false\"><i class=\"canvas-resize\" aria-label=\"Resize image\"></i></span>"
+    }
 }

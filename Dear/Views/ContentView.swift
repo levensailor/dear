@@ -1875,8 +1875,15 @@ struct EditorPane: View {
         let id = noteID
         Task { @MainActor in
             var parts: [String] = []
+            var y = 36
             for s in sources {
-                if let a = await store.addAttachment(to: id, s) { parts.append(NoteStore.markdown(for: a)) }
+                guard let a = await store.addAttachment(to: id, s) else { continue }
+                var line = NoteStore.markdown(for: a)
+                if a.isImage, line.hasSuffix(")") {
+                    line = String(line.dropLast()) + " \"320 36 \(y)\")"
+                    y += 36
+                }
+                parts.append(line)
             }
             controller.insertAttachments(parts)
             if parts.count < sources.count {

@@ -27,7 +27,9 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         config.userContentController.addUserScript(WKUserScript(source: RenderedEditing.script, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: Coordinator.world))
         let wv = DearRenderedWebView(frame: .zero, configuration: config)
-        wv.onAttach = onAttach
+        wv.registerForDraggedTypes([.fileURL, .png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")])
+        wv.onAttach = { [weak c] items in c?.deliver(items) }
+        wv.onPasteImage = { [weak c] in c?.acceptGeneralPasteboard() ?? false }
         wv.navigationDelegate = c
         wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
         c.webView = wv
@@ -41,7 +43,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         let c = context.coordinator
         let previous = c.parent
         c.parent = self
-        (wv as? DearRenderedWebView)?.onAttach = onAttach
+        (wv as? DearRenderedWebView)?.onAttach = { [weak c] items in c?.deliver(items) }
         let filesChanged = files != c.assets.files
         if filesChanged { c.assets.files = files }
         if revision != previous.revision {
@@ -72,6 +74,9 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         private var incoming: [String: IncomingImage] = [:]
         private var pending: [AttachmentSource] = []
         private var flushScheduled = false
+        private var handledPasteChange = 0
+        private var recentDelivery = ""
+        private var recentDeliveryAt = Date.distantPast
         init(_ p: RenderedMarkdownEditor) { parent = p }
 
         private struct IncomingImage {
@@ -134,6 +139,10 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
                 incoming[id] = image
                 return
             }
+            if payload["readPasteboard"] != nil {
+                if !acceptGeneralPasteboard(), let text = payload["fallback"], !text.isEmpty { edit("insertText", text) }
+                return
+            }
             if let id = payload["imageEnd"], let image = incoming.removeValue(forKey: id) {
                 guard image.parts.count == image.total else { return }
                 let joined = (0..<image.total).compactMap { image.parts[$0] }.joined()
@@ -157,7 +166,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
                 let batch = self.pending
                 self.pending = []
                 self.flushScheduled = false
-                if !batch.isEmpty { self.parent.onAttach?(batch) }
+                if !batch.isEmpty { self.deliver(batch) }
             }
         }
 
@@ -182,18 +191,58 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
             decisionHandler(.cancel)
             if action.navigationType == .linkActivated, let url, let t = MarkdownHTML.target(of: url) { parent.onOpenLink(t) }
         }
+
+        /// One paste can arrive from the key command and from the page. Keep one copy.
+        func deliver(_ items: [AttachmentSource]) {
+            let key = items.map { item -> String in
+                switch item {
+                case .file(let url): return "f:" + url.path
+                case .data(let data, let ext): return "d:\(ext):\(data.count):\(data.prefix(24).hashValue)"
+                }
+            }.joined(separator: "|")
+            let now = Date()
+            if key == recentDelivery, now.timeIntervalSince(recentDeliveryAt) < 0.5 { return }
+            recentDelivery = key
+            recentDeliveryAt = now
+            parent.onAttach?(items)
+        }
+
+        /// A picture on the general pasteboard becomes an attachment. Returns whether one was taken.
+        func acceptGeneralPasteboard() -> Bool {
+            let board = NSPasteboard.general
+            guard let items = DearTextView.attachments(from: board) else { return false }
+            if board.changeCount != handledPasteChange {
+                handledPasteChange = board.changeCount
+                deliver(items)
+            }
+            return true
+        }
     }
 }
 
-/// Cmd-V reaches the web view. A picture becomes an attachment before the page can turn it into HTML.
+/// Cmd-V, and a picture dropped on the page. The page asks for the pasteboard when it cannot see the image.
 final class DearRenderedWebView: WKWebView {
     var onAttach: (([AttachmentSource]) -> Void)?
+    var onPasteImage: (() -> Bool)?
+
+    private func pasteImage() -> Bool { onPasteImage?() ?? false }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        DearTextView.attachments(from: sender.draggingPasteboard) == nil ? super.draggingEntered(sender) : .copy
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard let onAttach, let items = DearTextView.attachments(from: sender.draggingPasteboard) else {
+            return super.performDragOperation(sender)
+        }
+        onAttach(items)
+        return true
+    }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if event.type == .keyDown, flags.contains(.command), event.charactersIgnoringModifiers == "v",
-           let onAttach, let items = DearTextView.attachments(from: .general) {
-            onAttach(items)
+        if event.type == .keyDown, event.keyCode == 9, flags.contains(.command),
+           !flags.contains(.shift), !flags.contains(.option), !flags.contains(.control), pasteImage() {
             return true
         }
         return super.performKeyEquivalent(with: event)
@@ -247,7 +296,7 @@ enum RenderedPage {
         return """
         <!DOCTYPE html>
         <html><head><meta charset="utf-8">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(MarkdownHTML.assetScheme):; style-src 'unsafe-inline'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(MarkdownHTML.assetScheme): data:; style-src 'unsafe-inline'">
         <style>\(css(style))</style></head>
         <body><article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
         """
@@ -266,7 +315,13 @@ enum RenderedPage {
         html { background: var(--bg); }
         body { margin: 0; padding: 28px 37px 64px; color: var(--text); font-family: \(fontFamily(style.fontName));
                font-size: \(Int(style.fontSize))px; line-height: calc(1.3em + \(Int(style.lineSpacing))px); -webkit-font-smoothing: antialiased; }
-        article { max-width: 46em; min-height: calc(100vh - 92px); overflow-wrap: break-word; outline: none; caret-color: var(--accent); }
+        article { position: relative; max-width: 46em; min-height: calc(100vh - 92px); overflow-wrap: break-word; outline: none; caret-color: var(--accent); }
+        .canvas-image { display: inline-block; position: relative; max-width: 100%; vertical-align: top; cursor: grab; touch-action: none; }
+        .canvas-image.placed { position: absolute; z-index: 4; max-width: none; margin: 0; }
+        .canvas-image img { display: block; height: auto; pointer-events: none; user-select: none; }
+        .canvas-image:not(.placed) img { max-width: min(100%, 480px); }
+        .canvas-image.placed img { width: 100%; }
+        .canvas-resize { position: absolute; right: -6px; bottom: -6px; width: 14px; height: 14px; border: 2px solid #fff; border-radius: 50%; background: var(--accent); cursor: nwse-resize; box-shadow: 0 0 0 1px rgba(0,0,0,.28); }
         h1, h2, h3, h4, h5, h6 { color: var(--heading); line-height: 0.95; letter-spacing: -0.03em; margin: 1.1em 0 .45em; }
         article > :first-child { margin-top: 0; }
         h1 { font-size: 2em; } h2 { font-size: 1.45em; } h3 { font-size: 1.2em; } h4 { font-size: 1.1em; } h5 { font-size: 1.05em; } h6 { font-size: 1em; }

@@ -808,9 +808,26 @@ test('dropping a picture into a note keeps the image', async ({ page }) => {
     transfer.items.add(file);
     node.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
   });
-  await expect(editor.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  const frame = page.locator('.canvas-image');
+  await expect(frame.locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/);
+  const box = (await frame.boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 150, box.y + 120, { steps: 8 });
+  await page.mouse.up();
+  const handle = page.getByLabel('Resize image');
+  const handleBox = (await handle.boundingBox())!;
+  await page.mouse.move(handleBox.x + 6, handleBox.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(handleBox.x + 80, handleBox.y + 6, { steps: 6 });
+  await page.mouse.up();
   await page.getByRole('button', { name: 'Show Markdown' }).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/!\[[^\]]*\]\(data:image\/png;base64,/);
+  const source = page.getByRole('textbox', { name: 'Markdown source' });
+  await expect(source).toHaveValue(/!\[[^\]]*\]\(data:image\/png;base64,/);
+  const layout = (await source.inputValue()).match(/"(\d+) (\d+) (\d+)"/);
+  expect(layout).toBeTruthy();
+  expect(Number(layout?.[1])).toBeGreaterThan(320);
+  expect(Number(layout?.[2])).toBeGreaterThan(36);
 });
 
 test('house hides the list and shows how long is left', async ({ page }) => {
