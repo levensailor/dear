@@ -189,12 +189,14 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
 final class DearRenderedWebView: WKWebView {
     var onAttach: (([AttachmentSource]) -> Void)?
 
-    override func paste(_ sender: Any?) {
-        if let onAttach, let items = DearTextView.attachments(from: .general) {
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.type == .keyDown, flags.contains(.command), event.charactersIgnoringModifiers == "v",
+           let onAttach, let items = DearTextView.attachments(from: .general) {
             onAttach(items)
-            return
+            return true
         }
-        super.paste(sender)
+        return super.performKeyEquivalent(with: event)
     }
 }
 

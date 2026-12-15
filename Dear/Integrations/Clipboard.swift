@@ -365,6 +365,11 @@ enum ClipboardCloud {
         return Merge(book: book, writeLocal: book != local, writeRemote: fit(book) != fit(published))
     }
 
+    private static func newerFirst(_ lhs: (at: Double, id: String), _ rhs: (at: Double, id: String)) -> Bool {
+        if lhs.at == rhs.at { return lhs.id < rhs.id }
+        return lhs.at > rhs.at
+    }
+
     private static func collect(_ local: Book, _ remote: Book?, now: Double) -> Book {
         let cleared = max(local.cleared, remote?.cleared ?? 0)
         var tombs: [String: Double] = [:]
@@ -399,9 +404,10 @@ enum ClipboardCloud {
             }
             if let image = item.image, seenPictures.insert(image).inserted { pictures.append(item) }
         }
-        let items = (Array(byText.values) + pictures).sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }.prefix(limit)
-        let removed = tombs.map { Tomb(id: $0.key, at: $0.value) }.sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }.prefix(200)
-        return Book(items: Array(items), removed: Array(removed), cleared: cleared)
+        let rankedItems = (Array(byText.values) + pictures).sorted { newerFirst(($0.at, $0.id), ($1.at, $1.id)) }
+        let mappedRemoved = tombs.map { Tomb(id: $0.key, at: $0.value) }
+        let rankedRemoved = mappedRemoved.sorted { newerFirst(($0.at, $0.id), ($1.at, $1.id)) }
+        return Book(items: Array(rankedItems.prefix(limit)), removed: Array(rankedRemoved.prefix(200)), cleared: cleared)
     }
 
     private static func cleanStored(_ item: Item) -> Item? {

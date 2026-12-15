@@ -1,0 +1,20 @@
+---
+description: When a GitHub Actions job fails, read the log and fix it in the same session
+alwaysApply: true
+---
+
+# GitHub Actions failures
+
+After a push to the current branch, check that commit's GitHub Actions with `gh`. Do this without asking the user to paste a log.
+
+```bash
+gh run list --branch "$(git branch --show-current)" --limit 5
+gh run view <id> --log-failed
+```
+
+If a job this change triggered failed, fix the cause, commit, and push. Then watch the new run (`gh run watch <id> --exit-status`) and repeat until those jobs pass.
+
+- Warnings are not failures.
+- Stop when the failure is outside this repo: missing secrets, billing, or a runner that is offline. Say what failed and what is blocking it.
+- Use the Actions log as the Mac compile check. Do not start a local `xcodebuild` to reproduce it.
+- Do not force-push.
