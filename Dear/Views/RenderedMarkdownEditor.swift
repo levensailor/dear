@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 /// Edits the styled document in WebKit and saves the resulting Markdown through the note store.
 struct RenderedMarkdownEditor: NSViewRepresentable {
+    var noteID: UUID
     var text: String
     var revision: Int
     var style: EditorStyle
@@ -46,7 +47,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         (wv as? DearRenderedWebView)?.onAttach = { [weak c] items in c?.deliver(items) }
         let filesChanged = files != c.assets.files
         if filesChanged { c.assets.files = files }
-        if revision != previous.revision {
+        if noteID != previous.noteID || revision != previous.revision {
             c.load()
             return
         }

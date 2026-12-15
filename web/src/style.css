@@ -677,12 +677,14 @@ kbd {
   opacity: 0;
 }
 
-.shell .note-row:hover:not([aria-current=true]) {
+.shell .note-row:hover:not([aria-current=true]):not([aria-selected=true]) {
   background: var(--surface-canvas);
 }
 
-.shell .note-row[aria-current=true],
-.shell .note-row[aria-selected="true"] {
+.shell button.note-row[aria-current=true],
+.shell button.note-row[aria-selected="true"],
+.shell button.note-row[aria-current=true]:hover,
+.shell button.note-row[aria-selected="true"]:hover {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface-canvas));
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
 }

@@ -326,7 +326,7 @@ struct ContentView: View {
             } else if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .dev {
                 DevProjectView(noteID: id).id(id)
             } else {
-                EditorPane(noteID: id).id(id)
+                EditorPane(noteID: id)
             }
         } else {
             EmptyState(
@@ -1121,6 +1121,18 @@ struct NoteListView: View {
         .onDeleteCommand { discard(selection) }
     }
 
+    /// Covers the system gray used when the editor, not the list, is focused. A selected row stays the accent.
+    @ViewBuilder private func rowPlate(_ selected: Bool) -> some View {
+        if selected {
+            ZStack {
+                theme.backgroundColor
+                theme.accentColor.opacity(0.18)
+            }
+        } else {
+            Color.clear
+        }
+    }
+
     private func noteRows(_ items: [Note]) -> some View {
         List(selection: $selection) {
             ForEach(items) { n in
@@ -1128,6 +1140,7 @@ struct NoteListView: View {
                     // A tap selects at once. The drag is only for moving the note onto a folder.
                     .simultaneousGesture(TapGesture().onEnded { selection = [n.id] })
                     .onDrag { NoteDrag.payload(selection.contains(n.id) ? selection : [n.id]) }
+                    .listRowBackground(rowPlate(selection.contains(n.id)))
                     .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }
@@ -1702,6 +1715,17 @@ struct EditorPane: View {
             store.markOpened(id)
             store.editorNoteID = id
         }
+        .onChange(of: noteID) { previous, next in
+            store.snapshot(previous)
+            stats.update(store.currentBody(next), delay: .zero)
+            store.markOpened(next)
+            store.editorNoteID = next
+            controller.setWiki(nil, suggestions: [])
+            welcomeSource = false
+            copied = false
+            showHistory = false
+            attachError = nil
+        }
         #if os(macOS)
         .onChange(of: renderMarkdown) { _, rendered in
             if rendered { controller.setWiki(nil, suggestions: []) }
@@ -1792,7 +1816,7 @@ struct EditorPane: View {
             #if os(macOS)
             if showRendered {
                 let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-                RenderedMarkdownEditor(text: store.currentBody(noteID), revision: store.externalRevision[noteID] ?? 0,
+                RenderedMarkdownEditor(noteID: noteID, text: store.currentBody(noteID), revision: store.externalRevision[noteID] ?? 0,
                                        style: style, controller: controller, files: files, onOpenLink: follow, onAttach: attach, onChange: changed)
             } else {
                 sourceEditor(style: style)
@@ -1815,7 +1839,7 @@ struct EditorPane: View {
     private func sourceEditor(style: EditorStyle) -> some View {
         let id = noteID
         let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-        return MarkdownEditor(text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+        return MarkdownEditor(noteID: id, text: store.currentBody(id), revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
                               onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
                               images: images, onAttach: attach, onChange: changed)
     }

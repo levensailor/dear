@@ -157,18 +157,21 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       return <button className="note-row" type="button" key={note.id} draggable aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onPointerDown={event => {
         if (event.button !== 0) { press.current = null; return; }
         press.current = { id: note.id, x: event.clientX, y: event.clientY, moved: false };
+        if (!event.shiftKey && !event.metaKey && !event.ctrlKey) onOpen(note.id, event);
       }} onPointerMove={event => {
         const start = press.current;
         if (start?.id === note.id && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8) start.moved = true;
-      }} onClick={event => { press.current = null; onOpen(note.id, event); }} onDrag={event => {
+      }} onClick={event => {
+        const start = press.current;
+        press.current = null;
+        if (start && !event.shiftKey && !event.metaKey && !event.ctrlKey) return;
+        onOpen(note.id, event);
+      }} onDrag={event => {
         const start = press.current;
         if (!start || start.id !== note.id || (event.clientX === 0 && event.clientY === 0)) return;
         if (Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8) start.moved = true;
       }} onDragEnd={() => {
-        const start = press.current;
-        if (!start || start.id !== note.id) return;
-        press.current = null;
-        if (!start.moved) onOpen(note.id, { shiftKey: false, metaKey: false, ctrlKey: false });
+        if (press.current?.id === note.id) press.current = null;
       }} onDragStart={event => {
         const ids = picked.includes(note.id) ? [...picked] : [note.id];
         event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
@@ -1817,7 +1820,7 @@ function App() {
               : rendered && !openSkill && isWelcomeNote(current)
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
-                ? <RenderedEditor key={current.id} ref={renderedEditor} body={body} onChange={editDraft} />
+                ? <RenderedEditor ref={renderedEditor} body={body} onChange={editDraft} />
                 : <textarea ref={editor} aria-label="Markdown source" value={body} spellCheck={false} placeholder="Start writing..." onChange={event => editDraft(event.target.value)} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
           </div>
           {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {

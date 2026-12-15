@@ -421,6 +421,7 @@ final class DearTextView: NSTextView {
 }
 
 struct MarkdownEditor: NSViewRepresentable {
+    var noteID: UUID
     /// Text to show when the view is created or when `revision` changes (an outside edit).
     var text: String
     var revision: Int
@@ -476,6 +477,7 @@ struct MarkdownEditor: NSViewRepresentable {
         tv.postsFrameChangedNotifications = true
         NotificationCenter.default.addObserver(c, selector: #selector(Coordinator.frameChanged), name: NSView.frameDidChangeNotification, object: tv)
         c.textView = tv
+        c.noteID = noteID
         c.revision = revision
         c.restyle(force: true)
         controller?.textView = tv
@@ -486,15 +488,18 @@ struct MarkdownEditor: NSViewRepresentable {
         let c = context.coordinator
         c.parent = self
         guard let tv = c.textView else { return }
-        // Only an outside edit replaces the text; typing never round-trips through SwiftUI.
-        if revision != c.revision {
+        let switching = c.noteID != noteID
+        if switching { c.noteID = noteID }
+        // Only an outside edit, or another note, replaces the text. Typing never round-trips through SwiftUI.
+        if switching || revision != c.revision {
             c.revision = revision
-            if tv.string != text {
+            if switching || tv.string != text {
                 let sel = tv.selectedRange()
                 c.loadingText = true
                 tv.string = text
                 c.loadingText = false
-                tv.setSelectedRange(NSRange(location: min(sel.location, (text as NSString).length), length: 0))
+                let caret = switching ? 0 : min(sel.location, (text as NSString).length)
+                tv.setSelectedRange(NSRange(location: caret, length: 0))
                 c.restyle(force: true)
                 return
             }
@@ -510,6 +515,7 @@ struct MarkdownEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate, NSTextStorageDelegate {
         var parent: MarkdownEditor
         weak var textView: DearTextView?
+        var noteID: UUID?
         var revision = 0
         private var lastStyle: EditorStyle?
         private let tracker = RestyleTracker()
@@ -688,6 +694,7 @@ final class DearUITextView: UITextView {
 }
 
 struct MarkdownEditor: UIViewRepresentable {
+    var noteID: UUID
     var text: String
     var revision: Int
     var style: EditorStyle
@@ -725,6 +732,7 @@ struct MarkdownEditor: UIViewRepresentable {
         c.inline.next = tv.textLayoutManager?.delegate
         tv.textLayoutManager?.delegate = c.inline
         context.coordinator.textView = tv
+        context.coordinator.noteID = noteID
         context.coordinator.revision = revision
         context.coordinator.restyle(force: true)
         controller?.textView = tv
@@ -735,14 +743,17 @@ struct MarkdownEditor: UIViewRepresentable {
     func updateUIView(_ tv: UITextView, context: Context) {
         let c = context.coordinator
         c.parent = self
-        if revision != c.revision {
+        let switching = c.noteID != noteID
+        if switching { c.noteID = noteID }
+        if switching || revision != c.revision {
             c.revision = revision
-            if tv.text != text {
+            if switching || tv.text != text {
                 let sel = tv.selectedRange
                 c.loadingText = true
                 tv.text = text
                 c.loadingText = false
-                tv.selectedRange = NSRange(location: min(sel.location, (text as NSString).length), length: 0)
+                let caret = switching ? 0 : min(sel.location, (tv.text as NSString).length)
+                tv.selectedRange = NSRange(location: caret, length: 0)
                 c.restyle(force: true)
                 return
             }
@@ -758,6 +769,7 @@ struct MarkdownEditor: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate, NSTextStorageDelegate, UIGestureRecognizerDelegate {
         var parent: MarkdownEditor
         weak var textView: UITextView?
+        var noteID: UUID?
         var revision = 0
         private var lastStyle: EditorStyle?
         private let tracker = RestyleTracker()

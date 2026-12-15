@@ -400,7 +400,6 @@ enum RenderedEditing {
       doc.addEventListener('pointerup', endDrag);
       doc.addEventListener('pointercancel', endDrag);
       document.execCommand('defaultParagraphSeparator', false, 'p');
-      doc.focus({preventScroll: true});
     })();
     """#
 }
