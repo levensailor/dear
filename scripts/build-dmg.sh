@@ -77,8 +77,18 @@ notarize() {
     log "skipping notarization of $(basename "$1") (identity or credentials not configured)"; return 0
   fi
   log "notarizing $(basename "$1")"
-  xcrun notarytool submit "$1" "${auth[@]}" --wait
-  xcrun stapler staple "$2"
+  local attempt
+  for attempt in 1 2 3; do
+    # notarytool can sit forever on "initiating connection" before Apple accepts the file.
+    if perl -e 'alarm shift; exec @ARGV' 120 -- xcrun notarytool submit "$1" "${auth[@]}" --wait; then
+      xcrun stapler staple "$2"
+      return 0
+    fi
+    log "notarization attempt $attempt of $(basename "$1") did not finish"
+    sleep 10
+  done
+  echo "notarization failed for $(basename "$1")" >&2
+  return 1
 }
 
 if [ "$identity" != "-" ]; then
