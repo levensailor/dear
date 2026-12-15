@@ -1,5 +1,8 @@
 import Foundation
 import Darwin
+#if os(macOS)
+import AppKit
+#endif
 
 /// Listens for the Chrome extension's native-messaging host and installs that host on the Mac.
 final class BookmarksBridge: @unchecked Sendable {
@@ -222,6 +225,18 @@ enum BookmarksInstall {
         BookmarksBridge.shared.start()
         return (extensionDir.path as NSString).abbreviatingWithTildeInPath
     }
+
+    #if os(macOS)
+    /// Installs the host, and asks with the system open panel when the sandbox blocks Application Support.
+    @MainActor
+    static func connect() async throws -> String {
+        do { return try install() }
+        catch is BookmarksAccess.AccessError {
+            guard BookmarksAccess.request() else { throw BookmarksAccess.AccessError() }
+            return try install()
+        }
+    }
+    #endif
 }
 
 /// Permission for the real Application Support folder. The sandbox can block creating it until the user allows that folder.
@@ -238,16 +253,53 @@ enum BookmarksAccess {
 
     @discardableResult
     static func save(_ url: URL) -> Bool {
-        guard let data = RepoSources.makeBookmark(url) else { return false }
+        #if os(macOS)
+        guard let data = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else { return false }
         UserDefaults.standard.set(data, forKey: defaultsKey)
         return true
+        #else
+        return false
+        #endif
     }
+
+    #if os(macOS)
+    /// The system open panel. The in-app alert could not present a folder picker from this sheet, so Allow did nothing.
+    @MainActor
+    static func request() -> Bool {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = false
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = false
+        panel.showsHiddenFiles = true
+        panel.prompt = "Allow"
+        panel.message = "Select Application Support, then click Allow. Dear saves the Chrome connection there."
+        panel.directoryURL = supportURL.deletingLastPathComponent()
+        let delegate = BookmarksPanelDelegate()
+        panel.delegate = delegate
+        // fileImporter cannot present from the integration sheet. This is the system open panel.
+        let response = panel.runModal()
+        guard response == .OK, let url = panel.url, grantsChromeAccess(url) else { return false }
+        let started = url.startAccessingSecurityScopedResource()
+        defer { if started { url.stopAccessingSecurityScopedResource() } }
+        return save(url)
+    }
+    #endif
 
     static func withGrant<T>(_ body: () throws -> T) throws -> T {
         let url = resolved()
         let started = url?.startAccessingSecurityScopedResource() ?? false
         defer { if started, let url { url.stopAccessingSecurityScopedResource() } }
         return try body()
+    }
+
+    /// Application Support, or the Library folder the system panel opens in. Either grant covers the Chrome connection.
+    static func grantsChromeAccess(_ url: URL) -> Bool {
+        let chosen = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let support = supportURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let library = supportURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        return chosen.caseInsensitiveCompare(support) == .orderedSame
+            || chosen.caseInsensitiveCompare(library) == .orderedSame
     }
 
     /// Application Support itself, or a parent folder whose access includes it.
@@ -278,3 +330,27 @@ enum BookmarksAccess {
         #endif
     }
 }
+
+#if os(macOS)
+private final class BookmarksPanelDelegate: NSObject, NSOpenSavePanelDelegate {
+    func panel(_ sender: Any, shouldEnable url: URL) -> Bool {
+        BookmarksAccess.accepts(url)
+    }
+
+    func panel(_ sender: Any, validate url: URL) throws {
+        if BookmarksAccess.grantsChromeAccess(url) { return }
+        throw NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError, userInfo: [
+            NSLocalizedDescriptionKey: "Choose the Application Support folder.",
+        ])
+    }
+
+    func panel(_ sender: Any, didChangeToDirectoryURL url: URL?) {
+        guard let url, let panel = sender as? NSOpenPanel else { return }
+        let chosen = url.resolvingSymlinksInPath().standardizedFileURL.path
+        let support = BookmarksAccess.supportURL.resolvingSymlinksInPath().standardizedFileURL.path
+        if chosen.caseInsensitiveCompare(support) == .orderedSame {
+            panel.directoryURL = url.deletingLastPathComponent()
+        }
+    }
+}
+#endif

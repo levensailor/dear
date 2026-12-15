@@ -128,8 +128,6 @@ private struct IntegrationSetup: View {
     @State private var host = ""
     @State private var folder: URL?
     @State private var pickFolder = false
-    @State private var confirmSupport = false
-    @State private var askSupport = false
     @State private var verified: String?
     @State private var items: [RemoteItem]?
     @State private var checking = false
@@ -159,45 +157,6 @@ private struct IntegrationSetup: View {
         .toolbar {
             ToolbarItem(placement: .navigation) { Button { back() } label: { Label("Back", systemImage: "chevron.left") } }
             ToolbarItem(placement: .confirmationAction) { Button("Add") { add() }.disabled(verified == nil) }
-        }
-        .fileDialogConfirmationLabel(Text(kind == .bookmarks ? "Allow" : "Open"))
-        .alert("Allow Application Support?", isPresented: $confirmSupport) {
-            Button("Allow…") {
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(350))
-                    askSupport = true
-                }
-            }
-            Button("Not Now", role: .cancel) {}
-        } message: {
-            Text("Dear needs permission to save the Chrome connection in Application Support. Choose that folder when asked.")
-        }
-        .fileImporter(isPresented: $askSupport, allowedContentTypes: [.folder]) { result in
-            guard case .success(let url) = result else { return }
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            guard BookmarksAccess.accepts(url) else {
-                error = "Choose the Application Support folder."
-                confirmSupport = true
-                return
-            }
-            guard BookmarksAccess.save(url) else {
-                error = "Dear could not keep that permission. Choose Application Support again."
-                return
-            }
-            checking = true
-            error = nil
-            Task {
-                do {
-                    let path = try BookmarksInstall.install()
-                    verified = "Host installed. In Chrome, turn on Developer mode and load \(path)"
-                } catch {
-                    self.error = error.localizedDescription
-                    verified = nil
-                    if error is BookmarksAccess.AccessError { confirmSupport = true }
-                }
-                checking = false
-            }
         }
         .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
             guard case .success(let url) = result else { return }
@@ -312,13 +271,8 @@ private struct IntegrationSetup: View {
         case .bookmarks:
             #if os(macOS)
             verifyRow("Connect", enabled: true) {
-                do {
-                    let path = try BookmarksInstall.install()
-                    return "Host installed. In Chrome, turn on Developer mode and load \(path)"
-                } catch is BookmarksAccess.AccessError {
-                    confirmSupport = true
-                    throw BookmarksAccess.AccessError()
-                }
+                let path = try await BookmarksInstall.connect()
+                return "Host installed. In Chrome, turn on Developer mode and load \(path)"
             }
             #else
             Label("The Mac app applies bookmark changes when Chrome is open.", systemImage: "checkmark.circle")
