@@ -515,6 +515,7 @@ final class NoteStore {
         let initialLoad = !isLoaded
         if initialLoad {
             isLoaded = true
+            dropBlankRepoCopies()
             history.pruneOrphans(keeping: Set(out.map(\.id)))
             // Match incoming records to the on-disk note IDs before CloudKit starts delivering changes.
             if CloudSync.isEntitled {
@@ -1008,6 +1009,23 @@ final class NoteStore {
                 sync?.noteDeleted(id)
                 return
             }
+            // Another client created the same GitHub or GitLab repository before this record arrived.
+            if let existing = sameRepository(id: id, body: body) {
+                let local = currentBody(existing.id)
+                let incomingBlank = RepoSources.repoCardIsBlank(body)
+                let localBlank = RepoSources.repoCardIsBlank(local)
+                let incomingOlder = modified < existing.modified || (modified == existing.modified && id.uuidString < existing.id.uuidString)
+                let keepIncoming = (!incomingBlank && localBlank) || (incomingBlank && localBlank && incomingOlder)
+                if keepIncoming {
+                    if drafts[existing.id] == nil && pendingWrites[existing.id] == nil {
+                        deleteForever(existing.id, remote: false)
+                    } else {
+                        return
+                    }
+                } else if incomingBlank || localBlank {
+                    return
+                }
+            }
             // The note is already here under another id (this device renamed it while another client still had the old record).
             if let twin = twinNote(id: id, path: path, body: body) {
                 if modified > twin.modified {
@@ -1044,6 +1062,40 @@ final class NoteStore {
             createNamed(in: notes[i].folder, body: Conflict.copyBody(local))
             adoptRemote(id, path: path, folder: dir, base: baseName, body: body, modified: modified, pinned: want)
         }
+    }
+
+    /// An untouched copy of a repository this device already has. A card with writing is kept.
+    private func sameRepository(id: UUID, body: String) -> Note? {
+        let key = RepoSources.repoIdentity(body)
+        guard !key.isEmpty else { return nil }
+        return notes.first { note in
+            guard note.id != id else { return false }
+            let local = currentBody(note.id)
+            guard RepoSources.repoIdentity(local) == key else { return false }
+            return RepoSources.repoCardIsBlank(body) || RepoSources.repoCardIsBlank(local)
+        }
+    }
+
+    /// Removes extra untouched copies of a repository, on this device only. The cloud record stays so another client can keep its own copy until it opens.
+    private func dropBlankRepoCopies() {
+        var groups: [String: [Note]] = [:]
+        for note in notes where !note.isTrashed {
+            let body = currentBody(note.id)
+            let key = RepoSources.repoIdentity(body)
+            if !key.isEmpty { groups[key, default: []].append(note) }
+        }
+        var drop: [UUID] = []
+        for group in groups.values where group.count > 1 {
+            let blanks = group.filter { RepoSources.repoCardIsBlank(currentBody($0.id)) && drafts[$0.id] == nil && pendingWrites[$0.id] == nil }
+            guard !blanks.isEmpty else { continue }
+            let written = group.contains { !RepoSources.repoCardIsBlank(currentBody($0.id)) }
+            let keeper = written ? nil : blanks.min { a, b in
+                if a.modified != b.modified { return a.modified < b.modified }
+                return a.id.uuidString < b.id.uuidString
+            }?.id
+            for note in blanks where note.id != keeper { drop.append(note.id) }
+        }
+        for id in drop { deleteForever(id, remote: false) }
     }
 
     /// A cloud record for a note already stored here under a different id.

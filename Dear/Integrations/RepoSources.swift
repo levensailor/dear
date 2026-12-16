@@ -399,6 +399,27 @@ enum RepoSources {
         return String(rest[..<end])
     }
 
+    /// Host and `owner/name` from the stamp. Empty when the note is not a repository card.
+    static func repoIdentity(_ body: String) -> String {
+        let name = repoPath(body).lowercased()
+        guard name.contains("/") else { return "" }
+        let host = body.contains("\"host\":\"gitlab\"") ? "gitlab" : "github"
+        return "\(host)\u{0}\(name)"
+    }
+
+    /// The card still has only the title, link, quote, headings, and stamp.
+    static func repoCardIsBlank(_ body: String) -> Bool {
+        var text = body
+        if let range = text.range(of: #"<!-- dear-repo \{.*?\} -->"#, options: .regularExpression) {
+            text.removeSubrange(range)
+        }
+        return text.split(whereSeparator: \.isNewline).allSatisfy { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(">")
+                || trimmed.hasPrefix("<http://") || trimmed.hasPrefix("<https://")
+        }
+    }
+
     static func stamped(_ body: String, _ item: RemoteItem, gitlab: Bool = false) -> String {
         var fields = "\"fullName\":\(jsonString(item.fullName)),\"language\":\(jsonString(item.language ?? "")),\"stars\":\(item.stars),\"forks\":\(item.forks),\"visibility\":\(jsonString(item.visibility)),\"homepage\":\(jsonString(item.homepage))"
         if gitlab {
@@ -811,8 +832,11 @@ enum RepoSources {
             }
         }
         var unlinkedByTitle: [String: [UUID]] = [:]
+        var unlinkedByRepo: [String: [UUID]] = [:]
         for n in notes.notes where n.folder == c.folder && !linkedNotes.contains(n.id) {
             unlinkedByTitle[n.title, default: []].append(n.id)
+            let identity = repoIdentity(notes.currentBody(n.id))
+            if !identity.isEmpty { unlinkedByRepo[identity, default: []].append(n.id) }
         }
         for item in shown {
             if let id = linked[item.id] {
@@ -825,13 +849,26 @@ enum RepoSources {
                 continue
             }
             let id: UUID?
-            if var same = unlinkedByTitle[item.name], !same.isEmpty {
+            let repoKey = "\(c.kind == .gitlab ? "gitlab" : "github")\u{0}\(item.fullName.lowercased())"
+            if c.kind == .github || c.kind == .gitlab, var same = unlinkedByRepo[repoKey], !same.isEmpty {
+                id = same.removeFirst()
+                unlinkedByRepo[repoKey] = same
+            } else if var same = unlinkedByTitle[item.name], !same.isEmpty {
                 id = same.removeFirst()
                 unlinkedByTitle[item.name] = same
             } else {
                 id = notes.createNamed(in: c.folder, body: template(item, kind: c.kind))
             }
             if let id {
+                if var titled = unlinkedByTitle[item.name] {
+                    titled.removeAll { $0 == id }
+                    unlinkedByTitle[item.name] = titled
+                }
+                for key in Array(unlinkedByRepo.keys) {
+                    guard var same = unlinkedByRepo[key] else { continue }
+                    same.removeAll { $0 == id }
+                    unlinkedByRepo[key] = same
+                }
                 integrations.setLink(id, link(c, item))
                 stampNote(id, item, config: c, notes: notes)
             }

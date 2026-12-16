@@ -1,4 +1,4 @@
-import { catalogNote, noteFromFields, splitTitleHeading, type Note } from './library.ts';
+import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
@@ -150,17 +150,68 @@ function noteTitle(body: string) {
   return titled.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') ?? '';
 }
 
-/** A cloud record that is a note this device already has: same file, or the same text under a renamed title. */
+/** GitHub and GitLab stamp this into the note. A link in ordinary writing is not a repository. */
+function stampedRepoName(note: Note): string {
+  if (note.partial || !note.body.includes('<!-- dear-repo')) return '';
+  const stamp = repoFromNote(note.title, note.body);
+  const fullName = stamp.fullName.trim().toLowerCase();
+  if (!fullName.includes('/')) return '';
+  return `${stamp.host ?? 'github'}\0${fullName}`;
+}
+
+/** A repository card still has only the title, link, quote, headings, and stamp. */
+export function repoCardIsBlank(body: string): boolean {
+  const stripped = body
+    .replace(/<!-- dear-repo \{[\s\S]*?\} -->/g, '')
+    .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
+    .replace(/^#{1,6}[ \t]+.*$/gm, '')
+    .replace(/^>[ \t]+.*$/gm, '')
+    .replace(/<https?:\/\/[^>\s]+>/g, '');
+  return stripped.trim() === '';
+}
+
+/** The card that has writing wins. Two untouched cards keep the earlier one. */
+function preferRepo(current: Note, incoming: Note): Note {
+  const currentBlank = repoCardIsBlank(current.body);
+  const incomingBlank = repoCardIsBlank(incoming.body);
+  if (currentBlank !== incomingBlank) return currentBlank ? incoming : current;
+  if (incoming.modified !== current.modified) return incoming.modified < current.modified ? incoming : current;
+  return incoming.id.localeCompare(current.id) < 0 ? incoming : current;
+}
+
+/** A cloud record that is a note this device already has: same file, the same text under a renamed title, or the same untouched repository. */
 export function duplicateOf(notes: Iterable<Note>, incoming: Note): Note | undefined {
+  const incomingRepo = stampedRepoName(incoming);
   for (const note of notes) {
     if (sameIdentity(note.id, incoming.id)) continue;
     if (note.path.localeCompare(incoming.path, undefined, { sensitivity: 'accent' }) === 0) return note;
+    if (incomingRepo && stampedRepoName(note) === incomingRepo && (repoCardIsBlank(note.body) || repoCardIsBlank(incoming.body))) return note;
     if (note.partial || incoming.partial || note.folder !== incoming.folder) continue;
     const localRest = splitTitleHeading(note.body).rest.trim();
     const incomingRest = splitTitleHeading(incoming.body).rest.trim();
     if (localRest && localRest === incomingRest && noteTitle(note.body) !== noteTitle(incoming.body)) return note;
   }
   return;
+}
+
+/** Drop untouched extra copies of a repository once their text has arrived. */
+function collapseRepoCopies(notes: Map<string, Note>) {
+  const groups = new Map<string, Note[]>();
+  for (const note of notes.values()) {
+    const key = stampedRepoName(note);
+    if (!key) continue;
+    const group = groups.get(key) ?? [];
+    group.push(note);
+    groups.set(key, group);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const blanks = group.filter(note => repoCardIsBlank(note.body));
+    if (!blanks.length) continue;
+    const written = group.some(note => !repoCardIsBlank(note.body));
+    const keeper = written ? undefined : blanks.reduce((best, note) => preferRepo(best, note));
+    for (const note of blanks) if (written || note.id !== keeper?.id) notes.delete(note.id);
+  }
 }
 
 /** Insert a cloud note only when this device does not already have it. A rename keeps the newer of the two. */
@@ -174,6 +225,15 @@ export function absorbNote(notes: Map<string, Note>, incoming: Note, merge: (cur
   }
   const twin = duplicateOf(notes.values(), incoming);
   if (!twin) { notes.set(incoming.id, incoming); return; }
+  const sameFile = twin.path.localeCompare(incoming.path, undefined, { sensitivity: 'accent' }) === 0;
+  if (!sameFile && stampedRepoName(twin) && stampedRepoName(twin) === stampedRepoName(incoming)) {
+    const keep = preferRepo(twin, incoming);
+    if (keep.id !== twin.id) {
+      notes.delete(twin.id);
+      notes.set(keep.id, keep);
+    }
+    return;
+  }
   if (!incoming.partial && incoming.modified >= twin.modified) {
     notes.delete(twin.id);
     notes.set(incoming.id, incoming);
@@ -209,6 +269,7 @@ export function overlayNotes(zone: Snapshot, loaded: Iterable<Note>, saved: Iter
     if (zoneReplacesSave(current, note)) continue;
     absorbNote(notes, note);
   }
+  collapseRepoCopies(notes);
   return notes;
 }
 
@@ -309,6 +370,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
   const publish = async (complete: boolean, pageToken = token) => {
+    collapseRepoCopies(notes);
     await options?.onPage?.({ notes: new Map(notes), token: pageToken, complete });
   };
   for (;;) {

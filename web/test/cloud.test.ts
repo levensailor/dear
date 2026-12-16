@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { absorbNote, clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, duplicateOf, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, zoneReplacesSave, type Database } from '../src/cloud.ts';
-import { isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
+import { catalogNote, isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
 import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
 const record = (id: string, path = 'Folder/Older.md') => ({ recordName: id, recordType: 'Note', fields: {
@@ -139,6 +139,42 @@ test('recent notes and pinned notes are queried without blocking the zone scan',
   const shown = overlayNotes(zone, notes);
   assert.equal(shown.size, 2);
   assert.equal(overlayNotes({ ...zone, complete: true }, notes).size, 1);
+});
+
+function repoCard(fullName: string, stars: number, ideas = '', host = '') {
+  const gitlab = host === 'gitlab' ? ',"host":"gitlab"' : '';
+  return `# api\n\n<https://github.com/${fullName}>\n\n## Ideas\n\n${ideas}\n## In progress\n\n\n## Next\n\n<!-- dear-repo {"fullName":"${fullName}","stars":${stars}${gitlab}} -->\n`;
+}
+
+test('a GitHub or GitLab repository already on this device is not fetched again', () => {
+  const older = noteFromFields('A', 'GitHub/api.md', repoCard('acme/api', 1), 1_000, false);
+  const newer = noteFromFields('B', 'GitHub/api 2.md', repoCard('acme/api', 4), 5_000, false);
+  const notes = new Map([[older.id, older]]);
+  assert.equal(duplicateOf(notes.values(), newer)?.id, 'A');
+  absorbNote(notes, newer);
+  assert.deepEqual([...notes.keys()], ['A']);
+  const swapped = new Map([[newer.id, newer]]);
+  absorbNote(swapped, older);
+  assert.deepEqual([...swapped.keys()], ['A']);
+  const written = noteFromFields('B', 'GitHub/api 2.md', repoCard('acme/api', 4, 'ship it'), 5_000, false);
+  const kept = new Map([[older.id, older]]);
+  absorbNote(kept, written);
+  assert.deepEqual([...kept.keys()], ['B']);
+  const shown = overlayNotes({ notes: new Map([['B', newer], ['A', older]]), complete: true }, []);
+  assert.deepEqual([...shown.keys()], ['A']);
+  const shells = overlayNotes({
+    notes: new Map([['A', catalogNote('A', 'GitHub/api.md', 1_000, false)], ['B', catalogNote('B', 'GitHub/api 2.md', 5_000, false)]]),
+    complete: true,
+  }, [older, newer]);
+  assert.deepEqual([...shells.keys()], ['A']);
+  const gitlab = noteFromFields('G', 'GitLab/api.md', repoCard('acme/api', 1, '', 'gitlab'), 1_000, false);
+  assert.equal(duplicateOf([older], gitlab), undefined);
+  const one = noteFromFields('C', 'Inbox/Hello.md', '# Hello\n\nOne\n', 1, false);
+  const two = noteFromFields('D', 'Inbox/Hello 2.md', '# Hello\n\nTwo\n', 2, false);
+  assert.equal(duplicateOf([one], two), undefined);
+  const filled = noteFromFields('E', 'GitHub/api.md', repoCard('acme/api', 1, 'one'), 1_000, false);
+  const also = noteFromFields('F', 'GitHub/api 2.md', repoCard('acme/api', 1, 'two'), 2_000, false);
+  assert.equal(duplicateOf([filled], also), undefined);
 });
 
 test('a renamed note already on this device is not fetched again as a second note', () => {
