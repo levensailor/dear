@@ -132,6 +132,7 @@ private struct IntegrationSetup: View {
     @State private var items: [RemoteItem]?
     @State private var checking = false
     @State private var error: String?
+    @State private var boardName = ""
     @FocusState private var tokenFocused: Bool
 
     init(kind: IntegrationKind, back: @escaping () -> Void, done: @escaping () -> Void) {
@@ -156,7 +157,7 @@ private struct IntegrationSetup: View {
         .navigationTitle(kind.title)
         .toolbar {
             ToolbarItem(placement: .navigation) { Button { back() } label: { Label("Back", systemImage: "chevron.left") } }
-            ToolbarItem(placement: .confirmationAction) { Button("Add") { add() }.disabled(verified == nil) }
+            ToolbarItem(placement: .confirmationAction) { Button("Add") { add() }.disabled(verified == nil || (kind == .kanban && boardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)) }
         }
         .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
             guard case .success(let url) = result else { return }
@@ -215,6 +216,12 @@ private struct IntegrationSetup: View {
                 Label("Dear adds household chores when the folder is empty. Each tile shows the time left. Done records that you did it today.", systemImage: "house")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .kanban:
+            Section {
+                EntryField(label: "Board name", prompt: "Work", text: $boardName)
+                Label("This name replaces Kanban under Integrations. You can add another board later.", systemImage: "rectangle.split.3x1")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .bookmarks:
             Section {
                 Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
@@ -267,6 +274,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .house:
             Label("No sign-in is required. The schedule is the one you keep.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .kanban:
+            Label("No sign-in is required. The board syncs with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .bookmarks:
             #if os(macOS)
@@ -360,6 +370,11 @@ private struct IntegrationSetup: View {
             c.path = folder?.path ?? ""
         case .accounts, .bookmarks, .house:
             break
+        case .kanban:
+            let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let base = NoteStore.folderName(typed) ?? "Board"
+            c.folder = integrations.uniqueBoardFolder(base)
+            c.name = c.folder
         }
         integrations.add(c, token: kind.usesToken ? token : nil, items: items)
         done()

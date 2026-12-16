@@ -220,12 +220,28 @@ struct ContentView: View {
 
     private var houseOpen: Bool { houseFolder != nil }
 
+    /// The Kanban board open in the sidebar. The folder name is the board name.
+    private var kanbanFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .kanban { return config.folder }
+        case .folder(let folder):
+            let top = folder.split(separator: "/").first.map(String.init) ?? folder
+            if Kanban.containsBoard(top, store: store) { return top }
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var kanbanOpen: Bool { kanbanFolder != nil }
+
     private var clipboardOpen: Bool {
         if case .clipboard = sidebar { return true }
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || clipboardOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || kanbanOpen || clipboardOpen }
 
     /// On a phone the tiles replace the list. On a wider screen they fill the pane beside the sidebar.
     private var accountsUseDetail: Bool {
@@ -287,6 +303,8 @@ struct ContentView: View {
                 AccountBoard(folder: folder)
             } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
                 HouseBoard(folder: folder)
+            } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
+                KanbanBoard(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if !boardOpen {
@@ -327,6 +345,8 @@ struct ContentView: View {
             AccountBoard(folder: folder)
         } else if let folder = houseFolder, accountsUseDetail {
             HouseBoard(folder: folder)
+        } else if let folder = kanbanFolder, accountsUseDetail {
+            KanbanBoard(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
@@ -475,12 +495,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) || House.isHouseTree(f) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) { return }
             folder = f
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .kanban { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -708,6 +728,7 @@ struct SidebarView: View {
             let owned = integrations.ownedFolders
             let skillFolders = store.folders.filter { SkillsSync.isSkillRoot($0) && !owned.contains($0) }
             let accountFolders = store.folders.filter { Accounts.isAccountRoot($0) && !owned.contains($0) }
+            let kanbanFolders = store.folders.filter { Kanban.containsBoard($0, store: store) && !owned.contains($0) }
             Section {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
@@ -727,7 +748,11 @@ struct SidebarView: View {
                     folderRow(f, iconID: settings.icon(for: f), item: .folder(f))
                         .contextMenu { chooseIcon(for: f, defaultIcon: "briefcase") }
                 }
-                if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty {
+                ForEach(kanbanFolders, id: \.self) { f in
+                    folderRow(f, iconID: settings.icon(for: f), item: .folder(f))
+                        .contextMenu { chooseIcon(for: f, defaultIcon: "file-text") }
+                }
+                if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty {
                     Button { showAddIntegration = true } label: { Label("Add Integration…", systemImage: "plus") }
                         .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
                 }
@@ -861,7 +886,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Kanban.containsBoard(folder, store: store)
     }
 
     private func makeFolder() {

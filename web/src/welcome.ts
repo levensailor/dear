@@ -49,7 +49,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'lyrics' | 'skills' | 'accounts' | 'bookmarks' | 'house'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'lyrics' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -61,6 +61,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
   { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
   { id: 'house', label: 'House', icon: 'home' },
+  { id: 'kanban', label: 'Kanban', icon: 'file-text' },
 ];
 
 export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, string> = {
@@ -72,4 +73,5 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',
   house: 'A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today.',
+  kanban: 'A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane.',
 };

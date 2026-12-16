@@ -1046,6 +1046,28 @@ final class NoteStore {
             return
         }
         let local = currentBody(id)
+        if let merged = Kanban.mergeBodies(local, body) {
+            if drafts[id] != nil {
+                drafts[id] = merged
+            } else if notes[i].body != merged {
+                var n = notes[i]
+                if n.body != merged {
+                    history.record(id, body: n.body, force: true)
+                    n.body = merged
+                    externalRevision[id, default: 0] += 1
+                }
+                n.modified = max(n.modified, modified)
+                notes[i] = n
+                writeNow(n, root: root, notify: false)
+                scheduleDerived()
+            }
+            if drafts[id] == nil {
+                if merged != body { sync?.noteChanged(notes[i], pinned: want) }
+                else { sync?.markSynced(notes[i], pinned: want) }
+            }
+            setPinned(notes[i].path, want)
+            return
+        }
         let editing = isEditing(id)
         let decision = Conflict.decide(local: local, localModified: notes[i].modified, editing: editing,
                                        remote: body, remoteModified: modified, base: base)

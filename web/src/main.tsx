@@ -22,6 +22,8 @@ import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushSca
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
+import { boardBody, boardNoteID, freshBoard, isKanbanFolder, kanbanRoots } from './kanban.ts';
+import { KanbanBoardView } from './KanbanBoard.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -476,6 +478,8 @@ function App() {
   const [accountForm, setAccountForm] = useState<(AccountFields & { id?: string }) | null>(null);
   const [houseForm, setHouseForm] = useState<(HouseFields & { id?: string }) | null>(null);
   const [houseError, setHouseError] = useState('');
+  const [kanbanName, setKanbanName] = useState('');
+  const [kanbanError, setKanbanError] = useState('');
   const [clips, setClips] = useState<Clip[]>(() => loadClips());
   const [clipCopied, setClipCopied] = useState('');
   const [clipPermission, setClipPermission] = useState<'granted' | 'prompt' | 'denied' | 'unknown'>('unknown');
@@ -772,6 +776,7 @@ function App() {
               zoneSnap = emptySnapshot(); bodies.clear(); missing.clear(); cacheStamp = ''; publish();
               if (libraryUser) void libraryCache.forget(containerID, libraryUser);
             },
+            onBoardMerge: async note => { if (persist.current) await persist.current(note, note.body); },
             onPage: async page => {
               accept(page);
               if (!painted) {
@@ -1021,7 +1026,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders)];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders), ...kanbanRoots(library)];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library]);
@@ -1328,6 +1333,7 @@ function App() {
     if (id === 'skills') return match(/^Skills(?: \d+)?$/);
     if (id === 'bookmarks') return match(/^Bookmarks(?: \d+)?$/);
     if (id === 'house') return match(/^House(?: \d+)?$/);
+    if (id === 'kanban') return undefined;
     return match(/^Accounts(?: \d+)?$/);
   };
   const createAccounts = async () => {
@@ -1359,11 +1365,31 @@ function App() {
       setStatus('Could not create the chores in iCloud. Try again.');
     }
   };
+  const createKanban = async () => {
+    if (!persist.current) return;
+    const name = folderName(kanbanName);
+    if (!name) { setKanbanError('Enter a board name.'); return; }
+    if (library.some(note => !isTrashed(note) && (note.folder === name || note.folder.startsWith(`${name}/`)))) { setKanbanError('A folder with this name already exists.'); return; }
+    const text = boardBody(name, freshBoard());
+    const note = noteFromFields(await boardNoteID(name), `${name}/Board.md`, text, Date.now(), false);
+    setStatus('Creating board...');
+    try {
+      await persist.current(note, text);
+      changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [name]: 'file-text' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), name])] });
+      setAddIntegration(null);
+      setKanbanName('');
+      setKanbanError('');
+      show(`folder:${name}`);
+    } catch (error) {
+      if (errorCode(error) === 'CONFLICT' || errorCode(error) === 'SERVER_RECORD_CHANGED') { setAddIntegration(null); show(`folder:${name}`); return; }
+      setStatus('Could not create the board in iCloud. Try again.');
+    }
+  };
   const creating = useRef(false);
   const createNote = async (requested?: string) => {
     if (demo || !persist.current || creating.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders) || isKanbanFolder(folder, library)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -1399,7 +1425,7 @@ function App() {
   const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
   const renameCurrent = async () => {
     const note = notesRef.current.find(item => item.id === selectedRef.current);
-    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders)) return;
+    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders) || isKanbanFolder(note.folder, library)) return;
     const name = titleDraft.trim();
     if (!name || name === note.title) return;
     const text = withTitle(draftsRef.current[note.id] ?? note.body, name);
@@ -1589,6 +1615,8 @@ function App() {
     return syncLabel(result);
   };
   const house = isHouseFolder(activeFolder, integrationFolders);
+  const kanban = isKanbanFolder(activeFolder, library);
+  const kanbanNote = kanban ? library.find(note => !note.partial && !isTrashed(note) && isKanbanFolder(note.folder, [note]) && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`))) : undefined;
   const clipboard = filter === 'clipboard';
   useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
   useEffect(() => {
@@ -1740,7 +1768,7 @@ function App() {
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
-  const listOpen = active && !accounts && !house && !clipboard;
+  const listOpen = active && !accounts && !house && !clipboard && !kanban;
   const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -1837,7 +1865,7 @@ function App() {
       if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('sidebar', -16); }
       if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('sidebar', 16); }
     }} />
-    <div className="list" hidden={!active || accounts || house || clipboard} inert={showGate}>
+    <div className="list" hidden={!active || accounts || house || clipboard || kanban} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -1932,7 +1960,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote ? <KanbanBoardView note={kanbanNote} onChange={body => { if (persist.current) void persist.current(kanbanNote, body); }} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
@@ -2056,10 +2084,15 @@ function App() {
         </> : addIntegration !== 'note' ? <>
           <h2 id="add-integration-title">{homeBubbles.find(item => item.id === addIntegration)?.label}</h2>
           <p>{integrationSummaries[addIntegration]}</p>
+          {addIntegration === 'kanban' && <>
+            <label>Board name<input aria-label="Board name" value={kanbanName} placeholder="Work" onChange={event => { setKanbanName(event.target.value); setKanbanError(''); }} /></label>
+            {kanbanError && <p className="skill-name-error" role="alert">{kanbanError}</p>}
+          </>}
           <div className="skill-name-actions">
             {integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => { const folder = integrationFolder(addIntegration); setAddIntegration(null); if (folder) show(`folder:${folder}`); }}>Open</button>}
             {addIntegration === 'accounts' && !integrationFolder('accounts') && <button type="button" className="btn-primary-soft" onClick={() => void createAccounts()} disabled={!persist.current}>Create Accounts</button>}
             {addIntegration === 'house' && !integrationFolder('house') && <button type="button" className="btn-primary-soft" onClick={() => void createHouse()} disabled={!persist.current}>Create House</button>}
+            {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration(null)}>Close</button>
           </div>

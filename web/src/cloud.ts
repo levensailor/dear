@@ -1,3 +1,4 @@
+import { mergeBodies } from './kanban.ts';
 import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
@@ -122,7 +123,7 @@ export function signInAttemptFinished(error: unknown): boolean {
 
 export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean };
 export const emptySnapshot = (): Snapshot => ({ notes: new Map() });
-export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; desiredKeys?: string[]; allowPartial?: boolean };
+export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; onBoardMerge?: (note: Note) => void | Promise<void>; desiredKeys?: string[]; allowPartial?: boolean };
 
 const shellKeys = ['path', 'modified', 'pinned'];
 
@@ -234,7 +235,9 @@ function collapseRepoCopies(notes: Map<string, Note>): string[] {
 export function absorbNote(notes: Map<string, Note>, incoming: Note, merge: (current: Note, incoming: Note) => Note = (_current, next) => next) {
   const key = [...notes.keys()].find(id => sameIdentity(id, incoming.id));
   if (key) {
-    const merged = merge(notes.get(key)!, incoming);
+    const current = notes.get(key)!;
+    const board = !current.partial && !incoming.partial ? mergeBodies(current.body, incoming.body) : undefined;
+    const merged = board ? { ...(incoming.modified >= current.modified ? incoming : current), body: board, modified: Math.max(current.modified, incoming.modified) } : merge(current, incoming);
     if (key !== incoming.id) notes.delete(key);
     notes.set(incoming.id, merged);
     return;
@@ -406,11 +409,16 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       if (record.deleted) { notes.delete(record.recordName); continue; }
       if (record.recordType !== 'Note') continue;
       const incoming = fieldsToNote(record, allowPartial);
+      const before = notes.get(incoming.id)?.body;
       absorbNote(notes, incoming, (existing, incoming) => (
         !existing.partial && incoming.partial && (!incoming.changeTag || !existing.changeTag || incoming.changeTag === existing.changeTag)
           ? { ...existing, path: incoming.path, folder: incoming.folder, modified: incoming.modified, pinned: incoming.pinned, ...(incoming.changeTag ? { changeTag: incoming.changeTag } : {}) }
           : incoming
       ));
+      const stored = notes.get(incoming.id);
+      if (!incoming.partial && stored && before !== stored.body && stored.body.includes('<!-- dear-kanban') && stored.body !== incoming.body) {
+        await options?.onBoardMerge?.(stored);
+      }
       applied++;
       if (!token && applied % 40 === 0) {
         await publish(false);

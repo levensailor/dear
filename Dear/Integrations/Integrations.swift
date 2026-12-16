@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch, skills, accounts, bookmarks, house
+    case github, gitlab, dev, crutch, skills, accounts, bookmarks, house, kanban
 
     var id: String { rawValue }
     var title: String {
@@ -20,6 +20,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
         case .house: "House"
+        case .kanban: "Kanban"
         }
     }
     /// Canonical Lucide icon ID (shared with `shared/folder-icons.json` and Dear Web).
@@ -33,6 +34,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "briefcase"
         case .bookmarks: "bookmark"
         case .house: "home"
+        case .kanban: "file-text"
         }
     }
     var summary: String {
@@ -45,6 +47,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
         case .house: "A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months."
+        case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
         }
     }
     var defaultFolder: String {
@@ -57,6 +60,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
         case .house: "House"
+        case .kanban: "Board"
         }
     }
     var launchHelp: String {
@@ -69,6 +73,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Open sign-in page"
         case .bookmarks: "Open bookmark"
         case .house: "Mark the chore done"
+        case .kanban: "Open board"
         }
     }
     var isAvailable: Bool {
@@ -323,13 +328,13 @@ final class IntegrationStore {
     /// Crutch every minute (it's two-way), Dev every 5 minutes, repositories every 30, bookmarks every minute.
     private func tick() {
         for c in configs {
-            if c.kind == .accounts || c.kind == .house { continue }
+            if c.kind == .accounts || c.kind == .house || c.kind == .kanban { continue }
             let every: TimeInterval = switch c.kind {
             case .crutch: 55
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
-            case .accounts, .house: 24 * 60 * 60
+            case .accounts, .house, .kanban: 24 * 60 * 60
             case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -385,6 +390,14 @@ final class IntegrationStore {
         return name
     }
 
+    /// A board name that does not already belong to a folder or another integration.
+    func uniqueBoardFolder(_ base: String) -> String {
+        let taken = ownedFolders.union(notes?.folders ?? [])
+        var name = base, n = 2
+        while taken.contains(name) { name = "\(base) \(n)"; n += 1 }
+        return name
+    }
+
     // MARK: Changes
 
     func add(_ config: IntegrationConfig, token: String?, items fetched: [RemoteItem]? = nil) {
@@ -403,6 +416,7 @@ final class IntegrationStore {
         save()
         if config.kind == .accounts { seedAccounts(config) }
         else if config.kind == .house { seedHouse(config) }
+        else if config.kind == .kanban { seedKanban(config) }
         else { sync(config.id) }
         if config.kind.usesToken { Task { await HostTokenSync.refresh(self) } }
         #if os(macOS)
@@ -419,6 +433,15 @@ final class IntegrationStore {
         for title in Accounts.starterTitles {
             notes.createNamed(in: folder, body: Accounts.body(title: title), name: title)
         }
+    }
+
+    /// A new board is one note: a single To do lane, shared by every signed-in device.
+    private func seedKanban(_ config: IntegrationConfig) {
+        guard let notes else { return }
+        let folder = config.folder
+        let occupied = notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+        if occupied { return }
+        notes.createNamed(in: folder, body: Kanban.body(name: config.name, board: Kanban.fresh()), name: config.name, id: Kanban.noteID(folder: folder))
     }
 
     /// The first time House is added to an empty folder, start the catch-up chores from today.
@@ -549,7 +572,7 @@ final class IntegrationStore {
                     try await CrutchSync.run(config: c, notes: notes, integrations: self)
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
-                case .accounts, .house:
+                case .accounts, .house, .kanban:
                     break
                 case .bookmarks:
                     #if os(macOS)

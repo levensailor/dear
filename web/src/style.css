@@ -2964,3 +2964,123 @@ textarea::placeholder { color: var(--subtle); }
 .custom-colors input:not([type="color"]):not([type="checkbox"]) {
   border-radius: 0;
 }
+
+.main-scroll:has(.kanban-board),
+.main-scroll:has(.kanban-wait) {
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.kanban-board {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  gap: 12px;
+  align-items: stretch;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 16px;
+}
+
+.kanban-lane {
+  flex: 0 0 220px;
+  min-height: 0;
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--dear-text) 4%, var(--dear-background));
+  border: 1px solid var(--line);
+}
+
+.kanban-lane-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+
+.kanban-lane-name button,
+.kanban-lane-name input,
+.kanban-card input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--dear-text);
+  font: inherit;
+  font-weight: 650;
+  text-align: left;
+}
+
+.kanban-cards {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kanban-card {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 26px 8px 8px;
+  border-radius: 8px;
+  background: var(--dear-background);
+  border: 1px solid var(--line);
+  cursor: grab;
+}
+
+.kanban-card textarea {
+  width: 100%;
+  resize: vertical;
+  border: 0;
+  background: transparent;
+  color: var(--dear-text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.shell button.kanban-x {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #c0392b;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.shell .kanban-lane-name button.kanban-x { position: static; flex: none; }
+
+.shell button.kanban-add,
+.shell button.kanban-lane-add {
+  flex: none;
+  min-height: 36px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dear-secondary);
+  font-size: 22px;
+}
+
+.shell button.kanban-lane-add {
+  flex: 0 0 220px;
+  min-height: 160px;
+  align-self: stretch;
+  border-radius: 12px;
+}
+
+.kanban-wait { padding: 24px; color: var(--dear-secondary); }
