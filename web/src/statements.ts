@@ -223,6 +223,33 @@ async function authed(base: string, token: string, path: string, init: RequestIn
   });
 }
 
+export type MailSearch = { searched: boolean; matched: number; skipped: number };
+
+export function syncLabel(result: MailSearch | undefined): string {
+  if (!result) return 'Add the bridge address and read token first.';
+  if (!result.searched) return 'Connect Gmail in Settings.';
+  if (!result.matched) return 'No new statement.';
+  return result.matched === 1 ? 'Saved 1 statement.' : `Saved ${result.matched} statements.`;
+}
+
+/** Registers the open tiles and runs a Gmail search now, even when the daily switch is off. */
+export async function searchGmail(notes: Note[], settings: BridgeSettings = bridgeSettings()): Promise<MailSearch | undefined> {
+  const base = normalizeBridge(settings.url);
+  if (!base || settings.token.length < 32 || !notes.length) return;
+  const accounts = notes.filter(note => !note.partial).map(note => ({
+    id: note.id.toUpperCase(),
+    title: note.title,
+    provider: providerOf(note.body),
+    account_last4: accountLast4(accountOf(note.body)),
+  }));
+  const registered = await authed(base, settings.token, '/v1/accounts', { method: 'POST', body: JSON.stringify({ accounts }) });
+  if (!registered.ok) return;
+  const scan = await authed(base, settings.token, '/v1/gmail/scan?now=1');
+  if (!scan.ok) return;
+  const payload = await scan.json() as Partial<MailSearch>;
+  return { searched: Boolean(payload.searched), matched: Number(payload.matched) || 0, skipped: Number(payload.skipped) || 0 };
+}
+
 export async function pushScan(settings: BridgeSettings = bridgeSettings()): Promise<void> {
   const base = normalizeBridge(settings.url);
   if (!base || settings.token.length < 32) return;

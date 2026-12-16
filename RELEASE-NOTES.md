@@ -1,5 +1,5 @@
-Account tiles label a typed amount as Entered and a statement as Gmail.
-A statement does not replace the amount you typed.
-The twelve-month line stays under the Gmail amount.
-CFPUA bills from cfpua-ebill.org are included in the scan.
-The scan calls Gmail directly and keeps sign-in on the bill service.
+Accounts has a Sync Gmail button on the Mac, iPhone, and web.
+The button searches mail now and writes a new month onto the tile.
+A typed amount stays under Entered.
+The Gmail amount and the twelve-month line stay under Gmail.
+The daily search still runs when every app is closed.

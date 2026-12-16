@@ -18,7 +18,7 @@ import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTokens.ts';
 import { syncHostTokens } from './hostTokenSync.ts';
-import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, subscribeBridge, syncBridge, type BridgeSettings } from './statements.ts';
+import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, repoFileBase, repoNoteBody } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
@@ -304,16 +304,23 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
   </div>;
 }
 
-function AccountTiles({ notes, watch, onEdit, onAdd, onRemove }: {
+function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
   onEdit: (note: Note) => void;
   onAdd: () => void;
   onRemove: (note: Note) => void;
+  onSync: () => Promise<string>;
 }) {
+  const [searching, setSearching] = useState(false);
+  const [syncNote, setSyncNote] = useState('');
   useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
   const ordered = [...notes].sort((a, b) => compareAccounts(a.title, b.title));
   return <div className="account-grid accounts">
+    <div className="account-sync">
+      <button type="button" disabled={searching} onClick={() => { setSearching(true); void onSync().then(setSyncNote).catch(() => setSyncNote('Gmail could not be searched.')).finally(() => setSearching(false)); }}>{searching ? 'Searching Gmail' : 'Sync Gmail'}</button>
+      {syncNote ? <p>{syncNote}</p> : null}
+    </div>
     {ordered.map(note => {
       const fields = accountFields(note.title, note.body);
       const link = accountSignInURL(fields.signin);
@@ -1559,6 +1566,18 @@ function App() {
     }).catch(() => {});
     return () => { stop = true; };
   }, [accounts, accountSyncKey, demo, integrationFolders]);
+  const syncAccounts = async () => {
+    const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders));
+    const result = await searchGmail(notes);
+    if (result?.searched && persist.current) {
+      const updates = await pullBillHistory(notes);
+      for (const update of updates) {
+        const note = notes.find(item => item.id === update.id);
+        if (note) await persist.current(note, update.body);
+      }
+    }
+    return syncLabel(result);
+  };
   const house = isHouseFolder(activeFolder, integrationFolders);
   const clipboard = filter === 'clipboard';
   useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
@@ -1878,7 +1897,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">

@@ -13,6 +13,7 @@ enum Statements {
     private static let modifiedKey = "dear.billBridgeModified.v1"
     private static var refreshing = false
     private static var syncingTiles = false
+    private static var searching = false
 
     private struct Slot: Equatable {
         var value: String
@@ -104,13 +105,17 @@ enum Statements {
              "account_last4": Accounts.last4(Accounts.field("account", in: note.body))]
         }
         guard let endpoint = URL(string: base + "/v1/accounts"),
-              let historyURL = URL(string: base + "/v1/bills/history"),
               let body = try? JSONSerialization.data(withJSONObject: ["accounts": rows]) else { return }
         var register = URLRequest(url: endpoint)
         register.httpMethod = "POST"
         register.httpBody = body
         authorize(&register)
         guard (try? await URLSession.shared.data(for: register)) != nil else { return }
+        await applyHistory(store: store, base: base)
+    }
+
+    private static func applyHistory(store: NoteStore, base: String) async {
+        guard let historyURL = URL(string: base + "/v1/bills/history") else { return }
         var history = URLRequest(url: historyURL)
         authorize(&history)
         guard let (data, response) = try? await URLSession.shared.data(for: history),
@@ -124,6 +129,43 @@ enum Statements {
             let next = Accounts.withHistory(note.body, line, newest: newest.amount)
             if next != note.body { store.replaceBody(id, with: next) }
         }
+    }
+
+    /// Registers the open tiles, searches Gmail now, then writes any new months onto the notes.
+    static func searchMail(_ notes: [Note], store: NoteStore) async -> String {
+        guard !searching, let base = normalized(url), acceptableToken(token) else {
+            return acceptableToken(token) && normalized(url) != nil ? "" : "Add the bridge address and read token first."
+        }
+        let open = notes.filter { !$0.isTrashed }
+        guard !open.isEmpty else { return "Add an account first." }
+        searching = true
+        defer { searching = false }
+        let rows: [[String: String]] = open.map { note in
+            ["id": note.id.uuidString, "title": note.title, "provider": Accounts.field("provider", in: note.body),
+             "account_last4": Accounts.last4(Accounts.field("account", in: note.body))]
+        }
+        guard let endpoint = URL(string: base + "/v1/accounts"),
+              let scanURL = URL(string: base + "/v1/gmail/scan?now=1"),
+              let body = try? JSONSerialization.data(withJSONObject: ["accounts": rows]) else {
+            return "Gmail could not be searched."
+        }
+        var register = URLRequest(url: endpoint)
+        register.httpMethod = "POST"
+        register.httpBody = body
+        authorize(&register)
+        guard (try? await URLSession.shared.data(for: register)) != nil else { return "Gmail could not be searched." }
+        var scan = URLRequest(url: scanURL)
+        authorize(&scan)
+        scan.timeoutInterval = 60
+        guard let (data, response) = try? await URLSession.shared.data(for: scan),
+              let http = response as? HTTPURLResponse, http.statusCode == 200,
+              let payload = try? JSONDecoder().decode(ScanResult.self, from: data) else {
+            return "Gmail could not be searched."
+        }
+        if payload.searched { await applyHistory(store: store, base: base) }
+        if !payload.searched { return "Connect Gmail in Settings." }
+        if payload.matched == 0 { return "No new statement." }
+        return payload.matched == 1 ? "Saved 1 statement." : "Saved \(payload.matched) statements."
     }
 
     private static func authorize(_ request: inout URLRequest) {
@@ -268,6 +310,11 @@ enum Statements {
         if let enabled = book.enabled { payload["enabled"] = ["value": enabled.value, "modified": enabled.modified.rounded()] }
         guard JSONSerialization.isValidJSONObject(payload), let data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         return String(data: data, encoding: .utf8)
+    }
+
+    private struct ScanResult: Decodable {
+        let searched: Bool
+        let matched: Int
     }
 
     private struct History: Decodable {

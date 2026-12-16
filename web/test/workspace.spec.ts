@@ -754,6 +754,7 @@ test('accounts hides the list and keeps bills out of all notes', async ({ page }
   await expect(power).toContainText('Progress Energy');
   await expect(power).toContainText('123456');
   await expect(power.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', 'https://example.com/power');
+  await expect(grid.getByRole('button', { name: 'Sync Gmail' })).toBeVisible();
   await expect(power).toContainText('Entered');
   await expect(power).toContainText('142.18');
   await expect(power).toContainText('Gmail');

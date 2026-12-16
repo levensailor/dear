@@ -133,6 +133,15 @@ class GmailTests(unittest.TestCase):
         self.assertNotIn("12.00", logged)
         self.assertNotIn("x" * 40, logged)
 
+    def test_a_manual_scan_runs_while_the_daily_switch_is_off(self):
+        self.client.post("/v1/accounts", headers=READ, json={"accounts": [self.account]})
+        self.client.post("/v1/scan", headers=READ, json={"enabled": False})
+        mailstore.save_connection("z" * 40, "owner@example.com")
+        found = scan.execute(messages=[self.mail("Duke Energy account 3456 amount due $40.00")], force=True)
+        self.assertEqual(found, {"ok": True, "matched": 1, "skipped": 0, "searched": True})
+        held = scan.execute(messages=[self.mail("Duke Energy account 3456 amount due $40.00")])
+        self.assertFalse(held["searched"])
+
     def test_history_keeps_every_month_and_the_feed_stays_latest_only(self):
         self.client.post("/v1/accounts", headers=READ, json={"accounts": [self.account]})
         self.client.post("/v1/scan", headers=READ, json={"enabled": True})

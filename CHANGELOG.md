@@ -5,6 +5,7 @@
 - Find account statements in Gmail from Settings and draw the last twelve months as a line on each account tile, on the Mac, iPhone, and web.
 - Account tiles label the amount you type as Entered and the statement amount as Gmail, on the Mac, iPhone, and web.
 - CFPUA statements from cfpua-ebill.org are included when the account provider is CFPUA.
+- Accounts has a Sync Gmail button that searches mail now, on the Mac, iPhone, and web.
 - Name a note when you create it, and rename it from the title at the top of the note, on the Mac, iPhone, and web.
 - Trashing a note no longer makes another Untitled copy appear in the library.
 - The Mac update window shows a short summary from RELEASE-NOTES.md instead of the GitHub release page. Each push replaces that file.

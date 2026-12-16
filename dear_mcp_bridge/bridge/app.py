@@ -358,7 +358,7 @@ async def gmail_scan(request: Request) -> JSONResponse:
     if not _read_ok(request):
         return _json(401, {"error": "unauthorized"})
     try:
-        return _json(200, scan.execute())
+        return _json(200, scan.execute(force=request.query_params.get("now") == "1"))
     except gmail_api.ScanError:
         bill_log.log.info("scan failed")
         return _json(502, {"error": "scan_failed"})

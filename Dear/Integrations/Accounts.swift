@@ -131,6 +131,8 @@ struct AccountBoard: View {
     let folder: String
     @State private var adding = false
     @State private var editing: Note?
+    @State private var searching = false
+    @State private var syncNote = ""
 
     /// Four across where the board used to fit three. Type scales by the same 3/4.
     private var wide: Bool {
@@ -153,6 +155,34 @@ struct AccountBoard: View {
     }
 
     var body: some View {
+        VStack(spacing: 0) {
+        HStack(spacing: 12) {
+            Button {
+                searching = true
+                Task {
+                    syncNote = await Statements.searchMail(notes, store: store)
+                    searching = false
+                }
+            } label: {
+                Text(searching ? "Searching Gmail" : "Sync Gmail")
+                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .textCase(.uppercase)
+                    .tracking(0.6)
+                    .foregroundStyle(theme.textColor)
+            }
+            .buttonStyle(.plain)
+            .disabled(searching)
+            .accessibilityLabel("Sync Gmail")
+            if !syncNote.isEmpty {
+                Text(syncNote)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(theme.secondaryColor)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 14)
         ScrollView {
             LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(notes) { note in
@@ -169,6 +199,7 @@ struct AccountBoard: View {
                 .accessibilityLabel("Add account")
             }
             .padding(18)
+        }
         }
         .background(theme.backgroundColor)
         .sheet(isPresented: $adding) { AccountSheet(folder: folder, note: nil) }

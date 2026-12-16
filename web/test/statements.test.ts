@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { accountBody, applyBillHistory, chartValues, parseBillHistory, sparklinePaths } from '../src/library.ts';
+import { syncLabel } from '../src/statements.ts';
 
 test('bill history round-trips onto the note and the line breaks at a missing month', () => {
   const body = accountBody({ name: 'Power', provider: 'Duke Energy', account: '123456', signin: 'https://example.com', autopay: true, bill: '1.00' });
@@ -18,4 +19,12 @@ test('bill history round-trips onto the note and the line breaks at a missing mo
   const continuous = sparklinePaths(chartValues(parseBillHistory('2026-01:10.00,2026-02:20.00')));
   assert.equal(gapped.length, 2);
   assert.equal(continuous.length, 1);
+});
+
+test('a manual Gmail search says what happened', () => {
+  assert.equal(syncLabel(undefined), 'Add the bridge address and read token first.');
+  assert.equal(syncLabel({ searched: false, matched: 0, skipped: 0 }), 'Connect Gmail in Settings.');
+  assert.equal(syncLabel({ searched: true, matched: 0, skipped: 2 }), 'No new statement.');
+  assert.equal(syncLabel({ searched: true, matched: 1, skipped: 0 }), 'Saved 1 statement.');
+  assert.equal(syncLabel({ searched: true, matched: 2, skipped: 0 }), 'Saved 2 statements.');
 });
