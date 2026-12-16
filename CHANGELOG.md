@@ -3,6 +3,7 @@
 ## 2026-12-16
 
 - Gmail search uses the sender from each starred example bill, and saves the labeled amount due when a prior balance is also shown.
+- The mortgage search reads noreply-servicing@myloanservicer.com so password mail does not crowd out the payment.
 
 ## 2026-12-15
 

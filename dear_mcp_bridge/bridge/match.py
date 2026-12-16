@@ -26,7 +26,7 @@ LABEL = re.compile(r"statement|billing|bill date|period ending|service period", 
 SENDER_DOMAINS = {
     "cfpua": ("cfpua-ebill.org",),
     "progressive": ("e.progressive.com",),
-    "cornerstone": ("myloanservicer.com",),
+    "cornerstone": ("noreply-servicing@myloanservicer.com",),
     "piedmont": ("piedmontng.com", "info.piedmontng.com"),
     "duke": ("dukeenergy.com", "paperless.dukeenergy.com"),
     "att": ("att-mail.com", "emaildl.att-mail.com"),

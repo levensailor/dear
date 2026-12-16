@@ -1,5 +1,4 @@
-Gmail search now uses the sender from each starred example bill.
-Amount due is saved when the message also shows a prior balance.
-A CFPUA amount is read even when it has no dollar sign.
-A short provider name has to appear as its own word.
-T-Mobile still searches the provider name.
+The mortgage search now reads the Cornerstone servicing sender.
+Password and paperless mail from the same company no longer take its place.
+The payment amount is saved from the message labeled Amount Paid.
+Sync Gmail to pull the latest mortgage payment onto the tile.

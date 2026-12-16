@@ -109,8 +109,15 @@ class GmailTests(unittest.TestCase):
             {"id": NOTE, "title": "Gas", "provider": "Piedmont Natural Gas", "account_last4": "3456"},
             gas), (month, "64.95"))
         loan = Mail(
-            "loans@myloanservicer.com", "Your mortgage payment is complete.",
+            "Cornerstone <noreply-servicing@myloanservicer.com>", "Your mortgage payment is complete.",
             "account 3456 See the attachment. Principal and Interest $10.00 Amount Paid $30.00", month)
+        self.assertIn("from:noreply-servicing@myloanservicer.com", search_query("Cornerstone"))
+        security = Mail(
+            "security@myloanservicer.com", "Your Password Has Been Changed",
+            "account 3456 Amount Paid $30.00", month)
+        self.assertIsNone(consider(
+            {"id": NOTE, "title": "Mortgage", "provider": "Cornerstone", "account_last4": "3456"},
+            security))
         self.assertIsNone(consider(
             {"id": NOTE, "title": "Internet", "provider": "ATT", "account_last4": "3456"}, loan))
         self.assertEqual(consider(
