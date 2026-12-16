@@ -1,5 +1,5 @@
-Accounts has a Sync Gmail button on the Mac, iPhone, and web.
-The button searches mail now and writes a new month onto the tile.
-A typed amount stays under Entered.
-The Gmail amount and the twelve-month line stay under Gmail.
-The daily search still runs when every app is closed.
+Gmail search now uses the sender from each starred example bill.
+Amount due is saved when the message also shows a prior balance.
+A CFPUA amount is read even when it has no dollar sign.
+A short provider name has to appear as its own word.
+T-Mobile still searches the provider name.

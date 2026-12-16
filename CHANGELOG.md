@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-16
+
+- Gmail search uses the sender from each starred example bill, and saves the labeled amount due when a prior balance is also shown.
+
 ## 2026-12-15
 
 - Find account statements in Gmail from Settings and draw the last twelve months as a line on each account tile, on the Mac, iPhone, and web.

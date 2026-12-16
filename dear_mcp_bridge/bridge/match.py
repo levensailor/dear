@@ -22,8 +22,18 @@ NAMED_MONTH_YEAR = re.compile(
 SLASH_MONTH = re.compile(r"\b(0?[1-9]|1[0-2])[/-](0?[1-9]|[12]\d|3[01])[/-](20\d\d)\b")
 LABEL = re.compile(r"statement|billing|bill date|period ending|service period", re.IGNORECASE)
 
-# A provider word that is not the sender's domain. The domain is searched and matched too.
-SENDER_DOMAINS = {"cfpua": "cfpua-ebill.org"}
+# Sender domains taken from a starred example of each bill. The scan searches these domains.
+SENDER_DOMAINS = {
+    "cfpua": ("cfpua-ebill.org",),
+    "progressive": ("e.progressive.com",),
+    "cornerstone": ("myloanservicer.com",),
+    "piedmont": ("piedmontng.com", "info.piedmontng.com"),
+    "duke": ("dukeenergy.com", "paperless.dukeenergy.com"),
+    "att": ("att-mail.com", "emaildl.att-mail.com"),
+}
+AMOUNT_LABELS = (
+    "amount due", "bill total", "amount paid", "total due", "current charges", "upcoming payment",
+)
 
 MONTHS = {
     "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
@@ -98,57 +108,100 @@ def statement_month(text: str, message_month: str) -> str:
     return message_month if PERIOD.fullmatch(message_month) else ""
 
 
-def provider_domain(provider: str) -> str:
-    words = folded(provider).split()
-    for word in words:
-        if word in SENDER_DOMAINS:
-            return SENDER_DOMAINS[word]
-    return ""
+def provider_domains(provider: str) -> tuple[str, ...]:
+    found: list[str] = []
+    for word in folded(provider).split():
+        found.extend(SENDER_DOMAINS.get(word, ()))
+    return tuple(dict.fromkeys(found))
+
+
+def _words(value: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", folded(value))
+
+
+def _phrase(provider: str, text: str) -> bool:
+    words = _words(provider)
+    haystack = _words(text)
+    width = len(words)
+    if not width:
+        return False
+    return any(haystack[index:index + width] == words for index in range(len(haystack) - width + 1))
 
 
 def search_query(provider: str) -> str:
     text = folded(provider).replace('"', "")
     if len(text) < 2:
         return ""
-    domain = provider_domain(text)
-    if domain:
-        return f'("{text}" OR {domain}) newer_than:90d'
+    domains = provider_domains(text)
+    if domains:
+        clause = " OR ".join(f"from:{domain}" for domain in domains)
+        return f"({clause}) newer_than:90d"
+    if text.replace(" ", "") == "tmobile":
+        return '("t-mobile" OR tmobile) newer_than:90d'
     return f'"{text}" newer_than:90d'
+
+
+def _money(whole: str, cents: str | None) -> str | None:
+    number = whole.replace(",", "")
+    if len(number) > 6:
+        return None
+    value = int(number) * 100 + int(cents or "0")
+    if value <= 0 or value > 10_000_000:
+        return None
+    return f"{value / 100:.2f}"
+
+
+def chosen_amount(text: str) -> str | None:
+    """The labeled bill amount. A prior balance or a second labeled amount does not win."""
+    labeled = re.compile(
+        r"\b(amount due|bill total|amount paid|total due|current charges|upcoming payment)\b"
+        r"(?:\s+of)?\s*[:\-]?\s*(?:\$|usd)?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{2}))?(?!\d)",
+        re.IGNORECASE,
+    )
+    found: dict[str, set[str]] = {label: set() for label in AMOUNT_LABELS}
+    for match in labeled.finditer(text):
+        amount = _money(match.group(2), match.group(3))
+        if amount:
+            found[match.group(1).casefold()].add(amount)
+    for label in AMOUNT_LABELS:
+        if len(found[label]) == 1:
+            return next(iter(found[label]))
+    dollars = [amount for amount in distinct_amounts(text) if amount != "0.00"]
+    if len(dollars) == 1:
+        return dollars[0]
+    return None
 
 
 def _matches(account: dict, message: Mail) -> bool:
     provider = folded(str(account.get("provider") or ""))
     if len(provider) < 2:
         return False
-    haystack = folded("\n".join((message.sender, message.subject, message.body)))
-    domain = provider_domain(provider)
-    if provider not in haystack and (not domain or domain not in haystack):
+    text = "\n".join((message.sender, message.subject, message.body))
+    domains = provider_domains(provider)
+    sender = folded(message.sender)
+    if not _phrase(provider, text) and not any(domain in sender for domain in domains):
         return False
     last4 = str(account.get("account_last4") or "")
     if not last4:
         return True
-    return last4 in digits("\n".join((message.sender, message.subject, message.body)))
+    return last4 in digits(text)
 
 
 def consider(account: dict, message: Mail) -> tuple[str, str] | None:
     """(period, amount) when the message is this tile and one amount is clear. None otherwise."""
     if not _matches(account, message):
         return None
-    amounts = distinct_amounts(message.body)
     source = message.body
-    if len(amounts) > 1:
-        return None
-    if not amounts:
-        if message.pdf_count != 1:
-            return None
-        amounts = distinct_amounts(message.pdf_text)
+    amount = chosen_amount(source)
+    if amount is None and not distinct_amounts(message.body) and message.pdf_count == 1:
         source = message.pdf_text
-        if len(amounts) != 1:
-            return None
+        amount = chosen_amount(source)
+    if amount is None:
+        return None
     period = statement_month(source, message.month)
     if not PERIOD.fullmatch(period):
         return None
-    return period, amounts[0]
+    return period, amount
 
 
 def collect(accounts: list[dict], messages: list[Mail]) -> tuple[list[tuple[str, str, str]], int]:

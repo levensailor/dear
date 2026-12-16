@@ -89,16 +89,46 @@ class GmailTests(unittest.TestCase):
             "DoNotReply@cfpua-ebill.org", "Your bill is ready",
             "Amount due $40.00", month)
         self.assertEqual(consider(account, message), (month, "40.00"))
-        self.assertEqual(search_query("CFPUA"), '("cfpua" OR cfpua-ebill.org) newer_than:90d')
+        self.assertEqual(search_query("CFPUA"), "(from:cfpua-ebill.org) newer_than:90d")
         self.assertIsNone(consider(
             {**account, "account_last4": "3456"}, message))
-        self.assertEqual(search_query("Duke Energy"), '"duke energy" newer_than:90d')
+        duke = search_query("Duke Energy")
+        self.assertIn("from:dukeenergy.com", duke)
+        self.assertIn("from:paperless.dukeenergy.com", duke)
+        plain = Mail(
+            "DoNotReply@cfpua-ebill.org", "Your CFPUA statement is ready",
+            "Account Number 3456\nCurrent Charges 40.00\nAmount Due 40.00", month)
+        self.assertEqual(consider({**account, "account_last4": "3456"}, plain), (month, "40.00"))
+
+    def test_starred_examples_pick_the_labeled_amount(self):
+        month = this_month()
+        gas = Mail(
+            "notice@info.piedmontng.com", "Your Piedmont Natural Gas bill is ready",
+            "account 3456 Prior Balance: $0.00 Amount Due: $64.95", month)
+        self.assertEqual(consider(
+            {"id": NOTE, "title": "Gas", "provider": "Piedmont Natural Gas", "account_last4": "3456"},
+            gas), (month, "64.95"))
+        loan = Mail(
+            "loans@myloanservicer.com", "Your mortgage payment is complete.",
+            "account 3456 See the attachment. Principal and Interest $10.00 Amount Paid $30.00", month)
+        self.assertIsNone(consider(
+            {"id": NOTE, "title": "Internet", "provider": "ATT", "account_last4": "3456"}, loan))
+        self.assertEqual(consider(
+            {"id": NOTE, "title": "Mortgage", "provider": "Cornerstone", "account_last4": "3456"},
+            loan), (month, "30.00"))
+        phone = search_query("TMobile")
+        self.assertIn("t-mobile", phone)
+        self.assertIn("tmobile", phone)
 
     def test_ambiguous_amount_is_left_blank_and_pdf_is_only_a_fallback(self):
         month = this_month()
         ambiguous = consider(self.account, self.mail(
-            "Duke Energy account 3456 amount due $40.00 and $12.00", pdf_text="Amount due $40.00", pdf_count=1))
+            "Duke Energy account 3456 amount due $40.00 and amount due $12.00",
+            pdf_text="Amount due $40.00", pdf_count=1))
         self.assertIsNone(ambiguous)
+        labeled = consider(self.account, self.mail(
+            "Duke Energy account 3456 Amount Due: $40.00 Prior Balance: $12.00"))
+        self.assertEqual(labeled, (month, "40.00"))
         body = consider(self.account, self.mail(
             "Duke Energy account 3456 amount due $40.00", pdf_text="Amount due $99.00", pdf_count=1))
         self.assertEqual(body, (month, "40.00"))

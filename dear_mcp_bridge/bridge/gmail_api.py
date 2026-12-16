@@ -12,7 +12,7 @@ import httpx
 
 from . import pdftext
 from .log import log
-from .match import Mail, distinct_amounts, search_query
+from .match import Mail, chosen_amount, search_query
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -99,20 +99,23 @@ def _plain(html: str) -> str:
     return unescape(text)
 
 
-def _walk(part: dict, plain: list[str], html: list[str], pdfs: list[tuple[str, int]]) -> None:
+def _walk(part: dict, plain: list[str], html: list[str], pdfs: list[tuple[str, int]],
+          text_files: list[tuple[str, str, int]]) -> None:
     mime = str(part.get("mimeType") or "")
     body = part.get("body") if isinstance(part.get("body"), dict) else {}
     data = body.get("data")
+    size = body.get("size") if isinstance(body.get("size"), int) else 0
     if mime == "text/plain" and isinstance(data, str):
         plain.append(_b64(data).decode("utf-8", errors="replace"))
     elif mime == "text/html" and isinstance(data, str):
         html.append(_plain(_b64(data).decode("utf-8", errors="replace")))
+    elif mime in {"text/plain", "text/html"} and isinstance(body.get("attachmentId"), str):
+        text_files.append((mime, body["attachmentId"], size))
     elif mime == "application/pdf" and isinstance(body.get("attachmentId"), str):
-        size = body.get("size") if isinstance(body.get("size"), int) else 0
         pdfs.append((body["attachmentId"], size))
     for child in part.get("parts") or []:
         if isinstance(child, dict):
-            _walk(child, plain, html, pdfs)
+            _walk(child, plain, html, pdfs, text_files)
 
 
 def _header(payload: dict, name: str) -> str:
@@ -161,13 +164,25 @@ def _message(access: str, message_id: str) -> Mail | None:
     plain: list[str] = []
     html: list[str] = []
     pdfs: list[tuple[str, int]] = []
-    _walk(payload, plain, html, pdfs)
+    text_files: list[tuple[str, str, int]] = []
+    _walk(payload, plain, html, pdfs, text_files)
+    if not plain and not html:
+        for mime, attachment_id, size in text_files:
+            if not 0 < size <= 1_000_000:
+                continue
+            raw = _attachment(access, message_id, attachment_id).decode("utf-8", errors="replace")
+            if mime == "text/plain":
+                plain.append(raw)
+            else:
+                html.append(_plain(raw))
+            if plain:
+                break
     body = "\n".join(plain) if plain else "\n".join(html)
     month = _month(_header(payload, "date"))
     if not month:
         return None
     pdf_text = ""
-    if not distinct_amounts(body) and len(pdfs) == 1 and 0 < pdfs[0][1] <= 5_000_000:
+    if chosen_amount(body) is None and len(pdfs) == 1 and 0 < pdfs[0][1] <= 5_000_000:
         pdf_text = pdftext.text_from_pdf(_attachment(access, message_id, pdfs[0][0]))
     return Mail(
         sender=_header(payload, "from"), subject=_header(payload, "subject"),
