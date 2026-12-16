@@ -1,5 +1,5 @@
-Each account tile labels a typed amount as Entered.
-A statement amount is labeled Gmail and shown in the accent color.
-The twelve-month line sits with the Gmail amount.
-A new statement leaves the typed amount in place.
-The Mac, iPhone, and web use the same two labels.
+CFPUA bills from cfpua-ebill.org are included in the statement scan.
+The account provider still has to be CFPUA.
+A month is saved only when that mail has one amount.
+The last four digits are required when the account number is set.
+The Mac, iPhone, and web show that month on the Gmail line.

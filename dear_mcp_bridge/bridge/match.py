@@ -22,6 +22,9 @@ NAMED_MONTH_YEAR = re.compile(
 SLASH_MONTH = re.compile(r"\b(0?[1-9]|1[0-2])[/-](0?[1-9]|[12]\d|3[01])[/-](20\d\d)\b")
 LABEL = re.compile(r"statement|billing|bill date|period ending|service period", re.IGNORECASE)
 
+# A provider word that is not the sender's domain. The domain is searched and matched too.
+SENDER_DOMAINS = {"cfpua": "cfpua-ebill.org"}
+
 MONTHS = {
     "jan": 1, "january": 1, "feb": 2, "february": 2, "mar": 3, "march": 3,
     "apr": 4, "april": 4, "may": 5, "jun": 6, "june": 6, "jul": 7, "july": 7,
@@ -95,12 +98,31 @@ def statement_month(text: str, message_month: str) -> str:
     return message_month if PERIOD.fullmatch(message_month) else ""
 
 
+def provider_domain(provider: str) -> str:
+    words = folded(provider).split()
+    for word in words:
+        if word in SENDER_DOMAINS:
+            return SENDER_DOMAINS[word]
+    return ""
+
+
+def search_query(provider: str) -> str:
+    text = folded(provider).replace('"', "")
+    if len(text) < 2:
+        return ""
+    domain = provider_domain(text)
+    if domain:
+        return f'("{text}" OR {domain}) newer_than:90d'
+    return f'"{text}" newer_than:90d'
+
+
 def _matches(account: dict, message: Mail) -> bool:
     provider = folded(str(account.get("provider") or ""))
     if len(provider) < 2:
         return False
     haystack = folded("\n".join((message.sender, message.subject, message.body)))
-    if provider not in haystack:
+    domain = provider_domain(provider)
+    if provider not in haystack and (not domain or domain not in haystack):
         return False
     last4 = str(account.get("account_last4") or "")
     if not last4:

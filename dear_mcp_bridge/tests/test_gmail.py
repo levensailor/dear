@@ -19,7 +19,7 @@ os.environ.pop("GOOGLE_CLIENT_ID", None)
 os.environ.pop("GOOGLE_CLIENT_SECRET", None)
 
 from bridge import mailstore, scan
-from bridge.match import Mail, consider
+from bridge.match import Mail, consider, search_query
 from bridge.pdftext import text_from_pdf
 from tests.app_client import client
 
@@ -81,6 +81,18 @@ class GmailTests(unittest.TestCase):
         self.assertIsNone(missed)
         other = consider({**self.account, "provider": "City Water"}, self.mail("Duke Energy account 3456 amount due $40.00"))
         self.assertIsNone(other)
+
+    def test_cfpua_matches_its_ebill_sender(self):
+        month = this_month()
+        account = {"id": NOTE, "title": "Water", "provider": "CFPUA", "account_last4": ""}
+        message = Mail(
+            "DoNotReply@cfpua-ebill.org", "Your bill is ready",
+            "Amount due $40.00", month)
+        self.assertEqual(consider(account, message), (month, "40.00"))
+        self.assertEqual(search_query("CFPUA"), '("cfpua" OR cfpua-ebill.org) newer_than:90d')
+        self.assertIsNone(consider(
+            {**account, "account_last4": "3456"}, message))
+        self.assertEqual(search_query("Duke Energy"), '"duke energy" newer_than:90d')
 
     def test_ambiguous_amount_is_left_blank_and_pdf_is_only_a_fallback(self):
         month = this_month()

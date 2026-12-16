@@ -12,7 +12,7 @@ import httpx
 
 from . import pdftext
 from .log import log
-from .match import Mail, distinct_amounts
+from .match import Mail, distinct_amounts, search_query
 
 SCOPE = "https://www.googleapis.com/auth/gmail.readonly"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -181,14 +181,14 @@ def collect(refresh: str, accounts: list[dict]) -> list[Mail]:
     seen: set[str] = set()
     found: list[Mail] = []
     for account in accounts[:30]:
-        provider = str(account.get("provider") or "").replace('"', "").strip()
-        if len(provider) < 2:
+        query = search_query(str(account.get("provider") or ""))
+        if not query:
             continue
         try:
             listed = httpx.get(
                 f"{GMAIL}/messages",
                 headers={"Authorization": f"Bearer {access}"},
-                params={"q": f'"{provider}" newer_than:90d', "maxResults": 3},
+                params={"q": query, "maxResults": 3},
                 timeout=20)
             rows = _json(listed).get("messages") or []
         except httpx.HTTPError as error:
