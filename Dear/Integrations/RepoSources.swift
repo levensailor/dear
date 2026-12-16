@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 /// A repository or folder that can have a note.
@@ -408,16 +409,43 @@ enum RepoSources {
     }
 
     /// The card still has only the title, link, quote, headings, and stamp.
+    /// Writing under Ideas, In progress, or Next keeps the note. A description above those headings does not.
     static func repoCardIsBlank(_ body: String) -> Bool {
-        var text = body
-        if let range = text.range(of: #"<!-- dear-repo \{.*?\} -->"#, options: .regularExpression) {
-            text.removeSubrange(range)
+        let parts = body.components(separatedBy: "\n## ")
+        guard parts.count > 1 else {
+            var text = body
+            if let range = text.range(of: #"<!-- dear-repo \{.*?\} -->"#, options: .regularExpression) {
+                text.removeSubrange(range)
+            }
+            return text.split(whereSeparator: \.isNewline).allSatisfy { line in
+                let trimmed = line.trimmingCharacters(in: .whitespaces)
+                return trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(">")
+                    || trimmed.hasPrefix("<http://") || trimmed.hasPrefix("<https://")
+            }
         }
-        return text.split(whereSeparator: \.isNewline).allSatisfy { line in
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            return trimmed.isEmpty || trimmed.hasPrefix("#") || trimmed.hasPrefix(">")
-                || trimmed.hasPrefix("<http://") || trimmed.hasPrefix("<https://")
+        return parts.dropFirst().allSatisfy { section in
+            var text = section
+            if let range = text.range(of: #"<!-- dear-repo \{.*?\} -->"#, options: .regularExpression) {
+                text.removeSubrange(range)
+            }
+            return text.split(whereSeparator: \.isNewline).dropFirst().allSatisfy {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
         }
+    }
+
+    /// One CloudKit record for a repository, so every client writes the same note.
+    static func repoNoteID(gitlabHost: String?, fullName: String) -> UUID {
+        let name = gitlabHost == nil
+            ? "github\u{0}\(fullName.lowercased())"
+            : "gitlab\u{0}\(normalizedHost(gitlabHost!).lowercased())\u{0}\(fullName.lowercased())"
+        let namespace = UUID(uuidString: "9B1C2D3E-4F50-4617-8899-AABBCCDDEEFF")!
+        var data = withUnsafeBytes(of: namespace.uuid) { Data($0) }
+        data.append(Data(name.utf8))
+        var digest = Array(Insecure.SHA1.hash(data: data).prefix(16))
+        digest[6] = (digest[6] & 0x0F) | 0x50
+        digest[8] = (digest[8] & 0x3F) | 0x80
+        return UUID(uuid: (digest[0], digest[1], digest[2], digest[3], digest[4], digest[5], digest[6], digest[7], digest[8], digest[9], digest[10], digest[11], digest[12], digest[13], digest[14], digest[15]))
     }
 
     static func stamped(_ body: String, _ item: RemoteItem, gitlab: Bool = false) -> String {
@@ -785,6 +813,7 @@ enum RepoSources {
     /// An empty repository list removes nothing, so a failed read cannot clear the folder.
     @MainActor
     static func reconcile(_ all: [RemoteItem], config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) {
+        if config.kind == .github || config.kind == .gitlab { notes.collapseDuplicateRepositories() }
         var c = config
         if c.kind.isRepoHost {
             for item in all where !c.known.contains(item.id) {
@@ -857,7 +886,10 @@ enum RepoSources {
                 id = same.removeFirst()
                 unlinkedByTitle[item.name] = same
             } else {
-                id = notes.createNamed(in: c.folder, body: template(item, kind: c.kind))
+                let stable: UUID? = (c.kind == .github || c.kind == .gitlab)
+                    ? repoNoteID(gitlabHost: c.kind == .gitlab ? c.host : nil, fullName: item.fullName)
+                    : nil
+                id = notes.createNamed(in: c.folder, body: template(item, kind: c.kind), id: stable)
             }
             if let id {
                 if var titled = unlinkedByTitle[item.name] {
@@ -873,5 +905,6 @@ enum RepoSources {
                 stampNote(id, item, config: c, notes: notes)
             }
         }
+        if c.kind == .github || c.kind == .gitlab { notes.collapseDuplicateRepositories() }
     }
 }

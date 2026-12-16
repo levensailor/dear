@@ -1,7 +1,7 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, duplicateRepoIDs, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
@@ -20,7 +20,7 @@ import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTok
 import { syncHostTokens } from './hostTokenSync.ts';
 import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
-import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody } from './hostProjects.ts';
+import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
@@ -564,8 +564,18 @@ function App() {
     let appearanceLoaded = false;
     let interval: number | undefined;
     const wake = () => { const fn = bodyWake; bodyWake = undefined; fn?.(); };
+    const dropping = new Set<string>();
     const publish = () => {
       if (zoneSnap.complete) for (const id of [...bodies.keys()]) if (!zoneSnap.notes.has(id) && !localSaves.has(id)) bodies.delete(id);
+      const loaded = [...zoneSnap.notes.values()].map(note => bodies.get(note.id) ?? localSaves.get(note.id) ?? note);
+      for (const id of duplicateRepoIDs(loaded)) {
+        if (dropping.has(id) || !erase.current) continue;
+        dropping.add(id);
+        zoneSnap.notes.delete(id);
+        bodies.delete(id);
+        localSaves.delete(id);
+        void erase.current(id).finally(() => dropping.delete(id));
+      }
       const list = [...overlayNotes(zoneSnap, bodies.values(), localSaves.values()).values()];
       notesRef.current = list;
       if (firstPaint || list.length <= 80) { firstPaint = false; setNotes(list); }
@@ -1638,7 +1648,7 @@ function App() {
       }
       setStatus(stale.length === 1 ? 'Removed 1 project that is no longer on the host.' : `Removed ${stale.length} projects that are no longer on the host.`);
     };
-    const addProjects = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>) => {
+    const addProjects = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>, origin = '') => {
       let notes = notesRef.current;
       for (const project of projectsToAdd(notes, remote)) {
         const key = `${project.host}:${project.fullName.toLowerCase()}`;
@@ -1646,9 +1656,14 @@ function App() {
         addingProjects.current.add(key);
         const path = uniquePath(notes, activeFolder, repoFileBase(project.name));
         const body = repoNoteBody(project);
-        const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, body, Date.now(), false);
+        const id = (await repoNoteID(project.host, project.fullName, project.host === 'gitlab' ? origin : '')).toUpperCase();
+        if (notes.some(note => note.id.toUpperCase() === id)) { addingProjects.current.delete(key); continue; }
+        const note = noteFromFields(id, path, body, Date.now(), false);
         notes = [...notes, note];
         try { await save(note, body); }
+        catch (error) {
+          if (errorCode(error) !== 'CONFLICT' && errorCode(error) !== 'SERVER_RECORD_CHANGED') throw error;
+        }
         finally { addingProjects.current.delete(key); }
         if (stop) return;
       }
@@ -1661,7 +1676,7 @@ function App() {
             if (stop || !hasHostToken('gitlab', origin)) continue;
             const remote = await listGitLabProjects(origin);
             await removeMissing(remote, origin);
-            await addProjects(remote);
+            await addProjects(remote, origin);
           }
         }
         if (!stop && github && hasHostToken('github')) {

@@ -159,15 +159,19 @@ function stampedRepoName(note: Note): string {
   return `${stamp.host ?? 'github'}\0${fullName}`;
 }
 
-/** A repository card still has only the title, link, quote, headings, and stamp. */
+/** A repository card whose Ideas, In progress, and Next sections are still empty. */
 export function repoCardIsBlank(body: string): boolean {
-  const stripped = body
-    .replace(/<!-- dear-repo \{[\s\S]*?\} -->/g, '')
-    .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
-    .replace(/^#{1,6}[ \t]+.*$/gm, '')
-    .replace(/^>[ \t]+.*$/gm, '')
-    .replace(/<https?:\/\/[^>\s]+>/g, '');
-  return stripped.trim() === '';
+  const parts = body.split(/\n## /);
+  if (parts.length < 2) {
+    const stripped = body
+      .replace(/<!-- dear-repo \{[\s\S]*?\} -->/g, '')
+      .replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')
+      .replace(/^#{1,6}[ \t]+.*$/gm, '')
+      .replace(/^>[ \t]+.*$/gm, '')
+      .replace(/<https?:\/\/[^>\s]+>/g, '');
+    return stripped.trim() === '';
+  }
+  return parts.slice(1).every(section => section.replace(/^[^\n]*\n?/, '').replace(/<!--[\s\S]*?-->/g, '').trim() === '');
 }
 
 /** The card that has writing wins. Two untouched cards keep the earlier one. */
@@ -194,8 +198,16 @@ export function duplicateOf(notes: Iterable<Note>, incoming: Note): Note | undef
   return;
 }
 
+/** Ids of untouched extra copies. The earliest card stays, and a card with writing stays. */
+export function duplicateRepoIDs(notes: Iterable<Note>): string[] {
+  const map = new Map<string, Note>();
+  for (const note of notes) map.set(note.id, note);
+  return collapseRepoCopies(map);
+}
+
 /** Drop untouched extra copies of a repository once their text has arrived. */
-function collapseRepoCopies(notes: Map<string, Note>) {
+function collapseRepoCopies(notes: Map<string, Note>): string[] {
+  const dropped: string[] = [];
   const groups = new Map<string, Note[]>();
   for (const note of notes.values()) {
     const key = stampedRepoName(note);
@@ -210,8 +222,12 @@ function collapseRepoCopies(notes: Map<string, Note>) {
     if (!blanks.length) continue;
     const written = group.some(note => !repoCardIsBlank(note.body));
     const keeper = written ? undefined : blanks.reduce((best, note) => preferRepo(best, note));
-    for (const note of blanks) if (written || note.id !== keeper?.id) notes.delete(note.id);
+    for (const note of blanks) if (written || note.id !== keeper?.id) {
+      notes.delete(note.id);
+      dropped.push(note.id);
+    }
   }
+  return dropped;
 }
 
 /** Insert a cloud note only when this device does not already have it. A rename keeps the newer of the two. */

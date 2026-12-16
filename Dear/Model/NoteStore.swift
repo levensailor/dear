@@ -515,7 +515,6 @@ final class NoteStore {
         let initialLoad = !isLoaded
         if initialLoad {
             isLoaded = true
-            dropBlankRepoCopies()
             history.pruneOrphans(keeping: Set(out.map(\.id)))
             // Match incoming records to the on-disk note IDs before CloudKit starts delivering changes.
             if CloudSync.isEntitled {
@@ -523,6 +522,7 @@ final class NoteStore {
             } else {
                 syncStatus = "Local only: this build is not signed for iCloud"
             }
+            dropBlankRepoCopies()
         }
         for n in changed { sync?.noteChanged(n, pinned: s.pinned.contains(n.path)) }
         if initialLoad {
@@ -731,9 +731,10 @@ final class NoteStore {
 
     /// Creates a note whose file is named after its first line right away (integrations create many at once).
     @discardableResult
-    func createNamed(in folder: String, body: String, name: String? = nil) -> UUID? {
+    func createNamed(in folder: String, body: String, name: String? = nil, id explicit: UUID? = nil) -> UUID? {
         guard let root = rootURL else { return nil }
-        var note = Note(path: "", body: body, modified: Date())
+        if let explicit, note(explicit) != nil { return explicit }
+        var note = Note(id: explicit ?? UUID(), path: "", body: body, modified: Date())
         let cleaned = name.map(Self.sanitize)
         let base = if let cleaned, cleaned != "Untitled" { cleaned } else { Self.sanitize(note.title) }
         note.path = uniquePath(folder: folder, base: base, excluding: nil)
@@ -1018,11 +1019,12 @@ final class NoteStore {
                 let keepIncoming = (!incomingBlank && localBlank) || (incomingBlank && localBlank && incomingOlder)
                 if keepIncoming {
                     if drafts[existing.id] == nil && pendingWrites[existing.id] == nil {
-                        deleteForever(existing.id, remote: false)
+                        deleteForever(existing.id, remote: true)
                     } else {
                         return
                     }
                 } else if incomingBlank || localBlank {
+                    sync?.noteDeleted(id)
                     return
                 }
             }
@@ -1076,7 +1078,9 @@ final class NoteStore {
         }
     }
 
-    /// Removes extra untouched copies of a repository, on this device only. The cloud record stays so another client can keep its own copy until it opens.
+    /// Removes extra untouched copies of a repository and deletes those iCloud records so another client does not bring them back.
+    func collapseDuplicateRepositories() { dropBlankRepoCopies() }
+
     private func dropBlankRepoCopies() {
         var groups: [String: [Note]] = [:]
         for note in notes where !note.isTrashed {
@@ -1095,7 +1099,7 @@ final class NoteStore {
             }?.id
             for note in blanks where note.id != keeper { drop.append(note.id) }
         }
-        for id in drop { deleteForever(id, remote: false) }
+        for id in drop { deleteForever(id, remote: true) }
     }
 
     /// A cloud record for a note already stored here under a different id.

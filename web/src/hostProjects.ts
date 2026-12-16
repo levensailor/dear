@@ -221,6 +221,30 @@ export function repoNoteBody(project: RemoteProject): string {
   return `# ${project.name}\n\n<${project.url}>\n\n${detail}## Ideas\n\n\n## In progress\n\n\n## Next\n\n<!-- dear-repo {${fields}} -->\n`;
 }
 
+const repoNamespace = '9b1c2d3e-4f50-4617-8899-aabbccddeeff';
+
+function uuidBytes(id: string): Uint8Array {
+  const hex = id.replace(/-/g, '');
+  const bytes = new Uint8Array(16);
+  for (let i = 0; i < 16; i++) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return bytes;
+}
+
+/** The same CloudKit note id on every client for one repository. */
+export async function repoNoteID(host: 'github' | 'gitlab', fullName: string, origin = ''): Promise<string> {
+  const name = host === 'gitlab'
+    ? `gitlab\0${origin.replace(/\/$/, '').toLowerCase()}\0${fullName.trim().toLowerCase()}`
+    : `github\0${fullName.trim().toLowerCase()}`;
+  const payload = new Uint8Array(16 + new TextEncoder().encode(name).length);
+  payload.set(uuidBytes(repoNamespace));
+  payload.set(new TextEncoder().encode(name), 16);
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', payload));
+  digest[6] = (digest[6] & 0x0f) | 0x50;
+  digest[8] = (digest[8] & 0x3f) | 0x80;
+  const hex = [...digest.slice(0, 16)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`.toUpperCase();
+}
+
 export function repoFileBase(name: string): string {
   const cleaned = name.replace(/[/\\:?*"<>|]/g, '-').replace(/^[. ]+|[. ]+$/g, '').slice(0, 60);
   return cleaned || 'Untitled';

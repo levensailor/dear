@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseGitHubRepo, parseGitLabProject, projectsToAdd, projectsToRemove, repoNoteBody } from '../src/hostProjects.ts';
+import { parseGitHubRepo, parseGitLabProject, projectsToAdd, projectsToRemove, repoNoteBody, repoNoteID } from '../src/hostProjects.ts';
 import { noteFromFields, repoFromNote } from '../src/library.ts';
 
 test('a GitLab project uses the same fields the Mac list reads', () => {
@@ -102,4 +102,12 @@ test('a project missing from a completed GitLab list is removed, and an empty li
   assert.deepEqual(projectsToRemove([kept, gone], remote, 'https://gitlab.com').map(note => note.id), ['B']);
   assert.deepEqual(projectsToRemove([kept, gone], remote, 'https://gitlab.example.com'), []);
   assert.deepEqual(projectsToRemove([kept, gone], []), []);
+});
+
+test('every client uses the same note id for one repository', async () => {
+  const lifeos = await repoNoteID('github', 'Levensailor/LifeOS');
+  assert.equal(lifeos, 'AC9B87DD-B3E2-5507-B12A-F3C43D08B91A');
+  assert.equal(lifeos, await repoNoteID('github', 'levensailor/lifeos'));
+  assert.notEqual(lifeos, await repoNoteID('gitlab', 'levensailor/lifeos', 'https://gitlab.com'));
+  assert.equal(await repoNoteID('gitlab', 'acme/widget', 'https://gitlab.com/'), await repoNoteID('gitlab', 'acme/widget', 'https://gitlab.com'));
 });

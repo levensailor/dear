@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { absorbNote, clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, duplicateOf, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, zoneReplacesSave, type Database } from '../src/cloud.ts';
+import { absorbNote, clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, duplicateOf, duplicateRepoIDs, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, zoneReplacesSave, type Database } from '../src/cloud.ts';
 import { catalogNote, isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
 import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
 
@@ -175,6 +175,11 @@ test('a GitHub or GitLab repository already on this device is not fetched again'
   const filled = noteFromFields('E', 'GitHub/api.md', repoCard('acme/api', 1, 'one'), 1_000, false);
   const also = noteFromFields('F', 'GitHub/api 2.md', repoCard('acme/api', 1, 'two'), 2_000, false);
   assert.equal(duplicateOf([filled], also), undefined);
+  const life = (id: string, path: string, modified: number) => noteFromFields(id, path, repoCard('acme/lifeos', 1), modified, false);
+  const copies = [life('C', 'GitHub/lifeos 3.md', 3_000), life('A', 'GitHub/lifeos.md', 1_000), life('B', 'GitHub/lifeos 2.md', 2_000)];
+  assert.deepEqual(duplicateRepoIDs(copies).sort(), ['B', 'C']);
+  const lifeos = overlayNotes({ notes: new Map(copies.map(note => [note.id, note])), complete: true }, []);
+  assert.deepEqual([...lifeos.keys()], ['A']);
 });
 
 test('a renamed note already on this device is not fetched again as a second note', () => {
