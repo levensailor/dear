@@ -392,6 +392,13 @@ enum RepoSources {
     }
 
     /// A one-line comment the web reads so a repository card does not depend on a browser token.
+    static func repoPath(_ body: String) -> String {
+        guard let start = body.range(of: "\"fullName\":\"") else { return "" }
+        let rest = body[start.upperBound...]
+        guard let end = rest.firstIndex(of: "\"") else { return "" }
+        return String(rest[..<end])
+    }
+
     static func stamped(_ body: String, _ item: RemoteItem, gitlab: Bool = false) -> String {
         var fields = "\"fullName\":\(jsonString(item.fullName)),\"language\":\(jsonString(item.language ?? "")),\"stars\":\(item.stars),\"forks\":\(item.forks),\"visibility\":\(jsonString(item.visibility)),\"homepage\":\(jsonString(item.homepage))"
         if gitlab {
@@ -751,10 +758,10 @@ enum RepoSources {
     }
 
     /// Makes the folder match the chosen items: new items are chosen if "include new" is on; chosen items get a note
-    /// (adopted from a same-titled note, or created); items no longer chosen or shown move their note to the Trash,
-    /// still linked and marked hidden, so choosing them again brings the note back. A note the user trashed
-    /// (here or on another device) stays in the Trash, and for GitHub and GitLab its repository is unchosen.
-    /// Notes for items that disappear from the server are left alone.
+    /// (adopted from a same-titled note, or created); items no longer chosen, or missing from a completed
+    /// repository list, move their note to the Trash, still linked and marked hidden, so choosing them again
+    /// brings the note back. A note the user trashed stays in the Trash, and its repository is unchosen.
+    /// An empty repository list removes nothing, so a failed read cannot clear the folder.
     @MainActor
     static func reconcile(_ all: [RemoteItem], config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) {
         var c = config
@@ -771,15 +778,21 @@ enum RepoSources {
         let allIDs = Set(all.map(\.id))
 
         var linked: [String: UUID] = [:]
+        var missingIDs: Set<String> = []
         for (noteID, l) in integrations.links where l.integration == c.id {
             guard let n = notes.note(noteID) else { integrations.setLink(noteID, nil); continue }   // deleted for good
             linked[l.externalID] = noteID
-            if allIDs.contains(l.externalID) && !shownIDs.contains(l.externalID) && !n.isTrashed {
+            let missing = c.kind.isRepoHost && !all.isEmpty && !allIDs.contains(l.externalID)
+            if missing { missingIDs.insert(l.externalID) }
+            if (missing || (allIDs.contains(l.externalID) && !shownIDs.contains(l.externalID))) && !n.isTrashed {
                 notes.trash(noteID)
                 var hidden = l
                 hidden.hidden = true
                 integrations.setLink(noteID, hidden)
             }
+        }
+        if !missingIDs.isEmpty {
+            integrations.update(c.id) { $0.selected.subtract(missingIDs) }
         }
         // Trashed by the user: respect it.
         var userTrashed: Set<String> = []
@@ -790,6 +803,13 @@ enum RepoSources {
             integrations.update(c.id) { $0.selected.subtract(userTrashed) }
         }
         let linkedNotes = Set(linked.values)
+        if c.kind.isRepoHost && !all.isEmpty {
+            let live = Set(all.map { $0.fullName.lowercased() })
+            for note in notes.notes where note.folder == c.folder && !note.isTrashed && !linkedNotes.contains(note.id) {
+                let path = repoPath(notes.currentBody(note.id))
+                if path.contains("/"), !live.contains(path.lowercased()) { notes.trash(note.id) }
+            }
+        }
         var unlinkedByTitle: [String: [UUID]] = [:]
         for n in notes.notes where n.folder == c.folder && !linkedNotes.contains(n.id) {
             unlinkedByTitle[n.title, default: []].append(n.id)

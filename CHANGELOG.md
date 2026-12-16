@@ -4,6 +4,7 @@
 
 - Gmail search uses the sender from each starred example bill, and saves the labeled amount due when a prior balance is also shown.
 - The mortgage search reads noreply-servicing@myloanservicer.com so password mail does not crowd out the payment.
+- GitLab projects that are no longer in the synced list move to the Trash on the Mac, iPhone, and web.
 
 ## 2026-12-15
 

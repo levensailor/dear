@@ -1,7 +1,7 @@
 // The project list the Mac asks GitHub and GitLab for. The same query, so a token saved on any
 // app shows the same repositories here.
 
-import { repoFromNote, type Note } from './library.ts';
+import { isTrashed, repoFromNote, type Note } from './library.ts';
 import { repoRequestHeaders } from './hostTokens.ts';
 
 export type RemoteProject = {
@@ -197,6 +197,19 @@ export function projectsToAdd(notes: readonly Note[], projects: readonly RemoteP
     } else pending.add(note.title.toLowerCase());
   }
   return projects.filter(project => !known.has(project.fullName.toLowerCase()) && !pending.has(project.name.toLowerCase()));
+}
+
+/** Notes whose project is missing from a completed host list. An empty list removes nothing. */
+export function projectsToRemove(notes: readonly Note[], projects: readonly RemoteProject[], origin = ''): Note[] {
+  if (!projects.length) return [];
+  const live = new Set(projects.map(project => project.fullName.toLowerCase()));
+  const host = origin.replace(/\/$/, '');
+  return notes.filter(note => {
+    if (note.partial || !note.body || isTrashed(note)) return false;
+    const stamp = repoFromNote(note.title, note.body);
+    if (host && stamp.origin && stamp.origin.replace(/\/$/, '') !== host) return false;
+    return stamp.fullName.includes('/') && !live.has(stamp.fullName.toLowerCase());
+  });
 }
 
 export function repoNoteBody(project: RemoteProject): string {

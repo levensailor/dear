@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseGitHubRepo, parseGitLabProject, projectsToAdd, repoNoteBody } from '../src/hostProjects.ts';
+import { parseGitHubRepo, parseGitLabProject, projectsToAdd, projectsToRemove, repoNoteBody } from '../src/hostProjects.ts';
 import { noteFromFields, repoFromNote } from '../src/library.ts';
 
 test('a GitLab project uses the same fields the Mac list reads', () => {
@@ -80,4 +80,26 @@ test('projects that already have a note, including in the Trash, are not added a
     fresh,
   ]);
   assert.deepEqual(added.map(project => project.fullName), ['acme/fresh']);
+});
+
+test('a project missing from a completed GitLab list is removed, and an empty list removes nothing', () => {
+  const kept = noteFromFields('A', 'GitLab/dialops.md', repoNoteBody({
+    id: '1', name: 'dialops', fullName: 'group/dialops', url: 'https://gitlab.com/group/dialops', detail: '',
+    host: 'gitlab', stars: 0, forks: 0, visibility: 'private', homepage: '', namespace: 'Group', role: 'Owner',
+    issues: 0, mergeRequests: 0, pipeline: '', created: '',
+  }), 1, false);
+  const gone = noteFromFields('B', 'GitLab/sensor.md', repoNoteBody({
+    id: '2', name: 'sensor', fullName: 'customer-iot-projects/sensor', url: 'https://gitlab.com/customer-iot-projects/sensor', detail: '',
+    host: 'gitlab', stars: 0, forks: 0, visibility: 'private', homepage: '', namespace: 'Customer IoT Projects', role: '',
+    issues: 0, mergeRequests: 0, pipeline: '', created: '',
+  }), 1, false);
+  const live = repoFromNote(kept.title, kept.body);
+  const remote = [{
+    id: '1', name: 'dialops', fullName: live.fullName, url: live.url, detail: '',
+    host: 'gitlab' as const, stars: 0, forks: 0, visibility: 'private', homepage: '', namespace: 'Group', role: 'Owner',
+    issues: 0, mergeRequests: 0, pipeline: '', created: '',
+  }];
+  assert.deepEqual(projectsToRemove([kept, gone], remote, 'https://gitlab.com').map(note => note.id), ['B']);
+  assert.deepEqual(projectsToRemove([kept, gone], remote, 'https://gitlab.example.com'), []);
+  assert.deepEqual(projectsToRemove([kept, gone], []), []);
 });

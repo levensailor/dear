@@ -20,7 +20,7 @@ import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTok
 import { syncHostTokens } from './hostTokenSync.ts';
 import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
-import { listGitHubRepos, listGitLabProjects, projectsToAdd, repoFileBase, repoNoteBody } from './hostProjects.ts';
+import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
@@ -1624,6 +1624,20 @@ function App() {
     if (!github && !gitlab) return;
     const save = persist.current;
     let stop = false;
+    const removeMissing = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>, origin: string) => {
+      const folderNotes = notesRef.current.filter(note => note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`));
+      const stale = projectsToRemove(folderNotes, remote, origin);
+      if (!stale.length) return;
+      let working = [...notesRef.current];
+      for (const note of stale) {
+        if (stop) return;
+        const path = trashPath(working, note);
+        const index = working.findIndex(item => item.id === note.id);
+        if (index >= 0) working[index] = { ...working[index], path };
+        await save({ ...note, path }, note.body);
+      }
+      setStatus(stale.length === 1 ? 'Removed 1 project that is no longer on the host.' : `Removed ${stale.length} projects that are no longer on the host.`);
+    };
     const addProjects = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>) => {
       let notes = notesRef.current;
       for (const project of projectsToAdd(notes, remote)) {
@@ -1645,10 +1659,16 @@ function App() {
           const origins = [...new Set([...gitlabTokenOrigins(), ...gitlabHosts])];
           for (const origin of origins) {
             if (stop || !hasHostToken('gitlab', origin)) continue;
-            await addProjects(await listGitLabProjects(origin));
+            const remote = await listGitLabProjects(origin);
+            await removeMissing(remote, origin);
+            await addProjects(remote);
           }
         }
-        if (!stop && github && hasHostToken('github')) await addProjects(await listGitHubRepos());
+        if (!stop && github && hasHostToken('github')) {
+          const remote = await listGitHubRepos();
+          await removeMissing(remote, 'https://github.com');
+          await addProjects(remote);
+        }
       } catch (error) {
         if (!stop) setStatus(error instanceof Error ? error.message : 'The repository list did not load.');
       }
