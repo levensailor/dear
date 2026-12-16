@@ -1,5 +1,5 @@
-CFPUA bills from cfpua-ebill.org are included in the statement scan.
-The account provider still has to be CFPUA.
-A month is saved only when that mail has one amount.
-The last four digits are required when the account number is set.
-The Mac, iPhone, and web show that month on the Gmail line.
+Account tiles label a typed amount as Entered and a statement as Gmail.
+A statement does not replace the amount you typed.
+The twelve-month line stays under the Gmail amount.
+CFPUA bills from cfpua-ebill.org are included in the scan.
+The scan calls Gmail directly and keeps sign-in on the bill service.
