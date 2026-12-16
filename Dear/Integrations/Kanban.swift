@@ -46,10 +46,14 @@ enum Kanban {
 
     static func isBoard(_ body: String) -> Bool { parse(body) != nil }
 
+    @MainActor
     static func containsBoard(_ folder: String, store: NoteStore) -> Bool {
-        store.notes.contains { note in
-            !note.isTrashed && (note.folder == folder || note.folder.hasPrefix(folder + "/")) && isBoard(store.currentBody(note.id))
+        for note in store.notes {
+            if note.isTrashed { continue }
+            if note.folder != folder && !note.folder.hasPrefix(folder + "/") { continue }
+            if isBoard(store.currentBody(note.id)) { return true }
         }
+        return false
     }
 
     static func body(name: String, board: Board) -> String {
