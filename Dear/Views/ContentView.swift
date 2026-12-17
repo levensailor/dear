@@ -83,6 +83,7 @@ struct ContentView: View {
     @State private var namingNote = false
     @State private var pendingNoteFolder = ""
     @State private var pendingNoteTag = ""
+    @State private var splitVisibility: NavigationSplitViewVisibility = .automatic
 
     var body: some View {
         columns
@@ -243,6 +244,11 @@ struct ContentView: View {
 
     private var boardOpen: Bool { accountsOpen || houseOpen || kanbanOpen || clipboardOpen }
 
+    /// A board on a wide iPhone or iPad hides the note list column.
+    private var splitColumns: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { boardOpen && accountsUseDetail ? .doubleColumn : splitVisibility }, set: { splitVisibility = $0 })
+    }
+
     /// On a phone the tiles replace the list. On a wider screen they fill the pane beside the sidebar.
     private var accountsUseDetail: Bool {
         #if os(iOS)
@@ -295,7 +301,7 @@ struct ContentView: View {
         .padding(16)
         .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
         #else
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: splitColumns) {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
         } content: {
@@ -314,7 +320,6 @@ struct ContentView: View {
         } detail: {
             detail
         }
-        .navigationSplitViewColumnVisibility(boardOpen && accountsUseDetail ? .doubleColumn : .automatic)
         .padding(sizeClass == .compact ? 8 : 14)
         .glassWindow()
         .padding(sizeClass == .compact ? 8 : 16)
@@ -1165,7 +1170,7 @@ struct NoteListView: View {
                 .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
             }
         }
-        .onDeleteCommand { discard(selection) }
+        .onDeleteKey { discard(selection) }
     }
 
     /// Covers the system gray used when the editor, not the list, is focused. A selected row stays the accent.
@@ -1192,7 +1197,7 @@ struct NoteListView: View {
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }
         }
-        .onDeleteCommand { discard(selection) }
+        .onDeleteKey { discard(selection) }
         #if os(iOS)
         .modifier(IOSSelectionMode(active: choosing))
         #endif
@@ -1230,7 +1235,7 @@ struct NoteListView: View {
             }
             .padding(12)
         }
-        .onDeleteCommand { discard(selection) }
+        .onDeleteKey { discard(selection) }
         .background(theme.backgroundColor)
         .task {
             guard let id = integrationID, integrations.items[id] == nil else { return }
@@ -1262,7 +1267,7 @@ struct NoteListView: View {
             }
             .padding(12)
         }
-        .onDeleteCommand { discard(selection) }
+        .onDeleteKey { discard(selection) }
         .background(theme.backgroundColor)
         .task {
             guard let id = integrationID, integrations.items[id] == nil else { return }
@@ -1353,7 +1358,7 @@ struct NoteListView: View {
             }
             .padding(16)
         }
-        .onDeleteCommand { discard(selection) }
+        .onDeleteKey { discard(selection) }
         .background(theme.backgroundColor)
     }
 
@@ -2259,5 +2264,16 @@ struct Thumbnail: View {
                 return CGImageSourceCreateThumbnailAtIndex(src, 0, opts as CFDictionary)
             }.value
         }
+    }
+}
+
+extension View {
+    /// The Delete key on a Mac. iOS has no delete command; swipe actions and menus cover it there.
+    @ViewBuilder func onDeleteKey(perform action: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        onDeleteCommand(perform: action)
+        #else
+        self
+        #endif
     }
 }

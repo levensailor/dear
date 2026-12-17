@@ -859,7 +859,7 @@ struct MarkdownEditor: UIViewRepresentable {
         private func imageLine(_ range: NSRange, in tv: UITextView) -> NSRange? {
             guard tv.textStorage.length > 0 else { return nil }
             if let view = tv as? DearUITextView, let layout = tv.textLayoutManager,
-               let line = ImageText.pictureLine(at: view.lastTouch, origin: tv.textContainerOrigin, layout: layout, storage: tv.textStorage) {
+               let line = ImageText.pictureLine(at: view.lastTouch, origin: CGPoint(x: tv.textContainerInset.left, y: tv.textContainerInset.top), layout: layout, storage: tv.textStorage) {
                 return line
             }
             let probe = min(max(0, range.location), tv.textStorage.length - 1)
