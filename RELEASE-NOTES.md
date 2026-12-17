@@ -1,3 +1,5 @@
-Dragging a note by its row works again when dropping it onto a folder in the web sidebar.
-Clicking a note still opens it without starting a drag.
-Dragging a selected note keeps the rest of the selection with it.
+The web board drags a card into place inside a lane or across lanes.
+A card added on the web, Mac, or iPhone stays one card.
+A card deleted on one device stays deleted on the others.
+A newer edit wins when two devices change the same card.
+Dragging a lane moves that lane with the board.

@@ -2,6 +2,7 @@
 
 ## 2026-12-17
 
+- The web Kanban board drags cards and lanes, and a card edited on the Mac, iPhone, or web stays one card.
 - Notes save their title, folder, kind, and tags in iCloud, and a GitHub, GitLab, Dev, or Lyrics item stays one note on the Mac, iPhone, and web.
 - Kanban cards and account statement months sync as their own records. The amount you type on an account stays the entered amount.
 - A shared link remembers which note it came from. Appearance, folders, host tokens, clipboard text, and the bill connection sync as their own records.

@@ -279,13 +279,29 @@ export function moveCard(board: KanbanBoard, cardID: string, laneID: string, ind
   }));
   if (!moved || !stripped.some(laneItem => laneItem.id === laneID)) return board;
   const cardItem = { ...moved, rev: moved.rev + 1 };
+  const lanes = stripped.map(laneItem => {
+    if (laneItem.id !== laneID) return renumber(laneItem);
+    const cards = [...laneItem.cards];
+    cards.splice(Math.max(0, Math.min(index, cards.length)), 0, cardItem);
+    return renumber({ ...laneItem, cards });
+  });
+  const placed = lanes.every(laneItem => {
+    const previous = board.lanes.find(item => item.id === laneItem.id);
+    return !!previous && previous.cards.map(item => item.id).join('\0') === laneItem.cards.map(item => item.id).join('\0');
+  });
+  return placed ? board : { ...board, lanes };
+}
+
+/** `index` is the lane's place after it has been lifted out, which is what a column drop reports. */
+export function moveLane(board: KanbanBoard, laneID: string, index: number): KanbanBoard {
+  const lanes = [...board.lanes].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  const from = lanes.findIndex(item => item.id === laneID);
+  if (from < 0) return board;
+  const [laneItem] = lanes.splice(from, 1);
+  lanes.splice(Math.max(0, Math.min(index, lanes.length)), 0, laneItem);
+  if (lanes.every((item, place) => item.id === [...board.lanes].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id))[place]?.id)) return board;
   return {
     ...board,
-    lanes: stripped.map(laneItem => {
-      if (laneItem.id !== laneID) return renumber(laneItem);
-      const cards = [...laneItem.cards];
-      cards.splice(Math.max(0, Math.min(index, cards.length)), 0, cardItem);
-      return renumber({ ...laneItem, cards });
-    }),
+    lanes: lanes.map((item, order) => item.order === order ? item : { ...item, order, rev: item.rev + 1 }),
   };
 }

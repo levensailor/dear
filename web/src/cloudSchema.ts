@@ -3,7 +3,7 @@
 
 import type { Appearance } from './appearance.ts';
 import { billHistoryText, enteredBill, noteFromFields, parseBillHistory, repoFromNote, type Note } from './library.ts';
-import { boardBody, parseBoard, type KanbanBoard } from './kanban.ts';
+import { boardBody, mergeBoards, parseBoard, type KanbanBoard } from './kanban.ts';
 
 export const notesZone = 'Notes';
 export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement'];
@@ -127,33 +127,42 @@ export function cardFields(card: CloudCard): Record<string, CloudValue> {
     title: { value: card.title },
     text: { value: card.text },
     order: { value: card.order, type: 'DOUBLE' },
-    rev: { value: card.rev },
+    rev: { value: card.rev, type: 'INT64' },
   };
 }
 
-/** Cloud cards win when their revision is newer. The board note keeps lane names. */
+function fieldNumber(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return fallback;
+}
+
+/**
+ * The board note is what the Mac and iPhone write. Card records are the same cards.
+ * One id stays one card: a higher revision wins, a tie keeps the higher order, and a tombstone stays deleted.
+ * Lane names stay on the note. A card whose lane is not on the note is left out.
+ */
 export function mergeCloudCards(body: string, cards: readonly CloudCard[]): string {
   const parsed = parseBoard(body);
   if (!parsed || !cards.length) return body;
-  const incoming = new Map(cards.map(card => [card.id, card]));
-  let changed = false;
-  const lanes = parsed.board.lanes.map(lane => {
-    const seen = new Set(lane.cards.map(card => card.id));
-    const cardsInLane = lane.cards.map(card => {
-      const remote = incoming.get(card.id);
-      if (!remote || remote.lane !== lane.id || remote.rev < card.rev) return card;
-      if (remote.rev === card.rev && remote.title === card.title && remote.text === card.text && remote.order === card.order) return card;
-      changed = true;
-      return { ...card, title: remote.title, text: remote.text, order: remote.order, rev: remote.rev };
+  const lanes = new Map(parsed.board.lanes.map(lane => [lane.id, [] as KanbanBoard['lanes'][number]['cards']]));
+  for (const card of cards) {
+    const lane = lanes.get(card.lane);
+    if (!lane) continue;
+    lane.push({
+      id: card.id,
+      title: card.title.trim() ? card.title : 'task',
+      text: card.text,
+      order: card.order,
+      rev: card.rev,
     });
-    for (const remote of cards) {
-      if (remote.lane !== lane.id || seen.has(remote.id)) continue;
-      changed = true;
-      cardsInLane.push({ id: remote.id, title: remote.title, text: remote.text, order: remote.order, rev: remote.rev });
-    }
-    return { ...lane, cards: cardsInLane };
-  });
-  return changed ? boardBody(parsed.name, { ...parsed.board, lanes }) : body;
+  }
+  const remote: KanbanBoard = {
+    lanes: parsed.board.lanes.map(lane => ({ ...lane, cards: lanes.get(lane.id) ?? [] })),
+    deleted: parsed.board.deleted,
+  };
+  const next = boardBody(parsed.name, mergeBoards(parsed.board, remote));
+  return next === body ? body : next;
 }
 
 export type CloudStatement = { id: string; accountId: string; period: string; amount: number; source: 'gmail' | 'entered' };
@@ -202,8 +211,8 @@ export function cardFromFields(recordName: string, fields: FieldBag | undefined)
     lane,
     title: typeof fields?.title?.value === 'string' ? fields.title.value : 'task',
     text: typeof fields?.text?.value === 'string' ? fields.text.value : '',
-    order: typeof fields?.order?.value === 'number' ? fields.order.value : 0,
-    rev: typeof fields?.rev?.value === 'number' ? fields.rev.value : 1,
+    order: fieldNumber(fields?.order?.value, 0),
+    rev: fieldNumber(fields?.rev?.value, 1),
   };
 }
 

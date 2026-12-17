@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptySnapshot, fetchNotes, saveNote, type PrivateDatabase } from '../src/cloud.ts';
-import { applyStatements, linkRecordName, mergeCloudCards, noteSaveFields } from '../src/cloudSchema.ts';
+import { emptySnapshot, fetchNotes, saveNote, saveNoteCompanions, type PrivateDatabase } from '../src/cloud.ts';
+import { applyStatements, cardFields, linkRecordName, mergeCloudCards, noteSaveFields } from '../src/cloudSchema.ts';
 import { projectsToAdd, type RemoteProject } from '../src/hostProjects.ts';
-import { boardBody } from '../src/kanban.ts';
+import { addCard, boardBody, deleteCard, freshBoard, parseBoard } from '../src/kanban.ts';
 import { accountBody, enteredBill, noteFromFields } from '../src/library.ts';
 
 const signal = () => new AbortController().signal;
@@ -49,6 +49,55 @@ test('a kanban card merges by id and a newer revision wins', () => {
   const newer = mergeCloudCards(body, [{ id: 'card', boardId: 'BOARD', lane: 'lane', title: 'renamed', text: 'detail', order: 2, rev: 2 }]);
   assert.match(newer, /renamed/);
   assert.equal(mergeCloudCards(newer, [{ id: 'card', boardId: 'BOARD', lane: 'lane', title: 'old', text: '', order: 1, rev: 1 }]), newer);
+});
+
+test('a card moved on one device stays in one lane', () => {
+  const body = boardBody('Work', { lanes: [
+    { id: 'A', name: 'Now', order: 0, rev: 1, cards: [{ id: 'card', title: 'task', text: '', order: 0, rev: 1 }] },
+    { id: 'B', name: 'Next', order: 1, rev: 1, cards: [] },
+  ], deleted: [] });
+  const moved = parseBoard(mergeCloudCards(body, [{ id: 'card', boardId: 'BOARD', lane: 'B', title: 'task', text: '', order: 0, rev: 2 }]))!;
+  assert.equal(moved.board.lanes.find(lane => lane.id === 'A')?.cards.length, 0);
+  assert.equal(moved.board.lanes.find(lane => lane.id === 'B')?.cards.length, 1);
+});
+
+test('a card deleted on one device stays deleted when its record comes back', () => {
+  const body = boardBody('Work', { lanes: [{ id: 'A', name: 'Now', order: 0, rev: 1, cards: [] }], deleted: [{ id: 'card', rev: 2 }] });
+  const next = parseBoard(mergeCloudCards(body, [{ id: 'card', boardId: 'BOARD', lane: 'A', title: 'task', text: '', order: 0, rev: 2 }]))!;
+  assert.equal(next.board.lanes[0].cards.length, 0);
+});
+
+test('cards added on the note and on a card record both stay', () => {
+  const body = boardBody('Work', { lanes: [{ id: 'A', name: 'Now', order: 0, rev: 1, cards: [{ id: 'A', title: 'from mac', text: '', order: 0, rev: 1 }] }], deleted: [] });
+  const next = parseBoard(mergeCloudCards(body, [{ id: 'B', boardId: 'BOARD', lane: 'A', title: 'from web', text: '', order: 1, rev: 1 }]))!;
+  assert.deepEqual(next.board.lanes[0].cards.map(card => card.id).sort(), ['A', 'B']);
+});
+
+test('a kanban save writes each live card and removes a deleted one', async () => {
+  let board = addCard(freshBoard('LANE'), 'LANE', 'KEEP');
+  board = deleteCard(addCard(board, 'LANE', 'DROP'), 'DROP');
+  const body = boardBody('Work', board);
+  const note = noteFromFields('BOARD', 'Work/Work.md', body, 1, false);
+  const saved: { recordName?: string; recordType?: string; fields?: Record<string, { value: unknown; type?: string }> }[] = [];
+  const removed: string[] = [];
+  const database = {
+    async saveRecords(record: { recordName?: string; recordType?: string; fields?: Record<string, { value: unknown; type?: string }> }) {
+      saved.push(record);
+      return { records: [] };
+    },
+    async deleteRecords(records: { recordName: string }[]) {
+      removed.push(...records.map(record => record.recordName));
+      return { records: [] };
+    },
+  } as unknown as PrivateDatabase;
+  await saveNoteCompanions(database, note, body);
+  const card = saved.find(record => record.recordName === 'KEEP');
+  assert.equal(card?.recordType, 'KanbanCard');
+  assert.equal(card?.fields?.order.type, 'DOUBLE');
+  assert.equal(card?.fields?.rev.type, 'INT64');
+  assert.equal((card?.fields?.board.value as { recordName?: string }).recordName, 'BOARD');
+  assert.deepEqual(removed, ['DROP']);
+  assert.equal(cardFields({ id: 'KEEP', boardId: 'BOARD', lane: 'LANE', title: 'task', text: '', order: 0, rev: 1 }).rev.type, 'INT64');
 });
 
 test('a statement does not replace the typed amount', () => {

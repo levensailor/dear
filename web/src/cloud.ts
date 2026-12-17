@@ -341,6 +341,11 @@ async function saveQuiet(database: PrivateDatabase, record: { recordName: string
   try { await database.saveRecords(record, zone ? { zoneID: zone } : undefined); } catch { /* the older payload record remains */ }
 }
 
+async function deleteQuiet(database: PrivateDatabase, recordName: string, zone: { zoneName: string }) {
+  if (!database.deleteRecords) return;
+  try { await database.deleteRecords([{ recordName, zoneID: zone }]); } catch { /* the board note still records the deletion */ }
+}
+
 export async function saveNoteCompanions(database: PrivateDatabase, note: Note, body: string): Promise<void> {
   const kind = noteKind(note.path, body);
   const zone = { zoneName: 'Notes' };
@@ -362,8 +367,15 @@ export async function saveNoteCompanions(database: PrivateDatabase, note: Note, 
   }
   if (kind === 'kanban') {
     const parsed = parseBoard(body);
-    if (parsed) for (const card of cardsFromBoard(note.id, parsed.board)) {
-      await saveQuiet(database, { recordName: card.id, recordType: 'KanbanCard', fields: cardFields(card) }, zone);
+    if (parsed) {
+      const cards = cardsFromBoard(note.id, parsed.board);
+      const live = new Set(cards.map(card => card.id));
+      const lanes = new Set(parsed.board.lanes.map(lane => lane.id));
+      for (const card of cards) await saveQuiet(database, { recordName: card.id, recordType: 'KanbanCard', fields: cardFields(card) }, zone);
+      for (const tomb of parsed.board.deleted) {
+        if (live.has(tomb.id) || lanes.has(tomb.id)) continue;
+        await deleteQuiet(database, tomb.id, zone);
+      }
     }
   }
   if (kind === 'account') {
@@ -457,12 +469,16 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const statements = new Map(previous.statements);
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
+  const boardWrites = new Set<string>();
   const applyExtras = () => {
     for (const [id, rows] of groupByNote(cards.values(), card => card.boardId)) {
       const note = notes.get(id);
       if (!note?.body || note.partial) continue;
       const body = mergeCloudCards(note.body, rows);
-      if (body !== note.body) notes.set(id, { ...note, body });
+      if (body !== note.body) {
+        notes.set(id, { ...note, body });
+        boardWrites.add(id);
+      }
     }
     for (const [id, rows] of groupByNote(statements.values(), row => row.accountId)) {
       const note = notes.get(id);
@@ -471,8 +487,17 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       if (body !== note.body) notes.set(id, { ...note, body });
     }
   };
-  const publish = async (complete: boolean, pageToken = token) => {
+  const flushBoards = async () => {
     applyExtras();
+    const ids = [...boardWrites];
+    boardWrites.clear();
+    for (const id of ids) {
+      const note = notes.get(id);
+      if (note && !note.partial && note.body.includes('<!-- dear-kanban')) await options?.onBoardMerge?.(note);
+    }
+  };
+  const publish = async (complete: boolean, pageToken = token) => {
+    await flushBoards();
     collapseRepoCopies(notes);
     await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: pageToken, complete });
   };
@@ -522,7 +547,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       ));
       const stored = notes.get(incoming.id);
       if (!incoming.partial && stored && before !== stored.body && stored.body.includes('<!-- dear-kanban') && stored.body !== incoming.body) {
-        await options?.onBoardMerge?.(stored);
+        boardWrites.add(incoming.id);
       }
       applied++;
       if (applied % 40 === 0) {
@@ -532,7 +557,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       }
     }
     if (!zone.moreComing) {
-      applyExtras();
+      await flushBoards();
       collapseRepoCopies(notes);
       const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: zone.syncToken, complete: true };
       await options?.onPage?.(done);
