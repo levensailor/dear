@@ -4,6 +4,19 @@
 <dict>
 	<key>DearCloudKitEnvironment</key>
 	<string>$(DEAR_CLOUDKIT_ENVIRONMENT)</string>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>app.dearnotes.kanban-card</string>
+			<key>UTTypeDescription</key>
+			<string>Dear Kanban Card</string>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+			</array>
+		</dict>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
