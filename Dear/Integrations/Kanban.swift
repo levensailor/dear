@@ -607,9 +607,9 @@ private struct LaneDropDelegate: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         let at = index(for: info)
         guard let provider = info.itemProviders(for: [.dearKanbanCard]).first else { return false }
-        Task { @MainActor in
-            guard let token = try? await provider.loadTransferable(type: Kanban.DragToken.self) else { return }
-            drop(token.id, at)
+        provider.loadTransferable(type: Kanban.DragToken.self) { result in
+            guard case .success(let token) = result else { return }
+            Task { @MainActor in drop(token.id, at) }
         }
         return true
     }
