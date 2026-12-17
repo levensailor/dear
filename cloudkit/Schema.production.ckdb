@@ -1,5 +1,23 @@
 DEFINE SCHEMA
 
+    RECORD TYPE Appearance (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        customThemes    STRING,
+        folderIcons     STRING,
+        fontName        STRING,
+        fontSize        DOUBLE,
+        lineSpacing     DOUBLE,
+        themeID         STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
     RECORD TYPE Attachment (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
@@ -9,7 +27,42 @@ DEFINE SCHEMA
         "___recordID"   REFERENCE,
         file            ASSET,
         name            STRING,
-        note            STRING,
+        note            STRING QUERYABLE,
+        noteRef         REFERENCE QUERYABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE BillBridge (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        enabled         INT64,
+        enabledModified TIMESTAMP,
+        token           STRING,
+        tokenModified   TIMESTAMP,
+        url             STRING,
+        urlModified     TIMESTAMP,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE ClipboardItem (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        at              TIMESTAMP SORTABLE,
+        image           ASSET,
+        removed         INT64 QUERYABLE,
+        text            STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
@@ -36,9 +89,94 @@ DEFINE SCHEMA
         "___modifiedBy" REFERENCE,
         "___recordID"   REFERENCE,
         body            STRING,
-        expires         TIMESTAMP,
+        expires         TIMESTAMP QUERYABLE SORTABLE,
+        note            STRING,
         title           STRING,
         used            INT64,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE ExternalLink (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        baseHash        STRING,
+        created         TIMESTAMP SORTABLE,
+        detail          STRING,
+        externalID      STRING QUERYABLE,
+        forks           INT64,
+        fullName        STRING QUERYABLE,
+        hidden          INT64 QUERYABLE,
+        homepage        STRING,
+        host            STRING QUERYABLE,
+        integration     STRING QUERYABLE,
+        issues          INT64,
+        kind            STRING QUERYABLE,
+        language        STRING,
+        mergeRequests   INT64,
+        namespace       STRING,
+        note            REFERENCE QUERYABLE,
+        pipeline        STRING,
+        role            STRING,
+        stars           INT64,
+        target          STRING,
+        updated         TIMESTAMP SORTABLE,
+        visibility      STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Folder (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        icon            STRING,
+        kind            STRING QUERYABLE,
+        name            STRING QUERYABLE,
+        order           DOUBLE SORTABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE HostToken (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        host            STRING QUERYABLE,
+        modified        TIMESTAMP SORTABLE,
+        origin          STRING QUERYABLE,
+        token           STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE KanbanCard (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        board           REFERENCE QUERYABLE,
+        lane            STRING QUERYABLE,
+        order           DOUBLE SORTABLE,
+        rev             INT64,
+        text            STRING,
+        title           STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
@@ -52,9 +190,33 @@ DEFINE SCHEMA
         "___modifiedBy" REFERENCE,
         "___recordID"   REFERENCE,
         body            STRING,
-        modified        TIMESTAMP,
+        folder          STRING QUERYABLE,
+        kind            STRING QUERYABLE,
+        modified        TIMESTAMP SORTABLE,
         path            STRING,
-        pinned          INT64,
+        pinned          INT64 QUERYABLE,
+        repoFullName    STRING QUERYABLE,
+        repoHost        STRING QUERYABLE,
+        snippet         STRING,
+        tags            LIST<STRING> QUERYABLE,
+        title           STRING QUERYABLE SEARCHABLE,
+        trashed         INT64 QUERYABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE Statement (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        account         REFERENCE QUERYABLE,
+        amount          DOUBLE,
+        period          STRING QUERYABLE SORTABLE,
+        source          STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
