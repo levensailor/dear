@@ -12,6 +12,7 @@
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts"
   },
   "dependencies": {
+    "framer-motion": "^12.43.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-kanban-kit": "^0.0.2-beta.7",

@@ -371,26 +371,114 @@ private struct LaneRectKey: PreferenceKey {
     }
 }
 
+/// Arms removal 75pt outside a lane and keeps it armed until the pointer comes back inside 65pt.
+private final class DockRemove: @unchecked Sendable {
+    var armed = false
+
+    func advance(distance: CGFloat) -> Bool {
+        if distance > 75 { armed = true }
+        else if distance < 65 { armed = false }
+        return armed
+    }
+
+    func reset() { armed = false }
+
+    static func distance(from point: CGPoint, to lanes: Dictionary<String, CGRect>.Values) -> CGFloat {
+        var best = CGFloat.infinity
+        for rect in lanes {
+            let dx = max(rect.minX - point.x, 0, point.x - rect.maxX)
+            let dy = max(rect.minY - point.y, 0, point.y - rect.maxY)
+            best = min(best, hypot(dx, dy))
+        }
+        return best
+    }
+}
+
+private struct RemoveBadge: View {
+    var body: some View {
+        Text("Remove")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background {
+                Capsule().fill(.ultraThinMaterial)
+                Capsule().fill(.black.opacity(0.55))
+            }
+            .overlay(Capsule().strokeBorder(.white.opacity(0.55), lineWidth: 1))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+private struct DockPoof: View {
+    @State private var burst = false
+
+    var body: some View {
+        ZStack {
+            ForEach(0..<8, id: \.self) { index in
+                Circle()
+                    .fill(.white.opacity(0.8))
+                    .frame(width: 12, height: 12)
+                    .offset(
+                        x: cos(Double(index) / 8 * .pi * 2) * (burst ? 28 : 4),
+                        y: sin(Double(index) / 8 * .pi * 2) * (burst ? 22 : 4)
+                    )
+                    .opacity(burst ? 0 : 0.9)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { withAnimation(.easeOut(duration: 0.3)) { burst = true } }
+    }
+}
+
 private struct BoardDropDelegate: DropDelegate {
     var lanes: [String: CGRect]
+    var dock: DockRemove
+    var onTrack: (Bool, CGPoint) -> Void
+    var onPoof: (CGPoint) -> Void
     var drop: (Kanban.DragToken) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        info.hasItemsConforming(to: [.dearKanbanCard]) && !lanes.values.contains { $0.contains(info.location) }
+        info.hasItemsConforming(to: [.dearKanbanCard]) && consider(info)
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
-        DropProposal(operation: .move)
+        _ = consider(info)
+        return DropProposal(operation: .move)
+    }
+
+    func dropExited(info: DropInfo) {
+        Task { @MainActor in onTrack(false, .zero) }
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        guard !lanes.values.contains(where: { $0.contains(info.location) }) else { return false }
+        let distance = DockRemove.distance(from: info.location, to: lanes.values)
+        let commit = dock.advance(distance: distance)
+        dock.reset()
+        guard commit else { return false }
         guard let provider = info.itemProviders(for: [.dearKanbanCard]).first else { return false }
+        let point = info.location
         provider.loadTransferable(type: Kanban.DragToken.self) { result in
             guard case .success(let token) = result else { return }
-            Task { @MainActor in drop(token) }
+            Task { @MainActor in
+                onPoof(point)
+                drop(token)
+            }
         }
         return true
+    }
+
+    private func consider(_ info: DropInfo) -> Bool {
+        let distance = DockRemove.distance(from: info.location, to: lanes.values)
+        let was = dock.armed
+        let now = dock.advance(distance: distance)
+        if now != was || now {
+            let point = CGPoint(x: info.location.x, y: info.location.y - 36)
+            Task { @MainActor in onTrack(now, point) }
+        }
+        return now
     }
 }
 
@@ -425,6 +513,10 @@ struct KanbanBoard: View {
     @State private var scrollIndex = 0
     @State private var laneOrigins: [String: CGFloat] = [:]
     @State private var boardFrame: CGRect = .zero
+    @State private var removeArmed = false
+    @State private var removePoint: CGPoint = .zero
+    @State private var poofPoint: CGPoint?
+    @State private var dockGesture = DockRemove()
 
     private var note: Note? {
         store.notes.first { item in
@@ -474,10 +566,27 @@ struct KanbanBoard: View {
             }
             .onAppear { boardFrame = geo.frame(in: .global) }
             .onChange(of: geo.size) { _, _ in boardFrame = geo.frame(in: .global) }
-            .onDrop(of: [.dearKanbanCard], delegate: BoardDropDelegate(lanes: laneRects) { token in
+            .overlay {
+                if removeArmed {
+                    RemoveBadge().position(removePoint)
+                }
+                if let poofPoint {
+                    DockPoof().position(poofPoint)
+                }
+            }
+            .onDrop(of: [.dearKanbanCard], delegate: BoardDropDelegate(lanes: laneRects, dock: dockGesture, onTrack: { armed, point in
+                removeArmed = armed
+                removePoint = point
+            }, onPoof: { point in
+                poofPoint = point
+                Task {
+                    try? await Task.sleep(for: .milliseconds(320))
+                    poofPoint = nil
+                }
+            }) { token in
                 guard let board else { return }
-                if token.role == "lane" { update(Kanban.deleteLane(board, lane: token.id), animated: true) }
-                else { update(Kanban.deleteCard(board, card: token.id), animated: true) }
+                if token.role == "lane" { update(Kanban.deleteLane(board, lane: token.id), spring: true) }
+                else { update(Kanban.deleteCard(board, card: token.id), spring: true) }
             })
         }
         .coordinateSpace(name: "kanban-board")
@@ -523,6 +632,10 @@ struct KanbanBoard: View {
                     .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     .shadow(color: .black.opacity(0.22), radius: 12, y: 8)
             }
+            .contextMenu {
+                Button("Remove", role: .destructive) { update(Kanban.deleteLane(board, lane: lane.id), spring: true) }
+            }
+            .accessibilityAction(named: Text("Remove")) { update(Kanban.deleteLane(board, lane: lane.id), spring: true) }
             ScrollView {
                 VStack(spacing: 16) {
                     ForEach(Array(ordered.enumerated()), id: \.element.id) { offset, card in
@@ -669,12 +782,12 @@ struct KanbanBoard: View {
             ForEach(others) { other in
                 Button("Move to \(other.name)") { acceptDrop(id: card.id, laneID: other.id, index: other.cards.count) }
             }
-            Button("Delete", role: .destructive) { update(Kanban.deleteCard(board, card: card.id), animated: true) }
+            Button("Remove", role: .destructive) { update(Kanban.deleteCard(board, card: card.id), spring: true) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(card.title.isEmpty ? "task" : card.title)
         .accessibilityHint("Opens the card text. Actions move it without dragging.")
-        .accessibilityAction(named: Text("Delete")) { update(Kanban.deleteCard(board, card: card.id), animated: true) }
+        .accessibilityAction(named: Text("Remove")) { update(Kanban.deleteCard(board, card: card.id), spring: true) }
         .accessibilityAction(named: Text("Move up")) { acceptDrop(id: card.id, laneID: lane.id, index: max(0, index - 1)) }
         .accessibilityAction(named: Text("Move down")) { acceptDrop(id: card.id, laneID: lane.id, index: index + 2) }
         .accessibilityActions {
@@ -701,12 +814,14 @@ struct KanbanBoard: View {
         update(Kanban.moveCard(board, card: id, to: laneID, index: at), animated: true)
     }
 
-    private func update(_ board: Kanban.Board, animated: Bool = false) {
+    private func update(_ board: Kanban.Board, animated: Bool = false, spring: Bool = false) {
         guard let note else { return }
         let name = Kanban.heading(store.currentBody(note.id)) ?? folder
         let body = Kanban.body(name: name, board: board)
         let write = { store.replaceBody(note.id, with: body) }
-        if animated { withAnimation(.snappy, write) } else { write() }
+        if spring { withAnimation(.spring(response: 0.32, dampingFraction: 0.75), write) }
+        else if animated { withAnimation(.snappy, write) }
+        else { write() }
     }
 }
 

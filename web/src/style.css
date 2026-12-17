@@ -3139,3 +3139,96 @@ textarea::placeholder { color: var(--subtle); }
 }
 
 .kanban-pop textarea { font-size: 0.85rem; resize: vertical; }
+
+.kanban-remove-anchor {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.kanban-remove {
+  transform: translate(-50%, -100%);
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, white 55%, transparent);
+  border-radius: 9999px;
+  background: color-mix(in srgb, #1c1c1e 72%, transparent);
+  color: white;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(12px);
+  pointer-events: none;
+  transform: translate(-50%, -100%);
+}
+
+.kanban-poof {
+  position: fixed;
+  z-index: 40;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.kanban-poof span {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  margin: -7px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, white 80%, var(--dear-text) 20%);
+  box-shadow: 0 0 12px color-mix(in srgb, white 70%, transparent);
+}
+
+.kanban-snap {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 39;
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--dear-background);
+  color: var(--dear-text);
+  font-weight: 650;
+  box-shadow: 0 12px 28px color-mix(in srgb, black 22%, transparent);
+  pointer-events: none;
+}
+
+.kanban-settling { opacity: 0 !important; }
+
+.kanban-board.kanban-remove-armed .rkk-card-shadow-container,
+.kanban-board.kanban-remove-armed .rkk-column-shadow-container {
+  max-height: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.kanban-menu {
+  position: fixed;
+  z-index: 32;
+  min-width: 140px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--dear-background);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--dear-text) 18%, transparent);
+}
+
+.shell button.kanban-menu button,
+.kanban-menu button {
+  width: 100%;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #c0392b;
+  font: inherit;
+  text-align: left;
+  padding: 6px 10px;
+}

@@ -2,6 +2,7 @@
 
 ## 2026-12-17
 
+- Dragging a Kanban card off its lane shows a Remove badge, and letting go past that point removes it with a poof, on the Mac, iPhone, and web.
 - A Kanban card opens its name in a small editor, and dragging it off the lane removes it, on the Mac, iPhone, and web.
 - The web Kanban board drags cards and lanes, and a card edited on the Mac, iPhone, or web stays one card.
 - Notes save their title, folder, kind, and tags in iCloud, and a GitHub, GitLab, Dev, or Lyrics item stays one note on the Mac, iPhone, and web.
