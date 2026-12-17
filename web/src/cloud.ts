@@ -1,6 +1,6 @@
 import { mergeBodies, parseBoard } from './kanban.ts';
 import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
-import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardsFromBoard, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, mergeCloudCards, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, type CloudCard, type CloudLink, type CloudStatement } from './cloudSchema.ts';
+import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardsFromBoard, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, mergeCloudCards, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, type CloudCard, type CloudLink, type CloudStatement, type CloudValue } from './cloudSchema.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
@@ -18,7 +18,7 @@ export type Database = {
 };
 export type PrivateDatabase = Database & {
   fetchRecords(ids: string | string[], options?: { zoneID?: { zoneName: string } | string }): Promise<Records>;
-  saveRecords(record: RecordData, options?: { zoneID: { zoneName: string } }): Promise<Records>;
+  saveRecords(record: RecordData, options?: { zoneID?: { zoneName: string } }): Promise<Records>;
   deleteRecords?(records: { recordName: string; zoneID?: { zoneName: string } }[]): Promise<Records>;
 };
 type Identity = { userRecordName?: string };
@@ -332,18 +332,76 @@ export async function saveAppearance(database: PrivateDatabase, value: Appearanc
   parseAppearance(payload);
   const saved = readAppearance(await database.saveRecords({ recordName: appearanceID, recordType: appearanceType,
     ...(tag ? { recordChangeTag: tag } : {}), fields: { payload: { value: payload } } }));
-  await saveQuiet(database, appearanceRecord(value));
-  for (const folder of folderRecords(value)) await saveQuiet(database, folder);
+  await saveCompanion(database, appearanceRecord(value));
+  for (const folder of folderRecords(value)) await saveCompanion(database, folder);
   return saved;
 }
 
-async function saveQuiet(database: PrivateDatabase, record: { recordName: string; recordType: string; fields: Record<string, { value: string | number | string[] | { recordName: string; zoneID?: { zoneName: string }; action?: string }; type?: string }> }, zone?: { zoneName: string }) {
-  try { await database.saveRecords(record, zone ? { zoneID: zone } : undefined); } catch { /* the older payload record remains */ }
+export type CompanionRecord = { recordName: string; recordType: string; recordChangeTag?: string; fields: Record<string, CloudValue> };
+
+const staleWriteCodes = new Set(['EXISTS', 'CONFLICT']);
+const companionAttempts = 3;
+
+function recordFailure(result: Records, recordName: string): unknown {
+  const record = result.records?.find(item => item.recordName === recordName) ?? result.records?.[0];
+  if (record?.serverErrorCode) return record;
+  return result.errors?.find(error => !error || typeof error !== 'object' || !('recordName' in error) || (error as { recordName?: unknown }).recordName === recordName) ?? result.errors?.[0];
 }
 
-async function deleteQuiet(database: PrivateDatabase, recordName: string, zone: { zoneName: string }) {
-  if (!database.deleteRecords) return;
-  try { await database.deleteRecords([{ recordName, zoneID: zone }]); } catch { /* the board note still records the deletion */ }
+async function currentChangeTag(database: PrivateDatabase, recordName: string, zone?: { zoneName: string }): Promise<string | undefined> {
+  try {
+    const result = await database.fetchRecords(recordName, zone ? { zoneID: zone } : undefined);
+    const record = result.records?.find(item => item.recordName === recordName);
+    return record && !record.serverErrorCode ? record.recordChangeTag : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function reportCompanion(record: CompanionRecord, code: string) {
+  console.error(`Dear could not save ${record.recordType} ${record.recordName} to iCloud: ${code}`);
+}
+
+/**
+ * CloudKit JS creates a record sent without a change tag and updates one sent with a tag. Creating a record
+ * that exists fails with EXISTS and a stale tag fails with CONFLICT, so both read the current tag and update
+ * only the fields sent. A failure is logged and returned as undefined, because the note itself already saved.
+ */
+export async function saveCompanion(database: PrivateDatabase, record: CompanionRecord, zone?: { zoneName: string }): Promise<RecordData | undefined> {
+  let tag = record.recordChangeTag;
+  for (let attempt = 1; attempt <= companionAttempts; attempt++) {
+    const payload: RecordData = { recordName: record.recordName, recordType: record.recordType, fields: record.fields, ...(tag ? { recordChangeTag: tag } : {}) };
+    let failure: unknown;
+    try {
+      const result = await database.saveRecords(payload, zone ? { zoneID: zone } : undefined);
+      failure = recordFailure(result, record.recordName);
+      if (!failure) return result.records?.find(item => item.recordName === record.recordName) ?? payload;
+    } catch (error) {
+      failure = error;
+    }
+    const code = errorCode(failure);
+    if (!staleWriteCodes.has(code) || attempt === companionAttempts) {
+      reportCompanion(record, code || 'UNKNOWN');
+      return undefined;
+    }
+    tag = await currentChangeTag(database, record.recordName, zone);
+  }
+  return undefined;
+}
+
+export async function deleteCompanion(database: PrivateDatabase, recordName: string, zone: { zoneName: string }): Promise<boolean> {
+  if (!database.deleteRecords) return false;
+  try {
+    const result = await database.deleteRecords([{ recordName, zoneID: zone }]);
+    const code = errorCode(recordFailure(result, recordName));
+    if (!code || code === 'NOT_FOUND' || code === 'UNKNOWN_ITEM') return true;
+    console.error(`Dear could not delete ${recordName} from iCloud: ${code}`);
+  } catch (error) {
+    const code = errorCode(error);
+    if (code === 'NOT_FOUND' || code === 'UNKNOWN_ITEM') return true;
+    console.error(`Dear could not delete ${recordName} from iCloud: ${code || 'UNKNOWN'}`);
+  }
+  return false;
 }
 
 export async function saveNoteCompanions(database: PrivateDatabase, note: Note, body: string): Promise<void> {
@@ -354,7 +412,7 @@ export async function saveNoteCompanions(database: PrivateDatabase, note: Note, 
     const fullName = kind === 'repo' ? stamp.fullName : (stamp.fullName || note.title);
     if (fullName) {
       const host = kind === 'lyrics' ? 'crutch' : kind === 'dev' ? 'dev' : (stamp.host ?? 'github');
-      await saveQuiet(database, {
+      await saveCompanion(database, {
         recordName: linkRecordName(note.id),
         recordType: 'ExternalLink',
         fields: linkFields({
@@ -371,16 +429,16 @@ export async function saveNoteCompanions(database: PrivateDatabase, note: Note, 
       const cards = cardsFromBoard(note.id, parsed.board);
       const live = new Set(cards.map(card => card.id));
       const lanes = new Set(parsed.board.lanes.map(lane => lane.id));
-      for (const card of cards) await saveQuiet(database, { recordName: card.id, recordType: 'KanbanCard', fields: cardFields(card) }, zone);
+      for (const card of cards) await saveCompanion(database, { recordName: card.id, recordType: 'KanbanCard', fields: cardFields(card) }, zone);
       for (const tomb of parsed.board.deleted) {
         if (live.has(tomb.id) || lanes.has(tomb.id)) continue;
-        await deleteQuiet(database, tomb.id, zone);
+        await deleteCompanion(database, tomb.id, zone);
       }
     }
   }
   if (kind === 'account') {
     for (const row of statementsFromBody(note.id, body)) {
-      await saveQuiet(database, { recordName: row.id, recordType: 'Statement', fields: statementFields(row) }, zone);
+      await saveCompanion(database, { recordName: row.id, recordType: 'Statement', fields: statementFields(row) }, zone);
     }
   }
 }

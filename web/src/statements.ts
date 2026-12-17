@@ -2,7 +2,7 @@
 // The Gmail refresh token stays on the service and is never written here.
 
 import { billRecord } from './cloudSchema.ts';
-import { errorCode, type PrivateDatabase } from './cloud.ts';
+import { errorCode, saveCompanion, type PrivateDatabase } from './cloud.ts';
 import { accountLast4, applyBillHistory, type BillPoint, type Note } from './library.ts';
 
 export type BridgeSlot = { value: string; modified: number };
@@ -205,7 +205,7 @@ async function syncOnce(database: PrivateDatabase, now: number) {
     ...(remote?.tag ? { recordChangeTag: remote.tag } : {}),
     fields: { payload: { value: payload } },
   });
-  try { await database.saveRecords(billRecord(merged.book)); } catch { /* the payload record remains */ }
+  await saveCompanion(database, billRecord(merged.book));
 }
 
 export async function connectGmail(settings: BridgeSettings = bridgeSettings()): Promise<string | undefined> {

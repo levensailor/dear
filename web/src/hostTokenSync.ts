@@ -1,7 +1,7 @@
 // GitHub and GitLab tokens entered on any Dear app. The record is the private DearAppearance type
 // so it uses the payload field that already exists. The token is not a note.
 
-import { errorCode, type PrivateDatabase } from './cloud.ts';
+import { errorCode, saveCompanion, type PrivateDatabase } from './cloud.ts';
 import { hostTokenRecord } from './cloudSchema.ts';
 import { hostTokenBook, normalizeOrigin, replaceHostTokenBook, type HostTokenBook, type TokenSlot } from './hostTokens.ts';
 
@@ -139,10 +139,10 @@ async function syncOnce(database: PrivateDatabase, now: number) {
     fields: { payload: { value: payload } },
   });
   if (merged.book.github?.token) {
-    try { await database.saveRecords(hostTokenRecord('github', '', merged.book.github.token, merged.book.github.modified)); } catch { /* the payload record remains */ }
+    await saveCompanion(database, hostTokenRecord('github', '', merged.book.github.token, merged.book.github.modified));
   }
   for (const [origin, slot] of Object.entries(merged.book.gitlab)) {
     if (!slot.token) continue;
-    try { await database.saveRecords(hostTokenRecord('gitlab', origin, slot.token, slot.modified)); } catch { /* the payload record remains */ }
+    await saveCompanion(database, hostTokenRecord('gitlab', origin, slot.token, slot.modified));
   }
 }

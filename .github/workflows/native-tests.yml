@@ -1,0 +1,31 @@
+name: Native checks
+
+on:
+  push:
+    branches: [main]
+    paths: ["Dear/**", "DearTests/**", "shared/**", "project.yml", ".github/workflows/native-tests.yml"]
+  pull_request:
+    paths: ["Dear/**", "DearTests/**", "shared/**", "project.yml", ".github/workflows/native-tests.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ios-build:
+    runs-on: [self-hosted, macOS, ARM64, dear-mac]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: command -v xcodegen >/dev/null || brew install xcodegen
+      - run: scripts/fetch-sparkle.sh
+      - run: xcodegen generate
+      - name: Compile the iPhone app
+        run: |
+          xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-dd" \
+            CODE_SIGNING_ALLOWED=NO build

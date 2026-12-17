@@ -224,24 +224,21 @@ enum Kanban {
         return nil
     }
 
-    /// A cloud card replaces the board card when its revision is newer. Lane names stay on the note.
+    /// Card records run through the same merge as two board notes, so a tombstone keeps a card deleted
+    /// and a moved card stays in one lane. Lane names stay on the note.
     static func mergeCloud(_ body: String, cards: [CloudCard]) -> String {
-        guard var parsed = parse(body), !cards.isEmpty else { return body }
-        var changed = false
-        for remote in cards {
-            guard let laneIndex = parsed.board.lanes.firstIndex(where: { $0.id == remote.lane }) else { continue }
-            if let cardIndex = parsed.board.lanes[laneIndex].cards.firstIndex(where: { $0.id == remote.id }) {
-                let local = parsed.board.lanes[laneIndex].cards[cardIndex]
-                if remote.rev < local.rev { continue }
-                if remote.rev == local.rev && remote.title == local.title && remote.text == local.text && remote.order == local.order { continue }
-                parsed.board.lanes[laneIndex].cards[cardIndex] = Card(id: remote.id, title: remote.title, text: remote.text, order: remote.order, rev: remote.rev)
-                changed = true
-            } else {
-                parsed.board.lanes[laneIndex].cards.append(Card(id: remote.id, title: remote.title, text: remote.text, order: remote.order, rev: remote.rev))
-                changed = true
-            }
+        guard let parsed = parse(body), !cards.isEmpty else { return body }
+        var remote = Board(lanes: parsed.board.lanes.map { lane in
+            var copy = lane
+            copy.cards = []
+            return copy
+        }, deleted: parsed.board.deleted)
+        for card in cards {
+            guard let index = remote.lanes.firstIndex(where: { $0.id == card.lane }) else { continue }
+            remote.lanes[index].cards.append(Card(id: card.id, title: card.title, text: card.text, order: card.order, rev: card.rev))
         }
-        return changed ? Self.body(name: parsed.name, board: parsed.board) : body
+        let next = Self.body(name: parsed.name, board: merge(parsed.board, remote))
+        return next == body ? body : next
     }
 
     private static func parse(_ body: String) -> Parsed? {

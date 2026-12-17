@@ -14,6 +14,9 @@ final class CloudSync: CKSyncEngineDelegate {
     nonisolated static let containerID = "iCloud.com.levensailor.dear"
     private static let recordType = "Note"
     private static let attachmentType = "Attachment"
+    private static let linkType = "ExternalLink"
+    private static let cardType = "KanbanCard"
+    private static let statementType = "Statement"
 
     struct Persisted: Codable {
         var engine: CKSyncEngine.State.Serialization?
@@ -263,8 +266,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 p.systemFields[name] = nil
                 p.digests[name] = nil
                 p.bodyBase[name] = nil
-                if name.hasPrefix("A-") { store?.applyRemoteAttachmentDelete(name) }
-                else if let id = UUID(uuidString: name) { store?.applyRemoteDelete(id) }
+                applyRemoteDeletion(name, type: d.recordType)
             }
             save()
         case .sentRecordZoneChanges(let e):
@@ -339,7 +341,7 @@ final class CloudSync: CKSyncEngineDelegate {
         let full = pending?.0.fullName ?? RepoSources.repoPath(note.body)
         let name = full.isEmpty ? note.title : full
         guard !name.isEmpty else { return nil }
-        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: "ExternalLink", recordID: rid)
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.linkType, recordID: rid)
         rec["note"] = CKRecord.Reference(recordID: recordID(id.uuidString), action: .none)
         rec["fullName"] = name as CKRecordValue
         rec["externalID"] = (pending?.0.externalID ?? name) as CKRecordValue
@@ -359,7 +361,7 @@ final class CloudSync: CKSyncEngineDelegate {
         let parts = rid.recordName.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2, let id = UUID(uuidString: parts[0]), let note = store?.note(id),
               let point = Accounts.history(in: note.body).first(where: { $0.period == parts[1] }) else { return nil }
-        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: "Statement", recordID: rid)
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.statementType, recordID: rid)
         rec["account"] = CKRecord.Reference(recordID: recordID(id.uuidString), action: .none)
         rec["period"] = parts[1] as CKRecordValue
         rec["amount"] = point.amount as CKRecordValue
@@ -368,7 +370,7 @@ final class CloudSync: CKSyncEngineDelegate {
     }
 
     private func cardRecord(_ rid: CKRecord.ID, _ card: Kanban.CloudCard) -> CKRecord {
-        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: "KanbanCard", recordID: rid)
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.cardType, recordID: rid)
         rec["board"] = CKRecord.Reference(recordID: recordID(card.boardID.uuidString), action: .none)
         rec["lane"] = card.lane as CKRecordValue
         rec["title"] = card.title as CKRecordValue
@@ -376,6 +378,24 @@ final class CloudSync: CKSyncEngineDelegate {
         rec["order"] = Double(card.order) as CKRecordValue
         rec["rev"] = card.rev as CKRecordValue
         return rec
+    }
+
+    /// A deletion names its record type, so a companion record is never handled as the note it belongs to.
+    private func applyRemoteDeletion(_ name: String, type: CKRecord.RecordType) {
+        switch type {
+        case Self.recordType:
+            if let id = UUID(uuidString: name) { store?.applyRemoteDelete(id) }
+        case Self.attachmentType:
+            store?.applyRemoteAttachmentDelete(name)
+        default:
+            break   // Links, statements, and v1 cards are rebuilt from their note, which records its own deletions.
+        }
+    }
+
+    /// A companion record is rebuilt from local state on top of the server copy. A card first takes a newer server revision.
+    private func resolveCompanionConflict(_ server: CKRecord) {
+        if server.recordType == Self.cardType { applyCard(server) }
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(server.recordID)])
     }
 
     private func applyLink(_ rec: CKRecord) {
@@ -420,15 +440,15 @@ final class CloudSync: CKSyncEngineDelegate {
             p.digests[name] = attachmentDigest(att)
             return
         }
-        if rec.recordType == "ExternalLink" {
+        if rec.recordType == Self.linkType {
             applyLink(rec)
             return
         }
-        if rec.recordType == "KanbanCard" {
+        if rec.recordType == Self.cardType {
             applyCard(rec)
             return
         }
-        if rec.recordType == "Statement" {
+        if rec.recordType == Self.statementType {
             applyStatement(rec)
             return
         }
@@ -467,7 +487,10 @@ final class CloudSync: CKSyncEngineDelegate {
             case .serverRecordChanged:
                 guard let server = failed.error.serverRecord else { break }
                 p.systemFields[rid.recordName] = archive(server)
-                if server.recordType == Self.attachmentType { engine.state.add(pendingRecordZoneChanges: [.saveRecord(rid)]); break }
+                if server.recordType != Self.recordType {
+                    resolveCompanionConflict(server)
+                    break
+                }
                 inflightBase[rid.recordName] = nil
                 if base(rid.recordName) != nil {
                     applyRemote(server)   // keeps, adopts or makes a conflict copy; a kept version is queued again

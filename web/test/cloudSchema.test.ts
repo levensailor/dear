@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptySnapshot, fetchNotes, saveNote, saveNoteCompanions, type PrivateDatabase } from '../src/cloud.ts';
+import { emptySnapshot, fetchNotes, saveCompanion, saveNote, saveNoteCompanions, type PrivateDatabase } from '../src/cloud.ts';
 import { applyStatements, cardFields, linkRecordName, mergeCloudCards, noteSaveFields } from '../src/cloudSchema.ts';
 import { projectsToAdd, type RemoteProject } from '../src/hostProjects.ts';
 import { addCard, boardBody, deleteCard, freshBoard, parseBoard } from '../src/kanban.ts';
@@ -98,6 +98,87 @@ test('a kanban save writes each live card and removes a deleted one', async () =
   assert.equal((card?.fields?.board.value as { recordName?: string }).recordName, 'BOARD');
   assert.deepEqual(removed, ['DROP']);
   assert.equal(cardFields({ id: 'KEEP', boardId: 'BOARD', lane: 'LANE', title: 'task', text: '', order: 0, rev: 1 }).rev.type, 'INT64');
+});
+
+type Stored = { tag: string; type: string; fields: Record<string, { value: unknown }> };
+
+/** Mirrors CloudKit JS: no change tag is a create, a tag is an update of the sent fields. */
+function fakeCloud(seed: Record<string, Stored> = {}) {
+  const rows = new Map(Object.entries(seed));
+  const calls: string[] = [];
+  let next = 1;
+  const database = {
+    async saveRecords(record: { recordName: string; recordType?: string; recordChangeTag?: string; fields?: Record<string, { value: unknown }> }) {
+      const current = rows.get(record.recordName);
+      if (!record.recordChangeTag) {
+        calls.push(`create ${record.recordName}`);
+        if (current) return { records: [], errors: [{ serverErrorCode: 'EXISTS', recordName: record.recordName }], hasErrors: true };
+        const stored = { tag: `t${next++}`, type: record.recordType ?? '', fields: { ...record.fields } };
+        rows.set(record.recordName, stored);
+        return { records: [{ recordName: record.recordName, recordChangeTag: stored.tag }] };
+      }
+      calls.push(`update ${record.recordName} ${record.recordChangeTag}`);
+      if (!current || current.tag !== record.recordChangeTag) return { records: [{ recordName: record.recordName, serverErrorCode: 'CONFLICT' }], hasErrors: true };
+      current.fields = { ...current.fields, ...record.fields };
+      current.tag = `t${next++}`;
+      return { records: [{ recordName: record.recordName, recordChangeTag: current.tag }] };
+    },
+    async fetchRecords(id: string) {
+      calls.push(`fetch ${id}`);
+      const current = rows.get(id);
+      return current ? { records: [{ recordName: id, recordChangeTag: current.tag, fields: current.fields }] } : { records: [{ recordName: id, serverErrorCode: 'NOT_FOUND' }] };
+    },
+    async deleteRecords(records: { recordName: string }[]) {
+      for (const record of records) { calls.push(`delete ${record.recordName}`); rows.delete(record.recordName); }
+      return { records: records.map(record => ({ recordName: record.recordName })) };
+    },
+    async fetchRecordZoneChanges() { return { zones: [] }; },
+  } as unknown as PrivateDatabase;
+  return { database, rows, calls };
+}
+
+test('a companion that already exists is updated with its current tag', async () => {
+  const cloud = fakeCloud({ 'ACCOUNT:2026-02': { tag: 'old', type: 'Statement', fields: { amount: { value: 10 }, source: { value: 'gmail' } } } });
+  const saved = await saveCompanion(cloud.database, { recordName: 'ACCOUNT:2026-02', recordType: 'Statement', fields: { amount: { value: 11, type: 'DOUBLE' } } }, { zoneName: 'Notes' });
+  assert.deepEqual(cloud.calls, ['create ACCOUNT:2026-02', 'fetch ACCOUNT:2026-02', 'update ACCOUNT:2026-02 old']);
+  assert.equal(saved?.recordChangeTag, 't1');
+  assert.equal(cloud.rows.get('ACCOUNT:2026-02')?.fields.amount.value, 11);
+  assert.equal(cloud.rows.get('ACCOUNT:2026-02')?.fields.source.value, 'gmail');
+});
+
+test('a stale tag reads the server tag and saves only the sent fields', async () => {
+  const cloud = fakeCloud({ CARD: { tag: 'server', type: 'KanbanCard', fields: { title: { value: 'from mac' }, text: { value: 'keep' } } } });
+  await saveCompanion(cloud.database, { recordName: 'CARD', recordType: 'KanbanCard', recordChangeTag: 'stale', fields: { title: { value: 'from web' } } }, { zoneName: 'Notes' });
+  assert.deepEqual(cloud.calls, ['update CARD stale', 'fetch CARD', 'update CARD server']);
+  assert.equal(cloud.rows.get('CARD')?.fields.title.value, 'from web');
+  assert.equal(cloud.rows.get('CARD')?.fields.text.value, 'keep');
+});
+
+test('a companion that cannot save is logged and does not throw', async () => {
+  const logged: string[] = [];
+  const original = console.error;
+  console.error = (...args: unknown[]) => { logged.push(args.join(' ')); };
+  try {
+    const database = { async saveRecords() { return { records: [{ recordName: 'link-ID', serverErrorCode: 'ACCESS_DENIED' }] }; } } as unknown as PrivateDatabase;
+    assert.equal(await saveCompanion(database, { recordName: 'link-ID', recordType: 'ExternalLink', fields: {} }), undefined);
+  } finally {
+    console.error = original;
+  }
+  assert.equal(logged.length, 1);
+  assert.match(logged[0], /ExternalLink link-ID.*ACCESS_DENIED/);
+});
+
+test('saving a note twice updates its link and statement records instead of failing on create', async () => {
+  const cloud = fakeCloud();
+  const repo = noteFromFields('REPO', 'GitHub/App.md', '# App\n\n<!-- dear-repo {"fullName":"acme/app"} -->\n', 1, false);
+  await saveNoteCompanions(cloud.database, repo, repo.body);
+  await saveNoteCompanions(cloud.database, { ...repo, path: '_Trash/App.md' }, repo.body);
+  assert.equal(cloud.rows.get(linkRecordName('REPO'))?.fields.hidden.value, 1);
+  const account = accountBody({ name: 'Water', provider: 'City', account: '1', signin: '', autopay: false, bill: '12.00' }, '2026-01:10.00');
+  const note = noteFromFields('ACCOUNT', 'Accounts/Water.md', account, 1, false);
+  await saveNoteCompanions(cloud.database, note, account);
+  await saveNoteCompanions(cloud.database, note, account.replace('2026-01:10.00', '2026-01:12.50'));
+  assert.equal(cloud.rows.get('ACCOUNT:2026-01')?.fields.amount.value, 12.5);
 });
 
 test('a statement does not replace the typed amount', () => {
