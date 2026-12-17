@@ -163,15 +163,32 @@ final class ClipboardStore {
                     applyingCloud = false
                 }
             }
-            guard merged.writeRemote, let json = ClipboardCloud.encode(ClipboardCloud.fit(merged.book)), json.utf8.count <= ClipboardCloud.payloadLimit else { return }
+            guard merged.writeRemote, let json = ClipboardCloud.encode(ClipboardCloud.fit(merged.book)), json.utf8.count <= ClipboardCloud.payloadLimit else {
+                await mirror(merged.book, database)
+                return
+            }
             let record = fetched ?? CKRecord(recordType: "DearAppearance", recordID: recordID)
             record["payload"] = json
             let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
             guard let saved = result.saveResults[recordID] else { return }
             _ = try saved.get()
+            await mirror(merged.book, database)
         } catch {
             // A missing schema or a conflict waits for the next refresh. The copies stay on this device.
         }
+    }
+
+    private func mirror(_ book: ClipboardCloud.Book, _ database: CKDatabase) async {
+        let records = book.items.prefix(40).compactMap { item -> CKRecord? in
+            guard item.image == nil, !item.text.isEmpty else { return nil }
+            let record = CKRecord(recordType: "ClipboardItem", recordID: CKRecord.ID(recordName: item.id))
+            record["text"] = item.text as CKRecordValue
+            record["at"] = Date(timeIntervalSince1970: item.at / 1000) as CKRecordValue
+            record["removed"] = 0 as CKRecordValue
+            return record
+        }
+        guard !records.isEmpty else { return }
+        _ = try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)
     }
 
     private func watch() {

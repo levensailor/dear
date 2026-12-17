@@ -61,6 +61,7 @@ final class CloudSync: CKSyncEngineDelegate {
     /// Set when the server refuses Attachment records because the type is missing from the Production schema.
     /// Until then, attachments are not re-uploaded every minute only to be refused again.
     private var attachmentsBlockedUntil: Date?
+    private var pendingLinks: [String: (ExternalLink, String)] = [:]
     private static let schemaRetry: TimeInterval = 15 * 60
     /// True while the status line shows an error, so the next clean send can clear it.
     private var showingError = false
@@ -97,6 +98,36 @@ final class CloudSync: CKSyncEngineDelegate {
         let name = n.id.uuidString
         if p.digests[name] == digest(n, pinned: pinned) { return }
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(name))])
+        enqueueCompanions(n)
+    }
+
+    /// The link record uses `link-` plus the note id. The note already owns the bare UUID.
+    func linkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
+        let name = "link-\(id.uuidString)"
+        if let link, ["github", "gitlab", "dev", "lyrics"].contains(kind) {
+            pendingLinks[name] = (link, kind)
+            engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(name))])
+        } else {
+            pendingLinks[name] = nil
+            engine.state.add(pendingRecordZoneChanges: [.deleteRecord(recordID(name))])
+        }
+    }
+
+    private func enqueueCompanions(_ n: Note) {
+        let kind = CloudSchema.kind(path: n.path, body: n.body)
+        if kind == "repo" || kind == "dev" || kind == "lyrics" {
+            engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID("link-\(n.id.uuidString)"))])
+        }
+        if kind == "kanban" {
+            for card in Kanban.cloudCards(in: n.body) {
+                engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(card.id))])
+            }
+        }
+        if kind == "account" {
+            for point in Accounts.history(in: n.body) {
+                engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID("\(n.id.uuidString):\(point.period)"))])
+            }
+        }
     }
 
     func noteDeleted(_ id: UUID) {
@@ -272,34 +303,136 @@ final class CloudSync: CKSyncEngineDelegate {
             guard !attachmentsBlocked, let a = store?.attachment(rid.recordName), FileManager.default.fileExists(atPath: a.url.path) else { return nil }
             let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.attachmentType, recordID: rid)
             rec["note"] = a.noteID.uuidString as CKRecordValue
+            rec["noteRef"] = CKRecord.Reference(recordID: recordID(a.noteID.uuidString), action: .none)
             rec["name"] = a.name as CKRecordValue
             rec["file"] = CKAsset(fileURL: a.url)
             inflight[rid.recordName] = attachmentDigest(a)
             return rec
         }
-        guard let store, let id = UUID(uuidString: rid.recordName), let n = store.note(id) else { return nil }
+        if rid.recordName.hasPrefix("link-") { return linkRecord(rid) }
+        if rid.recordName.contains(":") { return statementRecord(rid) }
+        guard let store else { return nil }
+        if let id = UUID(uuidString: rid.recordName), let n = store.note(id) {
+            return noteRecord(rid, n, store)
+        }
+        if let card = Kanban.cloudCard(rid.recordName, in: store.notes) { return cardRecord(rid, card) }
+        return nil
+    }
+
+    private func noteRecord(_ rid: CKRecord.ID, _ n: Note, _ store: NoteStore) -> CKRecord {
         let pinned = store.isPinned(n)
         let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.recordType, recordID: rid)
         rec["path"] = n.path as CKRecordValue
         rec["body"] = n.body as CKRecordValue
         rec["modified"] = n.modified as CKRecordValue
         rec["pinned"] = (pinned ? 1 : 0) as CKRecordValue
+        CloudSchema.fill(rec, note: n, pinned: pinned)
         inflight[rid.recordName] = digest(n, pinned: pinned)
         inflightBase[rid.recordName] = Conflict.hash(n.body)
         return rec
+    }
+
+    private func linkRecord(_ rid: CKRecord.ID) -> CKRecord? {
+        let raw = String(rid.recordName.dropFirst(5))
+        guard let id = UUID(uuidString: raw), let note = store?.note(id) else { return nil }
+        let pending = pendingLinks[rid.recordName]
+        let full = pending?.0.fullName ?? RepoSources.repoPath(note.body)
+        let name = full.isEmpty ? note.title : full
+        guard !name.isEmpty else { return nil }
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: "ExternalLink", recordID: rid)
+        rec["note"] = CKRecord.Reference(recordID: recordID(id.uuidString), action: .none)
+        rec["fullName"] = name as CKRecordValue
+        rec["externalID"] = (pending?.0.externalID ?? name) as CKRecordValue
+        rec["target"] = (pending?.0.target ?? "") as CKRecordValue
+        let cloudKind = pending?.1 ?? CloudSchema.kind(path: note.path, body: note.body)
+        let repoHost = note.body.contains("\"host\":\"gitlab\"") ? "gitlab" : "github"
+        rec["host"] = (cloudKind == "repo" ? repoHost : (cloudKind == "lyrics" ? "crutch" : cloudKind)) as CKRecordValue
+        rec["kind"] = (cloudKind == "repo" ? repoHost : cloudKind) as CKRecordValue
+        rec["hidden"] = ((pending?.0.hidden == true || note.path.hasPrefix("_Trash/")) ? 1 : 0) as CKRecordValue
+        if let detail = pending?.0.detail { rec["detail"] = detail as CKRecordValue }
+        if let created = pending?.0.created { rec["created"] = created as CKRecordValue }
+        if let updated = pending?.0.updated { rec["updated"] = updated as CKRecordValue }
+        return rec
+    }
+
+    private func statementRecord(_ rid: CKRecord.ID) -> CKRecord? {
+        let parts = rid.recordName.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, let id = UUID(uuidString: parts[0]), let note = store?.note(id),
+              let point = Accounts.history(in: note.body).first(where: { $0.period == parts[1] }) else { return nil }
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: "Statement", recordID: rid)
+        rec["account"] = CKRecord.Reference(recordID: recordID(id.uuidString), action: .none)
+        rec["period"] = parts[1] as CKRecordValue
+        rec["amount"] = point.amount as CKRecordValue
+        rec["source"] = "gmail" as CKRecordValue
+        return rec
+    }
+
+    private func cardRecord(_ rid: CKRecord.ID, _ card: Kanban.CloudCard) -> CKRecord {
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: "KanbanCard", recordID: rid)
+        rec["board"] = CKRecord.Reference(recordID: recordID(card.boardID.uuidString), action: .none)
+        rec["lane"] = card.lane as CKRecordValue
+        rec["title"] = card.title as CKRecordValue
+        rec["text"] = card.text as CKRecordValue
+        rec["order"] = Double(card.order) as CKRecordValue
+        rec["rev"] = card.rev as CKRecordValue
+        return rec
+    }
+
+    private func applyLink(_ rec: CKRecord) {
+        guard let ref = rec["note"] as? CKRecord.Reference,
+              let id = UUID(uuidString: ref.recordID.recordName),
+              let note = store?.note(id), ((rec["hidden"] as? Int) ?? 0) != 0,
+              !note.path.hasPrefix("_Trash/") else { return }
+        store?.trash(id)
+    }
+
+    private func applyCard(_ rec: CKRecord) {
+        guard let lane = rec["lane"] as? String,
+              let board = (rec["board"] as? CKRecord.Reference)?.recordID.recordName,
+              let boardID = UUID(uuidString: board),
+              let note = store?.note(boardID) else { return }
+        let card = Kanban.CloudCard(id: rec.recordID.recordName, boardID: boardID, lane: lane,
+                                     title: rec["title"] as? String ?? "task", text: rec["text"] as? String ?? "",
+                                     order: Int((rec["order"] as? Double) ?? 0), rev: (rec["rev"] as? Int) ?? 1)
+        let next = Kanban.mergeCloud(note.body, cards: [card])
+        guard next != note.body, let store else { return }
+        store.applyRemote(id: boardID, path: note.path, body: next, modified: note.modified, pinned: store.isPinned(note), base: base(board))
+    }
+
+    private func applyStatement(_ rec: CKRecord) {
+        let parts = rec.recordID.recordName.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2, rec["source"] as? String != "entered",
+              let id = UUID(uuidString: parts[0]), let note = store?.note(id),
+              let period = rec["period"] as? String, let amount = rec["amount"] as? Double else { return }
+        let next = CloudSchema.addGmailMonth(note.body, period: period, amount: amount)
+        guard next != note.body, let store else { return }
+        store.applyRemote(id: id, path: note.path, body: next, modified: note.modified, pinned: store.isPinned(note), base: base(id.uuidString))
     }
 
     private func applyRemote(_ rec: CKRecord) {
         let name = rec.recordID.recordName
         p.systemFields[name] = archive(rec)
         if rec.recordType == Self.attachmentType {
-            guard let noteStr = rec["note"] as? String, let noteID = UUID(uuidString: noteStr), let fname = rec["name"] as? String,
+            let noteStr = rec["note"] as? String ?? (rec["noteRef"] as? CKRecord.Reference)?.recordID.recordName
+            guard let noteStr, let noteID = UUID(uuidString: noteStr), let fname = rec["name"] as? String,
                   let src = (rec["file"] as? CKAsset)?.fileURL,
                   let att = store?.applyRemoteAttachment(noteID: noteID, name: fname, from: src) else { return }
             p.digests[name] = attachmentDigest(att)
             return
         }
-        guard let id = UUID(uuidString: name), let path = rec["path"] as? String, let body = rec["body"] as? String else { return }
+        if rec.recordType == "ExternalLink" {
+            applyLink(rec)
+            return
+        }
+        if rec.recordType == "KanbanCard" {
+            applyCard(rec)
+            return
+        }
+        if rec.recordType == "Statement" {
+            applyStatement(rec)
+            return
+        }
+        guard rec.recordType == Self.recordType, let id = UUID(uuidString: name), let path = rec["path"] as? String, let body = rec["body"] as? String else { return }
         // A delete is already queued. Applying this record would write the note back as a new file.
         if isPendingDelete(name) { return }
         store?.applyRemote(id: id, path: path, body: body,
@@ -315,7 +448,7 @@ final class CloudSync: CKSyncEngineDelegate {
             let name = saved.recordID.recordName
             p.systemFields[name] = archive(saved)
             // The save landed after the note was deleted here. Remove the server record instead of letting the next fetch recreate it.
-            if !name.hasPrefix("A-"), let id = UUID(uuidString: name), store?.note(id) == nil {
+            if saved.recordType == Self.recordType, let id = UUID(uuidString: name), store?.note(id) == nil {
                 engine.state.add(pendingRecordZoneChanges: [.deleteRecord(saved.recordID)])
                 continue
             }
@@ -329,6 +462,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 attachmentsBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
                 continue
             }
+            if failed.record.recordType != Self.recordType, Self.isMissingSchema(failed.error) { continue }
             switch failed.error.code {
             case .serverRecordChanged:
                 guard let server = failed.error.serverRecord else { break }
@@ -446,7 +580,7 @@ final class CloudSync: CKSyncEngineDelegate {
 
     private func digest(_ n: Note, pinned: Bool) -> String {
         var h = SHA256()
-        h.update(data: Data("\(n.path)\u{0}\(pinned)\u{0}".utf8))
+        h.update(data: Data("v2\u{0}\(n.path)\u{0}\(pinned)\u{0}".utf8))
         h.update(data: Data(n.body.utf8))
         return h.finalize().map { String(format: "%02x", $0) }.joined()
     }
@@ -464,5 +598,90 @@ final class CloudSync: CKSyncEngineDelegate {
         guard let data, let u = try? NSKeyedUnarchiver(forReadingFrom: data) else { return nil }
         u.requiresSecureCoding = true
         return CKRecord(coder: u)
+    }
+}
+
+enum CloudSchema {
+    static func kind(path: String, body: String) -> String {
+        if body.contains("<!-- dear-kanban ") { return "kanban" }
+        if body.contains("<!-- dear-repo") { return "repo" }
+        let top = path.split(separator: "/").dropLast().first.map(String.init) ?? ""
+        let name = top.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
+        switch name {
+        case "Skills": return "skill"
+        case "GitHub", "GitLab": return "repo"
+        case "Dev": return "dev"
+        case "Accounts": return "account"
+        case "Bookmarks": return "bookmark"
+        case "House": return "house"
+        case "Crutch": return "lyrics"
+        default: return "note"
+        }
+    }
+
+    static func snippet(_ body: String) -> String {
+        var text = body
+        if text.hasPrefix("---"), let end = text.range(of: "\n---", range: text.index(text.startIndex, offsetBy: min(3, text.count))..<text.endIndex) {
+            text = String(text[end.upperBound...])
+        }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: true)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("#") && !$0.hasPrefix("```") && !$0.hasPrefix("<!--") }
+        return String(lines.prefix(3).joined(separator: " ").prefix(140))
+    }
+
+    static func fill(_ rec: CKRecord, note: Note, pinned: Bool) {
+        rec["title"] = note.title as CKRecordValue
+        rec["folder"] = note.folder as CKRecordValue
+        rec["kind"] = kind(path: note.path, body: note.body) as CKRecordValue
+        rec["tags"] = note.tags as CKRecordValue
+        rec["trashed"] = (note.path.hasPrefix("_Trash/") ? 1 : 0) as CKRecordValue
+        rec["snippet"] = snippet(note.body) as CKRecordValue
+        let full = RepoSources.repoPath(note.body)
+        if full.contains("/") {
+            rec["repoHost"] = (note.body.contains("\"host\":\"gitlab\"") ? "gitlab" : "github") as CKRecordValue
+            rec["repoFullName"] = full as CKRecordValue
+        }
+        _ = pinned
+    }
+
+    /// Adds one Gmail month. The typed bill field is left as it is.
+    static func addGmailMonth(_ body: String, period: String, amount: Double) -> String {
+        guard period.range(of: #"^20\d\d-(0[1-9]|1[0-2])$"#, options: .regularExpression) != nil, amount >= 0, amount <= 100_000 else { return body }
+        let known = Accounts.history(in: body)
+        if known.contains(where: { $0.period == period }) { return body }
+        let typed = Accounts.enteredBill(in: body)
+        let line = (known + [(period: period, amount: amount)]).sorted { $0.period < $1.period }
+            .map { "\($0.period):\(String(format: "%.2f", $0.amount))" }.joined(separator: ",")
+        guard let range = body.range(of: #"bill_history:\s*"[^"]*""#, options: .regularExpression) else { return body }
+        let next = body.replacingCharacters(in: range, with: "bill_history: \"\(line)\"")
+        return Accounts.enteredBill(in: next) == typed ? next : body
+    }
+
+    static func mirrorAppearance(_ database: CKDatabase, _ value: EditorAppearance) async {
+        let record = CKRecord(recordType: "Appearance", recordID: CKRecord.ID(recordName: "Dear-Appearance-fields-v1"))
+        record["themeID"] = value.themeID as CKRecordValue
+        record["fontName"] = value.fontName as CKRecordValue
+        record["fontSize"] = value.fontSize as CKRecordValue
+        record["lineSpacing"] = value.lineSpacing as CKRecordValue
+        if let data = try? JSONEncoder().encode(value.customThemes), let text = String(data: data, encoding: .utf8) {
+            record["customThemes"] = text as CKRecordValue
+        }
+        if JSONSerialization.isValidJSONObject(value.folderIcons), let data = try? JSONSerialization.data(withJSONObject: value.folderIcons), let text = String(data: data, encoding: .utf8) {
+            record["folderIcons"] = text as CKRecordValue
+        }
+        var records = [record]
+        var names = value.userFolders
+        for name in value.integrationFolders where !names.contains(name) { names.append(name) }
+        for name in value.folderIcons.keys.sorted() where !names.contains(name) { names.append(name) }
+        for (index, name) in names.enumerated() where !name.isEmpty {
+            let folder = CKRecord(recordType: "Folder", recordID: CKRecord.ID(recordName: name))
+            folder["name"] = name as CKRecordValue
+            folder["icon"] = (value.folderIcons[name] ?? "") as CKRecordValue
+            folder["order"] = Double(index) as CKRecordValue
+            folder["kind"] = (value.integrationFolders.contains(name) ? "integration" : "user") as CKRecordValue
+            records.append(folder)
+        }
+        _ = try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)
     }
 }

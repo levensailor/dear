@@ -69,7 +69,7 @@ test('cold sync publishes shells before the rest of a large page', async () => {
     return { zones: [{ records, syncToken: 'done' }] };
   } };
   const snap = await refreshNotes(db, emptySnapshot(), signal(), { onPage: page => { sizes.push(page.notes.size); } });
-  assert.deepEqual(keys, [['path', 'modified', 'pinned']]);
+  assert.deepEqual(keys, [['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName']]);
   assert.equal(sizes[0], 40);
   assert.equal(sizes.at(-1), 45);
   assert.equal(snap.complete, true);
@@ -133,7 +133,7 @@ test('recent notes and pinned notes are queried without blocking the zone scan',
     },
   };
   const notes = await fetchRecentNotes(db, signal());
-  assert.deepEqual(queries, ['modified', 'pinned']);
+  assert.deepEqual(queries, ['modified', 'pinned', 'trashed']);
   assert.equal(notes.length, 2);
   const zone = { notes: new Map([['NEW', notes[0]]]), complete: false };
   const shown = overlayNotes(zone, notes);

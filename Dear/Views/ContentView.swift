@@ -2032,7 +2032,7 @@ struct EditorPane: View {
 
     private func shareNote() {
         let note = store.note(noteID)
-        NoteShare.present(title: note?.title ?? "Note", body: store.currentBody(noteID))
+        NoteShare.present(title: note?.title ?? "Note", body: store.currentBody(noteID), noteID: noteID)
     }
 
     /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.

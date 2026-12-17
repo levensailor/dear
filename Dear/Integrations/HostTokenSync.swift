@@ -87,14 +87,38 @@ enum HostTokenSync {
             }
             let merged = merge(local, remote, now: now)
             if merged.writeLocal { apply(merged.book, to: integrations) }
-            guard merged.writeRemote, let json = encode(merged.book), json.utf16.count <= 16_000 else { return }
-            record["payload"] = json
-            let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
-            guard let saved = result.saveResults[recordID] else { return }
-            _ = try saved.get()
+            if merged.writeRemote, let json = encode(merged.book), json.utf16.count <= 16_000 {
+                record["payload"] = json
+                let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
+                guard let saved = result.saveResults[recordID] else { return }
+                _ = try saved.get()
+            }
+            await mirror(merged.book, database)
         } catch {
             // A missing schema or a conflict waits for the next refresh. The token stays in the Keychain.
         }
+    }
+
+    private static func mirror(_ book: Book, _ database: CKDatabase) async {
+        var records: [CKRecord] = []
+        if let github = book.github, !github.token.isEmpty {
+            let record = CKRecord(recordType: "HostToken", recordID: CKRecord.ID(recordName: "github"))
+            record["host"] = "github" as CKRecordValue
+            record["origin"] = "" as CKRecordValue
+            record["token"] = github.token as CKRecordValue
+            record["modified"] = Date(timeIntervalSince1970: github.modified / 1000) as CKRecordValue
+            records.append(record)
+        }
+        for (origin, slot) in book.gitlab where !slot.token.isEmpty {
+            let record = CKRecord(recordType: "HostToken", recordID: CKRecord.ID(recordName: "gitlab:\(origin)"))
+            record["host"] = "gitlab" as CKRecordValue
+            record["origin"] = origin as CKRecordValue
+            record["token"] = slot.token as CKRecordValue
+            record["modified"] = Date(timeIntervalSince1970: slot.modified / 1000) as CKRecordValue
+            records.append(record)
+        }
+        guard !records.isEmpty else { return }
+        _ = try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)
     }
 
     private static func localBook(_ integrations: IntegrationStore) -> Book {

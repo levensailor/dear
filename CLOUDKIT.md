@@ -133,7 +133,7 @@ Add these beside the current records. Do not stop writing the current record unt
 
 ### ExternalLink
 
-Zone `Notes`. Record name is the note UUID, so one note has one link.
+Zone `Notes`. Record name is `link-` plus the note UUID. The note already uses the bare UUID, and record names are unique per zone.
 
 | Field | Type | Index |
 |---|---|---|
@@ -203,7 +203,7 @@ Private default zone. Record name is the folder name.
 
 ### Appearance
 
-Private default zone. Record name `Dear-Appearance-v1`. Replaces the appearance payload once every client reads fields.
+Private default zone. Record name `Dear-Appearance-fields-v1`. The payload record keeps the name `Dear-Appearance-v1`. Replaces the appearance payload once every client reads fields.
 
 | Field | Type | Index |
 |---|---|---|
@@ -242,7 +242,7 @@ Keep the newest 40 clips with `removed` equal to `0`.
 
 ### BillBridge
 
-Private default zone. Record name `Dear-Bill-Bridge-v1`.
+Private default zone. Record name `Dear-Bill-Bridge-fields-v1`. The payload record keeps the name `Dear-Bill-Bridge-v1`.
 
 | Field | Type | Index |
 |---|---|---|

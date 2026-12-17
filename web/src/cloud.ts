@@ -1,5 +1,6 @@
-import { mergeBodies } from './kanban.ts';
+import { mergeBodies, parseBoard } from './kanban.ts';
 import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
+import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardsFromBoard, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, mergeCloudCards, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, type CloudCard, type CloudLink, type CloudStatement } from './cloudSchema.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
@@ -121,11 +122,11 @@ export function signInAttemptFinished(error: unknown): boolean {
   return (error as { ckErrorCode?: unknown }).ckErrorCode === 'SIGN_IN_FAILED';
 }
 
-export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean };
-export const emptySnapshot = (): Snapshot => ({ notes: new Map() });
+export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean; links?: Map<string, CloudLink>; cards?: Map<string, CloudCard>; statements?: Map<string, CloudStatement> };
+export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), statements: new Map() });
 export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; onBoardMerge?: (note: Note) => void | Promise<void>; desiredKeys?: string[]; allowPartial?: boolean };
 
-const shellKeys = ['path', 'modified', 'pinned'];
+const shellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName'];
 
 function isFatal(error: unknown) {
   return ['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED', 'ZONE_NOT_FOUND'].includes(errorCode(error))
@@ -137,8 +138,8 @@ function fieldsToNote(record: RecordData, allowPartial: boolean): Note {
   if (!record.recordName || typeof path?.value !== 'string') throw new Error('Incomplete Dear note record');
   const modifiedAt = typeof modified?.value === 'number' && Number.isFinite(modified.value) ? modified.value : 0;
   const pinnedNote = pinned?.value === 1 || pinned?.value === '1';
-  if (typeof body?.value === 'string') return noteFromFields(record.recordName, path.value, body.value, modifiedAt, pinnedNote, record.recordChangeTag);
-  if (allowPartial) return catalogNote(record.recordName, path.value, modifiedAt, pinnedNote, record.recordChangeTag);
+  if (typeof body?.value === 'string') return listedNote(noteFromFields(record.recordName, path.value, body.value, modifiedAt, pinnedNote, record.recordChangeTag), record.fields);
+  if (allowPartial) return listedNote(catalogNote(record.recordName, path.value, modifiedAt, pinnedNote, record.recordChangeTag), record.fields);
   throw new Error('Incomplete Dear note record');
 }
 
@@ -315,21 +316,61 @@ export async function fetchAppearance(database: PrivateDatabase): Promise<CloudA
 export async function saveAppearance(database: PrivateDatabase, value: Appearance, tag?: string): Promise<CloudAppearance> {
   const payload = JSON.stringify(value);
   parseAppearance(payload);
-  return readAppearance(await database.saveRecords({ recordName: appearanceID, recordType: appearanceType,
+  const saved = readAppearance(await database.saveRecords({ recordName: appearanceID, recordType: appearanceType,
     ...(tag ? { recordChangeTag: tag } : {}), fields: { payload: { value: payload } } }));
+  await saveQuiet(database, appearanceRecord(value));
+  for (const folder of folderRecords(value)) await saveQuiet(database, folder);
+  return saved;
+}
+
+async function saveQuiet(database: PrivateDatabase, record: { recordName: string; recordType: string; fields: Record<string, { value: string | number | string[] | { recordName: string; zoneID?: { zoneName: string }; action?: string }; type?: string }> }, zone?: { zoneName: string }) {
+  try { await database.saveRecords(record, zone ? { zoneID: zone } : undefined); } catch { /* the older payload record remains */ }
+}
+
+export async function saveNoteCompanions(database: PrivateDatabase, note: Note, body: string): Promise<void> {
+  const kind = noteKind(note.path, body);
+  const zone = { zoneName: 'Notes' };
+  if (kind === 'repo' || kind === 'dev' || kind === 'lyrics') {
+    const stamp = repoFromNote(note.title, body);
+    const fullName = kind === 'repo' ? stamp.fullName : (stamp.fullName || note.title);
+    if (fullName) {
+      const host = kind === 'lyrics' ? 'crutch' : kind === 'dev' ? 'dev' : (stamp.host ?? 'github');
+      await saveQuiet(database, {
+        recordName: linkRecordName(note.id),
+        recordType: 'ExternalLink',
+        fields: linkFields({
+          noteId: note.id, host, fullName, hidden: note.path.startsWith('_Trash/'),
+          kind: kind === 'repo' ? (stamp.host === 'gitlab' ? 'gitlab' : 'github') : kind,
+          externalID: stamp.fullName || note.id,
+        }),
+      }, zone);
+    }
+  }
+  if (kind === 'kanban') {
+    const parsed = parseBoard(body);
+    if (parsed) for (const card of cardsFromBoard(note.id, parsed.board)) {
+      await saveQuiet(database, { recordName: card.id, recordType: 'KanbanCard', fields: cardFields(card) }, zone);
+    }
+  }
+  if (kind === 'account') {
+    for (const row of statementsFromBody(note.id, body)) {
+      await saveQuiet(database, { recordName: row.id, recordType: 'Statement', fields: statementFields(row) }, zone);
+    }
+  }
 }
 
 // Saves on top of the version the user edited; a newer server copy fails with CONFLICT instead of being overwritten.
 export async function saveNote(database: PrivateDatabase, note: Note, body: string, modified = Date.now()): Promise<Note> {
+  const fields = noteSaveFields({ ...note, modified }, body);
   const result = await database.saveRecords({ recordName: note.id, recordType: 'Note', ...(note.changeTag ? { recordChangeTag: note.changeTag } : {}),
-    fields: { path: { value: note.path }, body: { value: body }, modified: { value: modified }, pinned: { value: note.pinned ? 1 : 0 } } },
+    fields },
     { zoneID: { zoneName: 'Notes' } });
   const record = result.records?.[0];
   const failure = result.errors?.[0];
   if (failure) throw failure;
   if (record?.serverErrorCode) throw record;
   if (result.hasErrors || record?.recordName !== note.id || !record.recordChangeTag) throw new Error('Invalid CloudKit save response');
-  return noteFromFields(note.id, note.path, body, modified, note.pinned, record.recordChangeTag);
+  return listedNote(noteFromFields(note.id, note.path, body, modified, note.pinned, record.recordChangeTag), Object.fromEntries(Object.entries(fields).map(([key, field]) => [key, { value: field.value }])));
 }
 
 export async function deleteNote(database: PrivateDatabase, id: string): Promise<void> {
@@ -386,16 +427,30 @@ export function errorCode(error: unknown): string {
 
 export async function fetchNotes(database: Database, previous: Snapshot, signal: AbortSignal, options?: FetchOptions): Promise<Snapshot> {
   const notes = new Map(previous.notes);
+  const links = new Map(previous.links);
+  const cards = new Map(previous.cards);
+  const statements = new Map(previous.statements);
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
+  const applyExtras = () => {
+    for (const note of [...notes.values()]) {
+      if (!note.body || note.partial) continue;
+      const mine = [...cards.values()].filter(card => card.boardId === note.id);
+      const withCards = mine.length ? mergeCloudCards(note.body, mine) : note.body;
+      const months = [...statements.values()].filter(row => row.accountId === note.id);
+      const next = months.length ? applyStatements(withCards, months) : withCards;
+      if (next !== note.body) notes.set(note.id, { ...note, body: next });
+    }
+  };
   const publish = async (complete: boolean, pageToken = token) => {
+    applyExtras();
     collapseRepoCopies(notes);
-    await options?.onPage?.({ notes: new Map(notes), token: pageToken, complete });
+    await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: pageToken, complete });
   };
   for (;;) {
     signal.throwIfAborted();
     const result = await database.fetchRecordZoneChanges([
-      { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: ['Note'], ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
+      { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: options?.desiredKeys ? ['Note'] : noteRecordTypes, ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
     ]);
     signal.throwIfAborted();
     const zone = result.zones?.[0];
@@ -406,7 +461,28 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
     let applied = 0;
     for (const record of zone.records) {
       if (record.serverErrorCode) throw record;
-      if (record.deleted) { notes.delete(record.recordName); continue; }
+      if (record.deleted) {
+        notes.delete(record.recordName);
+        links.delete(record.recordName);
+        cards.delete(record.recordName);
+        statements.delete(record.recordName);
+        continue;
+      }
+      if (record.recordType === 'ExternalLink') {
+        const link = linkFromFields(record.recordName, record.fields);
+        if (link) links.set(record.recordName, link);
+        continue;
+      }
+      if (record.recordType === 'KanbanCard') {
+        const card = cardFromFields(record.recordName, record.fields);
+        if (card) cards.set(record.recordName, card);
+        continue;
+      }
+      if (record.recordType === 'Statement') {
+        const row = statementFromFields(record.recordName, record.fields);
+        if (row) statements.set(record.recordName, row);
+        continue;
+      }
       if (record.recordType !== 'Note') continue;
       const incoming = fieldsToNote(record, allowPartial);
       const before = notes.get(incoming.id)?.body;
@@ -427,7 +503,9 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       }
     }
     if (!zone.moreComing) {
-      const done = { notes: new Map(notes), token: zone.syncToken, complete: true };
+      applyExtras();
+      collapseRepoCopies(notes);
+      const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: zone.syncToken, complete: true };
       await options?.onPage?.(done);
       return done;
     }
@@ -469,7 +547,7 @@ export async function fetchRecentNotes(database: Database, signal: AbortSignal):
   const found = new Map<string, Note>();
   const pull = async (query: Query, limit: number) => {
     signal.throwIfAborted();
-    const result = await database.performQuery!(query, { zoneID: { zoneName: 'Notes' }, resultsLimit: limit, desiredKeys: ['path', 'body', 'modified', 'pinned'] });
+    const result = await database.performQuery!(query, { zoneID: { zoneName: 'Notes' }, resultsLimit: limit, desiredKeys: ['path', 'body', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName'] });
     signal.throwIfAborted();
     if (result.errors?.[0] && !result.records?.length) throw result.errors[0];
     for (const record of result.records ?? []) {
@@ -489,6 +567,11 @@ export async function fetchRecentNotes(database: Database, signal: AbortSignal):
   }
   try {
     await pull({ recordType: 'Note', filterBy: [{ comparator: 'EQUALS', fieldName: 'pinned', fieldValue: { value: 1, type: 'INT64' } }] }, 80);
+  } catch (error) {
+    if (signal.aborted || isFatal(error)) throw error;
+  }
+  try {
+    await pull({ recordType: 'Note', filterBy: [{ comparator: 'EQUALS', fieldName: 'trashed', fieldValue: { value: 0, type: 'INT64' } }] }, 40);
   } catch (error) {
     if (signal.aborted || isFatal(error)) throw error;
   }

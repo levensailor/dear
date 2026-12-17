@@ -183,6 +183,51 @@ enum Kanban {
         var board: Board
     }
 
+    struct CloudCard {
+        var id: String
+        var boardID: UUID
+        var lane: String
+        var title: String
+        var text: String
+        var order: Int
+        var rev: Int
+    }
+
+    static func cloudCards(in body: String) -> [CloudCard] {
+        guard let parsed = parse(body) else { return [] }
+        return parsed.board.lanes.flatMap { lane in
+            lane.cards.map { CloudCard(id: $0.id, boardID: UUID(), lane: lane.id, title: $0.title, text: $0.text, order: $0.order, rev: $0.rev) }
+        }
+    }
+
+    static func cloudCard(_ id: String, in notes: [Note]) -> CloudCard? {
+        for note in notes {
+            guard let card = cloudCards(in: note.body).first(where: { $0.id == id }) else { continue }
+            return CloudCard(id: card.id, boardID: note.id, lane: card.lane, title: card.title, text: card.text, order: card.order, rev: card.rev)
+        }
+        return nil
+    }
+
+    /// A cloud card replaces the board card when its revision is newer. Lane names stay on the note.
+    static func mergeCloud(_ body: String, cards: [CloudCard]) -> String {
+        guard var parsed = parse(body), !cards.isEmpty else { return body }
+        var changed = false
+        for remote in cards {
+            guard let laneIndex = parsed.board.lanes.firstIndex(where: { $0.id == remote.lane }) else { continue }
+            if let cardIndex = parsed.board.lanes[laneIndex].cards.firstIndex(where: { $0.id == remote.id }) {
+                let local = parsed.board.lanes[laneIndex].cards[cardIndex]
+                if remote.rev < local.rev { continue }
+                if remote.rev == local.rev && remote.title == local.title && remote.text == local.text && remote.order == local.order { continue }
+                parsed.board.lanes[laneIndex].cards[cardIndex] = Card(id: remote.id, title: remote.title, text: remote.text, order: remote.order, rev: remote.rev)
+                changed = true
+            } else {
+                parsed.board.lanes[laneIndex].cards.append(Card(id: remote.id, title: remote.title, text: remote.text, order: remote.order, rev: remote.rev))
+                changed = true
+            }
+        }
+        return changed ? body(name: parsed.name, board: parsed.board) : body
+    }
+
     private static func parse(_ body: String) -> Parsed? {
         guard let start = body.range(of: "<!-- dear-kanban "),
               let end = body.range(of: " -->", range: start.upperBound..<body.endIndex),

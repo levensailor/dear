@@ -12,22 +12,23 @@ enum NoteShare {
     static let recordType = "DearShare"
     private static var database: CKDatabase { CKContainer(identifier: CloudSync.containerID).publicCloudDatabase }
 
-    static func present(title: String, body: String) {
+    static func present(title: String, body: String, noteID: UUID? = nil) {
         let token = UUID().uuidString
         let file = writeFile(title: title, body: body)
         Task {
-            let link = try? await publish(token: token, title: title, body: body)
+            let link = try? await publish(token: token, title: title, body: body, noteID: noteID)
             await MainActor.run { show(link: link, file: file, title: title) }
         }
     }
 
-    static func publish(token: String, title: String, body: String) async throws -> URL {
+    static func publish(token: String, title: String, body: String, noteID: UUID? = nil) async throws -> URL {
         let id = CKRecord.ID(recordName: token)
         let record = CKRecord(recordType: recordType, recordID: id)
         record["title"] = title as CKRecordValue
         record["body"] = body as CKRecordValue
         record["expires"] = Date().addingTimeInterval(lifetime) as CKRecordValue
         record["used"] = 0 as CKRecordValue
+        if let noteID { record["note"] = noteID.uuidString as CKRecordValue }
         _ = try await database.modifyRecords(saving: [record], deleting: [])
         return URL(string: "https://dearnotes.app/?share=\(token)")!
     }

@@ -1,7 +1,7 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, duplicateRepoIDs, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, duplicateRepoIDs, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
@@ -514,6 +514,8 @@ function App() {
   const [statementStatus, setStatementStatus] = useState('');
   const hostDB = useRef<PrivateDatabase | undefined>(undefined);
   const addingProjects = useRef(new Set<string>());
+  const cloudLinks = useRef<{ fullName: string; hidden?: boolean; noteId: string }[]>([]);
+  const hidingLinks = useRef(new Set<string>());
   const [tokenEpoch, setTokenEpoch] = useState(0);
   const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
@@ -584,6 +586,15 @@ function App() {
         void erase.current(id).finally(() => dropping.delete(id));
       }
       const list = [...overlayNotes(zoneSnap, bodies.values(), localSaves.values()).values()];
+      cloudLinks.current = [...(zoneSnap.links?.values() ?? [])];
+      for (const link of cloudLinks.current) {
+        if (!link.hidden || hidingLinks.current.has(link.noteId)) continue;
+        const note = list.find(item => item.id.toUpperCase() === link.noteId.toUpperCase());
+        if (!note || note.partial || note.path.startsWith('_Trash/')) continue;
+        hidingLinks.current.add(link.noteId);
+        const path = `_Trash/${note.path}`;
+        void persist.current?.({ ...note, path }, note.body).finally(() => hidingLinks.current.delete(link.noteId));
+      }
       notesRef.current = list;
       if (firstPaint || list.length <= 80) { firstPaint = false; setNotes(list); }
       else startTransition(() => setNotes(list));
@@ -828,6 +839,7 @@ function App() {
         if (!session) throw new Error('Not signed in');
         const generation = epoch;
         const saved = await saveNote(database, note, body);
+        await saveNoteCompanions(database, saved, body);
         if (stopped || generation !== epoch) return;
         localSaves.set(saved.id, saved);
         bodies.set(saved.id, saved);
@@ -1562,7 +1574,7 @@ function App() {
     try {
       const db = shareDB.current;
       if (!db || demo) throw new Error('offline');
-      const url = await publishShare(db, { title: current.title, body }, location.origin);
+      const url = await publishShare(db, { title: current.title, body, note: current.id }, location.origin);
       await navigator.clipboard.writeText(url);
       setShared('Link copied');
     } catch {
@@ -1684,7 +1696,7 @@ function App() {
     };
     const addProjects = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>, origin = '') => {
       let notes = notesRef.current;
-      for (const project of projectsToAdd(notes, remote)) {
+      for (const project of projectsToAdd(notes, remote, cloudLinks.current)) {
         const key = `${project.host}:${project.fullName.toLowerCase()}`;
         if (stop || addingProjects.current.has(key)) continue;
         addingProjects.current.add(key);

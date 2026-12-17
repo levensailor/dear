@@ -500,7 +500,16 @@ final class IntegrationStore {
     }
 
     func setLink(_ noteID: UUID, _ link: ExternalLink?) {
-        if links[noteID] != link { links[noteID] = link; save() }
+        guard links[noteID] != link else { return }
+        links[noteID] = link
+        save()
+        let kind = link.flatMap { config($0.integration)?.kind }
+        let cloudKind = kind == .crutch ? "lyrics" : kind?.rawValue
+        if let cloudKind, ["github", "gitlab", "dev", "lyrics"].contains(cloudKind) {
+            notes?.cloudLinkChanged(noteID, link, kind: cloudKind)
+        } else if link == nil {
+            notes?.cloudLinkChanged(noteID, nil, kind: "")
+        }
     }
 
     func setSort(_ id: UUID, _ sort: IntegrationSort, ascending: Bool?) {

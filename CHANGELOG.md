@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-17
+
+- Notes save their title, folder, kind, and tags in iCloud, and a GitHub, GitLab, Dev, or Lyrics item stays one note on the Mac, iPhone, and web.
+- Kanban cards and account statement months sync as their own records. The amount you type on an account stays the entered amount.
+- A shared link remembers which note it came from. Appearance, folders, host tokens, clipboard text, and the bill connection sync as their own records.
+
 ## 2026-12-16
 
 - Gmail search uses the sender from each starred example bill, and saves the labeled amount due when a prior balance is also shown.

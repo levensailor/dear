@@ -2,6 +2,7 @@
 // field that already exists. A copy is never written into a note.
 
 import { encodeClipboard, fitClipboard, loadBook, mergeClipboard, parseClipboard, replaceClipboardBook, type ClipboardBook } from './clipboard.ts';
+import { clipboardRecord } from './cloudSchema.ts';
 import { errorCode, type PrivateDatabase } from './cloud.ts';
 
 export const clipboardRecordID = 'Dear-Clipboard-v1';
@@ -46,4 +47,8 @@ async function syncOnce(database: PrivateDatabase, now: number) {
     ...(remote?.tag ? { recordChangeTag: remote.tag } : {}),
     fields: { payload: { value: payload } },
   });
+  for (const item of fitClipboard(merged.book).items) {
+    if (!item.text || item.image) continue;
+    try { await database.saveRecords(clipboardRecord(item.id, item.text, item.at)); } catch { /* the payload record remains */ }
+  }
 }

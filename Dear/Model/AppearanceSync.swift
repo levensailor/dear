@@ -133,6 +133,7 @@ final class AppearanceSync {
                     guard let saved = result.saveResults[id] else { return }
                     _ = try saved.get()
                 }
+                await CloudSchema.mirrorAppearance(database, settings.editorAppearance)
                 return
             }
             guard local.isValid, let json = String(data: try JSONEncoder().encode(local), encoding: .utf8), json.utf16.count <= 64_000 else { return }
@@ -142,6 +143,7 @@ final class AppearanceSync {
                 guard let saved = result.saveResults[id] else { return }
                 _ = try saved.get()
             }
+            await CloudSchema.mirrorAppearance(database, local)
             lastSynced = local
             if local == settings.editorAppearance { settings.applyEditorAppearance(local) }
             UserDefaults.standard.set(account.recordName, forKey: ownerKey)

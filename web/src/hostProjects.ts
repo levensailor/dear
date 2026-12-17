@@ -187,10 +187,12 @@ export async function listGitHubRepos(): Promise<RemoteProject[]> {
 }
 
 /** Projects that do not already have a note, including one in the Trash. A shell with the same title waits for its body. */
-export function projectsToAdd(notes: readonly Note[], projects: readonly RemoteProject[]): RemoteProject[] {
+export function projectsToAdd(notes: readonly Note[], projects: readonly RemoteProject[], links: readonly { fullName: string }[] = []): RemoteProject[] {
   const known = new Set<string>();
   const pending = new Set<string>();
+  for (const link of links) if (link.fullName.includes('/')) known.add(link.fullName.toLowerCase());
   for (const note of notes) {
+    if (note.repoFullName?.includes('/')) known.add(note.repoFullName.toLowerCase());
     if (note.body && !note.partial) {
       const fullName = repoFromNote(note.title, note.body).fullName;
       if (fullName) known.add(fullName.toLowerCase());

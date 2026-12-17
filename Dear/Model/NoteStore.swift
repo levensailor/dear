@@ -118,6 +118,10 @@ final class NoteStore {
     /// Notes typed in since they were last snapshotted on leaving them.
     @ObservationIgnored private var edited: Set<UUID> = []
     @ObservationIgnored var onRestore: ((UUID) -> Void)?
+
+    func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
+        sync?.linkChanged(id, link, kind: kind)
+    }
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
     #endif

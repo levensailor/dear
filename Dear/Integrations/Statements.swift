@@ -89,11 +89,23 @@ enum Statements {
                 record["payload"] = json
                 let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
                 if let saved = result.saveResults[recordID] { _ = try saved.get() }
+                await mirror(merged.book, database)
             }
             await pushEnabled()
         } catch {
             await pushEnabled()
         }
+    }
+
+    private static func mirror(_ book: Book, _ database: CKDatabase) async {
+        let record = CKRecord(recordType: "BillBridge", recordID: CKRecord.ID(recordName: "Dear-Bill-Bridge-fields-v1"))
+        record["url"] = (book.url?.value ?? "") as CKRecordValue
+        record["token"] = (book.token?.value ?? "") as CKRecordValue
+        record["enabled"] = (book.enabled?.value == "yes" ? 1 : 0) as CKRecordValue
+        record["urlModified"] = Date(timeIntervalSince1970: (book.url?.modified ?? 0) / 1000) as CKRecordValue
+        record["tokenModified"] = Date(timeIntervalSince1970: (book.token?.modified ?? 0) / 1000) as CKRecordValue
+        record["enabledModified"] = Date(timeIntervalSince1970: (book.enabled?.modified ?? 0) / 1000) as CKRecordValue
+        _ = try? await database.modifyRecords(saving: [record], deleting: [], savePolicy: .changedKeys)
     }
 
     static func syncTiles(_ notes: [Note], store: NoteStore) async {

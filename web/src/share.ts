@@ -35,7 +35,7 @@ export function readShareExpires(value: unknown): number {
   return Number.NaN;
 }
 
-export async function publishShare(database: Pick<ShareDB, 'saveRecords'>, note: { title: string; body: string }, origin?: string): Promise<string> {
+export async function publishShare(database: Pick<ShareDB, 'saveRecords'>, note: { title: string; body: string; note?: string }, origin?: string): Promise<string> {
   const token = shareToken();
   await database.saveRecords({
     recordType: shareType,
@@ -45,6 +45,7 @@ export async function publishShare(database: Pick<ShareDB, 'saveRecords'>, note:
       body: { value: note.body, type: 'STRING' },
       expires: shareExpiresField(),
       used: { value: 0, type: 'INT64' },
+      ...(note.note ? { note: { value: note.note, type: 'STRING' } } : {}),
     },
   });
   return shareURL(token, origin);
