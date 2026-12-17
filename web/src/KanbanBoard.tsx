@@ -32,8 +32,10 @@ function place(rect: DOMRect): { x: number; y: number } {
   return { x: Math.min(rect.left, window.innerWidth - 260), y: Math.min(rect.bottom + 8, window.innerHeight - 180) };
 }
 
-export function KanbanBoardView({ note, onChange }: { note: Note; onChange: (body: string) => void }) {
-  const parsed = parseBoard(note.body);
+export function KanbanBoardView({ note, onChange }: { note: Note; onChange: (body: string) => void | Promise<unknown> }) {
+  const [shown, setShown] = useState<string | null>(null);
+  if (shown !== null && note.body === shown) setShown(null);
+  const parsed = parseBoard(shown ?? note.body);
   const [edit, setEdit] = useState<Editor | null>(null);
   const dragged = useRef(false);
   const drag = useRef<{ kind: 'card' | 'lane'; id: string } | null>(null);
@@ -41,9 +43,13 @@ export function KanbanBoardView({ note, onChange }: { note: Note; onChange: (bod
   const nameRef = useRef(parsed?.name ?? '');
   if (!parsed) return null;
   const { name, board } = parsed;
+  const reveal = (text: string) => {
+    setShown(text);
+    void Promise.resolve(onChange(text)).catch(() => setShown(current => current === text ? null : current));
+  };
   boardRef.current = board;
   nameRef.current = name;
-  const commit = (next: Board) => onChange(boardBody(name, next));
+  const commit = (next: Board) => reveal(boardBody(name, next));
   const saveEdit = (next: Editor) => {
     const current = boardRef.current;
     const title = nameRef.current;
@@ -51,7 +57,7 @@ export function KanbanBoardView({ note, onChange }: { note: Note; onChange: (bod
     const updated = next.kind === 'lane'
       ? renameLane(current, next.id, next.title)
       : setCardText(renameCard(current, next.id, next.title), next.id, next.text);
-    onChange(boardBody(title, updated));
+    reveal(boardBody(title, updated));
     setEdit(null);
   };
   const arm = (kind: 'card' | 'lane', id: string) => {
@@ -74,7 +80,7 @@ export function KanbanBoardView({ note, onChange }: { note: Note; onChange: (bod
       });
       if (inside) return;
       const next = item.kind === 'lane' ? deleteLane(current, item.id) : deleteCard(current, item.id);
-      onChange(boardBody(title, next));
+      reveal(boardBody(title, next));
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up, { once: true });
