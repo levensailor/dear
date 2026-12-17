@@ -225,7 +225,7 @@ enum Kanban {
                 changed = true
             }
         }
-        return changed ? body(name: parsed.name, board: parsed.board) : body
+        return changed ? Self.body(name: parsed.name, board: parsed.board) : body
     }
 
     private static func parse(_ body: String) -> Parsed? {
