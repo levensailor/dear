@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptySnapshot, fetchNotes, saveCompanion, saveNote, saveNoteCompanions, type PrivateDatabase } from '../src/cloud.ts';
-import { applyStatements, cardFields, linkRecordName, mergeCloudCards, noteSaveFields } from '../src/cloudSchema.ts';
+import { emptySnapshot, fetchNotes, refreshNotes, saveCard, saveCompanion, saveNote, saveNoteCompanions, type PrivateDatabase } from '../src/cloud.ts';
+import { applyStatements, cardFields, cardFromFields, linkRecordName, noteKind, noteSaveFields } from '../src/cloudSchema.ts';
 import { projectsToAdd, type RemoteProject } from '../src/hostProjects.ts';
-import { addCard, boardBody, deleteCard, freshBoard, parseBoard } from '../src/kanban.ts';
+import { boardBody, freshDoc, type Card } from '../src/kanban/model.ts';
 import { accountBody, enteredBill, noteFromFields } from '../src/library.ts';
 
 const signal = () => new AbortController().signal;
@@ -44,60 +44,46 @@ test('a repository fetch adopts an ExternalLink instead of creating a second not
   assert.deepEqual(projectsToAdd([], [project], [...(snapshot.links?.values() ?? [])]), []);
 });
 
-test('a kanban card merges by id and a newer revision wins', () => {
-  const body = boardBody('Work', { lanes: [{ id: 'lane', name: 'Now', order: 1, rev: 1, cards: [{ id: 'card', title: 'task', text: '', order: 1, rev: 1 }] }], deleted: [] });
-  const newer = mergeCloudCards(body, [{ id: 'card', boardId: 'BOARD', lane: 'lane', title: 'renamed', text: 'detail', order: 2, rev: 2 }]);
-  assert.match(newer, /renamed/);
-  assert.equal(mergeCloudCards(newer, [{ id: 'card', boardId: 'BOARD', lane: 'lane', title: 'old', text: '', order: 1, rev: 1 }]), newer);
+const card = (change: Partial<Card> = {}): Card => ({ id: 'CARD', board: 'BOARD', lane: 'LANE', rank: 'a0', title: 'task', text: '', rev: 1, trashed: 0, modified: 5, ...change });
+
+test('a card record sends only the changed groups, with CloudKit types', () => {
+  const moved = cardFields(card(), ['placement']);
+  assert.deepEqual(Object.keys(moved).sort(), ['board', 'lane', 'modified', 'rank', 'rev']);
+  assert.equal(moved.rev.type, 'INT64');
+  assert.equal(moved.modified.type, 'TIMESTAMP');
+  assert.equal((moved.board.value as { recordName?: string }).recordName, 'BOARD');
+  assert.equal(cardFields(card(), ['trashed']).trashed.type, 'INT64');
+  assert.deepEqual(Object.keys(cardFields(card())).sort(), ['board', 'lane', 'modified', 'rank', 'rev', 'text', 'title', 'trashed']);
 });
 
-test('a card moved on one device stays in one lane', () => {
-  const body = boardBody('Work', { lanes: [
-    { id: 'A', name: 'Now', order: 0, rev: 1, cards: [{ id: 'card', title: 'task', text: '', order: 0, rev: 1 }] },
-    { id: 'B', name: 'Next', order: 1, rev: 1, cards: [] },
-  ], deleted: [] });
-  const moved = parseBoard(mergeCloudCards(body, [{ id: 'card', boardId: 'BOARD', lane: 'B', title: 'task', text: '', order: 0, rev: 2 }]))!;
-  assert.equal(moved.board.lanes.find(lane => lane.id === 'A')?.cards.length, 0);
-  assert.equal(moved.board.lanes.find(lane => lane.id === 'B')?.cards.length, 1);
+test('a card record from an older client reads without a rank', () => {
+  const read = cardFromFields('CARD', { board: { value: { recordName: 'board' } }, lane: { value: 'LANE' }, title: { value: 'old' }, order: { value: 2 }, rev: { value: 3 } }, 'tag');
+  assert.deepEqual(read, { id: 'CARD', board: 'BOARD', lane: 'LANE', rank: '', title: 'old', text: '', rev: 3, trashed: 0, modified: 0, tag: 'tag' });
+  assert.equal(cardFromFields('CARD', { lane: { value: 'LANE' }, rank: { value: 'not a key!' } })?.rank, '');
+  assert.equal(noteKind('Work/Board.md', boardBody(freshDoc('Work'))), 'kanban');
 });
 
-test('a card deleted on one device stays deleted when its record comes back', () => {
-  const body = boardBody('Work', { lanes: [{ id: 'A', name: 'Now', order: 0, rev: 1, cards: [] }], deleted: [{ id: 'card', rev: 2 }] });
-  const next = parseBoard(mergeCloudCards(body, [{ id: 'card', boardId: 'BOARD', lane: 'A', title: 'task', text: '', order: 0, rev: 2 }]))!;
-  assert.equal(next.board.lanes[0].cards.length, 0);
+test('the first read brings card, link, and statement records, because its token only returns later changes', async () => {
+  const asked: string[][] = [];
+  const database = { async fetchRecordZoneChanges([options]: { desiredRecordTypes: string[] }[]) {
+    asked.push(options.desiredRecordTypes);
+    return { zones: [{ syncToken: 'done', records: [
+      { recordName: 'CARD', recordType: 'KanbanCard', recordChangeTag: 'tag', fields: { board: { value: { recordName: 'BOARD' } }, lane: { value: 'LANE' }, rank: { value: 'a0' }, title: { value: 'task' }, rev: { value: 1 } } },
+    ] }] };
+  } };
+  const snapshot = await refreshNotes(database, emptySnapshot(), new AbortController().signal);
+  assert.ok(asked[0].includes('KanbanCard') && asked[0].includes('ExternalLink') && asked[0].includes('Statement'));
+  assert.equal(asked[0].includes('Attachment'), false);
+  assert.equal(snapshot.cards?.get('CARD')?.tag, 'tag');
 });
 
-test('cards added on the note and on a card record both stay', () => {
-  const body = boardBody('Work', { lanes: [{ id: 'A', name: 'Now', order: 0, rev: 1, cards: [{ id: 'A', title: 'from mac', text: '', order: 0, rev: 1 }] }], deleted: [] });
-  const next = parseBoard(mergeCloudCards(body, [{ id: 'B', boardId: 'BOARD', lane: 'A', title: 'from web', text: '', order: 1, rev: 1 }]))!;
-  assert.deepEqual(next.board.lanes[0].cards.map(card => card.id).sort(), ['A', 'B']);
-});
-
-test('a kanban save writes each live card and removes a deleted one', async () => {
-  let board = addCard(freshBoard('LANE'), 'LANE', 'KEEP');
-  board = deleteCard(addCard(board, 'LANE', 'DROP'), 'DROP');
-  const body = boardBody('Work', board);
-  const note = noteFromFields('BOARD', 'Work/Work.md', body, 1, false);
-  const saved: { recordName?: string; recordType?: string; fields?: Record<string, { value: unknown; type?: string }> }[] = [];
-  const removed: string[] = [];
-  const database = {
-    async saveRecords(record: { recordName?: string; recordType?: string; fields?: Record<string, { value: unknown; type?: string }> }) {
-      saved.push(record);
-      return { records: [] };
-    },
-    async deleteRecords(records: { recordName: string }[]) {
-      removed.push(...records.map(record => record.recordName));
-      return { records: [] };
-    },
-  } as unknown as PrivateDatabase;
+test('saving a board note no longer writes card records', async () => {
+  const body = boardBody(freshDoc('Work', 'LANE'));
+  const note = noteFromFields('BOARD', 'Work/Board.md', body, 1, false);
+  const saved: string[] = [];
+  const database = { async saveRecords(record: { recordType?: string }) { saved.push(record.recordType ?? ''); return { records: [] }; } } as unknown as PrivateDatabase;
   await saveNoteCompanions(database, note, body);
-  const card = saved.find(record => record.recordName === 'KEEP');
-  assert.equal(card?.recordType, 'KanbanCard');
-  assert.equal(card?.fields?.order.type, 'DOUBLE');
-  assert.equal(card?.fields?.rev.type, 'INT64');
-  assert.equal((card?.fields?.board.value as { recordName?: string }).recordName, 'BOARD');
-  assert.deepEqual(removed, ['DROP']);
-  assert.equal(cardFields({ id: 'KEEP', boardId: 'BOARD', lane: 'LANE', title: 'task', text: '', order: 0, rev: 1 }).rev.type, 'INT64');
+  assert.deepEqual(saved, []);
 });
 
 type Stored = { tag: string; type: string; fields: Record<string, { value: unknown }> };
@@ -179,6 +165,29 @@ test('saving a note twice updates its link and statement records instead of fail
   await saveNoteCompanions(cloud.database, note, account);
   await saveNoteCompanions(cloud.database, note, account.replace('2026-01:10.00', '2026-01:12.50'));
   assert.equal(cloud.rows.get('ACCOUNT:2026-01')?.fields.amount.value, 12.5);
+});
+
+test('a card move saved over a rename from another device keeps both', async () => {
+  const cloud = fakeCloud({ CARD: { tag: 'server', type: 'KanbanCard', fields: { lane: { value: 'LANE' }, rank: { value: 'a0' }, title: { value: 'renamed' }, text: { value: '' }, rev: { value: 2 }, trashed: { value: 0 }, modified: { value: 9 }, board: { value: { recordName: 'BOARD' } } } } });
+  const moved = card({ lane: 'DONE', rank: 'a1', rev: 2 });
+  const result = await saveCard(cloud.database, moved, ['placement'], 'stale');
+  assert.ok('card' in result);
+  assert.deepEqual(cloud.calls, ['update CARD stale', 'fetch CARD', 'update CARD server']);
+  const stored = cloud.rows.get('CARD')!.fields;
+  assert.equal(stored.lane.value, 'DONE');
+  assert.equal(stored.title.value, 'renamed');
+  assert.equal(stored.rev.value, 3);
+  if ('card' in result) assert.equal(result.card.title, 'renamed');
+});
+
+test('a new card is created, and a second device creating it updates instead', async () => {
+  const cloud = fakeCloud();
+  const first = await saveCard(cloud.database, card(), ['placement', 'title', 'text', 'trashed']);
+  assert.ok('card' in first && first.card.tag === 't1');
+  const second = await saveCard(cloud.database, card({ title: 'other' }), ['placement', 'title', 'text', 'trashed']);
+  assert.ok('card' in second);
+  assert.deepEqual(cloud.calls, ['create CARD', 'create CARD', 'fetch CARD', 'update CARD t1']);
+  assert.equal(cloud.rows.get('CARD')?.fields.title.value, 'other');
 });
 
 test('a statement does not replace the typed amount', () => {

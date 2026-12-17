@@ -1,8 +1,9 @@
 import { catalogNote, noteFromFields, type Note } from './library.ts';
 import { type Snapshot } from './cloud.ts';
+import type { CloudCard } from './cloudSchema.ts';
 
 type StoredNote = { id: string; path: string; body: string; modified: number; pinned: boolean; changeTag?: string; partial?: boolean };
-type StoredLibrary = { v: 1; token: string; notes: StoredNote[] };
+type StoredLibrary = { v: 1; token: string; notes: StoredNote[]; cards?: CloudCard[] };
 
 export type LibraryCache = {
   read(containerID: string, user: string): Promise<Snapshot | undefined>;
@@ -35,6 +36,18 @@ function unpack(note: StoredNote): Note | undefined {
     : typeof note.body === 'string' ? noteFromFields(note.id, note.path, note.body, note.modified, note.pinned === true, note.changeTag) : undefined;
 }
 
+/** Card records ride along with the notes, because a cached sync token only brings later changes. */
+function unpackCard(value: unknown): CloudCard | undefined {
+  if (!value || typeof value !== 'object') return;
+  const card = value as Partial<CloudCard>;
+  const text = (item: unknown) => typeof item === 'string' ? item : undefined;
+  const number = (item: unknown) => typeof item === 'number' && Number.isFinite(item) ? item : undefined;
+  const id = text(card.id), board = text(card.board), lane = text(card.lane), rank = text(card.rank), title = text(card.title), body = text(card.text);
+  const rev = number(card.rev), trashed = number(card.trashed), modified = number(card.modified);
+  if (!id || board === undefined || !lane || rank === undefined || title === undefined || body === undefined || rev === undefined || trashed === undefined || modified === undefined) return;
+  return { id, board, lane, rank, title, text: body, rev, trashed, modified, ...(text(card.tag) ? { tag: card.tag } : {}) };
+}
+
 export function encodeLibrary(snapshot: Snapshot): string | undefined {
   if (!snapshot.complete || !snapshot.token) return;
   const notes: StoredNote[] = [];
@@ -42,7 +55,7 @@ export function encodeLibrary(snapshot: Snapshot): string | undefined {
     const stored = pack(note);
     if (stored) notes.push(stored);
   }
-  return JSON.stringify({ v: 1, token: snapshot.token, notes } satisfies StoredLibrary);
+  return JSON.stringify({ v: 1, token: snapshot.token, notes, cards: [...(snapshot.cards?.values() ?? [])] } satisfies StoredLibrary);
 }
 
 export function decodeLibrary(raw: string): Snapshot | undefined {
@@ -54,7 +67,12 @@ export function decodeLibrary(raw: string): Snapshot | undefined {
       const note = unpack(stored);
       if (note) notes.set(note.id, note);
     }
-    return { notes, token: parsed.token, complete: true };
+    const cards = new Map<string, CloudCard>();
+    for (const card of Array.isArray(parsed.cards) ? parsed.cards : []) {
+      const restored = unpackCard(card);
+      if (restored) cards.set(restored.id, restored);
+    }
+    return { notes, cards, token: parsed.token, complete: true };
   } catch { return; }
 }
 

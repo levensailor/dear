@@ -1,6 +1,7 @@
-import { mergeBodies, parseBoard } from './kanban.ts';
+import { changedFields, mergeCard, type Card, type CardField } from './kanban/model.ts';
+import { mergeBodies } from './kanban/model.ts';
 import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
-import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardsFromBoard, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, mergeCloudCards, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, type CloudCard, type CloudLink, type CloudStatement, type CloudValue } from './cloudSchema.ts';
+import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudLink, type CloudStatement, type CloudValue } from './cloudSchema.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
@@ -19,8 +20,16 @@ export type Database = {
 export type PrivateDatabase = Database & {
   fetchRecords(ids: string | string[], options?: { zoneID?: { zoneName: string } | string }): Promise<Records>;
   saveRecords(record: RecordData, options?: { zoneID?: { zoneName: string } }): Promise<Records>;
+  /** The same CloudKit JS `saveRecords`, called with an array and `atomic: false` so one stale record does not fail the rest. */
+  saveRecordBatch?(records: RecordData[], options: { zoneID: { zoneName: string }; atomic: boolean }): Promise<Records>;
   deleteRecords?(records: { recordName: string; zoneID?: { zoneName: string } }[]): Promise<Records>;
 };
+
+/** CloudKit JS `saveRecords` also takes an array; this exposes that form for batched card writes. */
+export function enableRecordBatch(database: PrivateDatabase) {
+  const save = database.saveRecords as unknown as (records: RecordData[], options: object) => Promise<Records>;
+  database.saveRecordBatch = (records, options) => save.call(database, records, options);
+}
 type Identity = { userRecordName?: string };
 type Container = {
   privateCloudDatabase: PrivateDatabase;
@@ -124,9 +133,16 @@ export function signInAttemptFinished(error: unknown): boolean {
 
 export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean; links?: Map<string, CloudLink>; cards?: Map<string, CloudCard>; statements?: Map<string, CloudStatement> };
 export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), statements: new Map() });
-export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; onBoardMerge?: (note: Note) => void | Promise<void>; desiredKeys?: string[]; allowPartial?: boolean };
+export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; desiredKeys?: string[]; allowPartial?: boolean };
 
-const shellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName'];
+const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName'];
+/**
+ * The first read skips note bodies but must bring links, cards, and statements whole: the sync token it ends on only
+ * returns later changes, so a companion left out here would never arrive. desiredKeys applies to every record type.
+ */
+const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'board', 'lane', 'rank', 'text', 'rev', 'account', 'period', 'amount', 'source'];
+const shellKeys = [...noteShellKeys, ...companionKeys.filter(key => !noteShellKeys.includes(key))];
+const shellRecordTypes = noteRecordTypes.filter(type => type !== 'Attachment');
 
 function isFatal(error: unknown) {
   return ['AUTHENTICATION_REQUIRED', 'NOT_AUTHENTICATED', 'AUTHENTICATION_FAILED', 'ZONE_NOT_FOUND'].includes(errorCode(error))
@@ -404,6 +420,101 @@ export async function deleteCompanion(database: PrivateDatabase, recordName: str
   return false;
 }
 
+async function fetchCard(database: PrivateDatabase, id: string): Promise<CloudCard | undefined> {
+  const result = await database.fetchRecords(id, { zoneID: { zoneName: notesZone } });
+  const record = result.records?.find(item => item.recordName === id);
+  if (!record || record.serverErrorCode) return undefined;
+  return cardFromFields(record.recordName, record.fields, record.recordChangeTag);
+}
+
+export type CardSaveResult = { card: CloudCard } | { failed: string };
+
+/**
+ * Writes the changed groups of one card. A new card is created; a known card is updated with its change tag, which
+ * leaves the other fields as the server has them. EXISTS or CONFLICT reads the server copy, lays this device's
+ * changed groups over it, and updates with the server tag.
+ */
+export async function saveCard(database: PrivateDatabase, card: Card, groups: readonly CardField[], tag?: string): Promise<CardSaveResult> {
+  let local = card;
+  let send = groups;
+  let base = tag;
+  for (let attempt = 1; attempt <= companionAttempts; attempt++) {
+    const payload: RecordData = { recordName: card.id, recordType: cardRecordType, fields: cardFields(local, send), ...(base ? { recordChangeTag: base } : {}) };
+    let failure: unknown;
+    try {
+      const result = await database.saveRecords(payload, { zoneID: { zoneName: notesZone } });
+      failure = recordFailure(result, card.id);
+      if (!failure) {
+        const saved = result.records?.find(item => item.recordName === card.id);
+        const full = saved?.fields ? cardFromFields(card.id, saved.fields, saved.recordChangeTag) : undefined;
+        return { card: full ?? { ...local, ...(saved?.recordChangeTag ? { tag: saved.recordChangeTag } : {}) } };
+      }
+    } catch (error) {
+      failure = error;
+    }
+    const code = errorCode(failure);
+    if (!staleWriteCodes.has(code) || attempt === companionAttempts) {
+      console.error(`Dear could not save Kanban card ${card.id} to iCloud: ${code || 'UNKNOWN'}`);
+      return { failed: code || 'UNKNOWN' };
+    }
+    let server: CloudCard | undefined;
+    try { server = await fetchCard(database, card.id); } catch { server = undefined; }
+    if (!server) {
+      base = undefined;
+      send = changedFields(undefined, local);
+      continue;
+    }
+    local = { ...mergeCard(server, local, new Set(send)), rev: Math.max(server.rev + 1, card.rev) };
+    send = [...new Set([...send, ...changedFields(server, local)])];
+    base = server.tag;
+  }
+  return { failed: 'UNKNOWN' };
+}
+
+export type CardWrite = { card: Card; groups: readonly CardField[]; tag?: string };
+const cardBatchLimit = 100;
+
+/**
+ * Saves many cards in one non-atomic request. A card the server refuses as stale is saved again on its own
+ * through `saveCard`, which reads the server copy and merges.
+ */
+export async function saveCards(database: PrivateDatabase, writes: readonly CardWrite[]): Promise<Map<string, CardSaveResult>> {
+  const results = new Map<string, CardSaveResult>();
+  for (let start = 0; start < writes.length; start += cardBatchLimit) {
+    const batch = writes.slice(start, start + cardBatchLimit);
+    if (batch.length === 1 || !database.saveRecordBatch) {
+      for (const write of batch) results.set(write.card.id, await saveCard(database, write.card, write.groups, write.tag));
+      continue;
+    }
+    let response: Records | undefined;
+    try {
+      response = await database.saveRecordBatch(batch.map(write => ({
+        recordName: write.card.id, recordType: cardRecordType, fields: cardFields(write.card, write.groups), ...(write.tag ? { recordChangeTag: write.tag } : {}),
+      })), { zoneID: { zoneName: notesZone }, atomic: false });
+    } catch {
+      response = undefined;
+    }
+    for (const write of batch) {
+      const failure = response ? recordFailure({ records: response.records?.filter(item => item.recordName === write.card.id), errors: response.errors?.filter(error => !!error && typeof error === 'object' && (error as { recordName?: unknown }).recordName === write.card.id) }, write.card.id) : 'retry';
+      const saved = response?.records?.find(item => item.recordName === write.card.id && !item.serverErrorCode);
+      if (!failure && saved) {
+        const full = saved.fields ? cardFromFields(write.card.id, saved.fields, saved.recordChangeTag) : undefined;
+        results.set(write.card.id, { card: full ?? { ...write.card, ...(saved.recordChangeTag ? { tag: saved.recordChangeTag } : {}) } });
+      } else {
+        results.set(write.card.id, await saveCard(database, write.card, write.groups, write.tag));
+      }
+    }
+  }
+  return results;
+}
+
+/** Deletes card records for good. Returns the ids that are gone. */
+export async function deleteCards(database: PrivateDatabase, ids: readonly string[]): Promise<string[]> {
+  const gone: string[] = [];
+  for (const id of ids) if (await deleteCompanion(database, id, { zoneName: notesZone })) gone.push(id);
+  return gone;
+}
+
 export async function saveNoteCompanions(database: PrivateDatabase, note: Note, body: string): Promise<void> {
   const kind = noteKind(note.path, body);
   const zone = { zoneName: 'Notes' };
@@ -421,19 +532,6 @@ export async function saveNoteCompanions(database: PrivateDatabase, note: Note, 
           externalID: stamp.fullName || note.id,
         }),
       }, zone);
-    }
-  }
-  if (kind === 'kanban') {
-    const parsed = parseBoard(body);
-    if (parsed) {
-      const cards = cardsFromBoard(note.id, parsed.board);
-      const live = new Set(cards.map(card => card.id));
-      const lanes = new Set(parsed.board.lanes.map(lane => lane.id));
-      for (const card of cards) await saveCompanion(database, { recordName: card.id, recordType: 'KanbanCard', fields: cardFields(card) }, zone);
-      for (const tomb of parsed.board.deleted) {
-        if (live.has(tomb.id) || lanes.has(tomb.id)) continue;
-        await deleteCompanion(database, tomb.id, zone);
-      }
     }
   }
   if (kind === 'account') {
@@ -527,17 +625,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const statements = new Map(previous.statements);
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
-  const boardWrites = new Set<string>();
   const applyExtras = () => {
-    for (const [id, rows] of groupByNote(cards.values(), card => card.boardId)) {
-      const note = notes.get(id);
-      if (!note?.body || note.partial) continue;
-      const body = mergeCloudCards(note.body, rows);
-      if (body !== note.body) {
-        notes.set(id, { ...note, body });
-        boardWrites.add(id);
-      }
-    }
     for (const [id, rows] of groupByNote(statements.values(), row => row.accountId)) {
       const note = notes.get(id);
       if (!note?.body || note.partial) continue;
@@ -545,24 +633,15 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       if (body !== note.body) notes.set(id, { ...note, body });
     }
   };
-  const flushBoards = async () => {
-    applyExtras();
-    const ids = [...boardWrites];
-    boardWrites.clear();
-    for (const id of ids) {
-      const note = notes.get(id);
-      if (note && !note.partial && note.body.includes('<!-- dear-kanban')) await options?.onBoardMerge?.(note);
-    }
-  };
   const publish = async (complete: boolean, pageToken = token) => {
-    await flushBoards();
+    applyExtras();
     collapseRepoCopies(notes);
     await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: pageToken, complete });
   };
   for (;;) {
     signal.throwIfAborted();
     const result = await database.fetchRecordZoneChanges([
-      { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: options?.desiredKeys ? ['Note'] : noteRecordTypes, ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
+      { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: options?.desiredKeys ? shellRecordTypes : noteRecordTypes, ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
     ]);
     signal.throwIfAborted();
     const zone = result.zones?.[0];
@@ -585,8 +664,8 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
         if (link) links.set(record.recordName, link);
         continue;
       }
-      if (record.recordType === 'KanbanCard') {
-        const card = cardFromFields(record.recordName, record.fields);
+      if (record.recordType === cardRecordType) {
+        const card = cardFromFields(record.recordName, record.fields, record.recordChangeTag);
         if (card) cards.set(record.recordName, card);
         continue;
       }
@@ -597,16 +676,11 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       }
       if (record.recordType !== 'Note') continue;
       const incoming = fieldsToNote(record, allowPartial);
-      const before = notes.get(incoming.id)?.body;
       absorbNote(notes, incoming, (existing, incoming) => (
         !existing.partial && incoming.partial && (!incoming.changeTag || !existing.changeTag || incoming.changeTag === existing.changeTag)
           ? { ...existing, path: incoming.path, folder: incoming.folder, modified: incoming.modified, pinned: incoming.pinned, ...(incoming.changeTag ? { changeTag: incoming.changeTag } : {}) }
           : incoming
       ));
-      const stored = notes.get(incoming.id);
-      if (!incoming.partial && stored && before !== stored.body && stored.body.includes('<!-- dear-kanban') && stored.body !== incoming.body) {
-        boardWrites.add(incoming.id);
-      }
       applied++;
       if (applied % 40 === 0) {
         if (!token) await publish(false);
@@ -615,7 +689,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
       }
     }
     if (!zone.moreComing) {
-      await flushBoards();
+      applyExtras();
       collapseRepoCopies(notes);
       const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: zone.syncToken, complete: true };
       await options?.onPage?.(done);

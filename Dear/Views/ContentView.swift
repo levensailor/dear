@@ -310,7 +310,7 @@ struct ContentView: View {
             } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
                 HouseBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
-                KanbanBoard(folder: folder)
+                KanbanBoardView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if !boardOpen {
@@ -351,7 +351,7 @@ struct ContentView: View {
         } else if let folder = houseFolder, accountsUseDetail {
             HouseBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
-            KanbanBoard(folder: folder)
+            KanbanBoardView(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)

@@ -14,9 +14,28 @@ settings:
     DEVELOPMENT_TEAM: "HU4EE3MB4T"
     CODE_SIGN_STYLE: Automatic
 targets:
+  DearTests:
+    type: bundle.unit-test
+    platform: macOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: DearTests
+      - path: Dear/Integrations/Kanban/KanbanModel.swift
+      - path: Dear/Integrations/Kanban/FractionalIndex.swift
+      - path: Dear/Integrations/Kanban/KanbanMigration.swift
+      - path: shared/kanban-fixtures.json
+        type: file
+        buildPhase: resources
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.levensailor.dear.tests
+    scheme:
+      testTargets: [DearTests]
   Dear:
     type: application
     supportedDestinations: [macOS, iOS]
+    scheme: {}
     sources:
       - path: Dear
         excludes:

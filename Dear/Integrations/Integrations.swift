@@ -435,13 +435,13 @@ final class IntegrationStore {
         }
     }
 
-    /// A new board is one note: a single To do lane, shared by every signed-in device.
+    /// A new board is one note holding a single To do lane, shared by every signed-in device. Cards are their own records.
     private func seedKanban(_ config: IntegrationConfig) {
         guard let notes else { return }
         let folder = config.folder
         let occupied = notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
         if occupied { return }
-        notes.createNamed(in: folder, body: Kanban.body(name: config.name, board: Kanban.fresh()), name: config.name, id: Kanban.noteID(folder: folder))
+        notes.createNamed(in: folder, body: Kanban.body(Kanban.fresh(name: config.name)), name: config.name, id: Kanban.noteID(folder: folder))
     }
 
     /// The first time House is added to an empty folder, start the catch-up chores from today.

@@ -1,0 +1,337 @@
+{
+  "note": "Shared Kanban cases. web/test/kanban.test.ts and DearTests/KanbanModelTests.swift must both reproduce every output exactly.",
+  "dock": {
+    "arm": 75,
+    "disarm": 65
+  },
+  "keyBetween": [
+    {
+      "a": null,
+      "b": null,
+      "key": "a0"
+    },
+    {
+      "a": "a0",
+      "b": null,
+      "key": "a1"
+    },
+    {
+      "a": null,
+      "b": "a0",
+      "key": "Zz"
+    },
+    {
+      "a": "a0",
+      "b": "a1",
+      "key": "a0V"
+    },
+    {
+      "a": "a1",
+      "b": "a2",
+      "key": "a1V"
+    },
+    {
+      "a": "a0",
+      "b": "a0V",
+      "key": "a0G"
+    },
+    {
+      "a": "a0V",
+      "b": "a1",
+      "key": "a0l"
+    },
+    {
+      "a": "Zz",
+      "b": "a0",
+      "key": "ZzV"
+    },
+    {
+      "a": "a9",
+      "b": null,
+      "key": "aA"
+    },
+    {
+      "a": "az",
+      "b": null,
+      "key": "b00"
+    },
+    {
+      "a": "Zz",
+      "b": null,
+      "key": "a0"
+    },
+    {
+      "a": null,
+      "b": "Zz",
+      "key": "Zy"
+    },
+    {
+      "a": "a0",
+      "b": "a01",
+      "key": "a00V"
+    },
+    {
+      "a": "b00",
+      "b": null,
+      "key": "b01"
+    },
+    {
+      "a": "b0z",
+      "b": "b10",
+      "key": "b0zV"
+    },
+    {
+      "a": "a1V",
+      "b": "a1h",
+      "key": "a1b"
+    },
+    {
+      "a": "a0",
+      "b": "Zz",
+      "key": "ZzV"
+    }
+  ],
+  "nKeysBetween": [
+    {
+      "a": null,
+      "b": null,
+      "n": 5,
+      "keys": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4"
+      ]
+    },
+    {
+      "a": "a0",
+      "b": null,
+      "n": 3,
+      "keys": [
+        "a1",
+        "a2",
+        "a3"
+      ]
+    },
+    {
+      "a": null,
+      "b": "a0",
+      "n": 3,
+      "keys": [
+        "Zx",
+        "Zy",
+        "Zz"
+      ]
+    },
+    {
+      "a": "a0",
+      "b": "a1",
+      "n": 4,
+      "keys": [
+        "a08",
+        "a0G",
+        "a0V",
+        "a0l"
+      ]
+    },
+    {
+      "a": "a0",
+      "b": "a0V",
+      "n": 3,
+      "keys": [
+        "a08",
+        "a0G",
+        "a0O"
+      ]
+    },
+    {
+      "a": null,
+      "b": null,
+      "n": 70,
+      "keys": [
+        "a0",
+        "a1",
+        "a2",
+        "a3",
+        "a4",
+        "a5",
+        "a6",
+        "a7",
+        "a8",
+        "a9",
+        "aA",
+        "aB",
+        "aC",
+        "aD",
+        "aE",
+        "aF",
+        "aG",
+        "aH",
+        "aI",
+        "aJ",
+        "aK",
+        "aL",
+        "aM",
+        "aN",
+        "aO",
+        "aP",
+        "aQ",
+        "aR",
+        "aS",
+        "aT",
+        "aU",
+        "aV",
+        "aW",
+        "aX",
+        "aY",
+        "aZ",
+        "aa",
+        "ab",
+        "ac",
+        "ad",
+        "ae",
+        "af",
+        "ag",
+        "ah",
+        "ai",
+        "aj",
+        "ak",
+        "al",
+        "am",
+        "an",
+        "ao",
+        "ap",
+        "aq",
+        "ar",
+        "as",
+        "at",
+        "au",
+        "av",
+        "aw",
+        "ax",
+        "ay",
+        "az",
+        "b00",
+        "b01",
+        "b02",
+        "b03",
+        "b04",
+        "b05",
+        "b06",
+        "b07"
+      ]
+    }
+  ],
+  "rankFallback": [
+    {
+      "a": "a1",
+      "b": "a1",
+      "key": "a2"
+    },
+    {
+      "a": "a2",
+      "b": "a1",
+      "key": "a3"
+    },
+    {
+      "a": "broken",
+      "b": null,
+      "key": "brp"
+    },
+    {
+      "a": null,
+      "b": "",
+      "key": "a0"
+    }
+  ],
+  "bodies": [
+    {
+      "input": "# Work\n\n<!-- dear-kanban {\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"cards\":[{\"id\":\"C2\",\"order\":1,\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"},{\"id\":\"C1\",\"order\":0,\"rev\":1,\"text\":\"\",\"title\":\"One\"}],\"id\":\"L1\",\"name\":\"To do\",\"order\":0,\"rev\":1},{\"cards\":[],\"id\":\"L2\",\"name\":\"Done\",\"order\":1,\"rev\":4}]} -->\n",
+      "canonical": "# Work\n\n<!-- dear-kanban2 {\"cards\":[{\"id\":\"C1\",\"lane\":\"L1\",\"rank\":\"a0\",\"rev\":1,\"text\":\"\",\"title\":\"One\"},{\"id\":\"C2\",\"lane\":\"L1\",\"rank\":\"a1\",\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"}],\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1},{\"id\":\"L2\",\"name\":\"Done\",\"rank\":\"a1\",\"rev\":4}],\"v\":2} -->\n"
+    },
+    {
+      "input": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1}],\"v\":2} -->\n",
+      "canonical": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "input": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "canonical": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "input": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[{\"id\":\"L1\",\"rev\":2}],\"lanes\":[{\"id\":\"L2\",\"name\":\"Lane\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "canonical": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[{\"id\":\"L1\",\"rev\":2}],\"lanes\":[{\"id\":\"L2\",\"name\":\"Lane\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "input": "# Tab\there\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Quote \\\" back \\\\ slash é 🚀 \\u0007 bell\",\"rank\":\"a0\",\"rev\":1},{\"id\":\"L0\",\"name\":\"\",\"rank\":\"\",\"rev\":0}],\"v\":2} -->\n",
+      "canonical": "# Tab here\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Quote \\\" back \\\\ slash é 🚀   bell\",\"rank\":\"a0\",\"rev\":1},{\"id\":\"L0\",\"name\":\"Lane\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    }
+  ],
+  "merges": [
+    {
+      "local": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1}],\"v\":2} -->\n",
+      "remote": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "merged": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "local": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "remote": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1}],\"v\":2} -->\n",
+      "merged": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "local": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "remote": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[{\"id\":\"L1\",\"rev\":2}],\"lanes\":[{\"id\":\"L2\",\"name\":\"Lane\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "merged": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[{\"id\":\"L1\",\"rev\":2}],\"lanes\":[{\"id\":\"L2\",\"name\":\"Lane\",\"rank\":\"a1\",\"rev\":1},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "local": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[{\"id\":\"L1\",\"rev\":2}],\"lanes\":[{\"id\":\"L2\",\"name\":\"Lane\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "remote": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "merged": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[{\"id\":\"L1\",\"rev\":2}],\"lanes\":[{\"id\":\"L2\",\"name\":\"Lane\",\"rank\":\"a1\",\"rev\":1},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "local": "# Work\n\n<!-- dear-kanban {\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"cards\":[{\"id\":\"C2\",\"order\":1,\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"},{\"id\":\"C1\",\"order\":0,\"rev\":1,\"text\":\"\",\"title\":\"One\"}],\"id\":\"L1\",\"name\":\"To do\",\"order\":0,\"rev\":1},{\"cards\":[],\"id\":\"L2\",\"name\":\"Done\",\"order\":1,\"rev\":4}]} -->\n",
+      "remote": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "merged": "# Work\n\n<!-- dear-kanban2 {\"cards\":[{\"id\":\"C1\",\"lane\":\"L1\",\"rank\":\"a0\",\"rev\":1,\"text\":\"\",\"title\":\"One\"},{\"id\":\"C2\",\"lane\":\"L1\",\"rank\":\"a1\",\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"}],\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L2\",\"name\":\"Done\",\"rank\":\"a1\",\"rev\":4},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "local": "# Work\n\n<!-- dear-kanban2 {\"deleted\":[],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n",
+      "remote": "# Work\n\n<!-- dear-kanban {\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"cards\":[{\"id\":\"C2\",\"order\":1,\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"},{\"id\":\"C1\",\"order\":0,\"rev\":1,\"text\":\"\",\"title\":\"One\"}],\"id\":\"L1\",\"name\":\"To do\",\"order\":0,\"rev\":1},{\"cards\":[],\"id\":\"L2\",\"name\":\"Done\",\"order\":1,\"rev\":4}]} -->\n",
+      "merged": "# Work\n\n<!-- dear-kanban2 {\"cards\":[{\"id\":\"C1\",\"lane\":\"L1\",\"rank\":\"a0\",\"rev\":1,\"text\":\"\",\"title\":\"One\"},{\"id\":\"C2\",\"lane\":\"L1\",\"rank\":\"a1\",\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"}],\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"id\":\"L1\",\"name\":\"Now\",\"rank\":\"a0\",\"rev\":2},{\"id\":\"L2\",\"name\":\"Done\",\"rank\":\"a1\",\"rev\":4},{\"id\":\"L3\",\"name\":\"Later\",\"rank\":\"a1\",\"rev\":1}],\"v\":2} -->\n"
+    },
+    {
+      "local": "# Work\n\n<!-- dear-kanban2 {\"cards\":[{\"id\":\"C1\",\"lane\":\"L1\",\"rank\":\"a0\",\"rev\":1,\"text\":\"\",\"title\":\"One\"},{\"id\":\"C2\",\"lane\":\"L1\",\"rank\":\"a1\",\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"}],\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1},{\"id\":\"L2\",\"name\":\"Done\",\"rank\":\"a1\",\"rev\":4}],\"v\":2} -->\n",
+      "remote": "# Work\n\n<!-- dear-kanban2 {\"cards\":[{\"id\":\"C1\",\"lane\":\"L1\",\"rank\":\"a0\",\"rev\":1,\"text\":\"\",\"title\":\"One\"},{\"id\":\"C2\",\"lane\":\"L1\",\"rank\":\"a1\",\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"}],\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1},{\"id\":\"L2\",\"name\":\"Done\",\"rank\":\"a1\",\"rev\":4}],\"v\":2} -->\n",
+      "merged": "# Work\n\n<!-- dear-kanban2 {\"cards\":[{\"id\":\"C1\",\"lane\":\"L1\",\"rank\":\"a0\",\"rev\":1,\"text\":\"\",\"title\":\"One\"},{\"id\":\"C2\",\"lane\":\"L1\",\"rank\":\"a1\",\"rev\":2,\"text\":\"second\\nline\",\"title\":\"Two\"}],\"deleted\":[{\"id\":\"GONE\",\"rev\":3}],\"lanes\":[{\"id\":\"L1\",\"name\":\"To do\",\"rank\":\"a0\",\"rev\":1},{\"id\":\"L2\",\"name\":\"Done\",\"rank\":\"a1\",\"rev\":4}],\"v\":2} -->\n"
+    }
+  ],
+  "strings": [
+    {
+      "input": "plain",
+      "json": "\"plain\""
+    },
+    {
+      "input": "quote \" and \\ backslash",
+      "json": "\"quote \\\" and \\\\ backslash\""
+    },
+    {
+      "input": "tab\tnew\nline\rret",
+      "json": "\"tab\\tnew\\nline\\rret\""
+    },
+    {
+      "input": "bell \u0007 esc \u001b del ",
+      "json": "\"bell \\u0007 esc \\u001b del \""
+    },
+    {
+      "input": "emoji 🚀 accent é",
+      "json": "\"emoji 🚀 accent é\""
+    },
+    {
+      "input": "  line sep",
+      "json": "\"  line sep\""
+    },
+    {
+      "input": "<!-- -->",
+      "json": "\"<!-- -->\""
+    }
+  ]
+}

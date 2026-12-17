@@ -345,7 +345,17 @@ struct FolderIconView: View {
     var lineWidth: CGFloat = 1.65
 
     var body: some View {
-        let spec = FolderIcons.spec(for: iconID)
+        IconPathsView(spec: FolderIcons.spec(for: iconID), size: size, lineWidth: lineWidth)
+    }
+}
+
+/// Draws one icon spec. Folder icons and the Kanban glyphs share this renderer.
+struct IconPathsView: View {
+    let spec: FolderIconSpec
+    var size: CGFloat = 15
+    var lineWidth: CGFloat = 1.65
+
+    var body: some View {
         let shape = SVGPathsShape(paths: spec.paths, boxWidth: spec.boxWidth, boxHeight: spec.boxHeight)
         Group {
             if spec.filled {

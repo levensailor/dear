@@ -64,6 +64,10 @@ final class CloudSync: CKSyncEngineDelegate {
     /// Set when the server refuses Attachment records because the type is missing from the Production schema.
     /// Until then, attachments are not re-uploaded every minute only to be refused again.
     private var attachmentsBlockedUntil: Date?
+    /// Set when the server refuses the new KanbanCard fields because Production has not been deployed yet.
+    /// Cards keep their unsent changes in KanbanStore and go again once the block expires.
+    private var cardsBlockedUntil: Date?
+    private var inflightCards: [String: Int] = [:]
     private var pendingLinks: [String: (ExternalLink, String)] = [:]
     private static let schemaRetry: TimeInterval = 15 * 60
     /// True while the status line shows an error, so the next clean send can clear it.
@@ -121,16 +125,24 @@ final class CloudSync: CKSyncEngineDelegate {
         if kind == "repo" || kind == "dev" || kind == "lyrics" {
             engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID("link-\(n.id.uuidString)"))])
         }
-        if kind == "kanban" {
-            for card in Kanban.cloudCards(in: n.body) {
-                engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(card.id))])
-            }
-        }
         if kind == "account" {
             for point in Accounts.history(in: n.body) {
                 engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID("\(n.id.uuidString):\(point.period)"))])
             }
         }
+    }
+
+    /// A Kanban card changed on this device. Its record carries only the field groups that changed.
+    func cardChanged(_ id: String) {
+        if cardsBlocked { return }
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(id))])
+    }
+
+    func cardDeleted(_ id: String) {
+        p.systemFields[id] = nil
+        p.digests[id] = nil
+        save()
+        engine.state.add(pendingRecordZoneChanges: [.deleteRecord(recordID(id))])
     }
 
     func noteDeleted(_ id: UUID) {
@@ -180,6 +192,7 @@ final class CloudSync: CKSyncEngineDelegate {
             do {
                 try await engine.fetchChanges()
                 store?.considerWelcome()
+                store?.kanban.scheduleReconcile()
                 #if os(iOS)
                 try Task.checkCancellation()
                 if !p.restoredHistoricalNotes { try await restoreHistoricalNotes() }
@@ -209,7 +222,7 @@ final class CloudSync: CKSyncEngineDelegate {
         var token: CKServerChangeToken?
         while true {
             let page = try await container.privateCloudDatabase.recordZoneChanges(
-                inZoneWith: zoneID, since: token, desiredKeys: ["path", "body", "modified", "pinned"], resultsLimit: 100)
+                inZoneWith: zoneID, since: token, desiredKeys: ["path", "body", "modified", "pinned", "board", "lane", "rank", "title", "text", "rev", "trashed"], resultsLimit: 100)
             try Task.checkCancellation()
             guard let store else { return }
             deletedDuringRestore.formUnion(page.deletions.map(\.recordID))
@@ -218,10 +231,10 @@ final class CloudSync: CKSyncEngineDelegate {
                 return nil
             })
             for (recordID, result) in page.modificationResultsByID {
-                guard let id = UUID(uuidString: recordID.recordName), store.note(id) == nil,
+                guard let id = UUID(uuidString: recordID.recordName), store.note(id) == nil, store.kanban.card(recordID.recordName) == nil,
                       !pendingDeletes.contains(recordID), !deletedDuringRestore.contains(recordID) else { continue }
                 let record = try result.get().record
-                if record.recordType == Self.recordType { applyRemote(record) }
+                if record.recordType == Self.recordType || record.recordType == Self.cardType { applyRemote(record) }
             }
             if !page.moreComing { break }
             token = page.changeToken
@@ -317,7 +330,10 @@ final class CloudSync: CKSyncEngineDelegate {
         if let id = UUID(uuidString: rid.recordName), let n = store.note(id) {
             return noteRecord(rid, n, store)
         }
-        if let card = Kanban.cloudCard(rid.recordName, in: store.notes) { return cardRecord(rid, card) }
+        if let card = store.kanban.card(rid.recordName) {
+            guard !cardsBlocked else { return nil }
+            return cardRecord(rid, card, fields: store.kanban.fieldsToSend(card.id))
+        }
         return nil
     }
 
@@ -369,15 +385,36 @@ final class CloudSync: CKSyncEngineDelegate {
         return rec
     }
 
-    private func cardRecord(_ rid: CKRecord.ID, _ card: Kanban.CloudCard) -> CKRecord {
-        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.cardType, recordID: rid)
-        rec["board"] = CKRecord.Reference(recordID: recordID(card.boardID.uuidString), action: .none)
-        rec["lane"] = card.lane as CKRecordValue
-        rec["title"] = card.title as CKRecordValue
-        rec["text"] = card.text as CKRecordValue
-        rec["order"] = Double(card.order) as CKRecordValue
+    /// A new record gets every field. A known record, restored from its system fields, gets only the groups that
+    /// changed, so the server keeps fields another device wrote since.
+    private func cardRecord(_ rid: CKRecord.ID, _ card: Kanban.Card, fields: Set<Kanban.Field>) -> CKRecord {
+        let existing = restore(p.systemFields[rid.recordName])
+        let rec = existing ?? CKRecord(recordType: Self.cardType, recordID: rid)
+        let groups = existing == nil ? Set(Kanban.Field.allCases) : fields
+        rec["board"] = CKRecord.Reference(recordID: recordID(card.board.uppercased()), action: .none)
         rec["rev"] = card.rev as CKRecordValue
+        rec["modified"] = Date(timeIntervalSince1970: Double(card.modified) / 1000) as CKRecordValue
+        if groups.contains(.placement) {
+            rec["lane"] = card.lane as CKRecordValue
+            rec["rank"] = card.rank as CKRecordValue
+        }
+        if groups.contains(.title) { rec["title"] = card.title as CKRecordValue }
+        if groups.contains(.text) { rec["text"] = card.text as CKRecordValue }
+        if groups.contains(.trashed) { rec["trashed"] = card.trashed as CKRecordValue }
+        inflightCards[rid.recordName] = store?.kanban.currentGeneration(card.id)
         return rec
+    }
+
+    private static func card(from rec: CKRecord) -> Kanban.Card? {
+        guard let lane = rec["lane"] as? String, !lane.isEmpty,
+              let board = (rec["board"] as? CKRecord.Reference)?.recordID.recordName else { return nil }
+        let title = (rec["title"] as? String).map(Kanban.clean) ?? ""
+        let rank = rec["rank"] as? String ?? ""
+        return Kanban.Card(id: rec.recordID.recordName, board: board.uppercased(), lane: lane,
+                           rank: Kanban.validRank(rank) ? rank : "", title: title.isEmpty ? Kanban.newCardTitle : title,
+                           text: rec["text"] as? String ?? "", rev: (rec["rev"] as? NSNumber)?.intValue ?? 1,
+                           trashed: (rec["trashed"] as? NSNumber)?.int64Value ?? 0,
+                           modified: (rec["modified"] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0)
     }
 
     /// A deletion names its record type, so a companion record is never handled as the note it belongs to.
@@ -387,14 +424,16 @@ final class CloudSync: CKSyncEngineDelegate {
             if let id = UUID(uuidString: name) { store?.applyRemoteDelete(id) }
         case Self.attachmentType:
             store?.applyRemoteAttachmentDelete(name)
+        case Self.cardType:
+            store?.kanban.remoteDeleted(name)
         default:
-            break   // Links, statements, and v1 cards are rebuilt from their note, which records its own deletions.
+            break   // Links and statements are rebuilt from their note.
         }
     }
 
     /// A companion record is rebuilt from local state on top of the server copy. A card first takes a newer server revision.
     private func resolveCompanionConflict(_ server: CKRecord) {
-        if server.recordType == Self.cardType { applyCard(server) }
+        if server.recordType == Self.cardType, let card = Self.card(from: server) { store?.kanban.conflict(card) }
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(server.recordID)])
     }
 
@@ -407,16 +446,8 @@ final class CloudSync: CKSyncEngineDelegate {
     }
 
     private func applyCard(_ rec: CKRecord) {
-        guard let lane = rec["lane"] as? String,
-              let board = (rec["board"] as? CKRecord.Reference)?.recordID.recordName,
-              let boardID = UUID(uuidString: board),
-              let note = store?.note(boardID) else { return }
-        let card = Kanban.CloudCard(id: rec.recordID.recordName, boardID: boardID, lane: lane,
-                                     title: rec["title"] as? String ?? "task", text: rec["text"] as? String ?? "",
-                                     order: Int((rec["order"] as? Double) ?? 0), rev: (rec["rev"] as? Int) ?? 1)
-        let next = Kanban.mergeCloud(note.body, cards: [card])
-        guard next != note.body, let store else { return }
-        store.applyRemote(id: boardID, path: note.path, body: next, modified: note.modified, pinned: store.isPinned(note), base: base(board))
+        guard let card = Self.card(from: rec) else { return }
+        store?.kanban.remote(card)
     }
 
     private func applyStatement(_ rec: CKRecord) {
@@ -472,6 +503,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 engine.state.add(pendingRecordZoneChanges: [.deleteRecord(saved.recordID)])
                 continue
             }
+            if saved.recordType == Self.cardType { store?.kanban.saved(name, generation: inflightCards.removeValue(forKey: name)) }
             if let d = inflight[name] { p.digests[name] = d }
             if let b = inflightBase.removeValue(forKey: name) { p.bodyBase[name] = b }
         }
@@ -480,6 +512,11 @@ final class CloudSync: CKSyncEngineDelegate {
             let rid = failed.record.recordID
             if failed.record.recordType == Self.attachmentType, Self.isMissingSchema(failed.error) {
                 attachmentsBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
+                continue
+            }
+            if failed.record.recordType == Self.cardType, Self.isMissingSchema(failed.error) {
+                cardsBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
+                store?.kanban.blocked("Kanban cards stay on this device until the KanbanCard fields are deployed to the CloudKit Production schema. Retrying every 15 minutes.")
                 continue
             }
             if failed.record.recordType != Self.recordType, Self.isMissingSchema(failed.error) { continue }
@@ -532,6 +569,13 @@ final class CloudSync: CKSyncEngineDelegate {
         }
     }
 
+    private var cardsBlocked: Bool {
+        guard let until = cardsBlockedUntil else { return false }
+        if Date() < until { return true }
+        cardsBlockedUntil = nil
+        return false
+    }
+
     private var attachmentsBlocked: Bool {
         guard let until = attachmentsBlockedUntil else { return false }
         if Date() < until { return true }
@@ -561,6 +605,7 @@ final class CloudSync: CKSyncEngineDelegate {
         guard let store else { return }
         p.digests = [:]
         engine.state.add(pendingRecordZoneChanges: store.notes.map { .saveRecord(recordID($0.id.uuidString)) })
+        engine.state.add(pendingRecordZoneChanges: store.kanban.allIDs.map { .saveRecord(recordID($0)) })
         store.resyncAttachments()
     }
 
@@ -626,7 +671,7 @@ final class CloudSync: CKSyncEngineDelegate {
 
 enum CloudSchema {
     static func kind(path: String, body: String) -> String {
-        if body.contains("<!-- dear-kanban ") { return "kanban" }
+        if body.contains(Kanban.anyMarker) { return "kanban" }
         if body.contains("<!-- dear-repo") { return "repo" }
         let top = path.split(separator: "/").dropLast().first.map(String.init) ?? ""
         let name = top.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)

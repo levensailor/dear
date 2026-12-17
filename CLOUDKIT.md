@@ -38,7 +38,7 @@ Written by `CloudSync.makeRecord` and `saveNote` in `web/src/cloud.ts`. A cold w
 | Ordinary note | Markdown. Title is the first heading. Tags are `#tags`. Links are `[[Title]]`. |
 | Skill | YAML front matter (`name`, `icon`, `description`) in a Skills folder. |
 | GitHub or GitLab repo | `<!-- dear-repo {…} -->` plus a `<url>`. |
-| Kanban | One note per board. Lanes, cards, order, and revision are JSON in the note. The note id is a UUID v5 of `kanban` and the board name. |
+| Kanban | One note per board holds the lanes as `<!-- dear-kanban2 {...} -->` JSON. Each card is a `KanbanCard` record. The note id is a UUID v5 of `kanban` and the board name. |
 | Account | Front matter: `provider`, `account`, `signin`, `autopay`, `bill`, `bill_history` (`YYYY-MM:amount` pairs). |
 | House | Front matter: `room`, `every`, `unit`, `done`. |
 | Bookmark, lyric, dev project | Markdown in that integration's folder. |
@@ -169,13 +169,20 @@ Zone `Notes`. Record name is the card id.
 | Field | Type | Index |
 |---|---|---|
 | `board` | Reference to the board `Note` | Queryable |
-| `lane` | String | Queryable |
+| `lane` | String, the lane id | Queryable |
+| `rank` | String, a fractional index; cards sort by `rank`, then record name | Sortable |
 | `title` | String | |
 | `text` | String | |
-| `order` | Double | Sortable |
+| `trashed` | Int64, 0 or the removal time in ms | Queryable |
+| `modified` | Timestamp of the last change | |
 | `rev` | Int64 | |
+| `order` | Double, written by older clients only | Sortable |
 
-Lane names and lane order stay on the board note until a later `KanbanLane` record is worth a separate change.
+The card record is the only copy of a card. A move writes `lane` and `rank` on that one card, and a save sends only the field groups that changed, on top of the record's change tag. A stale tag reads the server copy, lays the changed groups over it, and saves again, so a move on one device and a rename on another both stay. Removing a card sets `trashed`; Undo clears it, and any client deletes a card trashed for more than 30 days. Deleting a board note for good deletes its cards.
+
+The board note keeps the lanes: `{"deleted":[{id,rev}],"lanes":[{id,name,rank,rev}],"v":2}` with sorted keys, so every client writes the same bytes. A note from an older client, with cards inside it, is moved to card records by the first client that reads it; a record with a higher `rev` is kept and a tombstone keeps a deleted card deleted. `shared/kanban-fixtures.json` holds the keys, note text, and merges every client must reproduce.
+
+`rank`, `trashed`, and `modified` are in the Development schema. Until they are deployed to Production, a card save there is refused; the Mac and iPhone keep the change in `kanban-cards.json` and the web keeps it in the tab, and both retry every 15 minutes.
 
 ### Statement
 
@@ -278,6 +285,8 @@ Private default zone. Record name `Dear-Bill-Bridge-fields-v1`. The payload reco
 | `KanbanCard` | `board` | Queryable |
 | `KanbanCard` | `lane` | Queryable |
 | `KanbanCard` | `order` | Sortable |
+| `KanbanCard` | `rank` | Sortable |
+| `KanbanCard` | `trashed` | Queryable |
 | `Statement` | `account` | Queryable |
 | `Statement` | `period` | Queryable, sortable |
 | `Folder` | `name` | Queryable |

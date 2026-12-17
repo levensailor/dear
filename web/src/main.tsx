@@ -1,7 +1,7 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteNote, duplicateRepoIDs, emptySnapshot, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
@@ -22,8 +22,9 @@ import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushSca
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
-import { boardBody, boardNoteID, freshBoard, isKanbanFolder, kanbanRoots } from './kanban.ts';
-import { KanbanBoardView } from './KanbanBoard.tsx';
+import { boardBody, boardNoteID, freshDoc, isKanbanFolder, kanbanRoots, parseBoard } from './kanban/model.ts';
+import { KanbanBoardView, type BoardChange } from './kanban/Board.tsx';
+import { KanbanStore } from './kanban/store.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -500,6 +501,26 @@ function App() {
   const [tokenEpoch, setTokenEpoch] = useState(0);
   const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
+  const kanbanStore = useMemo(() => new KanbanStore(), []);
+  /** Saves a lane change to a board note. A newer board on the server gets the same change applied again. */
+  const saveBoardChange = async (note: Note, change: BoardChange) => {
+    const save = persist.current;
+    if (!save) throw new Error('Not signed in');
+    const attempt = async (base: Note) => {
+      const doc = parseBoard(base.body);
+      if (!doc) return;
+      const body = boardBody(change(doc));
+      if (body !== base.body) await save(base, body);
+    };
+    try {
+      await attempt(note);
+    } catch (error) {
+      if (errorCode(error) !== 'CONFLICT') throw error;
+      const server = await load.current?.(note.id);
+      if (!server) throw error;
+      await attempt(server);
+    }
+  };
   const draftsRef = useRef<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -580,11 +601,23 @@ function App() {
       if (firstPaint || list.length <= 80) { firstPaint = false; setNotes(list); }
       else startTransition(() => setNotes(list));
     };
+    /** After a full read: older boards become card records, and cards of boards deleted for good are removed. */
+    const reconcileBoards = () => {
+      const boards = notesRef.current.flatMap(note => {
+        if (note.partial || isTrashed(note) || !note.body.includes('<!-- dear-kanban')) return [];
+        const doc = parseBoard(note.body);
+        return doc ? [{ id: note.id, body: note.body, doc }] : [];
+      });
+      kanbanStore.reconcile(boards, new Set([...zoneSnap.notes.keys(), ...localSaves.keys()]), async board => {
+        const note = notesRef.current.find(item => item.id === board.id);
+        if (note && persist.current) await saveBoardChange(note, doc => ({ ...doc, cards: [], version: 2 })).catch(() => undefined);
+      });
+    };
     const libraryCache = browserLibraryCache();
     let libraryUser: string | undefined;
     let rememberTimer = 0;
     let cacheStamp = '';
-    const shownLibrary = (): Snapshot => ({ notes: overlayNotes(zoneSnap, bodies.values(), localSaves.values()), token: zoneSnap.token, complete: zoneSnap.complete === true });
+    const shownLibrary = (): Snapshot => ({ notes: overlayNotes(zoneSnap, bodies.values(), localSaves.values()), cards: zoneSnap.cards, token: zoneSnap.token, complete: zoneSnap.complete === true });
     const revision = (snapshot: Snapshot) => {
       let stamp = snapshot.token ?? '';
       for (const note of snapshot.notes.values()) {
@@ -594,6 +627,7 @@ function App() {
         for (let i = 0; i < body.length; i += step) sample = (sample * 33 + body.charCodeAt(i)) >>> 0;
         stamp += `\0${note.id}\0${note.changeTag ?? ''}\0${note.modified}\0${note.pinned ? 1 : 0}\0${note.partial ? 1 : 0}\0${note.path}\0${body.length}\0${sample}`;
       }
+      for (const card of snapshot.cards?.values() ?? []) stamp += `\0${card.id}\0${card.tag ?? ''}\0${card.modified}`;
       return stamp;
     };
     const remember = () => {
@@ -618,6 +652,7 @@ function App() {
       nextFetch = 0;
       firstPaint = true;
       zoneSnap = emptySnapshot();
+      kanbanStore.reset();
       bodies.clear(); localSaves.clear(); missing.clear(); inflight.clear();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
@@ -635,6 +670,8 @@ function App() {
       if (stopped) return;
       const database = container.privateCloudDatabase;
       hostDB.current = database;
+      enableRecordBatch(database);
+      kanbanStore.connect({ save: writes => saveCards(database, writes), remove: ids => deleteCards(database, ids) });
       const needsBody = (id: string) => {
         if (missing.has(id) || inflight.has(id)) return false;
         const zoneNote = zoneSnap.notes.get(id);
@@ -750,7 +787,9 @@ function App() {
             else notes.set(id, saved);
           }
           zoneSnap = { ...page, notes };
+          kanbanStore.receive(zoneSnap.cards ?? new Map());
           publish();
+          if (page.complete) reconcileBoards();
           wake();
           if (!page.complete) {
             const count = zoneSnap.notes.size;
@@ -773,7 +812,6 @@ function App() {
               zoneSnap = emptySnapshot(); bodies.clear(); missing.clear(); cacheStamp = ''; publish();
               if (libraryUser) void libraryCache.forget(containerID, libraryUser);
             },
-            onBoardMerge: async note => { if (persist.current) await persist.current(note, note.body); },
             onPage: async page => {
               accept(page);
               if (!painted) {
@@ -858,6 +896,7 @@ function App() {
         setDemo(false);
         if (cached?.token && cached.notes.size) {
           zoneSnap = cached;
+          kanbanStore.receive(cached.cards ?? new Map());
           for (const note of cached.notes.values()) if (!note.partial) bodies.set(note.id, note);
           cacheStamp = revision(cached);
           publish();
@@ -1369,7 +1408,7 @@ function App() {
     const name = folderName(kanbanName);
     if (!name) { setKanbanError('Enter a board name.'); return; }
     if (library.some(note => !isTrashed(note) && (note.folder === name || note.folder.startsWith(`${name}/`)))) { setKanbanError('A folder with this name already exists.'); return; }
-    const text = boardBody(name, freshBoard());
+    const text = boardBody(freshDoc(name));
     const note = noteFromFields(await boardNoteID(name), `${name}/Board.md`, text, Date.now(), false);
     setStatus('Creating board...');
     try {
@@ -1959,7 +1998,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote ? <KanbanBoardView note={kanbanNote} onChange={body => persist.current?.(kanbanNote, body)} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">

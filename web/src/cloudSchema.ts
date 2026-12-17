@@ -3,7 +3,7 @@
 
 import type { Appearance } from './appearance.ts';
 import { billHistoryText, enteredBill, noteFromFields, parseBillHistory, repoFromNote, type Note } from './library.ts';
-import { boardBody, mergeBoards, parseBoard, type KanbanBoard } from './kanban.ts';
+import { cardFields as cardFieldGroups, validRank, type Card, type CardField } from './kanban/model.ts';
 
 export const notesZone = 'Notes';
 export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement'];
@@ -24,7 +24,7 @@ const roots: [RegExp, string][] = [
 export type CloudValue = { value: string | number | string[] | { recordName: string; zoneID?: { zoneName: string }; action?: string }; type?: string };
 
 export function noteKind(path: string, body: string): string {
-  if (body.includes('<!-- dear-kanban ')) return 'kanban';
+  if (body.includes('<!-- dear-kanban')) return 'kanban';
   if (body.includes('<!-- dear-repo')) return 'repo';
   const top = path.split('/').slice(0, -1).join('/').split('/')[0];
   return roots.find(([pattern]) => pattern.test(top))?.[1] ?? 'note';
@@ -112,57 +112,26 @@ export function linkFromFields(recordName: string, fields: FieldBag | undefined)
   };
 }
 
-export type CloudCard = { id: string; boardId: string; lane: string; title: string; text: string; order: number; rev: number };
+export const cardRecordType = 'KanbanCard';
 
-export function cardsFromBoard(boardId: string, board: KanbanBoard): CloudCard[] {
-  return board.lanes.flatMap(lane => lane.cards.map(card => ({
-    id: card.id, boardId, lane: lane.id, title: card.title, text: card.text, order: card.order, rev: card.rev,
-  })));
-}
+/** A card record as read from iCloud, with the change tag an update must send. */
+export type CloudCard = Card & { tag?: string };
 
-export function cardFields(card: CloudCard): Record<string, CloudValue> {
-  return {
-    board: reference(card.boardId),
-    lane: { value: card.lane },
-    title: { value: card.title },
-    text: { value: card.text },
-    order: { value: card.order, type: 'DOUBLE' },
+/** The record fields for the card groups that changed. The board, revision, and modified time go with every write. */
+export function cardFields(card: Card, groups: readonly CardField[] = cardFieldGroups): Record<string, CloudValue> {
+  const fields: Record<string, CloudValue> = {
+    board: reference(card.board),
     rev: { value: card.rev, type: 'INT64' },
+    modified: { value: card.modified, type: 'TIMESTAMP' },
   };
-}
-
-function fieldNumber(value: unknown, fallback: number): number {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
-  return fallback;
-}
-
-/**
- * The board note is what the Mac and iPhone write. Card records are the same cards.
- * One id stays one card: a higher revision wins, a tie keeps the higher order, and a tombstone stays deleted.
- * Lane names stay on the note. A card whose lane is not on the note is left out.
- */
-export function mergeCloudCards(body: string, cards: readonly CloudCard[]): string {
-  const parsed = parseBoard(body);
-  if (!parsed || !cards.length) return body;
-  const lanes = new Map(parsed.board.lanes.map(lane => [lane.id, [] as KanbanBoard['lanes'][number]['cards']]));
-  for (const card of cards) {
-    const lane = lanes.get(card.lane);
-    if (!lane) continue;
-    lane.push({
-      id: card.id,
-      title: card.title.trim() ? card.title : 'task',
-      text: card.text,
-      order: card.order,
-      rev: card.rev,
-    });
+  if (groups.includes('placement')) {
+    fields.lane = { value: card.lane };
+    fields.rank = { value: card.rank };
   }
-  const remote: KanbanBoard = {
-    lanes: parsed.board.lanes.map(lane => ({ ...lane, cards: lanes.get(lane.id) ?? [] })),
-    deleted: parsed.board.deleted,
-  };
-  const next = boardBody(parsed.name, mergeBoards(parsed.board, remote));
-  return next === body ? body : next;
+  if (groups.includes('title')) fields.title = { value: card.title };
+  if (groups.includes('text')) fields.text = { value: card.text };
+  if (groups.includes('trashed')) fields.trashed = { value: card.trashed, type: 'INT64' };
+  return fields;
 }
 
 export type CloudStatement = { id: string; accountId: string; period: string; amount: number; source: 'gmail' | 'entered' };
@@ -200,19 +169,30 @@ export function applyStatements(body: string, rows: readonly CloudStatement[]): 
   return enteredBill(next) === typed ? next : body;
 }
 
-export function cardFromFields(recordName: string, fields: FieldBag | undefined): CloudCard | undefined {
+function fieldNumber(value: unknown, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return fallback;
+}
+
+/** A card record from iCloud. A v1 record has no rank; the store settles it into its lane. */
+export function cardFromFields(recordName: string, fields: FieldBag | undefined, tag?: string): CloudCard | undefined {
   const lane = typeof fields?.lane?.value === 'string' ? fields.lane.value : '';
   if (!lane) return;
   const board = fields?.board?.value;
   const boardId = board && typeof board === 'object' && 'recordName' in board ? String((board as { recordName?: string }).recordName ?? '') : '';
+  const rank = typeof fields?.rank?.value === 'string' && validRank(fields.rank.value) ? fields.rank.value : '';
   return {
     id: recordName,
-    boardId,
+    board: boardId.toUpperCase(),
     lane,
-    title: typeof fields?.title?.value === 'string' ? fields.title.value : 'task',
+    rank,
+    title: typeof fields?.title?.value === 'string' && fields.title.value.trim() ? fields.title.value : 'task',
     text: typeof fields?.text?.value === 'string' ? fields.text.value : '',
-    order: fieldNumber(fields?.order?.value, 0),
     rev: fieldNumber(fields?.rev?.value, 1),
+    trashed: fieldNumber(fields?.trashed?.value, 0),
+    modified: fieldNumber(fields?.modified?.value, 0),
+    ...(tag ? { tag } : {}),
   };
 }
 

@@ -12,10 +12,13 @@
     "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test test/*.test.ts"
   },
   "dependencies": {
-    "framer-motion": "^12.43.0",
+    "@atlaskit/pragmatic-drag-and-drop": "^4.0.1",
+    "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "^3.2.2",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
+    "@atlaskit/pragmatic-drag-and-drop-live-region": "^2.1.0",
+    "fractional-indexing": "^4.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-kanban-kit": "^0.0.2-beta.7",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "skullet": "^0.0.3",

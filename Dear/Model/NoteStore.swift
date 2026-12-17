@@ -118,6 +118,8 @@ final class NoteStore {
     /// Notes typed in since they were last snapshotted on leaving them.
     @ObservationIgnored private var edited: Set<UUID> = []
     @ObservationIgnored var onRestore: ((UUID) -> Void)?
+    /// Kanban cards, which are their own records rather than text in the board note.
+    let kanban = KanbanStore()
 
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
@@ -152,6 +154,9 @@ final class NoteStore {
 
     func start() {
         guard rootURL == nil else { return }
+        kanban.notes = self
+        kanban.onSave = { [weak self] id in self?.sync?.cardChanged(id) }
+        kanban.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
         let fm = FileManager.default
         let root = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -178,6 +183,7 @@ final class NoteStore {
                 self.reload()
                 self.sync?.fetch()
                 self.resyncAttachments()
+                self.kanban.resync()
             }
         }
     }
@@ -531,7 +537,9 @@ final class NoteStore {
         for n in changed { sync?.noteChanged(n, pinned: s.pinned.contains(n.path)) }
         if initialLoad {
             resyncAttachments()
+            kanban.resync()
             sync?.fetch()
+            kanban.scheduleReconcile()
         }
         refreshStockWelcome(in: out)
         if firstRun && !hasWelcome(in: out) && out.isEmpty && folders.isEmpty {
@@ -835,6 +843,7 @@ final class NoteStore {
         for id in edited { history.record(id, body: currentBody(id), force: true) }
         edited.removeAll()
         flushIDs()
+        kanban.write()
         sync?.persistNow(wait: true)
     }
 
@@ -956,6 +965,7 @@ final class NoteStore {
     func deleteForever(_ id: UUID, remote: Bool = true) {
         guard let root = rootURL, let i = position[id] else { return }
         if remote { sync?.noteDeleted(id) }
+        if kanban.isBoard(notes[i], body: currentBody(id)) { kanban.boardDeleted(id, remote: !remote) }
         if let atts = attachments[id] {
             for a in atts { if remote { sync?.attachmentDeleted(a.id) }; attachmentIndex[a.id] = nil }
             lastAttachments.removeAll { $0.noteID == id }
@@ -1070,6 +1080,7 @@ final class NoteStore {
                 else { sync?.markSynced(notes[i], pinned: want) }
             }
             setPinned(notes[i].path, want)
+            kanban.scheduleReconcile()
             return
         }
         let editing = isEditing(id)

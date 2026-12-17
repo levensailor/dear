@@ -2,6 +2,11 @@
 
 ## 2026-12-17
 
+- Rebuild Kanban on the Mac, iPhone, and web: each card is its own iCloud record ordered by a rank, so a move saves one card and a sync no longer reshuffles or brings back cards.
+- Removing a Kanban card or lane, by dragging it off the board or from its menu, shows Undo for five seconds, and Command-Z or Control-Z works too.
+- Every Kanban drag has a menu equivalent, screen readers hear where a card landed, and a phone shows one lane at a time with a lane strip.
+- Kanban boards from earlier versions move to card records the first time any device opens them, keeping deleted cards deleted.
+
 - Dragging a Kanban card off its lane shows a Remove badge, and letting go past that point removes it with a poof, on the Mac, iPhone, and web.
 - A Kanban card opens its name in a small editor, and dragging it off the lane removes it, on the Mac, iPhone, and web.
 - The web Kanban board drags cards and lanes, and a card edited on the Mac, iPhone, or web stays one card.

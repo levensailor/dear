@@ -1,0 +1,9 @@
+{
+  "note": "Lucide (ISC) strokes on a 24 grid, used by the Kanban board on the Mac, iPhone, and web. Kept out of the folder icon picker.",
+  "glyphs": [
+    { "id": "plus", "paths": ["M5 12h14", "M12 5v14"] },
+    { "id": "more", "paths": ["M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0", "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0", "M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0"] },
+    { "id": "close", "paths": ["M18 6 6 18", "m6 6 12 12"] },
+    { "id": "undo", "paths": ["M9 14 4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"] }
+  ]
+}
