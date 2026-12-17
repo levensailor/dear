@@ -1,3 +1,3 @@
-The web sign-in screen shows when Apple is ready and offers a retry if it cannot load.
-The web library opens without waiting for your appearance settings.
-Large web libraries do less work during refreshes so clicks can respond sooner.
+Browser checks now verify that an authenticated web refresh still lets you open a note.
+The sign-in recovery check verifies that Retry reloads the page after Apple’s script fails.
+The note-opening check verifies the document itself, not just its preview.

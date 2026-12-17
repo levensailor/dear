@@ -8,15 +8,17 @@ test('sign-in becomes clickable when Apple is ready and notes open without waiti
     await route.fulfill({ contentType: 'text/javascript', body: `
       let signIn;
       const identity = { userRecordName: 'startup-fixture' };
+      const sessionKey = 'dear-test-signed-in';
       const record = { recordName: 'N1', recordType: 'Note', recordChangeTag: 'r1', fields: {
         path: { value: 'Notes/First note.md' }, body: { value: '# First note\\n\\nReady to read.' }, modified: { value: 1000 }
       } };
       const container = {
         async setUpAuth() {
+          if (sessionStorage.getItem(sessionKey)) return identity;
           const mount = document.getElementById('apple-sign-in-button');
           const button = mount.firstElementChild ?? mount.appendChild(document.createElement('div'));
           button.className = 'apple-auth-button';
-          button.onclick = () => signIn(identity);
+          button.onclick = () => { sessionStorage.setItem(sessionKey, 'true'); signIn(identity); };
           return null;
         },
         whenUserSignsIn: () => new Promise(resolve => { signIn = resolve; }),
@@ -39,9 +41,14 @@ test('sign-in becomes clickable when Apple is ready and notes open without waiti
   } finally { releaseSDK(); }
   await expect(apple).toBeEnabled();
   await apple.click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('button', { name: /First note/ }).click();
-  await expect(page.getByText('Ready to read.')).toBeVisible();
+  const openNote = async () => {
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByRole('button', { name: /First note/ }).click();
+    await expect(page.getByRole('textbox', { name: 'Rendered note' }).getByText('Ready to read.')).toBeVisible();
+  };
+  await openNote();
+  await page.reload();
+  await openNote();
 });
 
 test('a CloudKit script failure offers a working retry', async ({ page }) => {
