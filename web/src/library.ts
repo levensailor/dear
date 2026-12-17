@@ -549,11 +549,21 @@ export function skillName(body: string): string | undefined {
   return frontField(body, 'name');
 }
 
+const notesWithTasks = new WeakMap<Note, boolean>();
+
+function hasOpenTask(note: Note): boolean {
+  const cached = notesWithTasks.get(note);
+  if (cached !== undefined) return cached;
+  const open = /^\s*[-+*]\s+\[ \]/m.test(note.body);
+  notesWithTasks.set(note, open);
+  return open;
+}
+
 export function matchesNote(note: Note, filter: string, query: string): boolean {
   if (note.path.split('/').pop()?.toLowerCase() === '_folder.md') return false;
   if (isTrashed(note) !== (filter === 'trash')) return false;
   if (filter === 'pinned' && !note.pinned) return false;
-  if (filter === 'tasks' && !/^\s*[-+*]\s+\[ \]/m.test(note.body)) return false;
+  if (filter === 'tasks' && !hasOpenTask(note)) return false;
   if (filter.startsWith('folder:')) {
     const folder = filter.slice(7);
     if (note.folder !== folder && !note.folder.startsWith(`${folder}/`)) return false;
@@ -562,5 +572,6 @@ export function matchesNote(note: Note, filter: string, query: string): boolean 
     const tag = filter.slice(4);
     if (!note.tags.some(value => value === tag || value.startsWith(`${tag}/`))) return false;
   }
-  return titleKey(`${note.path}\n${note.body}`).includes(titleKey(query));
+  const term = titleKey(query);
+  return !term || titleKey(`${note.path}\n${note.body}`).includes(term);
 }

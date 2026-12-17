@@ -2203,7 +2203,7 @@ main {
   color: #7d96a1;
 }
 
-.sign-in-card #apple-sign-in-button {
+.shell #apple-sign-in-button {
   position: absolute;
   width: 1px;
   height: 1px;

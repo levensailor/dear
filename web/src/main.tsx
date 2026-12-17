@@ -37,6 +37,7 @@ const containerID = import.meta.env.VITE_CLOUDKIT_CONTAINER || 'iCloud.com.leven
 const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === 'https://dearnotes.app');
 const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
 const signInTagline = "A notes app you'll fawn over";
+const appleMountID = 'apple-sign-in-button';
 const sidebarPaneMin = 168;
 const listPaneMin = 220;
 const editorPaneMin = 320;
@@ -160,7 +161,6 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       return <button className="note-row" type="button" key={note.id} draggable aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onPointerDown={event => {
         if (event.button !== 0) { press.current = null; return; }
         press.current = { id: note.id, x: event.clientX, y: event.clientY, moved: false };
-        if (!event.shiftKey && !event.metaKey && !event.ctrlKey) onOpen(note.id, event);
       }} onPointerMove={event => {
         const start = press.current;
         if (start?.id === note.id && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8) start.moved = true;
@@ -197,7 +197,7 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
 }
 
 const AppleSignIn = memo(function AppleSignIn() {
-  return <div id="apple-sign-in-button" />;
+  return <div id={appleMountID} aria-hidden="true" />;
 });
 const AppleSignOut = memo(function AppleSignOut() {
   return <div id="apple-sign-out-button" />;
@@ -467,6 +467,7 @@ function App() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [connected, setConnected] = useState(false);
   const [status, setStatus] = useState(cloudAvailable ? 'Connecting to iCloud...' : 'iCloud is not configured for this deployment.');
+  const [signInReady, setSignInReady] = useState(false);
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(sampleStart ? demoNotes[0].id : '');
@@ -735,9 +736,8 @@ function App() {
             setAppearanceStatus('Appearance can sync with iCloud once configured.');
           }
           appearanceLoaded = true;
-          setConnected(true);
         } catch {
-          if (!stopped && generation === epoch) { setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.'); setConnected(true); }
+          if (!stopped && generation === epoch) setAppearanceStatus('Appearance not synced. Check the CloudKit appearance setup or retry.');
         } finally {
           appearanceBusy = false;
           if (!stopped && generation === epoch && pendingAppearance.current && pendingAppearance.current !== started) void syncAppearance();
@@ -881,10 +881,11 @@ function App() {
           for (const note of cached.notes.values()) if (!note.partial) bodies.set(note.id, note);
           cacheStamp = revision(cached);
           publish();
-          setConnected(true);
           setStatus('Up to date with iCloud');
         }
         session = new AbortController();
+        setSignInReady(false);
+        setConnected(true);
         setAppearanceStatus('Loading your appearance...');
         void pump(epoch);
         void update();
@@ -899,7 +900,7 @@ function App() {
           void watchAuth();
         }).catch(authFailed);
       };
-      const authFailed = () => { if (!stopped) { forgetCloudSession(containerID); clear(); setStatus('iCloud sign-in could not be completed. Reload to try again.'); } };
+      const authFailed = () => { if (!stopped) { forgetCloudSession(containerID); clear(); setSignInReady(false); setStatus('iCloud sign-in could not be completed. Reload to try again.'); } };
       const waitForSignIn = async () => {
         let dropped = false;
         const onPopupMessage = (event: MessageEvent) => {
@@ -936,6 +937,7 @@ function App() {
         }
       };
       const watchAuth = async () => {
+        setSignInReady(false);
         try {
           // The sign-in button reads whatever ckSession cookie is already set.
           // Drop it before asking CloudKit, and again once the button is shown,
@@ -950,6 +952,7 @@ function App() {
           }
           if (identity) { await signedIn(identity); return; }
           clearLegacyCloudCookie(containerID);
+          setSignInReady(true);
           setStatus(signInTagline);
           await waitForSignIn();
         } catch { authFailed(); }
@@ -1029,13 +1032,6 @@ function App() {
     setPage('note');
     selectedRef.current = demoNotes[0].id;
     setSelected(demoNotes[0].id);
-  }, [showGate]);
-  useEffect(() => {
-    if (!showGate) return;
-    const onSignInClick = () => { clearLegacyCloudCookie(containerID); };
-    const button = document.getElementById('apple-sign-in-button');
-    button?.addEventListener('click', onSignInClick, true);
-    return () => button?.removeEventListener('click', onSignInClick, true);
   }, [showGate]);
   const current = library.find(note => note.id === selected);
   useEffect(() => {
@@ -1188,9 +1184,14 @@ function App() {
   };
   const show = (id: string) => { setFilter(id); setQuery(''); setPage('library'); };
   const startAppleSignIn = () => {
+    const button = document.getElementById(appleMountID)?.querySelector<HTMLElement>('.apple-auth-button');
+    if (!button?.onclick) {
+      setStatus('Apple sign-in is still connecting. Try again in a moment.');
+      return;
+    }
     clearLegacyCloudCookie(containerID);
-    const button = document.querySelector('#apple-sign-in-button .apple-auth-button');
-    if (button instanceof HTMLElement) button.click();
+    setStatus(signInTagline);
+    button.click();
   };
   const hasDraft = !!current && Object.hasOwn(drafts, current.id);
   const body = current ? hasDraft ? drafts[current.id] : current.body : '';
@@ -2068,6 +2069,7 @@ function App() {
         </section>}
       </div>
     </main>
+    <AppleSignIn />
     {showGate && <>
       <div className="sign-in-scrim" />
       <div className="sign-in-gate" role="dialog" aria-modal="true" aria-labelledby="sign-in-title">
@@ -2077,12 +2079,12 @@ function App() {
             <img src="/deer.png" alt="" />
           </div>
           <p className="brand-tagline">Data Encrypted At Rest</p>
-          <p>{/unable|could not|expired|offline|not found|not configured|did not complete|reload/i.test(status) ? status : signInTagline}</p>
-          <button type="button" className="apple-auth" onClick={startAppleSignIn}>
+          <p role="status">{/connect(?:ing|ed)|unable|could not|expired|offline|not found|not configured|did not complete|reload/i.test(status) ? status : signInTagline}</p>
+          <button type="button" className="apple-auth" onClick={startAppleSignIn} disabled={!signInReady}>
             <svg viewBox="0 0 18 22" aria-hidden="true"><path fill="currentColor" d="M14.94 11.64c.02-2.35 1.92-3.48 2.01-3.53-1.1-1.6-2.8-1.82-3.41-1.84-1.45-.15-2.84.86-3.57.86-.74 0-1.88-.83-3.09-.81-1.59.02-3.05.92-3.87 2.35-1.65 2.86-.42 7.1 1.19 9.42.79 1.14 1.73 2.42 2.96 2.37 1.19-.05 1.64-.77 3.08-.77 1.43 0 1.84.77 3.09.74 1.28-.02 2.09-1.16 2.87-2.31.9-1.32 1.27-2.6 1.29-2.66-.03-.01-2.48-.95-2.5-3.77zM12.6 5.05c.65-.79 1.09-1.89.97-2.98-.94.04-2.08.63-2.75 1.41-.6.7-1.13 1.82-.99 2.89 1.05.08 2.12-.53 2.77-1.32z" /></svg>
             Sign In with Apple
           </button>
-          <AppleSignIn />
+          {!signInReady && status.includes('Reload to try again.') && <button type="button" className="btn-ghost" onClick={() => location.reload()}>Retry</button>}
         </div>
       </div>
     </>}

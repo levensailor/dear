@@ -143,22 +143,27 @@ function fieldsToNote(record: RecordData, allowPartial: boolean): Note {
   throw new Error('Incomplete Dear note record');
 }
 
-function sameIdentity(a: string, b: string) {
-  return a.localeCompare(b, undefined, { sensitivity: 'accent' }) === 0;
-}
+const noteCollation = new Intl.Collator(undefined, { sensitivity: 'accent' });
+const sameIdentity = (a: string, b: string) => a === b || noteCollation.compare(a, b) === 0;
 
 function noteTitle(body: string) {
   const titled = body.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '');
   return titled.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') ?? '';
 }
 
+const repoNames = new WeakMap<Note, string>();
 /** GitHub and GitLab stamp this into the note. A link in ordinary writing is not a repository. */
 function stampedRepoName(note: Note): string {
-  if (note.partial || !note.body.includes('<!-- dear-repo')) return '';
-  const stamp = repoFromNote(note.title, note.body);
-  const fullName = stamp.fullName.trim().toLowerCase();
-  if (!fullName.includes('/')) return '';
-  return `${stamp.host ?? 'github'}\0${fullName}`;
+  const cached = repoNames.get(note);
+  if (cached !== undefined) return cached;
+  let name = '';
+  if (!note.partial && note.body.includes('<!-- dear-repo')) {
+    const stamp = repoFromNote(note.title, note.body);
+    const fullName = stamp.fullName.trim().toLowerCase();
+    if (fullName.includes('/')) name = `${stamp.host ?? 'github'}\0${fullName}`;
+  }
+  repoNames.set(note, name);
+  return name;
 }
 
 /** A repository card whose Ideas, In progress, and Next sections are still empty. */
@@ -185,17 +190,25 @@ function preferRepo(current: Note, incoming: Note): Note {
   return incoming.id.localeCompare(current.id) < 0 ? incoming : current;
 }
 
+const noteRests = new WeakMap<Note, string>();
+function noteRest(note: Note): string {
+  const cached = noteRests.get(note);
+  if (cached !== undefined) return cached;
+  const rest = splitTitleHeading(note.body).rest.trim();
+  noteRests.set(note, rest);
+  return rest;
+}
+
 /** A cloud record that is a note this device already has: same file, the same text under a renamed title, or the same untouched repository. */
 export function duplicateOf(notes: Iterable<Note>, incoming: Note): Note | undefined {
   const incomingRepo = stampedRepoName(incoming);
   for (const note of notes) {
     if (sameIdentity(note.id, incoming.id)) continue;
-    if (note.path.localeCompare(incoming.path, undefined, { sensitivity: 'accent' }) === 0) return note;
+    if (sameIdentity(note.path, incoming.path)) return note;
     if (incomingRepo && stampedRepoName(note) === incomingRepo && (repoCardIsBlank(note.body) || repoCardIsBlank(incoming.body))) return note;
     if (note.partial || incoming.partial || note.folder !== incoming.folder) continue;
-    const localRest = splitTitleHeading(note.body).rest.trim();
-    const incomingRest = splitTitleHeading(incoming.body).rest.trim();
-    if (localRest && localRest === incomingRest && noteTitle(note.body) !== noteTitle(incoming.body)) return note;
+    const localRest = noteRest(note);
+    if (localRest && localRest === noteRest(incoming) && noteTitle(note.body) !== noteTitle(incoming.body)) return note;
   }
   return;
 }
@@ -234,10 +247,10 @@ function collapseRepoCopies(notes: Map<string, Note>): string[] {
 
 /** Insert a cloud note only when this device does not already have it. A rename keeps the newer of the two. */
 export function absorbNote(notes: Map<string, Note>, incoming: Note, merge: (current: Note, incoming: Note) => Note = (_current, next) => next) {
-  const key = [...notes.keys()].find(id => sameIdentity(id, incoming.id));
-  if (key) {
+  const key = notes.has(incoming.id) ? incoming.id : Array.from(notes.keys()).find(id => sameIdentity(id, incoming.id));
+  if (key !== undefined) {
     const current = notes.get(key)!;
-    const board = !current.partial && !incoming.partial ? mergeBodies(current.body, incoming.body) : undefined;
+    const board = !current.partial && !incoming.partial && current.body !== incoming.body ? mergeBodies(current.body, incoming.body) : undefined;
     const merged = board ? { ...(incoming.modified >= current.modified ? incoming : current), body: board, modified: Math.max(current.modified, incoming.modified) } : merge(current, incoming);
     if (key !== incoming.id) notes.delete(key);
     notes.set(incoming.id, merged);
@@ -245,7 +258,7 @@ export function absorbNote(notes: Map<string, Note>, incoming: Note, merge: (cur
   }
   const twin = duplicateOf(notes.values(), incoming);
   if (!twin) { notes.set(incoming.id, incoming); return; }
-  const sameFile = twin.path.localeCompare(incoming.path, undefined, { sensitivity: 'accent' }) === 0;
+  const sameFile = sameIdentity(twin.path, incoming.path);
   if (!sameFile && stampedRepoName(twin) && stampedRepoName(twin) === stampedRepoName(incoming)) {
     const keep = preferRepo(twin, incoming);
     if (keep.id !== twin.id) {
@@ -267,8 +280,9 @@ export function zoneReplacesSave(remote: Note | undefined, saved: Note): boolean
 
 // Zone records win for path and dates. Loaded text fills a shell unless the server copy moved on.
 export function overlayNotes(zone: Snapshot, loaded: Iterable<Note>, saved: Iterable<Note> = []): Map<string, Note> {
-  const notes = new Map<string, Note>();
-  for (const note of zone.notes.values()) absorbNote(notes, note);
+  // The zone reader has already absorbed these records. Rebuilding the library
+  // by comparing every pair again here blocked input on each body batch.
+  const notes = new Map(zone.notes);
   for (const note of loaded) {
     if (note.partial) continue;
     const current = notes.get(note.id);
@@ -425,6 +439,17 @@ export function errorCode(error: unknown): string {
   return '';
 }
 
+function groupByNote<T>(rows: Iterable<T>, noteId: (row: T) => string): Map<string, T[]> {
+  const grouped = new Map<string, T[]>();
+  for (const row of rows) {
+    const id = noteId(row);
+    const group = grouped.get(id);
+    if (group) group.push(row);
+    else grouped.set(id, [row]);
+  }
+  return grouped;
+}
+
 export async function fetchNotes(database: Database, previous: Snapshot, signal: AbortSignal, options?: FetchOptions): Promise<Snapshot> {
   const notes = new Map(previous.notes);
   const links = new Map(previous.links);
@@ -433,13 +458,17 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
   const applyExtras = () => {
-    for (const note of [...notes.values()]) {
-      if (!note.body || note.partial) continue;
-      const mine = [...cards.values()].filter(card => card.boardId === note.id);
-      const withCards = mine.length ? mergeCloudCards(note.body, mine) : note.body;
-      const months = [...statements.values()].filter(row => row.accountId === note.id);
-      const next = months.length ? applyStatements(withCards, months) : withCards;
-      if (next !== note.body) notes.set(note.id, { ...note, body: next });
+    for (const [id, rows] of groupByNote(cards.values(), card => card.boardId)) {
+      const note = notes.get(id);
+      if (!note?.body || note.partial) continue;
+      const body = mergeCloudCards(note.body, rows);
+      if (body !== note.body) notes.set(id, { ...note, body });
+    }
+    for (const [id, rows] of groupByNote(statements.values(), row => row.accountId)) {
+      const note = notes.get(id);
+      if (!note?.body || note.partial) continue;
+      const body = applyStatements(note.body, rows);
+      if (body !== note.body) notes.set(id, { ...note, body });
     }
   };
   const publish = async (complete: boolean, pageToken = token) => {
@@ -496,8 +525,8 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
         await options?.onBoardMerge?.(stored);
       }
       applied++;
-      if (!token && applied % 40 === 0) {
-        await publish(false);
+      if (applied % 40 === 0) {
+        if (!token) await publish(false);
         await new Promise(resolve => setTimeout(resolve, 0));
         signal.throwIfAborted();
       }

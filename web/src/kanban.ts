@@ -118,20 +118,31 @@ export function boardBody(name: string, board: KanbanBoard): string {
   return `# ${title}\n\n<!-- dear-kanban ${JSON.stringify(stable(payload(board)))} -->\n`;
 }
 
-export function kanbanRoots(notes: readonly { folder: string; body: string; partial?: boolean; trashed?: boolean }[]): string[] {
+type BoardNote = { folder: string; body: string; partial?: boolean; trashed?: boolean };
+const boardNotes = new WeakMap<BoardNote, boolean>();
+
+function isBoardNote(note: BoardNote): boolean {
+  const cached = boardNotes.get(note);
+  if (cached !== undefined) return cached;
+  const board = !note.partial && isBoard(note.body);
+  boardNotes.set(note, board);
+  return board;
+}
+
+export function kanbanRoots(notes: readonly BoardNote[]): string[] {
   const found = new Set<string>();
   for (const note of notes) {
-    if (note.partial || note.trashed || !isBoard(note.body)) continue;
+    if (note.trashed || !isBoardNote(note)) continue;
     const top = note.folder.split('/')[0];
     if (top) found.add(top);
   }
   return [...found].sort();
 }
 
-export function isKanbanFolder(folder: string | undefined, notes: readonly { folder: string; body: string; partial?: boolean }[]): boolean {
+export function isKanbanFolder(folder: string | undefined, notes: readonly BoardNote[]): boolean {
   if (!folder) return false;
   const top = folder.split('/')[0];
-  return notes.some(note => !note.partial && (note.folder === top || note.folder.startsWith(`${top}/`)) && isBoard(note.body));
+  return notes.some(note => (note.folder === top || note.folder.startsWith(`${top}/`)) && isBoardNote(note));
 }
 
 type Placed = KanbanCard & { lane: string };

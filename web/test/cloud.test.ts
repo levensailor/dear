@@ -226,6 +226,17 @@ test('integration notes stay out of All Notes and share links expire', () => {
   assert.equal(readShareExpires(new Date(field.value)), field.value);
 });
 
+test('ordinary library filters do not read note bodies until there is a query', () => {
+  const note = noteFromFields('PHOTO', 'Inbox/Photo.md', '# Photo\n\nA picture from the trail', 1, true);
+  let bodyReads = 0;
+  const watched = { ...note, get body() { bodyReads++; return note.body; } };
+  assert.equal(matchesNote(watched, 'all', ''), true);
+  assert.equal(matchesNote(watched, 'pinned', ''), true);
+  assert.equal(matchesNote(watched, 'folder:Inbox', '  '), true);
+  assert.equal(bodyReads, 0);
+  assert.equal(matchesNote(watched, 'all', 'picture from the trail'), true);
+});
+
 test('sign-in clears the expired CloudKit cookie, including pieces split on a semicolon', () => {
   const writes: string[] = [];
   const jar = {
