@@ -27,6 +27,7 @@ import { KanbanBoardView } from './KanbanBoard.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
+import { Analytics } from '@vercel/analytics/react';
 import 'skullet/styles.css';
 import './style.css';
 
@@ -2166,6 +2167,7 @@ function App() {
         </div>
       </div>
     </form>}
+    <Analytics />
   </div>;
 }
 
