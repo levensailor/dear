@@ -123,12 +123,12 @@
       "size": 701376
     },
     "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/33438ff0-2f0c-4ce7-8eac-d39183e1eb08.jsonl": {
-      "mtime": 1797523463.9722667,
-      "size": 733093
+      "mtime": 1797530086.0830448,
+      "size": 882734
     },
     "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/compaction/INDEX.md": {
-      "mtime": 1797517078.2089672,
-      "size": 776
+      "mtime": 1797526959.2205102,
+      "size": 911
     },
     "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/compaction/segment_000.md": {
       "mtime": 1797360523.3572495,
@@ -150,9 +150,13 @@
       "mtime": 1797517077.8150737,
       "size": 685912
     },
+    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/compaction/segment_005.md": {
+      "mtime": 1797526959.1016033,
+      "size": 649343
+    },
     "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/subagents/0474a06b-a513-40b4-a2f7-9028f5d79844.jsonl": {
-      "mtime": 1797523599.727091,
-      "size": 14000
+      "mtime": 1797523636.325695,
+      "size": 16005
     },
     "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/subagents/7b5f5f52-c486-4d76-882d-7a3c02c76777.jsonl": {
       "mtime": 1797391055.4376109,
@@ -189,6 +193,26 @@
     "8349ad27-2b30-417a-bc6f-cdd3e42c8059/compaction/segment_000.md": {
       "mtime": 1797348766.6461892,
       "size": 642171
+    },
+    "a2789348-27cb-45cb-86a7-3226ffee6aa3/a2789348-27cb-45cb-86a7-3226ffee6aa3.jsonl": {
+      "mtime": 1797544885.2810426,
+      "size": 688589
+    },
+    "a2789348-27cb-45cb-86a7-3226ffee6aa3/subagents/6edd1d2b-b787-4d3f-8a1d-e685797da5db.jsonl": {
+      "mtime": 1797530661.5984771,
+      "size": 32207
+    },
+    "a2789348-27cb-45cb-86a7-3226ffee6aa3/subagents/a52b4b16-66d0-4dcf-a2da-8bed130dccbe.jsonl": {
+      "mtime": 1797530661.4455147,
+      "size": 27594
+    },
+    "a2789348-27cb-45cb-86a7-3226ffee6aa3/subagents/f11ebd72-f838-45a3-b67b-ab90221af366.jsonl": {
+      "mtime": 1797531663.5048974,
+      "size": 178606
+    },
+    "be9e1648-85be-47d5-bcb2-4fef266cefb0/be9e1648-85be-47d5-bcb2-4fef266cefb0.jsonl": {
+      "mtime": 1797523815.791984,
+      "size": 66258
     },
     "f99fea39-a7fe-4678-bb79-b31107d42cf1/compaction/INDEX.md": {
       "mtime": 1797342023.993933,

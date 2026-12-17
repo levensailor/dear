@@ -1,3 +1,3 @@
-A Kanban card moved on the Mac or iPhone now stays on the web board instead of vanishing a few seconds later.
-Each web refresh had kept only the cards that changed since the last one, so every other card dropped off.
-Repository links and account statements now carry over between web refreshes the same way.
+The project notes for future work now describe Kanban removal, one board per folder, and cards kept on each device.
+They also record how releases, checks, and CloudKit schema deploys run.
+Nothing in the apps changed in this update.
