@@ -22,7 +22,7 @@ import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushSca
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
-import { boardBody, boardNoteID, freshDoc, isKanbanFolder, kanbanRoots, parseBoard } from './kanban/model.ts';
+import { boardBody, boardNoteID, boardNoteIn, freshDoc, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
 import { KanbanBoardView, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -502,6 +502,8 @@ function App() {
   const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
   const kanbanStore = useMemo(() => new KanbanStore(), []);
+  /** Each board folder's fixed note id, so this tab shows the same board note as the Mac and iPhone. */
+  const [boardIDs, setBoardIDs] = useState<Record<string, string>>({});
   /** Saves a lane change to a board note. A newer board on the server gets the same change applied again. */
   const saveBoardChange = async (note: Note, change: BoardChange) => {
     const save = persist.current;
@@ -612,6 +614,44 @@ function App() {
         const note = notesRef.current.find(item => item.id === board.id);
         if (note && persist.current) await saveBoardChange(note, doc => ({ ...doc, cards: [], version: 2 })).catch(() => undefined);
       });
+      void foldBoards(boards);
+    };
+    const folding = new Set<string>();
+    /**
+     * A folder keeps one board. An extra board note (a conflict copy from an older client) gives its lanes to the
+     * primary board, its cards move there, and the extra note goes to the Trash.
+     */
+    const foldBoards = async (boards: { id: string; doc: BoardDoc }[]) => {
+      const groups = new Map<string, { id: string; doc: BoardDoc }[]>();
+      for (const board of boards) {
+        const top = notesRef.current.find(note => note.id === board.id)?.folder.split('/')[0];
+        if (top) groups.set(top, [...(groups.get(top) ?? []), board]);
+      }
+      for (const [top, group] of groups) {
+        if (group.length < 2 || folding.has(top) || group.some(board => board.doc.version === 1 || board.doc.cards.length)) continue;
+        folding.add(top);
+        try {
+          const primaryID = primaryBoardID(group.map(board => board.id), await boardNoteID(top));
+          const primary = notesRef.current.find(note => note.id === primaryID);
+          const extras = group.filter(board => board.id !== primaryID);
+          if (!primaryID || !primary || !persist.current) continue;
+          const fold = (doc: BoardDoc) => extras.reduce((merged, extra) => mergeDocs(merged, { ...extra.doc, cards: [] }), doc);
+          await saveBoardChange(primary, fold);
+          const merged = fold(parseBoard(primary.body) ?? group.find(board => board.id === primaryID)!.doc);
+          const extraIDs = new Set(extras.map(board => board.id.toUpperCase()));
+          const moving = [...kanbanStore.getSnapshot().values()].filter(card => extraIDs.has(card.board.toUpperCase()));
+          const staying = kanbanStore.cards(primaryID).filter(card => !card.trashed);
+          for (const card of rehomeCards(merged, primaryID, moving, staying, Date.now())) kanbanStore.change(card);
+          for (const extra of extras) {
+            const note = notesRef.current.find(item => item.id === extra.id);
+            if (note) await persist.current({ ...note, path: trashPath(notesRef.current, note) }, note.body);
+          }
+        } catch {
+          // The next full read tries again.
+        } finally {
+          folding.delete(top);
+        }
+      }
     };
     const libraryCache = browserLibraryCache();
     let libraryUser: string | undefined;
@@ -1023,6 +1063,16 @@ function App() {
     return source;
   }, [demo, showGate, notes, gone, trashedDemo, moved, sampleDocs]);
   const notesRef = useRef(library); notesRef.current = library;
+  const boardRoots = useMemo(() => kanbanRoots(library), [library]);
+  useEffect(() => {
+    const missing = boardRoots.filter(root => !boardIDs[root]);
+    if (!missing.length) return;
+    let live = true;
+    void Promise.all(missing.map(async root => [root, await boardNoteID(root)] as const)).then(pairs => {
+      if (live) setBoardIDs(current => ({ ...current, ...Object.fromEntries(pairs) }));
+    });
+    return () => { live = false; };
+  }, [boardRoots, boardIDs]);
   useEffect(() => {
     if (demo || !librarySettled || welcomeSeeded.current || !persist.current) return;
     if (library.some(note => note.partial)) return;
@@ -1654,7 +1704,10 @@ function App() {
   };
   const house = isHouseFolder(activeFolder, integrationFolders);
   const kanban = isKanbanFolder(activeFolder, library);
-  const kanbanNote = kanban ? library.find(note => !note.partial && !isTrashed(note) && isKanbanFolder(note.folder, [note]) && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`))) : undefined;
+  const kanbanTop = activeFolder?.split('/')[0] ?? '';
+  const kanbanNote = kanban ? boardNoteIn(library, kanbanTop, boardIDs[kanbanTop]) : undefined;
+  const waitingBoard = kanbanNote?.partial ? kanbanNote.id : '';
+  useEffect(() => { if (waitingBoard) watchRows.current([waitingBoard]); }, [waitingBoard]);
   const clipboard = filter === 'clipboard';
   useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
   useEffect(() => {
@@ -1998,7 +2051,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">

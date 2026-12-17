@@ -223,3 +223,37 @@ test('board glyphs match the shared list on the web, Mac, and iPhone', () => {
     for (const d of glyph.paths) assert.ok(swift.includes(`"${d}"`), `Missing Swift path for ${glyph.id}: ${d}`);
   }
 });
+
+import { boardNoteIn, mergeDocs, primaryBoardID, rehomeCards } from '../src/kanban/model.ts';
+
+test('every client shows the same board when a folder holds two board notes', () => {
+  assert.equal(primaryBoardID(['B756', 'EA53'], 'ea53'), 'EA53');
+  assert.equal(primaryBoardID(['EA53', 'B756']), 'B756');
+  const body = boardBody(freshDoc('Kanban', 'L1'));
+  const notes = [
+    { id: 'B756', folder: 'Kanban', body, partial: false },
+    { id: 'EA53', folder: 'Kanban', body: '', partial: true, kind: 'kanban' },
+    { id: 'OTHER', folder: 'Kanban', body: '# Notes', partial: false },
+  ];
+  assert.equal(boardNoteIn(notes, 'Kanban', 'EA53')?.id, 'EA53', 'the fixed board id wins even before its body loads');
+  assert.equal(boardNoteIn(notes.slice(0, 1), 'Kanban/Sub', 'EA53')?.id, 'B756');
+});
+
+test('cards of an extra board note move to the primary board after its cards', () => {
+  const primary = addLane(freshDoc('Kanban', 'TODO'), 'LANE');
+  const copy = { ...freshDoc('Kanban (conflict copy)', 'TODO'), lanes: [{ id: 'TODO', name: 'To do', rank: 'a0', rev: 1 }, { id: 'DONE', name: 'Done', rank: 'a1', rev: 2 }] };
+  const merged = mergeDocs(primary, copy);
+  assert.deepEqual(merged.lanes.map(lane => lane.id).sort(), ['DONE', 'LANE', 'TODO']);
+  assert.equal(merged.name, 'Kanban');
+  const staying = [card('KEEP', 'a0', 'TODO')];
+  const moving = [card('MOVE', 'a0', 'TODO', { board: 'COPY' }), card('LOST', 'a0', 'GONE', { board: 'COPY' })];
+  const moved = rehomeCards(merged, 'BOARD', moving, staying, 9);
+  assert.ok(moved.every(item => item.board === 'BOARD' && item.rev === 2));
+  assert.ok(moved.find(item => item.id === 'MOVE')!.rank > 'a0');
+  assert.equal(moved.find(item => item.id === 'LOST')!.lane, sortedFirst(merged));
+  assert.deepEqual(changedFields(moving[0], moved.find(item => item.id === 'MOVE')!), ['placement']);
+});
+
+function sortedFirst(doc: ReturnType<typeof freshDoc>) {
+  return [...doc.lanes].sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1))[0].id;
+}

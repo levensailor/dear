@@ -3,13 +3,14 @@ import { boardBody, boardNoteID, type BoardDoc } from '../src/kanban/model.ts';
 
 type Saved = { recordName: string; recordType?: string; fields: Record<string, { value: unknown }> };
 
-async function openBoard(page: Page) {
+async function openBoard(page: Page, withCopy = false) {
   const boardID = await boardNoteID('Work');
   const doc: BoardDoc = { name: 'Work', version: 2, cards: [], deleted: [], lanes: [
     { id: 'L1', name: 'To do', rank: 'a0', rev: 1 },
     { id: 'L2', name: 'Done', rank: 'a1', rev: 1 },
   ] };
   const body = boardBody(doc);
+  const copyBody = boardBody({ ...doc, name: 'Work (conflict copy)', lanes: [doc.lanes[0], { id: 'L3', name: 'Later', rank: 'a1', rev: 2 }] });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
     const boardID = ${JSON.stringify(boardID)};
     let version = 1;
@@ -20,6 +21,11 @@ async function openBoard(page: Page) {
       C1: { recordName: 'C1', recordType: 'KanbanCard', recordChangeTag: 'c1', fields: card('L1', 'a0', 'Write brief') },
       C2: { recordName: 'C2', recordType: 'KanbanCard', recordChangeTag: 'c2', fields: card('L1', 'a1', 'Review') },
     };
+    if (${withCopy}) {
+      records['COPY'] = { recordName: 'COPY', recordType: 'Note', recordChangeTag: 'k1', fields: {
+        path: { value: 'Work/Work (conflict copy).md' }, body: { value: ${JSON.stringify(copyBody)} }, modified: { value: 2000 }, pinned: { value: 0 } } };
+      records['C3'] = { recordName: 'C3', recordType: 'KanbanCard', recordChangeTag: 'c3', fields: { ...card('L3', 'a0', 'From the copy'), board: { value: { recordName: 'COPY' } } } };
+    }
     function card(lane, rank, title) {
       return { board: { value: { recordName: boardID } }, lane: { value: lane }, rank: { value: rank }, title: { value: title },
         text: { value: '' }, rev: { value: 1 }, trashed: { value: 0 }, modified: { value: 1000 } };
@@ -63,7 +69,7 @@ async function openBoard(page: Page) {
   ` }));
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: /^Work/ }).first().click();
-  await expect(page.locator('.kanban-lane')).toHaveCount(2);
+  await expect(page.locator('.kanban-lane')).toHaveCount(withCopy ? 3 : 2);
 }
 
 const saves = (page: Page) => page.evaluate(() => (window as unknown as { saves: Saved[] }).saves);
@@ -119,4 +125,14 @@ test('dragging a card far off its lane removes it, and a new card opens for its 
   await name.fill('Ship it');
   await name.press('Enter');
   await expect(page.locator('[data-lane="L2"] .kanban-card-title', { hasText: 'Ship it' })).toBeVisible();
+});
+
+test('a conflict copy of a board folds into the one board every client shows', async ({ page }) => {
+  await openBoard(page, true);
+  await expect(page.locator('.kanban-lane-title')).toHaveText(['To do', 'Done', 'Later']);
+  await expect(page.locator('[data-lane="L3"] .kanban-card-title')).toHaveText(['From the copy']);
+  await expect.poll(async () => (await saves(page)).some(record => record.recordName === 'COPY' && String(record.fields.path?.value).startsWith('_Trash/'))).toBe(true);
+  await expect.poll(async () => (await saves(page)).some(record => record.recordName === 'C3' && record.fields.board !== undefined)).toBe(true);
+  const moved = (await saves(page)).filter(record => record.recordName === 'C3').at(-1)!;
+  expect((moved.fields.board.value as { recordName: string }).recordName).not.toBe('COPY');
 });

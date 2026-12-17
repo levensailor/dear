@@ -1,6 +1,5 @@
-Kanban was rebuilt on the Mac, iPhone, and web so cards stay where you put them when your devices sync.
-Each card now saves on its own, so moving one card no longer rewrites the whole board.
-Removing a card or lane shows Undo for a few seconds, and Command-Z or Control-Z brings it back too.
-Every drag has a menu equivalent, and screen readers hear which lane and position a card landed in.
-On a phone the board shows one lane at a time, with a strip of lane names to jump between them.
-The CloudKit notes for developers now describe cards as their own records.
+A Kanban card moved on the Mac no longer vanishes from the web a moment later.
+When a board folder held two board notes, the web could switch between them while the Mac showed only one.
+Every device now shows the same board, and a leftover conflict copy folds its lanes and cards into it and goes to the Trash.
+The Mac and iPhone read every card once after this update, so cards edited on the web while an older version ran come through.
+The web reads your library from the start once, so cards that were never stored in its cache appear.

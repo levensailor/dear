@@ -3,7 +3,9 @@ import { type Snapshot } from './cloud.ts';
 import type { CloudCard } from './cloudSchema.ts';
 
 type StoredNote = { id: string; path: string; body: string; modified: number; pinned: boolean; changeTag?: string; partial?: boolean };
-type StoredLibrary = { v: 1; token: string; notes: StoredNote[]; cards?: CloudCard[] };
+/** Version 2 carries card records. A version 1 cache has a sync token but no cards, so it is read again from the start. */
+const cacheVersion = 2;
+type StoredLibrary = { v: typeof cacheVersion; token: string; notes: StoredNote[]; cards: CloudCard[] };
 
 export type LibraryCache = {
   read(containerID: string, user: string): Promise<Snapshot | undefined>;
@@ -55,13 +57,13 @@ export function encodeLibrary(snapshot: Snapshot): string | undefined {
     const stored = pack(note);
     if (stored) notes.push(stored);
   }
-  return JSON.stringify({ v: 1, token: snapshot.token, notes, cards: [...(snapshot.cards?.values() ?? [])] } satisfies StoredLibrary);
+  return JSON.stringify({ v: cacheVersion, token: snapshot.token, notes, cards: [...(snapshot.cards?.values() ?? [])] } satisfies StoredLibrary);
 }
 
 export function decodeLibrary(raw: string): Snapshot | undefined {
   try {
     const parsed = JSON.parse(raw) as StoredLibrary;
-    if (parsed?.v !== 1 || typeof parsed.token !== 'string' || !parsed.token || !Array.isArray(parsed.notes)) return;
+    if (parsed?.v !== cacheVersion || typeof parsed.token !== 'string' || !parsed.token || !Array.isArray(parsed.notes)) return;
     const notes = new Map<string, Note>();
     for (const stored of parsed.notes) {
       const note = unpack(stored);

@@ -476,7 +476,7 @@ enum Kanban {
     static func changedFields(_ before: Card?, _ after: Card) -> Set<Field> {
         guard let before else { return Set(Field.allCases) }
         var fields: Set<Field> = []
-        if before.lane != after.lane || before.rank != after.rank { fields.insert(.placement) }
+        if before.board != after.board || before.lane != after.lane || before.rank != after.rank { fields.insert(.placement) }
         if before.title != after.title { fields.insert(.title) }
         if before.text != after.text { fields.insert(.text) }
         if before.trashed != after.trashed { fields.insert(.trashed) }
@@ -489,10 +489,40 @@ enum Kanban {
         var next = server
         next.rev = max(server.rev, local.rev)
         next.modified = max(server.modified, local.modified)
-        if dirty.contains(.placement) { next.lane = local.lane; next.rank = local.rank }
+        if dirty.contains(.placement) { next.board = local.board; next.lane = local.lane; next.rank = local.rank }
         if dirty.contains(.title) { next.title = local.title }
         if dirty.contains(.text) { next.text = local.text }
         if dirty.contains(.trashed) { next.trashed = local.trashed }
         return next
+    }
+
+    // MARK: One board per folder
+
+    /// The board a folder shows when it holds more than one board note: the one with the folder's board id,
+    /// otherwise the lowest id. Every client picks the same note.
+    static func primaryBoardID(_ ids: [String], preferred: String?) -> String? {
+        if let preferred, let match = ids.first(where: { $0.caseInsensitiveCompare(preferred) == .orderedSame }) { return match }
+        return ids.min { less($0.uppercased(), $1.uppercased()) }
+    }
+
+    /// Moves the cards of an extra board note onto the primary board. A card keeps its lane when the merged board
+    /// has it, otherwise it goes to the first lane, and it lands after the primary board's cards in that lane.
+    static func rehome(_ merged: Doc, primary: String, moving: [Card], staying: [Card], now: Int64) -> [Card] {
+        let lanes = sortedLanes(merged)
+        let first = lanes.first?.id
+        var last: [String: String] = [:]
+        for card in sorted(staying.filter { validRank($0.rank) }) { last[card.lane] = card.rank }
+        return sorted(moving).map { card in
+            let lane = lanes.contains { $0.id == card.lane } ? card.lane : (first ?? card.lane)
+            let rank = rankBetween(last[lane], nil)
+            last[lane] = rank
+            var next = card
+            next.board = primary
+            next.lane = lane
+            next.rank = rank
+            next.rev += 1
+            next.modified = now
+            return next
+        }
     }
 }

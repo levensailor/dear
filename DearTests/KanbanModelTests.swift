@@ -95,6 +95,29 @@ final class KanbanModelTests: XCTestCase {
         XCTAssertNil(Kanban.importLegacy(first.doc, board: "B", known: known, now: 6))
     }
 
+    func testEveryClientPicksTheSameBoardWhenAFolderHasTwo() {
+        XCTAssertEqual(Kanban.primaryBoardID(["B756", "EA53"], preferred: "ea53"), "EA53")
+        XCTAssertEqual(Kanban.primaryBoardID(["EA53", "B756"], preferred: nil), "B756")
+        XCTAssertNil(Kanban.primaryBoardID([], preferred: "EA53"))
+    }
+
+    func testCardsOfAnExtraBoardMoveAfterThePrimaryCards() {
+        var primary = Kanban.fresh(name: "Kanban", laneID: "TODO")
+        primary = Kanban.addLane(primary, id: "LANE")
+        var copy = Kanban.fresh(name: "Kanban (conflict copy)", laneID: "TODO")
+        copy.lanes.append(Kanban.Lane(id: "DONE", name: "Done", rank: "a1", rev: 2))
+        let merged = Kanban.merge(primary, copy)
+        XCTAssertEqual(Set(merged.lanes.map(\.id)), ["TODO", "LANE", "DONE"])
+        XCTAssertEqual(merged.name, "Kanban")
+        let keep = Kanban.Card(id: "KEEP", board: "BOARD", lane: "TODO", rank: "a0", title: "task", text: "", rev: 1, trashed: 0, modified: 1)
+        let move = Kanban.Card(id: "MOVE", board: "COPY", lane: "TODO", rank: "a0", title: "task", text: "", rev: 1, trashed: 0, modified: 1)
+        let moved = Kanban.rehome(merged, primary: "BOARD", moving: [move], staying: [keep], now: 9)
+        XCTAssertEqual(moved.first?.board, "BOARD")
+        XCTAssertEqual(moved.first?.rev, 2)
+        XCTAssertTrue(Kanban.less(keep.rank, moved.first?.rank ?? ""))
+        XCTAssertEqual(Kanban.changedFields(move, moved[0]), [.placement])
+    }
+
     func testAnUnrankedRecordGoesLastOrStaysDeleted() throws {
         var doc = Kanban.fresh(name: "Work", laneID: "L1")
         doc.deleted = [Kanban.Tomb(id: "OLD", rev: 3)]

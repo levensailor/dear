@@ -25,6 +25,8 @@ final class CloudSync: CKSyncEngineDelegate {
         /// Per note: hash of the text last agreed with the server (sent or received), to tell real conflicts apart.
         var bodyBase: [String: String] = [:]
         var restoredHistoricalNotes = false
+        /// Card records read once since the store that holds them was added.
+        var restoredKanbanCards = false
 
         init() {}
 
@@ -36,6 +38,7 @@ final class CloudSync: CKSyncEngineDelegate {
             digests = (try? c.decodeIfPresent([String: String].self, forKey: .digests)) ?? [:]
             bodyBase = (try? c.decodeIfPresent([String: String].self, forKey: .bodyBase)) ?? [:]
             restoredHistoricalNotes = (try? c.decodeIfPresent(Bool.self, forKey: .restoredHistoricalNotes)) ?? false
+            restoredKanbanCards = (try? c.decodeIfPresent(Bool.self, forKey: .restoredKanbanCards)) ?? false
         }
     }
 
@@ -93,6 +96,7 @@ final class CloudSync: CKSyncEngineDelegate {
                                                 stateSerialization: p.engine, delegate: self)
         config.automaticallySync = true
         engine = CKSyncEngine(config)
+        store.kanban.awaitingRestore = !p.restoredKanbanCards
         if p.engine == nil {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
         }
@@ -192,6 +196,7 @@ final class CloudSync: CKSyncEngineDelegate {
             do {
                 try await engine.fetchChanges()
                 store?.considerWelcome()
+                if !p.restoredKanbanCards { try await restoreKanbanCards() }
                 store?.kanban.scheduleReconcile()
                 #if os(iOS)
                 try Task.checkCancellation()
@@ -211,6 +216,31 @@ final class CloudSync: CKSyncEngineDelegate {
                 Self.log.error("CloudKit fetch failed: \(error.localizedDescription, privacy: .public)")
             }
         }
+    }
+
+    private static let cardKeys = ["board", "lane", "rank", "title", "text", "rev", "trashed", "modified"]
+
+    /// Reads every KanbanCard record once. A version before card records existed folded fetched cards into the
+    /// board note, so the engine will not deliver those records again, and the card store needs them before it
+    /// imports old boards. The engine's cursor and queued writes are left as they are.
+    private func restoreKanbanCards() async throws {
+        var token: CKServerChangeToken?
+        while true {
+            let page = try await container.privateCloudDatabase.recordZoneChanges(
+                inZoneWith: zoneID, since: token, desiredKeys: Self.cardKeys, resultsLimit: 200)
+            try Task.checkCancellation()
+            guard let store else { return }
+            for (recordID, result) in page.modificationResultsByID {
+                guard let record = try? result.get().record, record.recordType == Self.cardType, let card = Self.card(from: record) else { continue }
+                p.systemFields[recordID.recordName] = archive(record)
+                store.kanban.remote(card)
+            }
+            if !page.moreComing { break }
+            token = page.changeToken
+        }
+        p.restoredKanbanCards = true
+        save()
+        store?.kanban.restored()
     }
 
     #if os(iOS)
@@ -259,6 +289,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 reuploadAll()
             case .signOut, .switchAccounts:
                 p = Persisted()
+                store?.kanban.awaitingRestore = true
                 save()
             @unknown default: break
             }
@@ -611,6 +642,8 @@ final class CloudSync: CKSyncEngineDelegate {
 
     func refreshAccountStatus() async {
         let status = try? await container.accountStatus()
+        // Without an account there is nothing to read, so old boards import from the note alone.
+        if status == .noAccount || status == .restricted, store?.kanban.awaitingRestore == true { store?.kanban.restored() }
         switch status {
         case .available: store?.setSyncStatus("Synced with iCloud", active: true)
         case .noAccount: store?.setSyncStatus("Sign in to iCloud in System Settings to sync", active: false)

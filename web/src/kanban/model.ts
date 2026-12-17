@@ -217,6 +217,18 @@ export function isKanbanFolder(folder: string | undefined, notes: readonly Folde
   return notes.some(note => (note.folder === top || note.folder.startsWith(`${top}/`)) && isBoardNote(note));
 }
 
+/**
+ * The board note a folder shows: the primary one when a folder holds more than one. A note whose body has not
+ * loaded counts when iCloud marked it `kanban`, so the choice does not change as bodies arrive.
+ */
+export function boardNoteIn<T extends FolderNote & { id: string; kind?: string }>(notes: readonly T[], folder: string, preferred?: string): T | undefined {
+  const top = folder.split('/')[0];
+  if (!top) return;
+  const boards = notes.filter(note => (note.folder === top || note.folder.startsWith(`${top}/`)) && (isBoardNote(note) || (!!note.partial && note.kind === 'kanban')));
+  const id = primaryBoardID(boards.map(note => note.id), preferred);
+  return boards.find(note => note.id === id);
+}
+
 /** JSON.stringify's string escaping, written out so the Mac and iPhone can produce the same bytes. */
 export function jsonString(value: string): string {
   return JSON.stringify(value);
@@ -398,7 +410,7 @@ export function restoreCard(card: Card, now: number): Card {
 export function changedFields(before: Card | undefined, after: Card): CardField[] {
   if (!before) return [...cardFields];
   const fields: CardField[] = [];
-  if (before.lane !== after.lane || before.rank !== after.rank) fields.push('placement');
+  if (before.board !== after.board || before.lane !== after.lane || before.rank !== after.rank) fields.push('placement');
   if (before.title !== after.title) fields.push('title');
   if (before.text !== after.text) fields.push('text');
   if (before.trashed !== after.trashed) fields.push('trashed');
@@ -412,7 +424,7 @@ export function changedFields(before: Card | undefined, after: Card): CardField[
 export function mergeCard(server: Card, local: Card | undefined, dirty: ReadonlySet<CardField>): Card {
   if (!local || !dirty.size) return server;
   const next = { ...server, rev: Math.max(server.rev, local.rev), modified: Math.max(server.modified, local.modified) };
-  if (dirty.has('placement')) { next.lane = local.lane; next.rank = local.rank; }
+  if (dirty.has('placement')) { next.board = local.board; next.lane = local.lane; next.rank = local.rank; }
   if (dirty.has('title')) next.title = local.title;
   if (dirty.has('text')) next.text = local.text;
   if (dirty.has('trashed')) next.trashed = local.trashed;
@@ -456,6 +468,34 @@ export function settleUnranked(doc: BoardDoc, card: Card, cards: Iterable<Card>,
   const lane = doc.lanes.some(item => item.id === card.lane) ? card.lane : sortedLanes(doc)[0]?.id ?? card.lane;
   const last = [...cards].filter(item => item.lane === lane && item.id !== card.id && validRank(item.rank)).sort(byRank).at(-1)?.rank ?? null;
   return { ...card, lane, rank: rankBetween(last, null), modified: now };
+}
+
+/**
+ * The board a folder shows when it holds more than one board note: the one with the folder's board id, otherwise the
+ * lowest id. Every client picks the same note, so a card never belongs to a board another client is not showing.
+ */
+export function primaryBoardID(ids: readonly string[], preferred?: string): string | undefined {
+  const upper = ids.map(id => id.toUpperCase());
+  const wanted = preferred?.toUpperCase();
+  if (wanted && upper.includes(wanted)) return ids[upper.indexOf(wanted)];
+  return [...ids].sort((a, b) => compare(a.toUpperCase(), b.toUpperCase()))[0];
+}
+
+/**
+ * Moves the cards of an extra board note in the same folder onto the primary board. A card keeps its lane when the
+ * merged board has it and otherwise goes to the first lane; it lands after the primary board's cards in that lane.
+ */
+export function rehomeCards(merged: BoardDoc, primary: string, moving: readonly Card[], staying: readonly Card[], now: number): Card[] {
+  const lanes = sortedLanes(merged);
+  const first = lanes[0]?.id;
+  const last = new Map<string, string>();
+  for (const card of [...staying].filter(item => validRank(item.rank)).sort(byRank)) last.set(card.lane, card.rank);
+  return [...moving].sort(byRank).map(card => {
+    const lane = lanes.some(item => item.id === card.lane) ? card.lane : first ?? card.lane;
+    const rank = rankBetween(last.get(lane) ?? null, null);
+    last.set(lane, rank);
+    return { ...card, board: primary, lane, rank, rev: card.rev + 1, modified: now };
+  });
 }
 
 /** Trashed cards past the retention window, ready to delete for good. */

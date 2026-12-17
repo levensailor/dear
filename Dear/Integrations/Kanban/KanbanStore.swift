@@ -14,6 +14,9 @@ final class KanbanStore {
     @ObservationIgnored weak var notes: NoteStore?
     @ObservationIgnored var onSave: ((String) -> Void)?
     @ObservationIgnored var onDelete: ((String) -> Void)?
+    /// True until CloudSync has read every card record once. Records an older version fetched were folded into
+    /// the board note and never reach this store otherwise, so importing old boards waits for that read.
+    @ObservationIgnored var awaitingRestore = false
     @ObservationIgnored private var pending: [String: Set<Kanban.Field>] = [:]
     @ObservationIgnored private var generation: [String: Int] = [:]
     @ObservationIgnored private var held: [Kanban.Card] = []
@@ -159,6 +162,12 @@ final class KanbanStore {
         problem = message
     }
 
+    /// Every card record has been read once; old boards can now be imported against what iCloud holds.
+    func restored() {
+        awaitingRestore = false
+        scheduleReconcile()
+    }
+
     /// The board note was deleted for good. Its cards go too; the device that deleted it also deletes the records.
     func boardDeleted(_ board: UUID, remote: Bool) {
         let ids = cards(board: board).map(\.id)
@@ -185,10 +194,10 @@ final class KanbanStore {
         }
     }
 
-    /// Turns cards embedded by older clients into records, settles records without a rank, and deletes cards
-    /// trashed more than thirty days ago.
+    /// Turns cards embedded by older clients into records, folds extra board notes in a folder into one board,
+    /// settles records without a rank, and deletes cards trashed more than thirty days ago.
     func reconcile() {
-        guard let notes else { return }
+        guard let notes, !awaitingRestore else { return }
         let now = Kanban.now()
         for note in notes.notes where !note.isTrashed {
             let body = notes.currentBody(note.id)
@@ -200,6 +209,11 @@ final class KanbanStore {
                 notes.replaceBody(note.id, with: Kanban.body(result.doc))
                 Self.log.info("Moved \(result.cards.count) cards of a board into card records")
             }
+        }
+        foldBoards(notes, now: now)
+        for note in notes.notes where !note.isTrashed {
+            let body = notes.currentBody(note.id)
+            guard isBoard(note, body: body), let doc = Kanban.parse(body) else { continue }
             let current = cards(board: note.id)
             for card in current where !Kanban.validRank(card.rank) {
                 if let settled = Kanban.settleUnranked(doc, card, among: current, now: now) { change(settled) }
@@ -211,6 +225,34 @@ final class KanbanStore {
             onDelete?(card.id)
         }
         persist()
+    }
+
+    /// A folder keeps one board. An extra board note (a conflict copy an older client made) gives its lanes to the
+    /// primary board, its cards move there, and the extra note goes to the Trash.
+    private func foldBoards(_ notes: NoteStore, now: Int64) {
+        var groups: [String: [Note]] = [:]
+        for note in notes.notes where !note.isTrashed && isBoard(note, body: notes.currentBody(note.id)) {
+            let top = note.folder.split(separator: "/").first.map(String.init) ?? note.folder
+            groups[top, default: []].append(note)
+        }
+        for (top, group) in groups where group.count > 1 {
+            guard let primaryID = Kanban.primaryBoardID(group.map(\.id.uuidString), preferred: Kanban.noteID(folder: top).uuidString),
+                  let primary = group.first(where: { $0.id.uuidString == primaryID }),
+                  var merged = Kanban.parse(notes.currentBody(primary.id)) else { continue }
+            let extras = group.filter { $0.id != primary.id }
+            for extra in extras {
+                guard var doc = Kanban.parse(notes.currentBody(extra.id)) else { continue }
+                doc.cards = []
+                merged = Kanban.merge(merged, doc)
+            }
+            let body = Kanban.body(merged)
+            if body != notes.currentBody(primary.id) { notes.replaceBody(primary.id, with: body) }
+            let moving = extras.flatMap { cards(board: $0.id) }
+            let staying = cards(board: primary.id).filter { $0.trashed == 0 }
+            for card in Kanban.rehome(merged, primary: primary.id.uuidString, moving: moving, staying: staying, now: now) { change(card) }
+            for extra in extras { notes.trash(extra.id) }
+            Self.log.info("Folded \(extras.count) extra board notes into the \(top, privacy: .public) board")
+        }
     }
 
     /// Every card with unsent changes is queued again, for after a sign-in or a schema deploy.
@@ -246,9 +288,11 @@ extension Kanban {
     @MainActor
     static func boardNote(in folder: String, store: NoteStore) -> Note? {
         if let note = store.note(noteID(folder: folder)), !note.isTrashed, store.kanban.isBoard(note, body: store.currentBody(note.id)) { return note }
-        return store.notes.first { note in
+        let boards = store.notes.filter { note in
             !note.isTrashed && (note.folder == folder || note.folder.hasPrefix(folder + "/")) && store.kanban.isBoard(note, body: store.currentBody(note.id))
         }
+        let id = primaryBoardID(boards.map(\.id.uuidString), preferred: nil)
+        return boards.first { $0.id.uuidString == id }
     }
 
     @MainActor
