@@ -1,3 +1,3 @@
-Internal notes were added for the next CloudKit schema.
-Notes, boards, and sync behave as they did in the last update.
-A repository, account, or kanban card is still stored the same way.
+The development CloudKit schema now includes the records planned for the next sync work.
+The Mac app still reads and writes notes the same way.
+Production CloudKit is unchanged until that schema is deployed.

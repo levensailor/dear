@@ -9,3 +9,5 @@ Vendor/
 /web/test-results/
 /web/.env*
 !/web/.env.example
+.vercel
+/cloudkit/node_modules/

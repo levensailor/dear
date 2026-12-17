@@ -49,7 +49,8 @@ Zone `Notes`. Record name is the attachment id.
 
 | Field | Type | Now | Index |
 |---|---|---|---|
-| `note` | String | Parent note UUID. | |
+| `note` | String | Parent note UUID. Stays a string because existing attachment records already use it. | Queryable |
+| `noteRef` | Reference | Parent `Note`. Added in development beside `note`. | Queryable |
 | `name` | String | File name. | |
 | `file` | Asset | Bytes at `_Attachments/<noteID>/<name>`. | |
 
@@ -116,7 +117,8 @@ Keep every current field. Old records omit the new ones. Readers derive the old 
 
 | Field | Type | Change | Index |
 |---|---|---|---|
-| `note` | Reference to `Note` | Delete the attachment when the note is deleted. Keep writing the UUID string until every client reads the reference. | Queryable |
+| `note` | String | Already a string on existing records, so the type stays. | Queryable |
+| `noteRef` | Reference to `Note` | The parent note. The schema file cannot set the delete rule; set Delete Self in the dashboard if a deleted note should remove its files. | Queryable |
 
 ### DearShare
 
@@ -265,6 +267,7 @@ Private default zone. Record name `Dear-Bill-Bridge-v1`.
 | `Note` | `repoHost` | Queryable |
 | `Note` | `repoFullName` | Queryable |
 | `Attachment` | `note` | Queryable |
+| `Attachment` | `noteRef` | Queryable |
 | `ExternalLink` | `note` | Queryable |
 | `ExternalLink` | `kind` | Queryable |
 | `ExternalLink` | `externalID` | Queryable |
