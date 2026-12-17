@@ -173,10 +173,13 @@ DEFINE SCHEMA
         "___recordID"   REFERENCE,
         board           REFERENCE QUERYABLE,
         lane            STRING QUERYABLE,
+        modified        TIMESTAMP,
         order           DOUBLE SORTABLE,
+        rank            STRING SORTABLE,
         rev             INT64,
         text            STRING,
         title           STRING,
+        trashed         INT64 QUERYABLE,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
