@@ -14,6 +14,17 @@ test('a new folder takes a typed name and a dragged note', async ({ page }) => {
   await nav.getByRole('button', { name: 'Travel' }).click();
   await expect(page.locator('.note-row', { hasText: 'Studio' })).toBeVisible();
   await expect(page.locator('.note-row')).toHaveCount(1);
+
+  await nav.getByRole('button', { name: /^All notes/ }).click();
+  const field = page.locator('.note-row', { hasText: 'Field Notes' });
+  const reading = page.locator('.note-row', { hasText: 'Reading List' });
+  await field.click();
+  await reading.click({ modifiers: ['Shift'] });
+  await expect(field).toHaveAttribute('aria-selected', 'true');
+  await expect(reading).toHaveAttribute('aria-selected', 'true');
+  await field.dragTo(nav.getByRole('button', { name: 'Travel' }));
+  await nav.getByRole('button', { name: 'Travel' }).click();
+  await expect(page.locator('.note-row')).toHaveCount(3);
 });
 
 test('shift-click selects several notes and deletes them', async ({ page }) => {
