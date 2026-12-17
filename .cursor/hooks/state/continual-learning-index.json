@@ -2,57 +2,61 @@
   "version": 1,
   "transcriptsDir": "/Users/levensailor/.cursor/projects/Users-levensailor-dev-dear/agent-transcripts",
   "files": {
+    "027b7c97-59b1-4117-baac-875b269a4e2f/027b7c97-59b1-4117-baac-875b269a4e2f.jsonl": {
+      "mtime": 1797356383.28023,
+      "size": 44630
+    },
     "06903354-6e67-4c2a-b9cb-75bde9438718/06903354-6e67-4c2a-b9cb-75bde9438718.jsonl": {
-      "mtime": 1797357163,
-      "size": 263532
+      "mtime": 1797438782.4784265,
+      "size": 300427
     },
     "1446dec0-5a67-45c3-893d-01ff0501b6b1/1446dec0-5a67-45c3-893d-01ff0501b6b1.jsonl": {
-      "mtime": 1797344709,
+      "mtime": 1797344709.7556005,
       "size": 1437844
     },
     "1e942c01-76bb-40f0-bd2e-3a6a5508f1cb/1e942c01-76bb-40f0-bd2e-3a6a5508f1cb.jsonl": {
-      "mtime": 1797170108,
+      "mtime": 1797170108.7839267,
       "size": 394044
     },
     "24fa697a-f7f8-4c15-8cb7-4c2a4eb20bfe/24fa697a-f7f8-4c15-8cb7-4c2a4eb20bfe.jsonl": {
-      "mtime": 1797182868,
+      "mtime": 1797182868.345664,
       "size": 938436
     },
+    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/33438ff0-2f0c-4ce7-8eac-d39183e1eb08.jsonl": {
+      "mtime": 1797515181.9683979,
+      "size": 644727
+    },
+    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/subagents/7b5f5f52-c486-4d76-882d-7a3c02c76777.jsonl": {
+      "mtime": 1797391055.4376109,
+      "size": 21273
+    },
+    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/subagents/a842cdc7-0021-4146-8f27-14ba4988b337.jsonl": {
+      "mtime": 1797362029.991207,
+      "size": 27084
+    },
+    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/subagents/d82d4f48-9ddc-4cb2-972c-07b5b233de52.jsonl": {
+      "mtime": 1797515430.069003,
+      "size": 22528
+    },
     "6fd35ff7-854b-42c8-908c-4845d9b95910/6fd35ff7-854b-42c8-908c-4845d9b95910.jsonl": {
-      "mtime": 1797356683,
+      "mtime": 1797356683.9727805,
       "size": 72615
     },
     "6fd35ff7-854b-42c8-908c-4845d9b95910/subagents/027b7c97-59b1-4117-baac-875b269a4e2f.jsonl": {
-      "mtime": 1797356286,
+      "mtime": 1797356286.6137776,
       "size": 41236
     },
     "6fd35ff7-854b-42c8-908c-4845d9b95910/subagents/788dfa9f-aaf1-40de-973e-074f4f2732bc.jsonl": {
-      "mtime": 1797344444,
+      "mtime": 1797344444.995566,
       "size": 19211
     },
     "8349ad27-2b30-417a-bc6f-cdd3e42c8059/8349ad27-2b30-417a-bc6f-cdd3e42c8059.jsonl": {
-      "mtime": 1797356688,
+      "mtime": 1797356688.5513523,
       "size": 170766
     },
     "f99fea39-a7fe-4678-bb79-b31107d42cf1/f99fea39-a7fe-4678-bb79-b31107d42cf1.jsonl": {
-      "mtime": 1797344184,
+      "mtime": 1797344184.142442,
       "size": 496927
-    },
-    "027b7c97-59b1-4117-baac-875b269a4e2f/027b7c97-59b1-4117-baac-875b269a4e2f.jsonl": {
-      "mtime": 1797356383,
-      "size": 44630
-    },
-    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/subagents/a842cdc7-0021-4146-8f27-14ba4988b337.jsonl": {
-      "mtime": 1797362029,
-      "size": 27084
-    },
-    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/33438ff0-2f0c-4ce7-8eac-d39183e1eb08.jsonl": {
-      "mtime": 1797390841,
-      "size": 91566
-    },
-    "33438ff0-2f0c-4ce7-8eac-d39183e1eb08/subagents/7b5f5f52-c486-4d76-882d-7a3c02c76777.jsonl": {
-      "mtime": 1797391004,
-      "size": 16626
     }
   }
 }
