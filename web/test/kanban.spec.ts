@@ -31,6 +31,11 @@ async function openBoard(page: Page, withCopy = false) {
         text: { value: '' }, rev: { value: 1 }, trashed: { value: 0 }, modified: { value: 1000 } };
     }
     window.saves = [];
+    // Another device moves a card: the next poll returns only that record.
+    window.remoteMove = (id, lane, rank) => {
+      records[id] = { ...records[id], recordChangeTag: 't' + (++version), fields: { ...records[id].fields, lane: { value: lane }, rank: { value: rank }, rev: { value: 9 } } };
+      changed.add(id);
+    };
     function save(record) {
       const existing = records[record.recordName];
       if (!record.recordChangeTag && existing) return { recordName: record.recordName, serverErrorCode: 'EXISTS' };
@@ -135,4 +140,23 @@ test('a conflict copy of a board folds into the one board every client shows', a
   await expect.poll(async () => (await saves(page)).some(record => record.recordName === 'C3' && record.fields.board !== undefined)).toBe(true);
   const moved = (await saves(page)).filter(record => record.recordName === 'C3').at(-1)!;
   expect((moved.fields.board.value as { recordName: string }).recordName).not.toBe('COPY');
+});
+
+test('a card moved on another device stays on the board through later polls', async ({ page }) => {
+  await openBoard(page);
+  const poll = () => page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await poll();
+  await page.waitForTimeout(600);
+  await poll();
+  await expect(page.locator('.kanban-card-title')).toHaveText(['Write brief', 'Review'], { timeout: 1000 });
+  await page.evaluate(() => (window as unknown as { remoteMove(id: string, lane: string, rank: string): void }).remoteMove('C1', 'L2', 'a0'));
+  await poll();
+  await expect.poll(() => laneOf(page, 'Write brief')).toBe('L2');
+  for (let round = 0; round < 3; round++) {
+    await page.waitForTimeout(600);
+    await poll();
+  }
+  await page.waitForTimeout(4500);
+  await expect(page.locator('[data-lane="L2"] .kanban-card-title')).toHaveText(['Write brief']);
+  await expect(page.locator('[data-lane="L1"] .kanban-card-title')).toHaveText(['Review']);
 });

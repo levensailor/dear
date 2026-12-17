@@ -847,7 +847,8 @@ function App() {
             wake();
           }).catch(() => {});
           let painted = false;
-          const next = await refreshNotes(database, { notes: zoneSnap.notes, token: zoneSnap.token }, activeSession.signal, {
+          // A poll only returns changes since the token, so cards, links, and statements carry over from the last read.
+          const next = await refreshNotes(database, { notes: zoneSnap.notes, links: zoneSnap.links, cards: zoneSnap.cards, statements: zoneSnap.statements, token: zoneSnap.token }, activeSession.signal, {
             onReset: () => {
               zoneSnap = emptySnapshot(); bodies.clear(); missing.clear(); cacheStamp = ''; publish();
               if (libraryUser) void libraryCache.forget(containerID, libraryUser);
