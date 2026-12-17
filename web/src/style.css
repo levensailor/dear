@@ -3100,3 +3100,42 @@ textarea::placeholder { color: var(--subtle); }
 }
 
 .kanban-wait { padding: 24px; color: var(--dear-secondary); }
+
+.kanban-card-title {
+  display: block;
+  font-weight: 650;
+  padding-right: 4px;
+}
+
+.kanban-pop-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  border: 0;
+  background: transparent;
+}
+
+.kanban-pop {
+  position: fixed;
+  z-index: 31;
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--dear-background);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--dear-text) 18%, transparent);
+}
+
+.kanban-pop input,
+.kanban-pop textarea {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: var(--dear-text);
+  font: inherit;
+}
+
+.kanban-pop textarea { font-size: 0.85rem; resize: vertical; }

@@ -149,6 +149,22 @@ enum Kanban {
         return next
     }
 
+    /// `index` is the lane's place after it has been lifted out.
+    static func moveLane(_ board: Board, lane laneID: String, to index: Int) -> Board {
+        var lanes = board.lanes.sorted { $0.order == $1.order ? $0.id < $1.id : $0.order < $1.order }
+        guard let from = lanes.firstIndex(where: { $0.id == laneID }) else { return board }
+        let lane = lanes.remove(at: from)
+        lanes.insert(lane, at: min(max(0, index), lanes.count))
+        if lanes.map(\.id) == board.lanes.sorted(by: { $0.order == $1.order ? $0.id < $1.id : $0.order < $1.order }).map(\.id) { return board }
+        for laneIndex in lanes.indices where lanes[laneIndex].order != laneIndex {
+            lanes[laneIndex].order = laneIndex
+            lanes[laneIndex].rev += 1
+        }
+        var next = board
+        next.lanes = lanes
+        return next
+    }
+
     static func merge(_ local: Board, _ remote: Board) -> Board {
         var gone: [String: Int] = [:]
         for item in local.deleted + remote.deleted { gone[item.id] = max(gone[item.id] ?? 0, item.rev) }
@@ -313,11 +329,31 @@ extension UTType {
 }
 
 extension Kanban {
-    /// Drag payload is the card id only, so the live card is never mutated mid-drag.
+    /// Drag payload is an id only, so the live card or lane is never mutated mid-drag.
     struct DragToken: Codable, Equatable, Sendable, Transferable {
         var id: String
+        var role: String = "card"
         static var transferRepresentation: some TransferRepresentation {
             CodableRepresentation(contentType: .dearKanbanCard)
+        }
+
+        private enum CodingKeys: String, CodingKey { case id, role }
+
+        init(id: String, role: String = "card") {
+            self.id = id
+            self.role = role
+        }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(String.self, forKey: .id)
+            role = try container.decodeIfPresent(String.self, forKey: .role) ?? "card"
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(id, forKey: .id)
+            try container.encode(role, forKey: .role)
         }
     }
 }
@@ -326,6 +362,36 @@ private struct LaneCardFrame: Equatable {
     var id: String
     var minY: CGFloat
     var maxY: CGFloat
+}
+
+private struct LaneRectKey: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
+    }
+}
+
+private struct BoardDropDelegate: DropDelegate {
+    var lanes: [String: CGRect]
+    var drop: (Kanban.DragToken) -> Void
+
+    func validateDrop(info: DropInfo) -> Bool {
+        info.hasItemsConforming(to: [.dearKanbanCard]) && !lanes.values.contains { $0.contains(info.location) }
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? {
+        DropProposal(operation: .move)
+    }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard !lanes.values.contains(where: { $0.contains(info.location) }) else { return false }
+        guard let provider = info.itemProviders(for: [.dearKanbanCard]).first else { return false }
+        provider.loadTransferable(type: Kanban.DragToken.self) { result in
+            guard case .success(let token) = result else { return }
+            Task { @MainActor in drop(token) }
+        }
+        return true
+    }
 }
 
 private struct LaneOriginKey: PreferenceKey {
@@ -346,10 +412,12 @@ struct KanbanBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
     var folder: String
-    @State private var openCard: String?
-    @State private var editingLane: String?
-    @State private var laneDraft = ""
+    @State private var editCard: String?
+    @State private var editLane: String?
+    @State private var editTitle = ""
+    @State private var editText = ""
     @State private var hoveredCard: String?
+    @State private var laneRects: [String: CGRect] = [:]
     @State private var targetedLane: String?
     @State private var insertionIndex: Int?
     @State private var laneFrames: [String: [LaneCardFrame]] = [:]
@@ -370,7 +438,7 @@ struct KanbanBoard: View {
         GeometryReader { geo in
             ScrollViewReader { proxy in
                 ScrollView(.horizontal) {
-                    HStack(alignment: .top, spacing: 12) {
+                    HStack(alignment: .top, spacing: 16) {
                         if let board {
                             ForEach(board.lanes.sorted { $0.order == $1.order ? $0.id < $1.id : $0.order < $1.order }) { lane in
                                 laneColumn(lane, in: board, height: geo.size.height - 32)
@@ -406,7 +474,13 @@ struct KanbanBoard: View {
             }
             .onAppear { boardFrame = geo.frame(in: .global) }
             .onChange(of: geo.size) { _, _ in boardFrame = geo.frame(in: .global) }
+            .onDrop(of: [.dearKanbanCard], delegate: BoardDropDelegate(lanes: laneRects) { token in
+                guard let board else { return }
+                if token.role == "lane" { update(Kanban.deleteLane(board, lane: token.id), animated: true) }
+                else { update(Kanban.deleteCard(board, card: token.id), animated: true) }
+            })
         }
+        .coordinateSpace(name: "kanban-board")
         .background(theme.backgroundColor)
     }
 
@@ -420,30 +494,37 @@ struct KanbanBoard: View {
         let space = "kanban-lane-\(lane.id)"
         let armed = targetedLane == lane.id
         return VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                if editingLane == lane.id {
-                    TextField("Lane", text: $laneDraft)
-                        .textFieldStyle(.plain)
-                        .font(.headline)
-                        .onSubmit { commitLane(lane.id, in: board) }
-                } else {
-                    Button(lane.name) {
-                        editingLane = lane.id
-                        laneDraft = lane.name
-                    }
-                    .buttonStyle(.plain)
+            Text(lane.name)
+            .font(.headline)
+            .foregroundStyle(theme.textColor)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                editTitle = lane.name
+                editLane = lane.id
+            }
+            .popover(isPresented: Binding(get: { editLane == lane.id }, set: { shown in
+                if shown { return }
+                if editLane == lane.id {
+                    update(Kanban.renameLane(board, lane: lane.id, name: editTitle))
+                    editLane = nil
+                }
+            })) {
+                TextField("Lane", text: $editTitle)
+                    .textFieldStyle(.roundedBorder)
+                    .padding(12)
+                    .frame(width: 220)
+            }
+            .draggable(Kanban.DragToken(id: lane.id, role: "lane")) {
+                Text(lane.name)
                     .font(.headline)
-                    .foregroundStyle(theme.textColor)
-                }
-                Spacer()
-                Button { update(Kanban.deleteLane(board, lane: lane.id), animated: true) } label: {
-                    Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.red)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Delete \(lane.name)")
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .shadow(color: .black.opacity(0.22), radius: 12, y: 8)
             }
             ScrollView {
-                VStack(spacing: 8) {
+                VStack(spacing: 16) {
                     ForEach(Array(ordered.enumerated()), id: \.element.id) { offset, card in
                         if armed && insertionIndex == offset { insertionMark }
                         cardView(card, lane: lane, in: board)
@@ -469,8 +550,13 @@ struct KanbanBoard: View {
         .coordinateSpace(name: space)
         .background {
             GeometryReader { laneGeo in
-                Color.clear.preference(key: LaneOriginKey.self, value: [lane.id: laneGeo.frame(in: .global).minX])
+                Color.clear
+                    .preference(key: LaneOriginKey.self, value: [lane.id: laneGeo.frame(in: .global).minX])
+                    .preference(key: LaneRectKey.self, value: [lane.id: laneGeo.frame(in: .named("kanban-board"))])
             }
+        }
+        .onPreferenceChange(LaneRectKey.self) { rects in
+            if let rect = rects[lane.id], laneRects[lane.id] != rect { laneRects[lane.id] = rect }
         }
         .onPreferenceChange(LaneOriginKey.self) { origins in
             guard let x = origins[lane.id], laneOrigins[lane.id] != x else { return }
@@ -489,8 +575,14 @@ struct KanbanBoard: View {
                 insertionIndex = nil
                 edgeScroll = 0
             }
-        } edge: { edgeScroll = $0 } drop: { id, index in
-            acceptDrop(id: id, laneID: lane.id, index: index)
+        } edge: { edgeScroll = $0         } drop: { token, index in
+            if token.role == "lane" {
+                let ordered = board.lanes.sorted { $0.order == $1.order ? $0.id < $1.id : $0.order < $1.order }
+                guard let at = ordered.firstIndex(where: { $0.id == lane.id }) else { return }
+                update(Kanban.moveLane(board, lane: token.id, to: at), animated: true)
+            } else {
+                acceptDrop(id: token.id, laneID: lane.id, index: index)
+            }
         })
         .animation(.snappy, value: armed)
     }
@@ -508,20 +600,13 @@ struct KanbanBoard: View {
         let index = ordered.firstIndex { $0.id == card.id } ?? 0
         let others = board.lanes.filter { $0.id != lane.id }.sorted { $0.order == $1.order ? $0.id < $1.id : $0.order < $1.order }
         return VStack(alignment: .leading, spacing: 6) {
-            TextField("task", text: titleBinding(card, in: board))
-                .textFieldStyle(.plain)
+            Text(card.title.isEmpty ? "task" : card.title)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(theme.textColor)
-            if openCard == card.id {
-                TextField("Details", text: textBinding(card, in: board), axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .font(.caption)
-                    .lineLimit(3...6)
-            }
+                .lineLimit(2)
         }
         .padding(.vertical, 8)
-        .padding(.leading, 10)
-        .padding(.trailing, 28)
+        .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay {
@@ -529,15 +614,30 @@ struct KanbanBoard: View {
                 .fill(theme.textColor.opacity(hoveredCard == card.id ? 0.06 : 0))
                 .allowsHitTesting(false)
         }
-        .overlay(alignment: .topTrailing) {
-            Button { update(Kanban.deleteCard(board, card: card.id), animated: true) } label: {
-                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.red).padding(6)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Delete \(card.title)")
-        }
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .onTapGesture { openCard = openCard == card.id ? nil : card.id }
+        .onTapGesture {
+            editTitle = card.title
+            editText = card.text
+            editCard = card.id
+        }
+        .popover(isPresented: Binding(get: { editCard == card.id }, set: { shown in
+            if shown { return }
+            if editCard == card.id {
+                var next = Kanban.renameCard(board, card: card.id, title: editTitle)
+                next = Kanban.setText(next, card: card.id, text: editText)
+                update(next)
+                editCard = nil
+            }
+        })) {
+            VStack(alignment: .leading, spacing: 8) {
+                TextField("Name", text: $editTitle)
+                TextField("Details", text: $editText, axis: .vertical)
+                    .lineLimit(3...6)
+            }
+            .textFieldStyle(.roundedBorder)
+            .padding(12)
+            .frame(width: 240)
+        }
         .background {
             GeometryReader { geo in
                 Color.clear.preference(key: LaneCardFramesKey.self, value: [LaneCardFrame(id: card.id, minY: geo.frame(in: .named("kanban-lane-\(lane.id)")).minY, maxY: geo.frame(in: .named("kanban-lane-\(lane.id)")).maxY)])
@@ -569,10 +669,12 @@ struct KanbanBoard: View {
             ForEach(others) { other in
                 Button("Move to \(other.name)") { acceptDrop(id: card.id, laneID: other.id, index: other.cards.count) }
             }
+            Button("Delete", role: .destructive) { update(Kanban.deleteCard(board, card: card.id), animated: true) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(card.title.isEmpty ? "task" : card.title)
         .accessibilityHint("Opens the card text. Actions move it without dragging.")
+        .accessibilityAction(named: Text("Delete")) { update(Kanban.deleteCard(board, card: card.id), animated: true) }
         .accessibilityAction(named: Text("Move up")) { acceptDrop(id: card.id, laneID: lane.id, index: max(0, index - 1)) }
         .accessibilityAction(named: Text("Move down")) { acceptDrop(id: card.id, laneID: lane.id, index: index + 2) }
         .accessibilityActions {
@@ -580,19 +682,6 @@ struct KanbanBoard: View {
                 Button("Move to \(other.name)") { acceptDrop(id: card.id, laneID: other.id, index: other.cards.count) }
             }
         }
-    }
-
-    private func titleBinding(_ card: Kanban.Card, in board: Kanban.Board) -> Binding<String> {
-        Binding(get: { card.title }, set: { update(Kanban.renameCard(board, card: card.id, title: $0)) })
-    }
-
-    private func textBinding(_ card: Kanban.Card, in board: Kanban.Board) -> Binding<String> {
-        Binding(get: { card.text }, set: { update(Kanban.setText(board, card: card.id, text: $0)) })
-    }
-
-    private func commitLane(_ id: String, in board: Kanban.Board) {
-        update(Kanban.renameLane(board, lane: id, name: laneDraft))
-        editingLane = nil
     }
 
     private func acceptDrop(id: String, laneID: String, index: Int) {
@@ -629,7 +718,7 @@ private struct LaneDropDelegate: DropDelegate {
     var boardFrame: CGRect
     var target: (String, Int, Bool) -> Void
     var edge: (Int) -> Void
-    var drop: (String, Int) -> Void
+    var drop: (Kanban.DragToken, Int) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
         info.hasItemsConforming(to: [.dearKanbanCard])
@@ -654,7 +743,7 @@ private struct LaneDropDelegate: DropDelegate {
         guard let provider = info.itemProviders(for: [.dearKanbanCard]).first else { return false }
         provider.loadTransferable(type: Kanban.DragToken.self) { result in
             guard case .success(let token) = result else { return }
-            Task { @MainActor in drop(token.id, at) }
+            Task { @MainActor in drop(token, at) }
         }
         return true
     }
