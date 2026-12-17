@@ -167,7 +167,7 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       }} onClick={event => {
         const start = press.current;
         press.current = null;
-        if (start && !event.shiftKey && !event.metaKey && !event.ctrlKey) return;
+        if (start?.id === note.id && start.moved) return;
         onOpen(note.id, event);
       }} onDrag={event => {
         const start = press.current;
@@ -176,6 +176,9 @@ function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
       }} onDragEnd={() => {
         if (press.current?.id === note.id) press.current = null;
       }} onDragStart={event => {
+        const start = press.current;
+        const moved = !!start && start.id === note.id && (start.moved || Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 8);
+        if (!moved) { event.preventDefault(); return; }
         const ids = picked.includes(note.id) ? [...picked] : [note.id];
         event.dataTransfer.setData('text/plain', `dear-notes:\n${ids.join('\n')}`);
         event.dataTransfer.effectAllowed = 'move';
@@ -593,8 +596,11 @@ function App() {
     const revision = (snapshot: Snapshot) => {
       let stamp = snapshot.token ?? '';
       for (const note of snapshot.notes.values()) {
-        stamp += `\0${note.id}\0${note.changeTag ?? ''}\0${note.modified}\0${note.pinned ? 1 : 0}\0${note.partial ? 1 : 0}\0${note.path}\0${note.body.length}`;
-        for (let i = 0; i < note.body.length; i += 97) stamp += `:${note.body.charCodeAt(i)}`;
+        const body = note.body;
+        let sample = 0;
+        const step = Math.max(97, Math.floor(body.length / 24));
+        for (let i = 0; i < body.length; i += step) sample = (sample * 33 + body.charCodeAt(i)) >>> 0;
+        stamp += `\0${note.id}\0${note.changeTag ?? ''}\0${note.modified}\0${note.pinned ? 1 : 0}\0${note.partial ? 1 : 0}\0${note.path}\0${body.length}\0${sample}`;
       }
       return stamp;
     };

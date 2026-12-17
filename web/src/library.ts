@@ -96,12 +96,26 @@ export function conflictCopy(body: string): string {
 }
 
 // Plain prose preview for the note list, stripped of Markdown syntax noise.
+// Long lines are picture data. Scanning them on every redraw freezes clicks.
 export function noteExcerpt(body: string): string {
-  return body
-    .split(/\r?\n/)
-    .map(line => line.trim())
-    .filter(Boolean)
-    .slice(1)
+  const lines: string[] = [];
+  let droppedTitle = false;
+  let i = 0;
+  while (i < body.length && lines.length < 12) {
+    let end = body.indexOf('\n', i);
+    if (end < 0) end = body.length;
+    const cr = end > i && body.charCodeAt(end - 1) === 13 ? end - 1 : end;
+    const wide = cr - i > 500;
+    const line = wide ? '' : body.slice(i, cr).trim();
+    i = end + 1;
+    if (!line) {
+      if (wide && !droppedTitle) droppedTitle = true;
+      continue;
+    }
+    if (!droppedTitle) { droppedTitle = true; continue; }
+    lines.push(line);
+  }
+  return lines
     .filter(line => !/^\|?(?:\s*:?-+:?\s*\|)+\s*:?-+:?\s*\|?$/.test(line) && !/^[-*_]{3,}$/.test(line) && !/^```|^~~~/.test(line))
     .map(line => line
       .replace(/^#+\s+/, '')
