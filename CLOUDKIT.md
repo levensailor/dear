@@ -1,0 +1,292 @@
+# CloudKit schema
+
+Container `iCloud.com.levensailor.dear`.
+
+Private database encryption is CloudKit's encryption at rest. The public database is readable by anyone who has a share token. Tokens, bill credentials, and note bodies stay in the private database.
+
+CloudKit system fields exist on every record: `recordName`, `recordChangeTag`, creation and modification dates, and the change tag used for conflicts. They are not repeated below.
+
+Index words mean the CloudKit dashboard flags: queryable, sortable, and searchable. This repo does not declare indexes. The flags below are what the clients already query, or what the suggested fields need.
+
+## Zones
+
+| Zone | Database | Sync |
+|---|---|---|
+| `Notes` | Private | `CKSyncEngine` in `Dear/Model/CloudSync.swift`. Web uses `fetchRecordZoneChanges` with `desiredRecordTypes: ['Note']`. |
+| Default | Private | Direct fetch and save by record name. Appearance, tokens, clipboard, and the bill bridge. |
+| Default | Public | `DearShare` only. |
+
+## Current records
+
+### Note
+
+Zone `Notes`. Record name is the note UUID, uppercase, the same value as `Note.id`.
+
+| Field | Type | Now | Index |
+|---|---|---|---|
+| `path` | String | Relative path, such as `Recipes/Pasta.md`. Folder and trash are derived from it. Trash is the prefix `_Trash/`. | |
+| `body` | String | The whole markdown document. | |
+| `modified` | Date | Last edit. The web also tries a sort on `modifiedTimestamp` when `modified` is not sortable. | Sortable |
+| `pinned` | Int64 | `1` pinned, `0` otherwise. | Queryable |
+
+Written by `CloudSync.makeRecord` and `saveNote` in `web/src/cloud.ts`. A cold web fetch asks for `path`, `modified`, and `pinned` first, then loads `body`. Recent notes query `modified` descending (40) and `pinned` equals `1` (80).
+
+`body` is the document for every feature. These values are parsed out of it and are not fields:
+
+| Kind | Where it lives in `body` |
+|---|---|
+| Ordinary note | Markdown. Title is the first heading. Tags are `#tags`. Links are `[[Title]]`. |
+| Skill | YAML front matter (`name`, `icon`, `description`) in a Skills folder. |
+| GitHub or GitLab repo | `<!-- dear-repo {…} -->` plus a `<url>`. |
+| Kanban | One note per board. Lanes, cards, order, and revision are JSON in the note. The note id is a UUID v5 of `kanban` and the board name. |
+| Account | Front matter: `provider`, `account`, `signin`, `autopay`, `bill`, `bill_history` (`YYYY-MM:amount` pairs). |
+| House | Front matter: `room`, `every`, `unit`, `done`. |
+| Bookmark, lyric, dev project | Markdown in that integration's folder. |
+
+### Attachment
+
+Zone `Notes`. Record name is the attachment id.
+
+| Field | Type | Now | Index |
+|---|---|---|---|
+| `note` | String | Parent note UUID. | |
+| `name` | String | File name. | |
+| `file` | Asset | Bytes at `_Attachments/<noteID>/<name>`. | |
+
+A missing Production `Attachment` type is remembered for 15 minutes and uploads pause. See `attachmentsBlockedUntil` in `CloudSync.swift`.
+
+### DearAppearance
+
+Private default zone. One string field, `payload`, holds JSON. Four record names share this type.
+
+| Record name | JSON | Cap |
+|---|---|---|
+| `Dear-Appearance-v1` | `themeID`, `customThemes`, `fontName`, `fontSize`, `lineSpacing`, `folderIcons`, `integrationFolders`, `userFolders` | 64,000 UTF-16 units |
+| `Dear-Host-Tokens-v1` | `github` and `gitlab` slots of `{ token, modified }` | 16,000 UTF-16 units |
+| `Dear-Clipboard-v1` | `{ items: [{ id, text, at, image? }], removed, cleared }` for the last 40 copies. `image` is a data URL. | About 700 KB |
+| `Dear-Bill-Bridge-v1` | `url`, `token`, and `enabled` slots of `{ value, modified }` | The bridge read token. The Gmail refresh token stays on the bill service. |
+
+No indexes. Clients fetch each record by name.
+
+### DearShare
+
+Public default zone. Record name is the one-time token.
+
+| Field | Type | Now | Index |
+|---|---|---|---|
+| `title` | String | Copy of the note title. | |
+| `body` | String | Copy of the note body. | |
+| `expires` | Timestamp | Seven days from publish. | |
+| `used` | Int64 | `0` until the link is opened, then `1`. | |
+
+Opening the link writes `used` back to `1`. This is not a `CKShare`.
+
+## Stored on the device only
+
+| Data | Where | Why it matters |
+|---|---|---|
+| `ExternalLink` | `integrations.json` on the device | Which note is which GitHub, GitLab, Dev, or Lyrics item. Other devices cannot see it, so a repository note can be created twice. |
+| Integration `known` and `selected` | Same file | Which repos are chosen. Unchoosing a repo trashes the note on that device. |
+| Dev and Bookmarks folder grant | Security-scoped bookmark | The grant cannot move to another Mac. |
+| Keychain copy of tokens | Keychain | The private CloudKit payload is the copy other clients read. |
+| `sync-state.json` | Application Support | Sync cursor, record system fields, and body hashes. |
+
+`ExternalLink` today: `integration`, `externalID`, `target`, `baseHash`, `created`, `updated`, `hidden`, `fullName`, `detail`, `language`, `stars`, `forks`, `visibility`, `homepage`, `namespace`, `role`, `issues`, `mergeRequests`, `pipeline`.
+
+## Add these fields to current records
+
+Keep every current field. Old records omit the new ones. Readers derive the old meaning from `path` and `body` when a new field is empty.
+
+### Note
+
+| Field | Type | Values | Index |
+|---|---|---|---|
+| `title` | String | First heading, or the file name. | Searchable, queryable |
+| `folder` | String | Parent path. Empty at the library root. | Queryable |
+| `kind` | String | `note`, `skill`, `repo`, `kanban`, `account`, `house`, `bookmark`, `lyrics`, `dev` | Queryable |
+| `tags` | List of String | Hashtags outside code. | Queryable |
+| `trashed` | Int64 | `1` when `path` is under `_Trash/`. | Queryable |
+| `snippet` | String | The short line already shown in the list. | |
+| `repoHost` | String | `github` or `gitlab` when `kind` is `repo`. | Queryable |
+| `repoFullName` | String | `owner/name` when `kind` is `repo`. | Queryable |
+
+`body` stays the document. These fields are a copy so a list and a repository lookup do not need every body.
+
+### Attachment
+
+| Field | Type | Change | Index |
+|---|---|---|---|
+| `note` | Reference to `Note` | Delete the attachment when the note is deleted. Keep writing the UUID string until every client reads the reference. | Queryable |
+
+### DearShare
+
+| Field | Type | Change | Index |
+|---|---|---|---|
+| `expires` | Timestamp | Already stored. | Queryable, sortable |
+| `note` | String | The private note id this copy came from. The public record must not include tokens or other notes. | |
+
+## New records
+
+Add these beside the current records. Do not stop writing the current record until every client can read the new one.
+
+### ExternalLink
+
+Zone `Notes`. Record name is the note UUID, so one note has one link.
+
+| Field | Type | Index |
+|---|---|---|
+| `note` | Reference to `Note` | Queryable |
+| `integration` | String | Queryable |
+| `kind` | String | Queryable. `github`, `gitlab`, `dev`, `lyrics` |
+| `externalID` | String | Queryable |
+| `target` | String | |
+| `fullName` | String | Queryable. `owner/name` |
+| `host` | String | Queryable |
+| `hidden` | Int64 | Queryable |
+| `baseHash` | String | |
+| `created` | Date | Sortable |
+| `updated` | Date | Sortable |
+| `detail` | String | |
+| `language` | String | |
+| `stars` | Int64 | |
+| `forks` | Int64 | |
+| `visibility` | String | |
+| `homepage` | String | |
+| `namespace` | String | |
+| `role` | String | |
+| `issues` | Int64 | |
+| `mergeRequests` | Int64 | |
+| `pipeline` | String | |
+
+A security-scoped bookmark stays on the Mac that granted it. `target` may hold a display path.
+
+### KanbanCard
+
+Zone `Notes`. Record name is the card id.
+
+| Field | Type | Index |
+|---|---|---|
+| `board` | Reference to the board `Note` | Queryable |
+| `lane` | String | Queryable |
+| `title` | String | |
+| `text` | String | |
+| `order` | Double | Sortable |
+| `rev` | Int64 | |
+
+Lane names and lane order stay on the board note until a later `KanbanLane` record is worth a separate change.
+
+### Statement
+
+Zone `Notes`. Record name is `<account note UUID>:<YYYY-MM>`.
+
+| Field | Type | Index |
+|---|---|---|
+| `account` | Reference to the account `Note` | Queryable |
+| `period` | String | Queryable, sortable. `YYYY-MM` |
+| `amount` | Double | |
+| `source` | String | `gmail` or `entered` |
+
+The typed amount on the account stays in the note. A statement does not replace it. `source` `entered` is the typed amount for that month when one is saved. `source` `gmail` is the scanned statement.
+
+### Folder
+
+Private default zone. Record name is the folder name.
+
+| Field | Type | Index |
+|---|---|---|
+| `name` | String | Queryable |
+| `icon` | String | |
+| `order` | Double | Sortable |
+| `kind` | String | Queryable. `user` or `integration` |
+
+### Appearance
+
+Private default zone. Record name `Dear-Appearance-v1`. Replaces the appearance payload once every client reads fields.
+
+| Field | Type | Index |
+|---|---|---|
+| `themeID` | String | |
+| `fontName` | String | |
+| `fontSize` | Double | |
+| `lineSpacing` | Double | |
+| `customThemes` | String | JSON list of themes. |
+| `folderIcons` | String | JSON object until `Folder` records exist. |
+
+`integrationFolders` and `userFolders` move to `Folder`.
+
+### HostToken
+
+Private default zone. Record name is `github` or `gitlab:<origin>`.
+
+| Field | Type | Index |
+|---|---|---|
+| `host` | String | Queryable. `github` or `gitlab` |
+| `origin` | String | Queryable. Empty for GitHub. |
+| `token` | String | Private database only. |
+| `modified` | Date | Sortable |
+
+### ClipboardItem
+
+Private default zone. Record name is the clip UUID.
+
+| Field | Type | Index |
+|---|---|---|
+| `text` | String | |
+| `at` | Date | Sortable |
+| `image` | Asset | Omit when the clip is text. |
+| `removed` | Int64 | Queryable. `1` after the user deletes it. |
+
+Keep the newest 40 clips with `removed` equal to `0`.
+
+### BillBridge
+
+Private default zone. Record name `Dear-Bill-Bridge-v1`.
+
+| Field | Type | Index |
+|---|---|---|
+| `url` | String | |
+| `token` | String | Private database only. |
+| `enabled` | Int64 | |
+| `urlModified` | Date | |
+| `tokenModified` | Date | |
+| `enabledModified` | Date | |
+
+## Indexes to create
+
+| Record | Field | Flags |
+|---|---|---|
+| `Note` | `modified` | Sortable |
+| `Note` | `pinned` | Queryable |
+| `Note` | `folder` | Queryable |
+| `Note` | `kind` | Queryable |
+| `Note` | `title` | Queryable, searchable |
+| `Note` | `tags` | Queryable |
+| `Note` | `trashed` | Queryable |
+| `Note` | `repoHost` | Queryable |
+| `Note` | `repoFullName` | Queryable |
+| `Attachment` | `note` | Queryable |
+| `ExternalLink` | `note` | Queryable |
+| `ExternalLink` | `kind` | Queryable |
+| `ExternalLink` | `externalID` | Queryable |
+| `ExternalLink` | `fullName` | Queryable |
+| `ExternalLink` | `host` | Queryable |
+| `ExternalLink` | `hidden` | Queryable |
+| `ExternalLink` | `updated` | Sortable |
+| `KanbanCard` | `board` | Queryable |
+| `KanbanCard` | `lane` | Queryable |
+| `KanbanCard` | `order` | Sortable |
+| `Statement` | `account` | Queryable |
+| `Statement` | `period` | Queryable, sortable |
+| `Folder` | `name` | Queryable |
+| `Folder` | `kind` | Queryable |
+| `Folder` | `order` | Sortable |
+| `HostToken` | `host` | Queryable |
+| `HostToken` | `origin` | Queryable |
+| `HostToken` | `modified` | Sortable |
+| `ClipboardItem` | `at` | Sortable |
+| `ClipboardItem` | `removed` | Queryable |
+| `DearShare` | `expires` | Queryable, sortable |
+
+## Leave as they are
+
+The markdown `body` remains the note. `DearShare` remains the public one-time copy. A security-scoped bookmark stays on the Mac that the user approved. The Gmail refresh token stays on the bill service.
