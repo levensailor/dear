@@ -1,3 +1,3 @@
 This update changes nothing inside the Mac app.
-The project documentation now lists dearnotes.app, my.dearnotes.app, and marketplace.dearnotes.app, and explains how to sign in.
-A new contributing guide explains how to propose a change with a feature branch and a pull request.
+Shared note links are live end to end: a link opens once at my.dearnotes.app and the shared copy is deleted.
+Links that nobody opens are cleared automatically after seven days.
