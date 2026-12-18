@@ -1,4 +1,4 @@
-An open Kanban card now has a trash button next to Done.
-Removing a card that way shows Undo for a few seconds, the same as dragging it off the board.
-Clicking anywhere else on the board saves the card and closes it, just like pressing Done.
-Switching to another app leaves an open card open on the web, so nothing closes while you look away.
+Right-click a Kanban board under Integrations to remove it, the same way as other integrations.
+Removing a board moves it and its cards to the Trash on every device, so you can restore it from there.
+This works for boards made on another device too, which had no remove option before.
+On iPhone, press and hold the board's name to get the same option.

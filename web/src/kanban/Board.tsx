@@ -319,7 +319,7 @@ export function KanbanBoardView({ note, store, onSaveBoard }: Props) {
   </div>;
 }
 
-function KanbanMenu({ x, y, items, onClose }: { x: number; y: number; items: { label: string; run: () => void; danger?: boolean }[]; onClose: () => void }) {
+export function KanbanMenu({ x, y, items, onClose }: { x: number; y: number; items: { label: string; run: () => void; danger?: boolean }[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const first = ref.current?.querySelector<HTMLButtonElement>('button');

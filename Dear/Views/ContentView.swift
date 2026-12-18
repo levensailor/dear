@@ -696,6 +696,7 @@ struct SidebarView: View {
     @State private var newFolderName = ""
     @State private var askNewFolder = false
     @State private var removing: IntegrationConfig?
+    @State private var removingBoard: String?
     @State private var editing: IntegrationConfig?
     @State private var iconRequest: FolderIconRequest?
     @State private var skillsGrantID: UUID?
@@ -755,7 +756,10 @@ struct SidebarView: View {
                 }
                 ForEach(kanbanFolders, id: \.self) { f in
                     folderRow(f, iconID: settings.icon(for: f), item: .folder(f))
-                        .contextMenu { chooseIcon(for: f, defaultIcon: "file-text") }
+                        .contextMenu {
+                            chooseIcon(for: f, defaultIcon: "file-text")
+                            Button("Remove Integration…", role: .destructive) { removingBoard = f }
+                        }
                 }
                 if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty {
                     Button { showAddIntegration = true } label: { Label("Add Integration…", systemImage: "plus") }
@@ -861,15 +865,40 @@ struct SidebarView: View {
                 if let c = removing {
                     if selection == .integration(c.id) { selection = .all }
                     integrations.remove(c.id)
+                    if c.kind == .kanban, !c.folder.isEmpty { removeBoard(c.folder) }
                 }
                 removing = nil
             }
         } message: {
             if let c = removing {
-                Text(c.folder.isEmpty ? "Your notes are not changed." :
-                     "Its notes stay in the \(c.folder) folder as ordinary notes.\(c.kind == .crutch ? " Songs in Lyrics are not changed." : "")")
+                if c.kind == .kanban {
+                    Text(Self.boardRemovalMessage)
+                } else {
+                    Text(c.folder.isEmpty ? "Your notes are not changed." :
+                         "Its notes stay in the \(c.folder) folder as ordinary notes.\(c.kind == .crutch ? " Songs in Lyrics are not changed." : "")")
+                }
             }
         }
+        .confirmationDialog("Remove \(removingBoard ?? "board")?", isPresented: Binding(get: { removingBoard != nil }, set: { if !$0 { removingBoard = nil } })) {
+            Button("Remove", role: .destructive) {
+                if let folder = removingBoard { removeBoard(folder) }
+                removingBoard = nil
+            }
+        } message: {
+            Text(Self.boardRemovalMessage)
+        }
+    }
+
+    private static let boardRemovalMessage = "The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back."
+
+    /// A board has no notes to leave behind, so removing it moves its board note, and with it the cards, to the Trash.
+    private func removeBoard(_ folder: String) {
+        for note in store.notes where !note.isTrashed && (note.folder == folder || note.folder.hasPrefix(folder + "/"))
+            && store.kanban.isBoard(note, body: store.currentBody(note.id)) {
+            store.trash(note.id)
+        }
+        settings.retireIntegrationFolder(folder)
+        if selection == .folder(folder) { selection = .all }
     }
 
     @ViewBuilder

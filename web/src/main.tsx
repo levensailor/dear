@@ -23,7 +23,7 @@ import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, ope
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
-import { KanbanBoardView, type BoardChange } from './kanban/Board.tsx';
+import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
@@ -37,6 +37,7 @@ const containerID = import.meta.env.VITE_CLOUDKIT_CONTAINER || 'iCloud.com.leven
 // Preview deployments must never connect to Production, even if given its build variables.
 const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === 'https://dearnotes.app');
 const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
+const boardRemovalMessage = 'The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back.';
 const signInTagline = "A notes app you'll fawn over";
 const appleMountID = 'apple-sign-in-button';
 const sidebarPaneMin = 168;
@@ -504,6 +505,7 @@ function App() {
   const kanbanStore = useMemo(() => new KanbanStore(), []);
   /** Each board folder's fixed note id, so this tab shows the same board note as the Mac and iPhone. */
   const [boardIDs, setBoardIDs] = useState<Record<string, string>>({});
+  const [boardMenu, setBoardMenu] = useState<{ folder: string; x: number; y: number } | null>(null);
   /** Saves a lane change to a board note. A newer board on the server gets the same change applied again. */
   const saveBoardChange = async (note: Note, change: BoardChange) => {
     const save = persist.current;
@@ -1454,6 +1456,14 @@ function App() {
       setStatus('Could not create the chores in iCloud. Try again.');
     }
   };
+  /** A board has no notes to leave behind, so removing it moves its board note, and with it the cards, to the Trash. */
+  const removeBoard = async (folder: string) => {
+    const ids = library.filter(note => !isTrashed(note) && (note.folder === folder || note.folder.startsWith(`${folder}/`)) && isBoardListing(note)).map(note => note.id);
+    await removeNotes(ids);
+    const synced = appearance.integrationFolders ?? [];
+    if (synced.includes(folder)) changeAppearance({ ...appearance, integrationFolders: synced.filter(item => item !== folder) });
+    if (filter === `folder:${folder}`) show('all');
+  };
   const createKanban = async () => {
     if (!persist.current) return;
     const name = folderName(kanbanName);
@@ -1837,7 +1847,8 @@ function App() {
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
     };
-    return <button key={`folder:${folder}`} type="button" className={dropFolder === folder ? 'nav drop-over' : 'nav'} aria-pressed={filter === `folder:${folder}`} aria-dropeffect={droppable ? 'move' : undefined} onClick={() => show(`folder:${folder}`)} onDragEnter={event => {
+    const board = !droppable && isKanbanFolder(folder, library);
+    return <button key={`folder:${folder}`} type="button" className={dropFolder === folder ? 'nav drop-over' : 'nav'} aria-pressed={filter === `folder:${folder}`} aria-dropeffect={droppable ? 'move' : undefined} onClick={() => show(`folder:${folder}`)} onContextMenu={board ? event => { event.preventDefault(); setBoardMenu({ folder, x: event.clientX, y: event.clientY }); } : undefined} onDragEnter={event => {
       takeDrop(event);
       if (!droppable) return;
       const depth = Number(event.currentTarget.dataset.dropDepth || 0) + 1;
@@ -1937,6 +1948,9 @@ function App() {
           {nav('clipboard', 'Clipboard', 'clipboard', clips.length || undefined)}
         </div>
         {!!integrationFolders.length && <><h2>Integrations</h2><div className="nav-group">{integrationFolders.map(folder => folderNav(folder))}</div></>}
+        {boardMenu && <KanbanMenu x={boardMenu.x} y={boardMenu.y} onClose={() => setBoardMenu(null)} items={[{ label: 'Remove Integration…', danger: true, run: () => {
+          if (confirm(`Remove ${boardMenu.folder}? ${boardRemovalMessage}`)) void removeBoard(boardMenu.folder);
+        } }]} />}
         <div className="nav-heading">
           <h2>Folders</h2>
           <button type="button" className="nav-add" aria-label="New folder" onClick={() => { setFolderDraft(''); setNamingFolder(true); }}>

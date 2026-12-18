@@ -190,3 +190,13 @@ test('the trash button next to Done removes the open card with Undo', async ({ p
   await page.locator('.kanban-undo').getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('[data-card="C2"]')).toBeVisible();
 });
+
+test('right-clicking a board under Integrations removes it to the Trash', async ({ page }) => {
+  await openBoard(page);
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  page.once('dialog', dialog => dialog.accept());
+  await nav.getByRole('button', { name: /^Work/ }).first().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Remove Integration…' }).click();
+  await expect.poll(async () => (await saves(page)).some(record => record.recordType === 'Note' && String(record.fields.path?.value).startsWith('_Trash/'))).toBe(true);
+  await expect(nav.getByRole('button', { name: /^Work/ })).toHaveCount(0);
+});

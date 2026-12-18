@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- Right-click a Kanban board under Integrations to remove it, as with other integrations; the board and its cards move to the Trash, on the Mac, iPhone, and web.
 - An open Kanban card has a trash button next to Done, and clicking anywhere else on the board saves and closes it the way Done does, on the Mac, iPhone, and web.
 
 ## 2026-12-17
