@@ -1,3 +1,3 @@
 This update changes nothing inside the Mac app.
-marketplace.dearnotes.app now opens the integration marketplace instead of the home page.
-Every integration there has an Add button that takes you to my.dearnotes.app, or says which app adds it.
+The project documentation now lists dearnotes.app, my.dearnotes.app, and marketplace.dearnotes.app, and explains how to sign in.
+A new contributing guide explains how to propose a change with a feature branch and a pull request.

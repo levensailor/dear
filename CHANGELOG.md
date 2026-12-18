@@ -2,6 +2,9 @@
 
 ## 2026-12-18
 
+- The web app moves to my.dearnotes.app and the integration marketplace to marketplace.dearnotes.app, while dearnotes.app becomes the home page; old share, add, and sample links redirect.
+- Shared notes are no longer world-readable in CloudKit; a DearShareService role lets the share endpoint read and delete them, so links cannot be listed by anyone.
+- The Mac, iPhone, and web apps share one demo library, and scripts/screenshots.sh captures all three in light and dark for the home page.
 - A marketing site for dearnotes.app, built from the AstroWind template in `site/`, shows the Mac, iPhone, and web apps, how they sync, what runs where, and the integrations, with Privacy Policy, Terms of Use, and Data Retention pages and a static marketplace page for marketplace.dearnotes.app.
 - Shared note links open once through a server endpoint on the web app, which deletes the shared copy as it serves it and clears unopened links after seven days.
 - An integration marketplace lists every integration: on the Mac and iPhone it fills the two right panes, and on the web it is a public page at dearnotes.app/marketplace where adding one signs you in first.

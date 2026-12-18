@@ -1,0 +1,44 @@
+# Contributing to Dear
+
+Thanks for helping. Every change goes through a feature branch and a pull request that explains why it belongs in Dear.
+
+## 1. Make a feature branch
+
+```bash
+git clone https://github.com/levensailor/dear.git
+cd dear
+git switch main
+git pull
+git switch -c feature/short-description
+```
+
+Use one branch per change, named for what it does, such as `feature/kanban-due-dates` or `fix/share-link-expiry`.
+
+## 2. Make the change
+
+- The Mac and iPhone app is SwiftUI, generated with XcodeGen from `project.yml` (`xcodegen generate`).
+- The web app is `web/` (`npm ci`, `npm test`, `npm run test:browser`).
+- The marketing site and marketplace are `site/` (`npm ci`, `npm run check`, `npm run build`, `npm run test:browser`).
+- Shared data the clients read, such as `shared/integrations.json` and `shared/welcome.md`, keeps the Mac, iPhone, and web in step. Change behavior on all three unless the change is meant for one client.
+- Add or update tests for what you change.
+- Do not commit secrets, `.env` files, signing keys, or CloudKit server-to-server keys.
+
+## 3. Open a pull request
+
+```bash
+git push -u origin feature/short-description
+gh pr create --base main --fill
+```
+
+In the pull request description, say:
+
+- **Why** the change should be added: the problem it solves or what it makes possible for people using Dear.
+- **What** changed, on which clients (Mac, iPhone, web, site).
+- **How you checked it**: tests you ran or added, and screenshots for anything visible.
+- Anything that needs a manual step, such as a CloudKit schema deploy or a Vercel environment variable.
+
+GitHub Actions runs Web checks, Site checks, and Native checks on the pull request. A maintainer reviews it and merges it into `main`, which deploys the web app and the site and builds the Mac release.
+
+## Reporting bugs and ideas
+
+Open an issue at https://github.com/levensailor/dear/issues, or email support@dearnotes.app. Say which client you were on, what you expected, and what happened.

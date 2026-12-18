@@ -1,6 +1,22 @@
 # Dear
 
-A Bear-style markdown notes app you control. Native SwiftUI for macOS and iOS. Logo is a deer.
+A Bear-style markdown notes app you control, for Mac, iPhone and iPad, and the web. Notes sync through a private CloudKit database in your own iCloud account and are encrypted at rest; DEAR stands for Data Encrypted At Rest. Logo is a deer.
+
+By Jeff Levensailor. Published by Levensailor, LLC. Contact: support@dearnotes.app.
+
+## Links
+
+| What | Where |
+| --- | --- |
+| Home page, features, and screenshots | https://dearnotes.app |
+| Web app | https://my.dearnotes.app |
+| Integration marketplace | https://marketplace.dearnotes.app |
+| Mac app (signed DMG, updates itself) | https://github.com/levensailor/dear/releases/latest |
+| Privacy Policy, Terms of Use, Data Retention | https://dearnotes.app/privacy, https://dearnotes.app/terms, https://dearnotes.app/data-retention |
+
+**Signing in.** There is no Dear account. The Mac and iPhone apps use the iCloud account already on the device. On the web, open https://my.dearnotes.app and choose Sign in with Apple; Apple's window signs you in to your private CloudKit database, and Dear never sees your password. Before you sign in, the web app offers a sample library. Signing out clears the session and the note cache in that browser.
+
+**Old links.** `https://dearnotes.app/?share=`, `?add=`, and `?sample=` links redirect to my.dearnotes.app, and `https://dearnotes.app/marketplace` redirects to the marketplace.
 
 - **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account, like Bear). iCloud Drive does not need to be on, and users configure nothing.
 - Live markdown styling, `#nested/tags`, real folders, pins, trash, todo list, search.
@@ -26,17 +42,34 @@ For iCloud sync, set `DEVELOPMENT_TEAM` in `project.yml` (or pick your team in X
 
 Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflows/release.yml`.
 
-Docs: [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md). Icon source: `tools/deer-icon.png`, render with `tools/render-icons.swift`.
+## Marketing site (dearnotes.app)
 
-## Dear Web
+`site/` is an Astro 7 and Tailwind v4 site built from the [AstroWind](https://github.com/arthelokyo/astrowind) template (MIT, see `site/LICENSE.md`). It is deployed by the Vercel project `dear-site` (root directory `site`, production branch `main`) on `dearnotes.app`, `www.dearnotes.app` (redirects to the apex), and `marketplace.dearnotes.app`.
 
-The integration marketplace is public at `https://dearnotes.app/marketplace`; anyone can browse it, and adding an integration signs you in to the app first.
+- Every product name, address, and legal value lives under `dear:` in `site/src/config.yaml`.
+- The marketplace page is built from `shared/integrations.json`, the integration summaries in `web/src/welcome.ts`, and `shared/folder-icons.json`. `site/middleware.ts` serves it at the root of `marketplace.dearnotes.app`.
+- `site/vercel.json` redirects old app links on the apex to my.dearnotes.app and sets the security headers. The site sets no cookies and loads no third-party scripts.
+- From `site/`: `npm ci`, `npm run dev`, `npm run check`, `npm run build`, and `npm run test:browser`. Site checks runs them on every push that touches `site/` or `shared/`.
+- `scripts/screenshots.sh [mac] [iphone] [web]` rebuilds the screenshots in `site/src/assets/screenshots/` from `shared/demo-library/`. It builds Debug apps under a separate bundle id and points them at the demo library with the DEBUG-only `DEAR_DEMO_LIBRARY` variable, so your own library is never opened. The Mac capture needs Screen Recording permission for the terminal that runs it.
 
-Run `npm ci`, `npm test`, and `npm run dev` from `web/`. With no CloudKit configuration, the site offers a sample library. The beta reads Production notes when deployed on `https://dearnotes.app` with CloudKit configured. Source edits are local drafts that can be downloaded as Markdown. The beta does not write notes to iCloud or fetch attachments yet.
+Docs: [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md), [contributing](CONTRIBUTING.md). Icon source: `tools/deer-icon.png`, render with `tools/render-icons.swift`.
 
-1. In Vercel, import `levensailor/dear` with root directory `web`, framework Vite, and production branch `main`.
-2. First deploy to a stable staging hostname with a Development CloudKit API token restricted to that exact origin. Set `VITE_CLOUDKIT_API_TOKEN`, `VITE_CLOUDKIT_ENVIRONMENT=development`, and optionally `VITE_CLOUDKIT_CONTAINER` for a test container. Leave ordinary preview deployments unconfigured. Verify a real Apple Account can read a known older note in the `Notes` zone and sign out. Do not use an Apple OAuth key, a server-to-server key, or a user's web auth token here.
-3. Once validated, attach `dearnotes.app` to the Vercel project and verify ownership and TLS. Configure a separate Production CloudKit API token restricted to `https://dearnotes.app` and set `VITE_CLOUDKIT_ENVIRONMENT=production` only in Vercel's Production environment. Use Apple CloudKit JS's default sign-in flow. Validate with a disposable Apple Account before sharing the beta.
+## Dear Web (my.dearnotes.app)
+
+The web app is the Vite project in `web/`, deployed by the Vercel project `dear` (root directory `web`, production branch `main`) at https://my.dearnotes.app. Run `npm ci`, `npm test`, and `npm run dev` from `web/`; `npm run test:browser` runs the Playwright tests. With no CloudKit configuration the site offers the sample library from `shared/demo-library/`.
+
+1. Vercel Production environment: `VITE_CLOUDKIT_API_TOKEN` (the Production CloudKit API token) and `VITE_CLOUDKIT_ENVIRONMENT=production`. The token's Allowed Origins in CloudKit Console must include `my.dearnotes.app`. The app uses the Production environment only at `VITE_APP_ORIGIN` (default `https://my.dearnotes.app`), so preview deployments never connect to Production. `VITE_MARKETPLACE_URL` defaults to `https://marketplace.dearnotes.app`.
+2. Leave ordinary preview deployments without a CloudKit token. To test against Development, deploy to a stable hostname with a Development token restricted to that origin and `VITE_CLOUDKIT_ENVIRONMENT=development`.
+3. Use Apple CloudKit JS's default sign-in flow. Do not use an Apple OAuth key, a server-to-server key, or a user's web auth token in the browser.
+
+### Share endpoint
+
+`web/api/share.py` is a FastAPI function on the same project. `POST /api/share/open` reads a `DearShare` record from the public database with a CloudKit server-to-server key, deletes it, and only then returns it, so a link opens once. `GET /api/share/sweep` runs daily from the Vercel cron in `web/vercel.json` and deletes links past their 7-day expiry. Logs go to the console and a 1 MB rotating file (3 copies) in `/tmp`, with Eastern timestamps, function names, and line numbers; they never contain tokens or note text.
+
+1. Create a key pair: `openssl ecparam -name prime256v1 -genkey -noout -out eckey.pem`, then `openssl ec -in eckey.pem -pubout`. Add the public key under Tokens & Keys > Server-to-Server Keys in each CloudKit environment. Keep `eckey.pem` out of the repository.
+2. Set these on the Vercel project, Production with the Production key and Preview with the Development key: `CLOUDKIT_CONTAINER`, `CLOUDKIT_ENVIRONMENT`, `CLOUDKIT_KEY_ID`, `CLOUDKIT_PRIVATE_KEY` (Sensitive), and, in Production, `CRON_SECRET` (Sensitive). See `web/.env.example`.
+3. `DearShare` grants no READ to `_world`, so shares cannot be listed. The `DearShareService` security role reads and writes them: assign it, in CloudKit Console, to the user record the key acts as (the `users/caller` record name for the key) in Development and Production.
+4. `pytest web/test/test_share_api.py` runs the endpoint tests; Web checks runs them on every push.
 
 The browser contacts Apple directly; no note content is stored by Vercel. Google OAuth and Sign in with Apple identity tokens do not authorize the user's private CloudKit database.
 
