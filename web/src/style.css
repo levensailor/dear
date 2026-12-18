@@ -1643,6 +1643,16 @@ article.repo-article {
   color: var(--muted);
 }
 
+.share-gate {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  margin: 2.5rem 0;
+}
+
+.share-gate .note-loading { margin: 0; }
+
 .share-body {
   white-space: pre-wrap;
   font: inherit;

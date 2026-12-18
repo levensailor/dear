@@ -10,6 +10,8 @@ import UIKit
 enum NoteShare {
     static let lifetime: TimeInterval = 7 * 24 * 60 * 60
     static let recordType = "DearShare"
+    /// The web app, which opens a link once through its share endpoint.
+    static let appOrigin = "https://my.dearnotes.app"
     private static var database: CKDatabase { CKContainer(identifier: CloudSync.containerID).publicCloudDatabase }
 
     static func present(title: String, body: String, noteID: UUID? = nil) {
@@ -30,7 +32,7 @@ enum NoteShare {
         record["used"] = 0 as CKRecordValue
         if let noteID { record["note"] = noteID.uuidString as CKRecordValue }
         _ = try await database.modifyRecords(saving: [record], deleting: [])
-        return URL(string: "https://dearnotes.app/?share=\(token)")!
+        return URL(string: "\(appOrigin)/?share=\(token)")!
     }
 
     private static func writeFile(title: String, body: String) -> URL {

@@ -1,4 +1,5 @@
 {
+  "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "vite",
   "outputDirectory": "dist",
   "headers": [
@@ -55,12 +56,28 @@
   ],
   "rewrites": [
     {
+      "source": "/api/share/:path*",
+      "destination": "/api/share"
+    },
+    {
       "source": "/marketplace",
       "destination": "/marketplace/index.html"
     },
     {
       "source": "/marketplace/",
       "destination": "/marketplace/index.html"
+    }
+  ],
+  "functions": {
+    "api/share.py": {
+      "maxDuration": 15,
+      "excludeFiles": "{node_modules/**,dist/**,src/**,test/**,test-results/**,public/**}"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/share/sweep",
+      "schedule": "23 9 * * *"
     }
   ]
 }

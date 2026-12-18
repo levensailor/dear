@@ -1,41 +1,27 @@
+import { appOrigin } from './origins.ts';
+
 export const shareLifetime = 7 * 24 * 60 * 60 * 1000;
 export const shareType = 'DearShare';
+export const shareOpenPath = '/api/share/open';
 
 export function shareToken(): string {
   return crypto.randomUUID();
 }
 
-export function shareURL(token: string, origin = 'https://dearnotes.app'): string {
+export function shareURL(token: string, origin = appOrigin): string {
   return `${origin.replace(/\/$/, '')}/?share=${encodeURIComponent(token)}`;
-}
-
-export function shareState(expires: number, used: boolean, now = Date.now()): 'ok' | 'used' | 'expired' {
-  if (used) return 'used';
-  if (!Number.isFinite(expires) || expires <= now) return 'expired';
-  return 'ok';
 }
 
 type ShareField = { value: string | number; type?: 'TIMESTAMP' | 'INT64' | 'STRING' };
 type ShareDB = {
-  fetchRecords(id: string): Promise<{ records?: { recordName: string; fields?: Record<string, { value?: unknown; type?: string }>; recordChangeTag?: string }[] }>;
-  saveRecords(record: { recordType: string; recordName: string; recordChangeTag?: string; fields: Record<string, ShareField> }): Promise<unknown>;
+  saveRecords(record: { recordType: string; recordName: string; fields: Record<string, ShareField> }): Promise<unknown>;
 };
 
 export function shareExpiresField(now = Date.now()): { value: number; type: 'TIMESTAMP' } {
   return { value: now + shareLifetime, type: 'TIMESTAMP' };
 }
 
-export function readShareExpires(value: unknown): number {
-  if (value instanceof Date) return value.getTime();
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (typeof value === 'string') {
-    const parsed = Date.parse(value);
-    if (Number.isFinite(parsed)) return parsed;
-  }
-  return Number.NaN;
-}
-
-export async function publishShare(database: Pick<ShareDB, 'saveRecords'>, note: { title: string; body: string; note?: string }, origin?: string): Promise<string> {
+export async function publishShare(database: ShareDB, note: { title: string; body: string; note?: string }, origin?: string): Promise<string> {
   const token = shareToken();
   await database.saveRecords({
     recordType: shareType,
@@ -51,23 +37,25 @@ export async function publishShare(database: Pick<ShareDB, 'saveRecords'>, note:
   return shareURL(token, origin);
 }
 
-export async function openShare(database: ShareDB, token: string): Promise<{ title: string; body: string } | 'used' | 'expired' | 'missing'> {
-  const result = await database.fetchRecords(token);
-  const record = result.records?.[0];
-  if (!record?.fields) return 'missing';
-  const title = String(record.fields.title?.value ?? 'Shared note');
-  const body = String(record.fields.body?.value ?? '');
-  const expires = readShareExpires(record.fields.expires?.value);
-  const used = record.fields.used?.value === 1 || record.fields.used?.value === '1';
-  const state = shareState(expires, used);
-  if (state !== 'ok') return state;
-  await database.saveRecords({
-    recordType: shareType,
-    recordName: token,
-    ...(record.recordChangeTag ? { recordChangeTag: record.recordChangeTag } : {}),
-    fields: { title: { value: title }, body: { value: body }, expires: { value: expires, type: 'TIMESTAMP' }, used: { value: 1, type: 'INT64' } },
-  });
-  return { title, body };
+export type ShareResult = { title: string; body: string } | 'used' | 'expired' | 'missing' | 'unavailable';
+
+/** The server deletes the shared copy before it answers, so a link opens once. */
+export async function openShare(token: string, fetcher: typeof fetch = fetch): Promise<ShareResult> {
+  let response: Response;
+  try {
+    response = await fetcher(shareOpenPath, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token }),
+      cache: 'no-store',
+    });
+  } catch {
+    return 'unavailable';
+  }
+  const data = await response.json().catch(() => ({})) as { state?: unknown; title?: unknown; body?: unknown };
+  if (response.ok && data.state === 'ready') return { title: String(data.title ?? 'Shared note'), body: String(data.body ?? '') };
+  if (data.state === 'used' || data.state === 'expired' || data.state === 'missing') return data.state;
+  return 'unavailable';
 }
 
 export function skillSlug(name: string): string {

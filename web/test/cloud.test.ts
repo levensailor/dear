@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { absorbNote, clearLegacyCloudCookie, cloudKitConfig, cloudSessionFromMessage, cloudSessionStore, duplicateOf, duplicateRepoIDs, emptySnapshot, fetchNoteBodies, fetchNotes, fetchRecentNotes, overlayNotes, refreshNotes, signInAttemptFinished, zoneReplacesSave, type Database } from '../src/cloud.ts';
 import { catalogNote, isIntegrationNote, matchesNote, noteFromFields, rangeIDs, trashPath } from '../src/library.ts';
-import { readShareExpires, shareExpiresField, shareState } from '../src/share.ts';
+import { openShare, shareExpiresField, shareOpenPath, shareURL } from '../src/share.ts';
 
 const record = (id: string, path = 'Folder/Older.md') => ({ recordName: id, recordType: 'Note', fields: {
   path: { value: path }, body: { value: '# Earlier note\n\n#nested/topic\n\n- [ ] Follow up\n\n[[Later]]' },
@@ -217,14 +217,28 @@ test('integration notes stay out of All Notes and share links expire', () => {
   assert.equal(isIntegrationNote(note, ['Skills']), true);
   assert.equal(isIntegrationNote(note, ['Work']), false);
   assert.equal(matchesNote(note, 'all', ''), true);
-  assert.equal(shareState(Date.now() + 1000, false), 'ok');
-  assert.equal(shareState(Date.now() - 1, false), 'expired');
-  assert.equal(shareState(Date.now() + 1000, true), 'used');
   const field = shareExpiresField(1_000);
   assert.equal(field.type, 'TIMESTAMP');
   assert.equal(field.value, 1_000 + 7 * 24 * 60 * 60 * 1000);
-  assert.equal(readShareExpires(field.value), field.value);
-  assert.equal(readShareExpires(new Date(field.value)), field.value);
+  assert.equal(shareURL('A B'), 'https://my.dearnotes.app/?share=A%20B');
+  assert.equal(shareURL('t', 'https://preview.example/'), 'https://preview.example/?share=t');
+});
+
+test('a shared note opens through the server, which answers once', async () => {
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const reply = (status: number, body: unknown): typeof fetch => async (url, init) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+  };
+  assert.deepEqual(await openShare('tok', reply(200, { state: 'ready', title: 'Groceries', body: '- Eggs' })), { title: 'Groceries', body: '- Eggs' });
+  assert.equal(calls[0].url, shareOpenPath);
+  assert.equal(calls[0].init?.method, 'POST');
+  assert.deepEqual(JSON.parse(String(calls[0].init?.body)), { token: 'tok' });
+  assert.equal(await openShare('tok', reply(404, { state: 'missing' })), 'missing');
+  assert.equal(await openShare('tok', reply(410, { state: 'expired' })), 'expired');
+  assert.equal(await openShare('tok', reply(410, { state: 'used' })), 'used');
+  assert.equal(await openShare('tok', reply(503, { state: 'unavailable' })), 'unavailable');
+  assert.equal(await openShare('tok', async () => { throw new TypeError('offline'); }), 'unavailable');
 });
 
 test('ordinary library filters do not read note bodies until there is a query', () => {

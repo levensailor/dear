@@ -11,3 +11,7 @@ Vendor/
 !/web/.env.example
 .vercel
 /cloudkit/node_modules/
+__pycache__/
+.pytest_cache/
+.venv/
+*.log

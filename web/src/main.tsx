@@ -419,28 +419,27 @@ function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, 
   </div>;
 }
 
+/** Opening uses the link up, so it waits for a click: link previews and mail scanners never press the button. */
 function SharePage({ token }: { token: string }) {
-  const [state, setState] = useState<'loading' | 'used' | 'expired' | 'missing' | 'ready'>('loading');
+  const [state, setState] = useState<'waiting' | 'loading' | 'used' | 'expired' | 'missing' | 'unavailable' | 'ready'>('waiting');
   const [note, setNote] = useState<{ title: string; body: string } | null>(null);
-  useEffect(() => {
-    const tokenValue = apiToken;
-    if (!tokenValue) { setState('missing'); return; }
-    let stop = false;
-    void connectCloud(tokenValue, environment, containerID).then(async container => {
-      const result = await openShare(container.publicCloudDatabase, token);
-      if (stop) return;
-      if (typeof result === 'string') setState(result);
-      else { setNote(result); setState('ready'); }
-    }).catch(() => { if (!stop) setState('missing'); });
-    return () => { stop = true; };
-  }, [token]);
+  const open = async () => {
+    setState('loading');
+    const result = await openShare(token);
+    if (typeof result === 'string') setState(result);
+    else { setNote(result); setState('ready'); }
+  };
   return <main className="shell">
     <article className="document">
       <div className="document-header"><h1>{note?.title ?? 'Shared note'}</h1></div>
+      {state === 'waiting' && <div className="share-gate">
+        <p className="note-loading">Someone shared a note with you. It opens once, and the link stops working after that.</p>
+        <button type="button" className="btn-primary-soft" onClick={() => void open()}>Open note</button>
+      </div>}
       {state === 'loading' && <p className="note-loading">Opening the shared note…</p>}
-      {state === 'used' && <p className="note-loading">This link was already used.</p>}
+      {(state === 'used' || state === 'missing') && <p className="note-loading">This link was already opened, or it does not exist.</p>}
       {state === 'expired' && <p className="note-loading">This link expired.</p>}
-      {state === 'missing' && <p className="note-loading">This link could not be opened.</p>}
+      {state === 'unavailable' && <p className="note-loading">Shared notes are unavailable right now. Try the link again later.</p>}
       {state === 'ready' && <pre className="share-body">{note?.body}</pre>}
     </article>
   </main>;

@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- Shared note links open once through a server endpoint on the web app, which deletes the shared copy as it serves it and clears unopened links after seven days.
 - An integration marketplace lists every integration: on the Mac and iPhone it fills the two right panes, and on the web it is a public page at dearnotes.app/marketplace where adding one signs you in first.
 - Right-click a Kanban board under Integrations to remove it, as with other integrations; the board and its cards move to the Trash, on the Mac, iPhone, and web.
 - An open Kanban card has a trash button next to Done, and clicking anywhere else on the board saves and closes it the way Done does, on the Mac, iPhone, and web.
