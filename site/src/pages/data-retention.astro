@@ -1,0 +1,166 @@
+---
+import { DEAR } from 'astrowind:config';
+import LegalLayout from '~/layouts/LegalLayout.astro';
+import { getPermalink } from '~/utils/permalinks';
+
+const kanbanTrashDays = 30;
+
+const sections = [
+  { id: 'principles', title: 'How retention works' },
+  { id: 'schedule', title: 'Retention schedule' },
+  { id: 'trash', title: 'The Trash' },
+  { id: 'delete-everything', title: 'Deleting everything' },
+  { id: 'backups', title: 'Backups' },
+  { id: 'requests', title: 'Requests' },
+];
+
+const iCloud = 'Your private iCloud database';
+const schedule = [
+  {
+    data: 'Notes, folders, and tags',
+    where: `${iCloud}, plus the copy on your Mac and iPhone`,
+    kept: 'Until you delete them.',
+    remove: 'Move a note to the Trash, then empty the Trash.',
+  },
+  {
+    data: 'Pictures and files in notes',
+    where: `${iCloud}, plus the copy on your Mac and iPhone`,
+    kept: 'As long as the note they belong to.',
+    remove: 'Delete the picture from the note, or delete the note.',
+  },
+  {
+    data: 'Kanban boards and cards',
+    where: iCloud,
+    kept: `Until you remove them. A removed card stays in the Trash for ${kanbanTrashDays} days, then every device deletes it.`,
+    remove: 'Remove the card or the board.',
+  },
+  {
+    data: 'House chores and Accounts tiles, including monthly amounts',
+    where: iCloud,
+    kept: 'Until you delete them.',
+    remove: 'Use the X on a tile, then empty the Trash.',
+  },
+  {
+    data: 'Clipboard history',
+    where: `${iCloud}, plus each device`,
+    kept: `The last ${DEAR.clipboardLimit} items. Older items are dropped as new ones arrive.`,
+    remove: 'Remove one item or clear the history in the Clipboard view.',
+  },
+  {
+    data: 'Appearance and folder icons',
+    where: iCloud,
+    kept: 'Until you change them.',
+    remove: 'Change them in Appearance.',
+  },
+  {
+    data: 'GitHub and GitLab tokens',
+    where: iCloud,
+    kept: 'Until you revoke them.',
+    remove: 'Use Revoke in Dear, and revoke the token at GitHub or GitLab as well.',
+  },
+  {
+    data: 'Shared notes',
+    where: `${DEAR.productName}’s public CloudKit database`,
+    kept: `Until the link is opened once, or ${DEAR.shareLifetimeDays} days if it is never opened. A daily cleanup removes expired links.`,
+    remove: 'Open the link yourself to use it up.',
+  },
+  {
+    data: 'Web app session and note cache',
+    where: 'The browser you use',
+    kept: 'Until you sign out or clear the site’s data.',
+    remove: 'Sign out of the web app.',
+  },
+  {
+    data: 'Bill service data (optional)',
+    where: 'The bill service you connect in Settings',
+    kept: `Until you ask for it to be deleted. For the service run by ${DEAR.publisher}, email us.`,
+    remove: `Email ${DEAR.contactEmail}.`,
+  },
+  {
+    data: 'Hosting and share-endpoint logs',
+    where: 'Vercel, our hosting provider',
+    kept: 'For Vercel’s standard log retention. They never contain note text or share links.',
+    remove: 'Not tied to an account.',
+  },
+  {
+    data: 'Support email',
+    where: `Our mailbox at ${DEAR.contactEmail}`,
+    kept: 'While we help you, then up to 12 months.',
+    remove: 'Ask us to delete it sooner.',
+  },
+];
+---
+
+<LegalLayout
+  title="Data Retention Policy"
+  description={`How long ${DEAR.productName} keeps each kind of data, where it is kept, and how to delete it.`}
+  summary="What is kept, where, for how long, and how to delete it. Almost everything lives in your own iCloud, so you decide."
+  sections={sections}
+>
+  <h2 id="principles">How retention works</h2>
+  <p>
+    {DEAR.productName} keeps your library in the private CloudKit database of your Apple Account, encrypted at rest by Apple,
+    and in a protected copy on your Mac and iPhone. {DEAR.publisher} has no copy and no access, so we cannot keep your notes
+    longer than you do. When you delete something in {DEAR.productName}, the deletion syncs to iCloud and to your other
+    devices.
+  </p>
+  <p>
+    The only data that leaves your private database is a note you choose to share, and it is deleted as soon as it is opened.
+    See the <a href={getPermalink('/privacy')}>Privacy Policy</a> for how each kind of data is used.
+  </p>
+
+  <h2 id="schedule">Retention schedule</h2>
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Data</th>
+        <th scope="col">Where it lives</th>
+        <th scope="col">How long it is kept</th>
+        <th scope="col">How to delete it</th>
+      </tr>
+    </thead>
+    <tbody>
+      {
+        schedule.map((row) => (
+          <tr>
+            <th scope="row">{row.data}</th>
+            <td>{row.where}</td>
+            <td>{row.kept}</td>
+            <td>{row.remove}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <h2 id="trash">The Trash</h2>
+  <p>
+    Moving a note to the Trash keeps it on every device so you can restore it. {DEAR.productName} does not empty the Trash for
+    you: notes stay there until you choose Empty Trash, which deletes them and their attachments from iCloud and from every
+    device. Kanban cards are the one exception; a removed card is deleted {kanbanTrashDays} days after you remove it.
+  </p>
+
+  <h2 id="delete-everything">Deleting everything</h2>
+  <ol>
+    <li>Sign out of the web app in every browser you used.</li>
+    <li>Delete {DEAR.productName} from your Mac and iPhone. That removes the copy on each device.</li>
+    <li>
+      On an Apple device, open your Apple Account’s iCloud storage settings, choose {DEAR.productName}, and delete its data.
+      That removes your library from iCloud.
+    </li>
+    <li>Revoke any GitHub or GitLab tokens you created for {DEAR.productName} on those sites.</li>
+  </ol>
+
+  <h2 id="backups">Backups</h2>
+  <p>
+    {DEAR.publisher} keeps no backups of your notes. Apple’s handling of iCloud data, including deleted data, is described in
+    Apple’s <a href="https://www.apple.com/legal/privacy/">Privacy Policy</a>. Because sync copies deletions everywhere, keep
+    your own backup of anything important.
+  </p>
+
+  <h2 id="requests">Requests</h2>
+  <p>
+    To ask about or delete data we hold, such as support email or bill service data, write to{' '}
+    <a href={`mailto:${DEAR.contactEmail}`}>{DEAR.contactEmail}</a>. We respond within 30 days.
+  </p>
+</LegalLayout>

@@ -5,6 +5,8 @@ on:
     tags: ["v*"]
     paths-ignore:
       - "web/**"
+      - "site/**"
+      - ".github/workflows/site.yml"
       - "docs/**"
       - "*.md"
       - ".cursor/**"

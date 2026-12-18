@@ -1,0 +1,68 @@
+---
+import { Image } from 'astro:assets';
+import { DEAR } from 'astrowind:config';
+import deer from '~/assets/brand/deer.png';
+
+export interface Props {
+  size?: 'header' | 'hero';
+  showTagline?: boolean;
+}
+
+const { size = 'header', showTagline = false } = Astro.props;
+---
+
+<span class:list={['dear-brand', `dear-brand--${size}`]}>
+  <span class="dear-brand__mark">
+    <span class="dear-brand__word">{DEAR.productName.toUpperCase()}</span>
+    <Image src={deer} alt="" class="dear-brand__deer" widths={[96, 192, 288]} sizes="3em" loading="eager" />
+  </span>
+  {showTagline && <span class="dear-brand__tagline">{DEAR.wordmarkTagline}</span>}
+</span>
+
+<style>
+  .dear-brand {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    color: var(--aw-color-text-heading);
+  }
+  .dear-brand--header {
+    font-size: 1.7rem;
+  }
+  .dear-brand--hero {
+    font-size: clamp(3.5rem, 11vw, 7.5rem);
+  }
+  .dear-brand__mark {
+    display: flex;
+    align-items: center;
+    gap: 0.3em;
+  }
+  .dear-brand__word {
+    font-family: var(--dear-font-wordmark);
+    font-weight: 900;
+    font-size: 1em;
+    line-height: 0.82;
+    letter-spacing: -0.05em;
+    text-transform: uppercase;
+  }
+  .dear-brand__deer {
+    display: block;
+    height: 0.82em;
+    width: auto;
+    flex: none;
+    object-fit: contain;
+  }
+  .dear-brand__tagline {
+    font-family: var(--dear-font-mono);
+    font-size: max(0.75rem, 0.105em);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1.25;
+    text-transform: uppercase;
+    text-align: justify;
+    text-align-last: justify;
+    white-space: nowrap;
+    color: var(--aw-color-text-muted);
+  }
+</style>

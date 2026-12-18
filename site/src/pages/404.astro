@@ -1,0 +1,22 @@
+---
+import { DEAR } from 'astrowind:config';
+import Layout from '~/layouts/PageLayout.astro';
+import Logo from '~/components/Logo.astro';
+import { getHomePermalink } from '~/utils/permalinks';
+---
+
+<Layout metadata={{ title: 'Page not found', robots: { index: false, follow: true } }}>
+  <section class="max-w-2xl mx-auto px-6 py-24 text-center">
+    <div class="flex justify-center"><Logo size="hero" /></div>
+    <h1 class="mt-10 text-3xl md:text-4xl font-bold font-heading text-heading">This page wandered off</h1>
+    <p class="mt-4 text-lg text-muted">
+      The address may have changed. Your notes are at <a class="text-link hover:underline" href={DEAR.appURL}
+        >{new URL(DEAR.appURL).host}</a
+      >.
+    </p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a class="btn-primary" href={getHomePermalink()}>Back to the home page</a>
+      <a class="btn" href={DEAR.appURL}>Open Dear</a>
+    </div>
+  </section>
+</Layout>

@@ -1,4 +1,4 @@
-A shared note link now opens exactly once, then stops working for everyone.
-The shared copy is deleted from iCloud the moment it is opened, and links nobody opens are cleared after seven days.
-Opening a shared link shows an Open note button first, so message previews and mail scanners do not use it up.
-New share links from the Mac and iPhone point to my.dearnotes.app, the web app's new address.
+This update changes nothing inside the Mac app.
+Dear now has a home page that shows the Mac, iPhone, and web apps and explains how they sync through your iCloud.
+New Privacy Policy, Terms of Use, and Data Retention pages say where your notes live and how they are encrypted at rest.
+The integration marketplace is getting its own address at marketplace.dearnotes.app.

@@ -1,0 +1,63 @@
+---
+// Dear Light and Dear Dark from web/src/appearance.ts, on the system type the apps use.
+---
+
+<style is:inline>
+  :root {
+    --aw-font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Helvetica Neue', sans-serif;
+    --aw-font-serif: 'Iowan Old Style', Palatino, Georgia, 'Times New Roman', serif;
+    --aw-font-heading: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Helvetica Neue', sans-serif;
+    --dear-font-mono: 'SF Mono', ui-monospace, 'IBM Plex Mono', Menlo, Consolas, monospace;
+    --dear-font-wordmark: 'Arial Black', 'Helvetica Neue', Helvetica, Impact, sans-serif;
+
+    --aw-color-primary: rgb(91 108 255);
+    --aw-color-secondary: rgb(61 91 217);
+    --aw-color-accent: rgb(255 141 66);
+    --aw-color-link: rgb(61 91 217);
+
+    --aw-color-text-heading: rgb(42 40 38);
+    --aw-color-text-default: rgb(42 40 38);
+    --aw-color-text-muted: rgb(110 103 95);
+    --aw-color-bg-page: rgb(251 250 247);
+    --aw-color-bg-page-dark: rgb(28 26 36);
+
+    --dear-sidebar: rgb(244 241 235);
+    --dear-line: rgb(42 40 38 / 12%);
+    --dear-gradient:
+      radial-gradient(980px 720px at 12% 8%, #ffb067 0%, transparent 58%),
+      radial-gradient(860px 640px at 88% 12%, #6d86ff 0%, transparent 52%),
+      radial-gradient(760px 560px at 78% 88%, #ff7b52 0%, transparent 50%),
+      radial-gradient(640px 480px at 18% 86%, #c9a6ff 0%, transparent 46%),
+      linear-gradient(145deg, #ff8d42 0%, #6a78f0 46%, #ff6a45 100%);
+
+    ::selection {
+      background-color: rgb(91 108 255 / 22%);
+    }
+  }
+
+  .dark {
+    --aw-color-primary: rgb(154 166 255);
+    --aw-color-secondary: rgb(168 182 255);
+    --aw-color-accent: rgb(255 176 103);
+    --aw-color-link: rgb(168 182 255);
+
+    --aw-color-text-heading: rgb(244 240 234);
+    --aw-color-text-default: rgb(244 240 234);
+    --aw-color-text-muted: rgb(200 192 182);
+    --aw-color-bg-page: rgb(28 26 36);
+
+    --dear-sidebar: rgb(22 20 30);
+    --dear-line: rgb(244 240 234 / 14%);
+    --dear-gradient:
+      radial-gradient(980px 720px at 12% 8%, #312e81 0%, transparent 58%),
+      radial-gradient(860px 640px at 88% 12%, #1d4ed8 0%, transparent 52%),
+      radial-gradient(760px 560px at 78% 88%, #9a3412 0%, transparent 50%),
+      radial-gradient(640px 480px at 18% 86%, #6d28d9 0%, transparent 46%),
+      linear-gradient(145deg, #241c45 0%, #1e3a8a 46%, #7c2d12 100%);
+
+    ::selection {
+      background-color: rgb(154 166 255 / 30%);
+      color: rgb(244 240 234);
+    }
+  }
+</style>

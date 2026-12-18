@@ -1,0 +1,58 @@
+site:
+  name: Dear
+  site: 'https://dearnotes.app'
+  base: '/'
+  trailingSlash: false
+
+# Default SEO metadata
+metadata:
+  title:
+    default: Dear — A notes app you'll fawn over
+    template: '%s · Dear'
+  description: 'Dear is a markdown notes app for Mac, iPhone, and the web. Your notes sync through your own private iCloud database and are encrypted at rest.'
+  robots:
+    index: true
+    follow: true
+  openGraph:
+    site_name: Dear
+    images:
+      - url: '~/assets/images/og-dear.png'
+        width: 1200
+        height: 630
+    type: website
+
+i18n:
+  language: en
+  textDirection: ltr
+
+apps:
+  blog:
+    isEnabled: false
+
+analytics:
+  vendors:
+    googleAnalytics:
+      id: null
+
+ui:
+  theme: 'system'
+
+# Every product name, address, and legal value the pages use.
+dear:
+  productName: Dear
+  tagline: "A notes app you'll fawn over"
+  wordmarkTagline: Data Encrypted At Rest
+  publisher: 'Levensailor, LLC'
+  contactEmail: support@dearnotes.app
+  governingLaw: North Carolina
+  legalEffectiveDate: '2026-12-18'
+  appURL: 'https://my.dearnotes.app'
+  marketplaceURL: 'https://marketplace.dearnotes.app'
+  macDownloadURL: 'https://github.com/levensailor/dear/releases/latest'
+  sourceURL: 'https://github.com/levensailor/dear'
+  iPhoneAvailability: Coming to the App Store
+  cloudKitContainer: iCloud.com.levensailor.dear
+  minimumMacOS: macOS 15 Sequoia or later
+  minimumIOS: iOS 18 or later
+  shareLifetimeDays: 7
+  clipboardLimit: 40

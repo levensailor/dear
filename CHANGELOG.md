@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- A marketing site for dearnotes.app, built from the AstroWind template in `site/`, shows the Mac, iPhone, and web apps, how they sync, what runs where, and the integrations, with Privacy Policy, Terms of Use, and Data Retention pages and a static marketplace page for marketplace.dearnotes.app.
 - Shared note links open once through a server endpoint on the web app, which deletes the shared copy as it serves it and clears unopened links after seven days.
 - An integration marketplace lists every integration: on the Mac and iPhone it fills the two right panes, and on the web it is a public page at dearnotes.app/marketplace where adding one signs you in first.
 - Right-click a Kanban board under Integrations to remove it, as with other integrations; the board and its cards move to the Trash, on the Mac, iPhone, and web.

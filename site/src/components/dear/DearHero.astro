@@ -1,0 +1,60 @@
+---
+import { DEAR } from 'astrowind:config';
+import Logo from '~/components/Logo.astro';
+import Button from '~/components/ui/Button.astro';
+import DeviceShot from '~/components/dear/DeviceShot.astro';
+---
+
+<section class="dear-hero relative overflow-hidden bg-dear-gradient">
+  <div class="relative max-w-7xl mx-auto px-4 sm:px-6 pt-14 md:pt-24 text-center">
+    <div class="flex justify-center">
+      <Logo size="hero" showTagline />
+    </div>
+    <h1 class="mt-10 text-4xl md:text-6xl font-bold font-heading tracking-tight text-white text-balance">
+      {DEAR.tagline}
+    </h1>
+    <p class="mt-5 max-w-2xl mx-auto text-lg md:text-xl text-white/90 text-balance">
+      Markdown notes for your Mac, iPhone, and any browser. Every note lives in your own private iCloud database,
+      encrypted at rest, and stays in step on every device.
+    </p>
+    <div class="mt-9 flex flex-wrap justify-center gap-3">
+      <Button
+        variant="primary"
+        href={DEAR.macDownloadURL}
+        text="Download for Mac"
+        icon="tabler:download"
+        class="bg-white text-[rgb(42_40_38)] border-white hover:bg-white/90 hover:border-white hover:text-[rgb(42_40_38)] dark:bg-white dark:text-[rgb(42_40_38)] dark:border-white dark:hover:bg-white/90"
+      />
+      <Button
+        variant="secondary"
+        href={DEAR.appURL}
+        text="Open Dear on the web"
+        class="text-white border-white/70 hover:bg-white/15 hover:border-white dark:text-white dark:border-white/70 dark:hover:bg-white/15"
+      />
+    </div>
+    <p class="mt-5 text-sm text-white/85">
+      {DEAR.minimumMacOS} · iPhone and iPad: {DEAR.iPhoneAvailability} · Any current browser
+    </p>
+  </div>
+  <div class="relative max-w-6xl mx-auto px-4 sm:px-6 mt-12 md:mt-16 pb-16 md:pb-24">
+    <DeviceShot device="mac" alt="Dear on a Mac: the sidebar, the note list, and a rendered note" loading="eager" />
+    <DeviceShot
+      device="iphone"
+      alt="Dear on iPhone"
+      loading="eager"
+      class="dear-hero__phone hidden sm:block absolute right-2 md:right-0 -bottom-2 md:bottom-6 w-[30%] max-w-[260px]"
+    />
+  </div>
+</section>
+
+<style>
+  .dear-hero :global(.dear-brand) {
+    color: #fff;
+  }
+  .dear-hero :global(.dear-brand__tagline) {
+    color: rgb(255 255 255 / 85%);
+  }
+  .dear-hero :global(.dear-brand__word) {
+    text-shadow: 0 4px 24px rgb(40 24 72 / 25%);
+  }
+</style>

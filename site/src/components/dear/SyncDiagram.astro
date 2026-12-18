@@ -1,0 +1,112 @@
+---
+import { Icon } from 'astro-icon/components';
+import { DEAR } from 'astrowind:config';
+import Headline from '~/components/ui/Headline.astro';
+import WidgetWrapper from '~/components/ui/WidgetWrapper.astro';
+
+const clients = [
+  { icon: 'tabler:device-laptop', name: 'Mac', note: 'Markdown files on disk, encrypted with Apple file protection' },
+  { icon: 'tabler:device-mobile', name: 'iPhone & iPad', note: 'The same local library, encrypted with Apple file protection' },
+  { icon: 'tabler:browser', name: 'Web', note: 'Reads and writes through Apple’s CloudKit JS' },
+];
+
+const steps = [
+  {
+    title: 'Write anywhere',
+    text: 'An edit is saved on the device first. The Mac and iPhone keep the whole library locally, so you can keep writing with no connection.',
+  },
+  {
+    title: 'It goes to your iCloud',
+    text: 'Dear sends the change to the private CloudKit database in your own iCloud account. There is no Dear server in between, and no separate Dear account.',
+  },
+  {
+    title: 'Every device catches up',
+    text: 'Your other devices fetch the change. Notes, folders, Kanban cards, clipboard items, and your theme each sync as their own record, so a small edit moves a small amount of data.',
+  },
+];
+---
+
+<WidgetWrapper id="sync" containerClass="max-w-6xl mx-auto">
+  <Headline
+    tagline="How sync works"
+    title="Your devices talk to your iCloud, and nothing else"
+    subtitle="Dear syncs through Apple’s CloudKit. You sign in with your Apple Account; iCloud Drive does not need to be on, and there is nothing to configure."
+  />
+
+  <div class="dear-sync" aria-label="Each Dear client syncs with your private CloudKit database">
+    <ul class="grid gap-4 md:grid-cols-3 list-none">
+      {
+        clients.map((client) => (
+          <li class="frosted rounded-2xl p-5 text-center">
+            <Icon name={client.icon} class="mx-auto h-9 w-9 text-primary" />
+            <div class="mt-2 font-semibold text-heading">{client.name}</div>
+            <div class="mt-1 text-sm text-muted">{client.note}</div>
+          </li>
+        ))
+      }
+    </ul>
+    <div class="dear-sync__links" aria-hidden="true">
+      <span></span><span></span><span></span>
+    </div>
+    <div class="rounded-2xl bg-dear-gradient p-[2px]">
+      <div class="rounded-[14px] bg-page px-6 py-6 flex flex-col md:flex-row items-center gap-4 md:gap-6">
+        <Icon name="tabler:cloud-lock" class="h-12 w-12 shrink-0 text-primary" />
+        <div class="text-center md:text-left">
+          <div class="text-lg font-bold text-heading">Your private CloudKit database</div>
+          <div class="mt-1 text-muted">
+            In your iCloud account, in container <code class="font-mono-dear text-sm">{DEAR.cloudKitContainer}</code>. Encrypted
+            in transit and at rest by Apple. Only your Apple Account can open it.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <ol class="mt-14 grid gap-8 md:grid-cols-3 list-none">
+    {
+      steps.map((step, index) => (
+        <li>
+          <span class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary/15 font-bold text-primary">
+            {index + 1}
+          </span>
+          <h3 class="mt-3 text-xl font-bold text-heading">{step.title}</h3>
+          <p class="mt-2 text-muted">{step.text}</p>
+        </li>
+      ))
+    }
+  </ol>
+</WidgetWrapper>
+
+<style>
+  .dear-sync__links {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    height: 2.5rem;
+  }
+  .dear-sync__links span {
+    justify-self: center;
+    width: 2px;
+    height: 100%;
+    background: repeating-linear-gradient(to bottom, var(--aw-color-primary) 0 6px, transparent 6px 12px);
+    animation: dear-flow 1.2s linear infinite;
+    background-size: 2px 12px;
+  }
+  @keyframes dear-flow {
+    to {
+      background-position: 0 12px;
+    }
+  }
+  @media (max-width: 767px) {
+    .dear-sync__links {
+      grid-template-columns: 1fr;
+    }
+    .dear-sync__links span:not(:first-child) {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .dear-sync__links span {
+      animation: none;
+    }
+  }
+</style>

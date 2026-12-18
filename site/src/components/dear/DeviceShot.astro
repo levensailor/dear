@@ -1,0 +1,141 @@
+---
+import { Image } from 'astro:assets';
+import { DEAR } from 'astrowind:config';
+import { screenshot, type Device } from '~/data/screenshots';
+
+export interface Props {
+  device: Device;
+  alt: string;
+  class?: string;
+  loading?: 'eager' | 'lazy';
+}
+
+const { device, alt, class: className = '', loading = 'lazy' } = Astro.props;
+const light = screenshot(device, 'light');
+const dark = screenshot(device, 'dark') ?? light;
+const kind = device === 'iphone' || device === 'web-phone' ? 'phone' : device === 'web' ? 'browser' : 'window';
+const host = new URL(DEAR.appURL).host;
+const widths = kind === 'phone' ? [240, 360, 480, 720] : [640, 960, 1280, 1920];
+const sizes = kind === 'phone' ? '(max-width: 768px) 60vw, 320px' : '(max-width: 1024px) 100vw, 1100px';
+---
+
+<figure class:list={['dear-shot', `dear-shot--${kind}`, className]}>
+  {
+    kind === 'browser' && (
+      <div class="dear-shot__chrome" aria-hidden="true">
+        <span class="dear-shot__dots">
+          <i />
+          <i />
+          <i />
+        </span>
+        <span class="dear-shot__url">{host}</span>
+      </div>
+    )
+  }
+  <div class="dear-shot__screen">
+    {
+      light ? (
+        <>
+          <Image src={light} alt={alt} widths={widths} sizes={sizes} format="webp" loading={loading} class="dark:hidden" />
+          {dark && (
+            <Image
+              src={dark}
+              alt={alt}
+              widths={widths}
+              sizes={sizes}
+              format="webp"
+              loading={loading}
+              class="hidden dark:block"
+            />
+          )}
+        </>
+      ) : (
+        <div class="dear-shot__placeholder" role="img" aria-label={alt}>
+          <span>{alt}</span>
+        </div>
+      )
+    }
+  </div>
+</figure>
+
+<style>
+  .dear-shot {
+    margin: 0;
+  }
+  .dear-shot__screen :global(img) {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .dear-shot--window .dear-shot__screen {
+    filter: drop-shadow(0 24px 48px rgb(40 24 72 / 28%));
+  }
+  .dear-shot--browser {
+    overflow: hidden;
+    border-radius: 14px;
+    border: 1px solid rgb(255 255 255 / 50%);
+    box-shadow: 0 24px 48px rgb(40 24 72 / 24%);
+    background: var(--dear-sidebar);
+  }
+  .dear-shot__chrome {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.55rem 0.9rem;
+    border-bottom: 1px solid var(--dear-line);
+    background: var(--dear-sidebar);
+  }
+  .dear-shot__dots {
+    display: flex;
+    gap: 0.4rem;
+  }
+  .dear-shot__dots i {
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 999px;
+    background: rgb(255 95 86);
+  }
+  .dear-shot__dots i:nth-child(2) {
+    background: rgb(255 189 46);
+  }
+  .dear-shot__dots i:nth-child(3) {
+    background: rgb(39 201 63);
+  }
+  .dear-shot__url {
+    flex: 1;
+    max-width: 22rem;
+    margin: 0 auto;
+    padding: 0.2rem 0.8rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    text-align: center;
+    color: var(--aw-color-text-muted);
+    background: var(--aw-color-bg-page);
+  }
+  .dear-shot--phone {
+    max-width: 320px;
+    padding: 10px;
+    border-radius: 54px;
+    background: #111;
+    box-shadow:
+      0 0 0 2px #3a3a3c,
+      0 24px 48px rgb(40 24 72 / 32%);
+  }
+  .dear-shot--phone .dear-shot__screen {
+    overflow: hidden;
+    border-radius: 44px;
+  }
+  .dear-shot__placeholder {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 16 / 10;
+    padding: 2rem;
+    border-radius: 14px;
+    text-align: center;
+    color: var(--aw-color-text-muted);
+    background: var(--aw-color-bg-page);
+  }
+  .dear-shot--phone .dear-shot__placeholder {
+    aspect-ratio: 9 / 19.5;
+  }
+</style>

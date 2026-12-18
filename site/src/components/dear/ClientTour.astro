@@ -1,0 +1,119 @@
+---
+import { DEAR } from 'astrowind:config';
+import Headline from '~/components/ui/Headline.astro';
+import WidgetWrapper from '~/components/ui/WidgetWrapper.astro';
+import DeviceShot from '~/components/dear/DeviceShot.astro';
+import type { Device } from '~/data/screenshots';
+
+const tabs: { id: string; label: string; device: Device; title: string; text: string; detail: string; href: string; action: string }[] = [
+  {
+    id: 'mac',
+    label: 'macOS',
+    device: 'mac',
+    title: 'A native Mac app',
+    text: 'SwiftUI, three panes, and the same liquid-glass window on a warm gradient. Notes are plain Markdown files on disk, and the app keeps working with no connection.',
+    detail: `${DEAR.minimumMacOS}. Signed, notarized, and updated in place: the app checks for new versions and asks before it installs one.`,
+    href: DEAR.macDownloadURL,
+    action: 'Download for Mac',
+  },
+  {
+    id: 'ios',
+    label: 'iOS',
+    device: 'iphone',
+    title: 'iPhone and iPad',
+    text: 'The same library in your pocket, with the same themes, folders, tags, and most integrations. Write offline; Dear catches up when the phone is back online.',
+    detail: `${DEAR.minimumIOS}. ${DEAR.iPhoneAvailability}.`,
+    href: '#clients',
+    action: 'See what runs where',
+  },
+  {
+    id: 'web',
+    label: 'Web',
+    device: 'web',
+    title: 'Any browser',
+    text: 'Sign in with your Apple Account and the same notes open in any current browser. Notes travel straight between the browser and Apple’s iCloud; they never pass through a Dear server.',
+    detail: `Always current at ${new URL(DEAR.appURL).host}. Nothing to install.`,
+    href: DEAR.appURL,
+    action: 'Open Dear on the web',
+  },
+];
+---
+
+<WidgetWrapper id="tour" containerClass="max-w-7xl mx-auto">
+  <Headline
+    tagline="Three clients"
+    title="One library on your Mac, your iPhone, and the web"
+    subtitle="Every client reads and writes the same iCloud library. Pick a device to see it."
+  />
+  <dear-tabs class="block">
+    <div role="tablist" aria-label="Dear clients" class="mb-10 flex justify-center gap-2">
+      {
+        tabs.map((tab, index) => (
+          <button
+            type="button"
+            role="tab"
+            id={`tour-tab-${tab.id}`}
+            aria-controls={`tour-panel-${tab.id}`}
+            aria-selected={index === 0 ? 'true' : 'false'}
+            tabindex={index === 0 ? 0 : -1}
+            class="rounded-full border border-dear px-5 py-2 font-semibold transition aria-selected:bg-primary aria-selected:border-primary aria-selected:text-white dark:aria-selected:text-[rgb(28_26_36)] hover:border-primary"
+          >
+            {tab.label}
+          </button>
+        ))
+      }
+    </div>
+    {
+      tabs.map((tab, index) => (
+        <div
+          role="tabpanel"
+          id={`tour-panel-${tab.id}`}
+          aria-labelledby={`tour-tab-${tab.id}`}
+          tabindex="0"
+          hidden={index !== 0}
+          class="grid gap-10 lg:grid-cols-12 lg:items-center"
+        >
+          <div class="lg:col-span-4">
+            <h3 class="text-2xl font-bold font-heading text-heading">{tab.title}</h3>
+            <p class="mt-4 text-lg text-muted">{tab.text}</p>
+            <p class="mt-4 text-sm text-muted">{tab.detail}</p>
+            <a class="mt-6 inline-flex font-semibold text-link hover:underline" href={tab.href}>
+              {tab.action} →
+            </a>
+          </div>
+          <div class="lg:col-span-8 rounded-3xl bg-dear-gradient p-5 md:p-10 flex justify-center">
+            <DeviceShot device={tab.device} alt={`Dear on ${tab.label}`} class={tab.device === 'iphone' ? 'w-[62%] sm:w-[48%]' : 'w-full'} />
+          </div>
+        </div>
+      ))
+    }
+  </dear-tabs>
+</WidgetWrapper>
+
+<script>
+  class DearTabs extends HTMLElement {
+    connectedCallback() {
+      const tabs = [...this.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      const panels = [...this.querySelectorAll<HTMLElement>('[role="tabpanel"]')];
+      const select = (index: number, focus = false) => {
+        tabs.forEach((tab, i) => {
+          const active = i === index;
+          tab.setAttribute('aria-selected', String(active));
+          tab.tabIndex = active ? 0 : -1;
+          panels[i].hidden = !active;
+        });
+        if (focus) tabs[index].focus();
+      };
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => select(index));
+        tab.addEventListener('keydown', (event) => {
+          const keys: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: tabs.length - 1 };
+          if (!(event.key in keys)) return;
+          event.preventDefault();
+          select((keys[event.key] + tabs.length) % tabs.length, true);
+        });
+      });
+    }
+  }
+  if (!customElements.get('dear-tabs')) customElements.define('dear-tabs', DearTabs);
+</script>

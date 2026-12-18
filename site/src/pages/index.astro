@@ -1,0 +1,246 @@
+---
+import Layout from '~/layouts/PageLayout.astro';
+
+import DearHero from '~/components/dear/DearHero.astro';
+import ClientTour from '~/components/dear/ClientTour.astro';
+import SyncDiagram from '~/components/dear/SyncDiagram.astro';
+import PrivacyPillars from '~/components/dear/PrivacyPillars.astro';
+import Features from '~/components/widgets/Features.astro';
+import Comparison from '~/components/widgets/Comparison.astro';
+import Integrations from '~/components/widgets/Integrations.astro';
+import FAQs from '~/components/widgets/FAQs.astro';
+import CallToAction from '~/components/widgets/CallToAction.astro';
+import StructuredData from '~/components/common/StructuredData.astro';
+
+import { DEAR, SITE, I18N } from 'astrowind:config';
+import appIcon from '~/assets/brand/app-icon.png';
+import { integrations, iconSVG, platformLabels, platforms } from '~/data/dear';
+
+const metadata = {
+  title: `${DEAR.productName} — ${DEAR.tagline}`,
+  ignoreTitleTemplate: true,
+};
+
+const organizationId = `${SITE.site}/#organization`;
+const structuredData = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    '@id': `${SITE.site}/#website`,
+    name: SITE.name,
+    url: SITE.site,
+    inLanguage: I18N.language,
+    publisher: { '@id': organizationId },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    '@id': organizationId,
+    name: DEAR.publisher,
+    url: SITE.site,
+    email: DEAR.contactEmail,
+    logo: new URL(appIcon.src, SITE.site).toString(),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: DEAR.productName,
+    applicationCategory: 'ProductivityApplication',
+    operatingSystem: `${DEAR.minimumMacOS}, ${DEAR.minimumIOS}, Web`,
+    url: SITE.site,
+    downloadUrl: DEAR.macDownloadURL,
+    image: new URL(appIcon.src, SITE.site).toString(),
+    publisher: { '@id': organizationId },
+  },
+];
+
+const features = [
+  {
+    title: 'Markdown, rendered',
+    description: 'Notes open as a finished page. Edit right on it, or switch to the Markdown source when you want the symbols.',
+    icon: 'tabler:markdown',
+  },
+  {
+    title: 'Folders, tags, and pins',
+    description: 'Real folders, nested <code>#tags/like/this</code>, pinned notes, a todo list, and fast search across everything.',
+    icon: 'tabler:tags',
+  },
+  {
+    title: 'Wiki links',
+    description: 'Type <code>[[Note title]]</code> to link one note to another.',
+    icon: 'tabler:link',
+  },
+  {
+    title: 'Pictures in the note',
+    description: 'Paste an image where you are typing, drag it to move it, and drag a corner to resize it. It syncs with the note.',
+    icon: 'tabler:photo',
+  },
+  {
+    title: 'Themes that follow you',
+    description: 'Nine themes plus System, or your own colors, font, size, and line spacing. Change it once and every device matches.',
+    icon: 'tabler:palette',
+  },
+  {
+    title: 'Clipboard history',
+    description: `The last ${DEAR.clipboardLimit} things you copied, on every device. iPhone and the web ask before reading a copy made in another app.`,
+    icon: 'tabler:clipboard-list',
+  },
+  {
+    title: 'One-time share links',
+    description: `Send a note as a link that opens once and expires after ${DEAR.shareLifetimeDays} days, or send the Markdown file with AirDrop, Mail, or Messages.`,
+    icon: 'tabler:share',
+  },
+  {
+    title: 'The Vault',
+    description: 'On the Mac and iPhone, Dear finds passwords, keys, and card numbers in your notes, on the device. They stay masked until you unlock the Vault with Touch ID, Face ID, or your password.',
+    icon: 'tabler:shield-lock',
+  },
+  {
+    title: 'Bring your Bear notes',
+    description: 'Import a Bear backup on the Mac. Dates, pins, archived notes, and attachments come along, and importing again never makes duplicates.',
+    icon: 'tabler:file-import',
+  },
+  {
+    title: 'Updates itself on the Mac',
+    description: 'The Mac app is signed and notarized. It checks for new versions on its own and asks before it installs one.',
+    icon: 'tabler:refresh',
+  },
+];
+
+const core = [
+  { label: 'Notes, folders, tags, pins, and search', values: [true, true, true] },
+  { label: 'Rendered Markdown with a source view', values: [true, true, true] },
+  { label: 'Pictures inside notes', values: [true, true, true] },
+  { label: 'Themes, fonts, and spacing that sync', values: [true, true, true] },
+  { label: `Clipboard history (last ${DEAR.clipboardLimit})`, values: [true, true, true] },
+  { label: 'One-time share links', values: [true, true, true] },
+  { label: 'Works with no connection', values: [true, true, false] },
+  { label: 'Vault for passwords and keys', values: [true, true, false] },
+  { label: 'Import a Bear backup', values: [true, false, false] },
+  { label: 'Updates', values: ['Built in', 'Through the App Store', 'Always current'] },
+];
+
+const supportValue = { add: true, view: 'Shows notes', none: false } as const;
+const rows = [
+  ...core.map((row) => ({ ...row, group: 'Notes' })),
+  ...integrations.map((entry) => ({
+    label: entry.name,
+    description: entry.tagline,
+    group: 'Integrations',
+    values: platforms.map((platform) => supportValue[entry.support[platform]]),
+  })),
+];
+
+const columns = [
+  { title: platformLabels.Mac, subtitle: DEAR.minimumMacOS, callToAction: { text: 'Download', href: DEAR.macDownloadURL } },
+  { title: platformLabels.iPhone, subtitle: DEAR.minimumIOS },
+  { title: platformLabels.Web, subtitle: 'Any current browser', callToAction: { text: 'Open', href: DEAR.appURL } },
+];
+
+const integrationItems = integrations.map((entry) => ({
+  name: entry.name,
+  description: entry.tagline,
+  image: iconSVG(entry.icon, 'h-7 w-7 text-primary'),
+  href: `${DEAR.marketplaceURL}/#${entry.id}`,
+}));
+
+const faqs = [
+  {
+    title: 'Where are my notes stored?',
+    description: `In the private CloudKit database of your own iCloud account, in Apple’s data centers. The Mac and iPhone apps also keep a copy on the device. ${DEAR.publisher} does not keep a copy on any server.`,
+  },
+  {
+    title: 'Can anyone at Dear read my notes?',
+    description: `No. Your private CloudKit database opens only with your Apple Account, and ${DEAR.publisher} has no access to it. The one exception is a note you share: its copy sits in Dear’s public CloudKit database until the link is opened or expires.`,
+  },
+  {
+    title: 'Is Dear end-to-end encrypted?',
+    description:
+      'Not yet. Apple encrypts your Dear data in transit and at rest, and with standard data protection Apple holds the keys. If you turn on Advanced Data Protection, Apple end-to-end encrypts CloudKit assets, which covers attachments, but not ordinary fields such as note text. Moving note text to CloudKit encrypted fields is on the roadmap.',
+  },
+  {
+    title: 'Do I need a Dear account?',
+    description:
+      'No. The Mac and iPhone apps use the iCloud account already on the device. On the web you sign in with your Apple Account through Apple’s own sign-in. There is no Dear password.',
+  },
+  {
+    title: 'Does it work offline?',
+    description:
+      'The Mac and iPhone apps keep the whole library on the device, so you can read and write with no connection and Dear syncs when you are back online. The web app keeps the notes it has loaded so a refresh is quick, but it needs a connection to save.',
+  },
+  {
+    title: 'How do shared links work?',
+    description: `A shared link opens once. When someone opens it, the shared copy is deleted from iCloud before the note is shown. A link nobody opens is removed after ${DEAR.shareLifetimeDays} days.`,
+  },
+  {
+    title: 'What do integrations send elsewhere?',
+    description:
+      'Only what the integration needs. GitHub and GitLab are called from your device with your own token. Kanban, House, and Accounts are notes in your iCloud like any other. The optional statement search in Accounts uses a bill service you connect in Settings.',
+  },
+  {
+    title: 'Where do I report a bug?',
+    description: `Email <a href="mailto:${DEAR.contactEmail}">${DEAR.contactEmail}</a> or open an issue on <a href="${DEAR.sourceURL}/issues">GitHub</a>.`,
+  },
+];
+---
+
+<Layout metadata={metadata}>
+  <StructuredData slot="head" schema={structuredData} />
+
+  <DearHero />
+
+  <ClientTour />
+
+  <Features
+    id="features"
+    tagline="Features"
+    title="Everything a notes app should do, and a few things most don’t"
+    subtitle="A Bear-style Markdown notes app that you control, on every device you own."
+    columns={2}
+    items={features}
+  />
+
+  <SyncDiagram />
+
+  <Comparison
+    id="clients"
+    tagline="Clients"
+    title="What runs where"
+    subtitle="Every client shares one library. A few things need a Mac or an iPhone because they touch files or hardware on that device."
+    firstColumnLabel="Feature"
+    columns={columns}
+    rows={rows}
+  />
+
+  <PrivacyPillars />
+
+  <Integrations
+    id="integrations"
+    tagline="Marketplace"
+    title="Integrations bring the rest of your life in"
+    subtitle="Boards, chores, bills, repositories, and bookmarks, each kept as notes in your iCloud."
+    columns={3}
+    items={integrationItems}
+  />
+  <div class="-mt-6 mb-16 text-center">
+    <a class="btn-primary" href={DEAR.marketplaceURL}>Browse the marketplace</a>
+  </div>
+
+  <FAQs
+    id="faq"
+    tagline="Questions"
+    title="Straight answers"
+    items={faqs}
+    schema
+  />
+
+  <CallToAction
+    layout="banner"
+    title="Start writing"
+    subtitle={`Download ${DEAR.productName} for your Mac, or open it in your browser and sign in with your Apple Account.`}
+    actions={[
+      { variant: 'primary', text: 'Download for Mac', href: DEAR.macDownloadURL, icon: 'tabler:download' },
+      { variant: 'secondary', text: 'Open Dear on the web', href: DEAR.appURL },
+    ]}
+  />
+</Layout>

@@ -1,0 +1,55 @@
+{
+  "name": "dear-site",
+  "version": "1.0.0",
+  "description": "Marketing site, legal pages, and integration marketplace for Dear.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "check": "astro check",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@astrojs/sitemap": "^3.7.3",
+    "astro": "^7.3.1",
+    "astro-icon": "^1.1.5",
+    "astro-seo": "^1.2.0",
+    "limax": "4.2.3",
+    "lodash.merge": "^4.6.2",
+    "unpic": "^4.2.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.10",
+    "@iconify-json/tabler": "^1.2.38",
+    "@playwright/test": "^1.58.0",
+    "@tailwindcss/typography": "^0.5.20",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/js-yaml": "^4.0.9",
+    "@types/lodash.merge": "^4.6.9",
+    "@types/node": "^22.0.0",
+    "astro-compress": "^2.4.3",
+    "js-yaml": "^4.3.2",
+    "sharp": "^0.35.3",
+    "tailwind-merge": "^3.6.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "yaml": ">=2.8.3",
+    "astro-compress": {
+      "sharp": "^0.35.3",
+      "svgo": "^4.1.0"
+    },
+    "postcss": {
+      "nanoid": "^3.3.18"
+    },
+    "deepmerge-ts": ">=8.0.2",
+    "fast-uri": "^3.1.6"
+  }
+}

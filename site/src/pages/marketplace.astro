@@ -1,0 +1,92 @@
+---
+import Layout from '~/layouts/PageLayout.astro';
+import StructuredData from '~/components/common/StructuredData.astro';
+import { DEAR } from 'astrowind:config';
+import { integrations, iconSVG, platformLabels, platforms, supportText } from '~/data/dear';
+
+const metadata = {
+  title: 'Marketplace',
+  description: `Integrations for ${DEAR.productName}: Kanban boards, House chores, Accounts, GitHub, GitLab, and more, synced through your own iCloud account.`,
+  canonical: `${DEAR.marketplaceURL}/`,
+};
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: `${DEAR.productName} integrations`,
+  itemListElement: integrations.map((entry, index) => ({
+    '@type': 'ListItem',
+    position: index + 1,
+    name: entry.name,
+    description: entry.tagline,
+    url: `${DEAR.marketplaceURL}/#${entry.id}`,
+  })),
+};
+---
+
+<Layout metadata={metadata} absoluteLinks>
+  <StructuredData slot="head" schema={structuredData} />
+
+  <section class="bg-dear-gradient">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-14 md:py-20 text-white">
+      <p class="font-mono-dear text-sm font-bold uppercase tracking-[0.08em] text-white/85">{DEAR.productName} Marketplace</p>
+      <h1 class="mt-3 text-4xl md:text-5xl font-bold font-heading tracking-tight">Integrations</h1>
+      <p class="mt-4 max-w-2xl text-lg text-white/90">
+        Integrations bring boards, chores, bills, and repositories into your notes. Each one syncs through your own
+        iCloud account, on the Mac, iPhone, and web.
+      </p>
+      <p class="mt-3 max-w-2xl text-white/85">
+        Pick one to add it in the web app. You will sign in with your Apple Account first if you have not yet.
+      </p>
+    </div>
+  </section>
+
+  <section class="max-w-6xl mx-auto px-4 sm:px-6 py-12 md:py-16">
+    <ul class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3 list-none" aria-label="Integrations">
+      {
+        integrations.map((entry) => (
+          <li id={entry.id} class="market-tile flex flex-col rounded-2xl border border-dear bg-sidebar p-6 scroll-mt-24">
+            <div class="flex items-center gap-3">
+              <span class="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-page text-primary">
+                <Fragment set:html={iconSVG(entry.icon, 'h-7 w-7')} />
+              </span>
+              <h2 class="text-xl font-bold text-heading">{entry.name}</h2>
+            </div>
+            <p class="mt-4 text-default">{entry.tagline}</p>
+            <details class="mt-3 text-sm text-muted">
+              <summary class="cursor-pointer font-semibold text-link">Details</summary>
+              <p class="mt-2">{entry.summary}</p>
+            </details>
+            <ul class="mt-5 flex flex-wrap gap-2 list-none" aria-label={`${entry.name} works on`}>
+              {platforms.map((platform) => (
+                <li
+                  class:list={[
+                    'rounded-full border px-3 py-1 text-xs font-semibold',
+                    entry.support[platform] === 'add'
+                      ? 'border-primary bg-primary/10 text-primary'
+                      : entry.support[platform] === 'view'
+                        ? 'border-dear text-muted'
+                        : 'border-dear text-muted line-through opacity-60',
+                  ]}
+                  title={`${platformLabels[platform]}: ${supportText[entry.support[platform]]}`}
+                >
+                  <span class="sr-only">{`${platformLabels[platform]}: ${supportText[entry.support[platform]]}`}</span>
+                  <span aria-hidden="true">{platformLabels[platform]}</span>
+                </li>
+              ))}
+            </ul>
+            <div class="mt-auto pt-6">
+              {entry.addURL ? (
+                <a class="btn-primary w-full py-2.5" href={entry.addURL}>
+                  Add {entry.name}
+                </a>
+              ) : (
+                <p class="text-sm text-muted">Add it in {entry.nativeApp}.</p>
+              )}
+            </div>
+          </li>
+        ))
+      }
+    </ul>
+  </section>
+</Layout>

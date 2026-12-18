@@ -1,0 +1,218 @@
+---
+import { DEAR } from 'astrowind:config';
+import LegalLayout from '~/layouts/LegalLayout.astro';
+import { getPermalink } from '~/utils/permalinks';
+
+const appHost = new URL(DEAR.appURL).host;
+const marketplaceHost = new URL(DEAR.marketplaceURL).host;
+const siteHost = new URL(Astro.site ?? 'https://dearnotes.app').host;
+
+const sections = [
+  { id: 'summary', title: 'The short version' },
+  { id: 'what', title: 'What Dear stores' },
+  { id: 'where', title: 'Where your data lives' },
+  { id: 'encryption', title: 'Encryption' },
+  { id: 'access', title: 'What we can see' },
+  { id: 'sharing', title: 'Shared notes' },
+  { id: 'sign-in', title: 'Signing in' },
+  { id: 'services', title: 'Integrations and other services' },
+  { id: 'cookies', title: 'Cookies and tracking' },
+  { id: 'choices', title: 'Your choices' },
+  { id: 'children', title: 'Children' },
+  { id: 'changes', title: 'Changes' },
+  { id: 'contact', title: 'Contact' },
+];
+---
+
+<LegalLayout
+  title="Privacy Policy"
+  description={`How ${DEAR.productName} stores your notes in your own iCloud account, how they are encrypted, and who can see them.`}
+  summary={`${DEAR.productName} keeps your notes in your own iCloud account. ${DEAR.publisher} does not keep a copy, does not sell or share your data, and does not track you.`}
+  sections={sections}
+>
+  <p>
+    {DEAR.publisher} (“we”) makes {DEAR.productName} for Mac, iPhone and iPad, and the web. This policy covers the{' '}
+    {DEAR.productName} apps, the web app at {appHost}, the marketplace at {marketplaceHost}, and this website at {siteHost}.
+    It explains what {DEAR.productName} stores, where it lives, who can see it, and how long it is kept.
+  </p>
+
+  <h2 id="summary">The short version</h2>
+  <ul>
+    <li>Your notes live in the private CloudKit database of your own iCloud account, not on a server we run.</li>
+    <li>Apple encrypts that data in transit and at rest. The Mac and iPhone apps also keep the copy on your device encrypted.</li>
+    <li>We cannot open your private iCloud database. We never see your Apple Account password.</li>
+    <li>
+      There are no ads, no analytics, and no Dear account. This website and the marketplace set no cookies.
+    </li>
+    <li>
+      A note you share is the one thing that leaves your private database. It is deleted the first time the link is opened, or
+      after {DEAR.shareLifetimeDays} days if no one opens it.
+    </li>
+  </ul>
+
+  <h2 id="what">What Dear stores</h2>
+  <p>
+    Everything {DEAR.productName} saves for you is a record in the private database of your Apple Account, in the CloudKit
+    container <code>{DEAR.cloudKitContainer}</code>:
+  </p>
+  <ul>
+    <li>Notes: the Markdown text, title, folder, tags, whether a note is pinned, and whether it is in the Trash.</li>
+    <li>Attachments: pictures and files you add to a note.</li>
+    <li>Folders you create, Kanban boards and their cards, House chores, and Accounts tiles with the monthly amounts on them.</li>
+    <li>Your clipboard history: the last {DEAR.clipboardLimit} items you copied.</li>
+    <li>Your appearance: theme, colors, font, size, spacing, and folder icons.</li>
+    <li>
+      Personal access tokens you save for GitHub or GitLab, kept out of your notes so your other devices can use them.
+    </li>
+    <li>If you connect a bill service in Settings, its address and the token Dear uses to reach it.</li>
+  </ul>
+  <p>
+    {DEAR.productName} does not collect your name, email address, contacts, location, or device identifiers, and it does not
+    build a profile of you.
+  </p>
+
+  <h2 id="where">Where your data lives</h2>
+  <p>
+    <strong>In iCloud.</strong> Your records are stored by Apple in iCloud. Apple says both Apple and third-party data centers
+    may be used to store and process iCloud data, and that the encryption keys are always stored and secured in Apple data
+    centers. Storage counts against your iCloud plan, and Apple’s{' '}
+    <a href="https://www.apple.com/legal/privacy/">Privacy Policy</a> and iCloud terms apply to it.
+  </p>
+  <p>
+    <strong>On your Mac and iPhone.</strong> The apps keep a copy of your library on the device so you can work offline. Notes
+    are ordinary Markdown files inside the app’s own storage, and {DEAR.productName} marks them with Apple’s file protection.
+    On iPhone and iPad that keeps them encrypted until you unlock the device after a restart. On a Mac, turn on FileVault to
+    encrypt the whole disk.
+  </p>
+  <p>
+    <strong>In your browser.</strong> The web app keeps your iCloud sign-in session and a cache of the notes it has loaded in
+    that browser’s storage, so a refresh does not download your library again. Signing out clears them.
+  </p>
+  <p>
+    <strong>Not with us.</strong> We do not run a server that stores your notes, and we keep no backups of them.
+  </p>
+
+  <h2 id="encryption">Encryption</h2>
+  <p>
+    Apple describes two levels of iCloud protection. With <strong>standard data protection</strong>, the default, Apple encrypts
+    iCloud data in transit and stores it encrypted at rest, and keeps the encryption keys in its data centers so it can help
+    you recover your data. Apple states that third-party app data in iCloud, which includes {DEAR.productName}, is always
+    encrypted in transit and on the server.
+  </p>
+  <p>
+    With <strong>Advanced Data Protection</strong> turned on, Apple says third-party app data in CloudKit encrypted fields and
+    assets is end-to-end encrypted. {DEAR.productName}’s attachments are CloudKit assets, so they are end-to-end encrypted
+    when you turn it on. {DEAR.productName} stores note text and its other records in ordinary CloudKit fields, so those are
+    not end-to-end encrypted today, even with Advanced Data Protection on. Moving them to encrypted fields is on our roadmap,
+    and we will update this page when it ships.
+  </p>
+  <p>
+    Every connection between {DEAR.productName} and Apple, GitHub, GitLab, and our own web endpoints uses HTTPS. You can read
+    Apple’s explanation in <a href="https://support.apple.com/102651">iCloud data security overview</a>.
+  </p>
+
+  <h2 id="access">What we can see</h2>
+  <p>
+    We cannot access your private iCloud database; CloudKit only opens it for your Apple Account. We can see only:
+  </p>
+  <ul>
+    <li>A shared note, while it waits in {DEAR.productName}’s public CloudKit database to be opened. See below.</li>
+    <li>Messages you send to {DEAR.contactEmail}.</li>
+    <li>Issues you open on GitHub, which are public.</li>
+    <li>
+      Routine request logs from our hosting provider, such as IP address, browser, and the page requested. Our share endpoint
+      logs only whether a link opened, never the link itself or the note.
+    </li>
+  </ul>
+
+  <h2 id="sharing">Shared notes</h2>
+  <p>
+    When you share a note as a link, {DEAR.productName} copies its title and text into a record in {DEAR.productName}’s public
+    CloudKit database. The record is named with a long random code that appears only in the link. Anyone who has the link
+    can open the note once:
+  </p>
+  <ol>
+    <li>The page at {appHost} shows an Open note button, so link previews and mail scanners do not use the link up.</li>
+    <li>When someone presses it, our share endpoint reads the record, deletes it, and only then shows the note.</li>
+    <li>A daily cleanup deletes any shared note that is still unopened {DEAR.shareLifetimeDays} days after you shared it.</li>
+  </ol>
+  <p>
+    Sharing the Markdown file through AirDrop, Mail, or Messages sends the file directly and does not involve us.
+  </p>
+
+  <h2 id="sign-in">Signing in</h2>
+  <p>
+    The Mac and iPhone apps use the iCloud account already signed in on the device. On the web you sign in with your Apple
+    Account through Apple’s own sign-in window. Apple gives the page a session for your private CloudKit database; we never
+    see your password. There is no separate {DEAR.productName} account.
+  </p>
+
+  <h2 id="services">Integrations and other services</h2>
+  <p>Each integration contacts only the service it is for, directly from your device:</p>
+  <ul>
+    <li><strong>Apple</strong> provides iCloud, CloudKit, and Sign in with Apple.</li>
+    <li>
+      <strong>GitHub and GitLab</strong> receive requests made with the personal access token you saved, to list your
+      repositories and read their files. Their privacy policies apply.
+    </li>
+    <li>
+      <strong>Mac updates</strong> are checked and downloaded from GitHub Releases, which sees your IP address and the
+      version you run.
+    </li>
+    <li>
+      <strong>Lyrics</strong> syncs with the lyrics site address you enter. <strong>Skills</strong> and{' '}
+      <strong>Dev Folder</strong> read folders on your Mac that you choose. <strong>Bookmarks</strong> uses a Chrome extension
+      that talks only to the Dear app on the same Mac.
+    </li>
+    <li>
+      <strong>The Vault</strong> looks for passwords and keys on the device, with Apple Intelligence when it is on. Nothing it
+      finds leaves the device except through your own iCloud sync.
+    </li>
+    <li>
+      <strong>Accounts statement search</strong> is optional. If you connect a bill service in Settings, that service reads
+      statement mail through the Gmail API and stores your Gmail authorization (encrypted), your Gmail address, the accounts
+      it matches (title, provider, and last four digits), and the monthly amounts it finds. {DEAR.productName} does not read
+      your bank.
+    </li>
+    <li>
+      <strong>Vercel</strong> hosts this website, the marketplace, the web app, and the share endpoint.
+    </li>
+  </ul>
+
+  <h2 id="cookies">Cookies and tracking</h2>
+  <p>
+    This website and the marketplace set no cookies and run no analytics or advertising scripts. The web app stores only what it
+    needs to work, in your browser: your iCloud session, a note cache, and display preferences. Apple’s sign-in window is run
+    by Apple under Apple’s policies. We do not sell or share personal information, and we do not use it for advertising.
+  </p>
+
+  <h2 id="choices">Your choices</h2>
+  <ul>
+    <li><strong>See your data:</strong> your notes are Markdown, readable in every {DEAR.productName} app.</li>
+    <li>
+      <strong>Delete it:</strong> delete notes and empty the Trash, revoke saved tokens, and clear clipboard history in{' '}
+      {DEAR.productName}. To remove everything at once, delete {DEAR.productName}’s data from your iCloud storage settings on
+      an Apple device. The <a href={getPermalink('/data-retention')}>Data Retention Policy</a> lists each kind of data.
+    </li>
+    <li><strong>Stop syncing:</strong> sign out of the web app, or delete the app from your Mac or iPhone.</li>
+    <li>
+      <strong>Ask us:</strong> write to {DEAR.contactEmail} with any request about the data we can see. We answer within 30 days.
+    </li>
+  </ul>
+
+  <h2 id="children">Children</h2>
+  <p>
+    {DEAR.productName} is not directed to children under 13, and we do not knowingly collect information from them.
+  </p>
+
+  <h2 id="changes">Changes</h2>
+  <p>
+    When this policy changes, we update the date at the top. If a change affects how your data is stored or who can see it,
+    we will say so in the app’s release notes before it takes effect.
+  </p>
+
+  <h2 id="contact">Contact</h2>
+  <p>
+    {DEAR.publisher}, <a href={`mailto:${DEAR.contactEmail}`}>{DEAR.contactEmail}</a>.
+  </p>
+</LegalLayout>

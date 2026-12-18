@@ -1,0 +1,145 @@
+---
+import { DEAR } from 'astrowind:config';
+import LegalLayout from '~/layouts/LegalLayout.astro';
+import { getPermalink } from '~/utils/permalinks';
+
+const appHost = new URL(DEAR.appURL).host;
+const marketplaceHost = new URL(DEAR.marketplaceURL).host;
+
+const sections = [
+  { id: 'agreement', title: 'Agreement' },
+  { id: 'icloud', title: 'Your Apple Account and iCloud' },
+  { id: 'license', title: 'License' },
+  { id: 'content', title: 'Your content' },
+  { id: 'sharing', title: 'Shared links' },
+  { id: 'use', title: 'Acceptable use' },
+  { id: 'third-party', title: 'Third-party services' },
+  { id: 'app-store', title: 'Apps from the App Store' },
+  { id: 'changes-to-dear', title: 'Changes to Dear' },
+  { id: 'disclaimer', title: 'Disclaimer' },
+  { id: 'liability', title: 'Limitation of liability' },
+  { id: 'termination', title: 'Ending these terms' },
+  { id: 'law', title: 'Governing law' },
+  { id: 'changes', title: 'Changes to these terms' },
+  { id: 'contact', title: 'Contact' },
+];
+---
+
+<LegalLayout
+  title="Terms of Use"
+  description={`The terms for using ${DEAR.productName} on Mac, iPhone, iPad, and the web.`}
+  summary={`The rules for using ${DEAR.productName}. Your notes are yours, they live in your iCloud, and you are responsible for what you put in them and share.`}
+  sections={sections}
+>
+  <h2 id="agreement">Agreement</h2>
+  <p>
+    These terms are an agreement between you and {DEAR.publisher} (“we”) for the {DEAR.productName} apps for Mac, iPhone, and
+    iPad, the web app at {appHost}, the marketplace at {marketplaceHost}, and this website (together, “{DEAR.productName}”). By
+    using {DEAR.productName} you agree to these terms and to our <a href={getPermalink('/privacy')}>Privacy Policy</a>. If you
+    do not agree, do not use {DEAR.productName}.
+  </p>
+
+  <h2 id="icloud">Your Apple Account and iCloud</h2>
+  <p>
+    {DEAR.productName} stores your library in iCloud, so you need an Apple Account with iCloud to sync. Apple provides iCloud
+    under its own terms, and your notes count against your iCloud storage. You are responsible for keeping your Apple Account
+    secure. We cannot recover an Apple Account or restore data Apple has deleted.
+  </p>
+
+  <h2 id="license">License</h2>
+  <p>
+    We grant you a personal, non-exclusive, non-transferable, revocable license to use {DEAR.productName} on devices you own
+    or control, under these terms. {DEAR.productName}’s source code is published at{' '}
+    <a href={DEAR.sourceURL}>{DEAR.sourceURL.replace('https://', '')}</a> so you can see how it works; unless a file says
+    otherwise, publishing it does not grant any further license, and all rights not granted here are reserved.
+  </p>
+
+  <h2 id="content">Your content</h2>
+  <p>
+    You own the notes, files, and other content you put in {DEAR.productName}. We claim no rights to it and do not use it for
+    any purpose. You are responsible for your content and for having the right to store it. Because your library lives in
+    your iCloud, keep your own backups of anything you cannot afford to lose; sync copies deletions to every device.
+  </p>
+
+  <h2 id="sharing">Shared links</h2>
+  <p>
+    A shared link lets anyone who has it open a copy of your note once, until it is opened or {DEAR.shareLifetimeDays} days
+    pass. You decide who gets the link and you are responsible for what you share. Do not share content that you do not have
+    the right to share or that breaks the law.
+  </p>
+
+  <h2 id="use">Acceptable use</h2>
+  <p>Do not use {DEAR.productName} to:</p>
+  <ul>
+    <li>break the law or infringe anyone’s rights;</li>
+    <li>distribute malware, spam, or content that exploits or endangers others;</li>
+    <li>probe, overload, or interfere with the web app, the share endpoint, or the services they rely on;</li>
+    <li>guess, collect, or misuse other people’s shared links; or</li>
+    <li>get around a security measure or another person’s access controls.</li>
+  </ul>
+
+  <h2 id="third-party">Third-party services</h2>
+  <p>
+    {DEAR.productName} works with services run by others, including Apple iCloud, GitHub, GitLab, Google Gmail through an
+    optional bill service, and Google Chrome. Their terms and privacy policies govern your use of them. We are not responsible
+    for those services, and an integration may stop working if a service changes. Integrations in the marketplace are
+    provided as part of {DEAR.productName} and may change or be removed.
+  </p>
+
+  <h2 id="app-store">Apps from the App Store</h2>
+  <p>
+    If you get {DEAR.productName} from Apple’s App Store, Apple’s{' '}
+    <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Licensed Application End User License Agreement</a>{' '}
+    also applies to that copy. These terms are between you and {DEAR.publisher}, not Apple. Apple is not responsible for{' '}
+    {DEAR.productName} or its content, has no obligation to provide maintenance or support for it, and is a third-party
+    beneficiary of these terms with the right to enforce them against you.
+  </p>
+
+  <h2 id="changes-to-dear">Changes to Dear</h2>
+  <p>
+    We improve {DEAR.productName} often. Features may be added, changed, or removed, and the iPhone app is not yet in the App
+    Store. The Mac app updates itself after asking you first. We may stop offering part of {DEAR.productName}; because your
+    library is in your iCloud and on your devices, your notes remain yours if we do.
+  </p>
+
+  <h2 id="disclaimer">Disclaimer</h2>
+  <p>
+    {DEAR.productName} is provided “as is” and “as available.” To the fullest extent the law allows, we disclaim all
+    warranties, express or implied, including warranties of merchantability, fitness for a particular purpose, and
+    non-infringement. We do not promise that {DEAR.productName} will be uninterrupted, error-free, or that sync will never lose
+    data.
+  </p>
+
+  <h2 id="liability">Limitation of liability</h2>
+  <p>
+    To the fullest extent the law allows, {DEAR.publisher} is not liable for any indirect, incidental, special, consequential,
+    or punitive damages, or for lost data, profits, or revenue, arising from your use of {DEAR.productName}. Our total
+    liability for any claim about {DEAR.productName} is limited to the greater of the amount you paid us for it in the twelve
+    months before the claim, or fifty US dollars. Some places do not allow these limits, so they may not apply to you.
+  </p>
+
+  <h2 id="termination">Ending these terms</h2>
+  <p>
+    You can stop using {DEAR.productName} at any time by deleting the apps, signing out of the web app, and deleting its data
+    from iCloud. We may suspend access to the web app or the share endpoint for anyone who breaks these terms. Sections about
+    your content, disclaimers, liability, and governing law continue after these terms end.
+  </p>
+
+  <h2 id="law">Governing law</h2>
+  <p>
+    These terms are governed by the laws of the State of {DEAR.governingLaw}, USA, without regard to its conflict-of-law
+    rules. Any dispute will be resolved in the state or federal courts located in {DEAR.governingLaw}, and you and we consent
+    to their jurisdiction. If you are a consumer, you keep any protections the law where you live gives you.
+  </p>
+
+  <h2 id="changes">Changes to these terms</h2>
+  <p>
+    When we change these terms, we update the date at the top. If a change is significant, we will note it in the app’s
+    release notes. Using {DEAR.productName} after a change means you accept the new terms.
+  </p>
+
+  <h2 id="contact">Contact</h2>
+  <p>
+    {DEAR.publisher}, <a href={`mailto:${DEAR.contactEmail}`}>{DEAR.contactEmail}</a>.
+  </p>
+</LegalLayout>

@@ -1,0 +1,53 @@
+---
+import { Icon } from 'astro-icon/components';
+import { DEAR } from 'astrowind:config';
+import Headline from '~/components/ui/Headline.astro';
+import WidgetWrapper from '~/components/ui/WidgetWrapper.astro';
+import { getPermalink } from '~/utils/permalinks';
+
+const pillars = [
+  {
+    icon: 'tabler:building-bank',
+    title: 'Where your notes live',
+    text: `In the private CloudKit database of your own iCloud account, stored in Apple’s data centers. ${DEAR.publisher} runs no server that keeps your notes and has no way to open your private database.`,
+  },
+  {
+    icon: 'tabler:lock',
+    title: 'Encrypted at rest, in two places',
+    text: 'Apple encrypts iCloud data in transit and on its servers. On your Mac and iPhone, Dear marks its local library with Apple file protection, so the copy on the device is encrypted too.',
+  },
+  {
+    icon: 'tabler:key',
+    title: 'Who holds the keys',
+    text: 'Dear stores note text in ordinary CloudKit fields. Apple holds those keys, even with Advanced Data Protection on; with it on, attachments are end-to-end encrypted. Encrypted fields for all text are on the roadmap.',
+  },
+  {
+    icon: 'tabler:eye-off',
+    title: 'No tracking',
+    text: 'No Dear account, no ads, and no analytics. This site sets no cookies. Shared links open once, then the shared copy is deleted.',
+  },
+];
+---
+
+<WidgetWrapper id="privacy" containerClass="max-w-6xl mx-auto">
+  <Headline
+    tagline={DEAR.wordmarkTagline}
+    title="Your notes stay in your iCloud"
+    subtitle="DEAR stands for Data Encrypted At Rest. Here is exactly what that means, and what it doesn’t."
+  />
+  <ul class="grid gap-6 md:grid-cols-2 list-none">
+    {
+      pillars.map((pillar) => (
+        <li class="rounded-2xl border border-dear bg-sidebar p-6">
+          <Icon name={pillar.icon} class="h-8 w-8 text-primary" />
+          <h3 class="mt-4 text-xl font-bold text-heading">{pillar.title}</h3>
+          <p class="mt-2 text-muted">{pillar.text}</p>
+        </li>
+      ))
+    }
+  </ul>
+  <p class="mt-8 text-center text-muted">
+    The details are in the <a class="text-link hover:underline" href={getPermalink('/privacy')}>Privacy Policy</a> and
+    the <a class="text-link hover:underline" href={getPermalink('/data-retention')}>Data Retention Policy</a>.
+  </p>
+</WidgetWrapper>
