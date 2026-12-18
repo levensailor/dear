@@ -1,4 +1,4 @@
 Songs now appears under Integrations on the Mac.
-The song list compiles, so this update can install.
+The update that adds it can install.
 Your songs stay in setlist order, with page breaks and chord pills.
-Open Songs after Dear finishes updating.
+Quit Dear and open it again after the update so Songs is in the sidebar.

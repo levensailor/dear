@@ -232,7 +232,7 @@ struct SongsBoard: View {
                     } onDrag: {
                         draggingSong = note.id
                         return NSItemProvider(object: note.id.uuidString as NSString)
-                    } onDrop: {
+                    } drop: {
                         moveSong(onto: note.id)
                     }
                 }
@@ -439,7 +439,7 @@ private struct SongRow: View {
     let selected: Bool
     let onSelect: () -> Void
     let onDrag: () -> NSItemProvider
-    let onDrop: () -> Void
+    let drop: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -454,8 +454,9 @@ private struct SongRow: View {
         }
         .padding(6)
         .background(selected ? Color.primary.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
-        .onDrop(of: [UTType.text]) { _ in
-            onDrop()
+        .onDrop(of: [UTType.text], isTargeted: nil) { providers in
+            guard !providers.isEmpty else { return false }
+            drop()
             return true
         }
     }
