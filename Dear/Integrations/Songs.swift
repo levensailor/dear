@@ -235,11 +235,8 @@ struct SongsBoard: View {
                         Button {
                             selected = note.id
                         } label: {
-                            VStack(alignment: .leading) {
-                                Text(Songs.draft(title: note.title, body: store.currentBody(note.id)).title).fontWeight(.bold)
-                                Text("Edit lyrics").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            Text(Songs.draft(title: note.title, body: store.currentBody(note.id)).title).fontWeight(.bold)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }

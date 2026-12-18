@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- Song rows show only the song name. The “Edit lyrics” label is gone on the Mac, iPhone, and web.
 - Songs brought over from the Crutch site keep their setlist order, page breaks, and chord pills. The Crutch site and the Lyrics integration stay as they are.
 - The Songs editor puts cue buttons on the left and chord notes on the right, above lyrics that fill the pane. The iPhone preview is just the screen.
 - Add Songs on the Mac, iPhone, and web: a lyrics editor with an iPhone showing where each page lands, plus cues, page breaks, and chord pills. Lyrics and the Crutch site stay as they are.

@@ -116,7 +116,7 @@ export function SongsView({ notes, onSave, onCreate, onDelete, onReorder }: Prop
             <button type="button" className="songs-handle" draggable aria-label={`Drag ${song.title} to reorder`} onDragStart={() => setDrag({ kind: 'song', id: note.id })} onDragEnd={() => setDrag(current => current?.kind === 'song' ? null : current)}>{index + 1}</button>
             <button type="button" className={note.id === selected?.id ? 'songs-row selected' : 'songs-row'} onClick={() => { loaded.current = ''; setSelectedID(note.id); }}>
               <span>{song.title}</span>
-              <span className="songs-muted">{note.partial ? 'Loading' : 'Edit lyrics'}</span>
+              {note.partial && <span className="songs-muted">Loading</span>}
             </button>
           </li>;
         })}

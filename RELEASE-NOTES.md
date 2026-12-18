@@ -1,5 +1,3 @@
-Songs now includes the setlist from the Crutch lyrics site.
-The songs stay in that order, with their page breaks and chord pills.
-They live in the Songs folder and sync through iCloud.
-The Crutch site and the Lyrics integration are unchanged.
-Open Songs after the Mac app updates to see them on the iPhone preview.
+Song rows in Songs show only the song name.
+The Edit lyrics label is gone on the Mac, iPhone, and web.
+The song still opens in the editor when you select it.
