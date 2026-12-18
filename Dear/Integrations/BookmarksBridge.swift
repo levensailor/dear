@@ -227,11 +227,15 @@ enum BookmarksInstall {
     }
 
     #if os(macOS)
-    /// Installs the host, and asks with the system open panel when the sandbox blocks Application Support.
+    /// Asks macOS to grant Application Support, then installs the host.
     @MainActor
     static func connect() async throws -> String {
+        if !BookmarksAccess.usable() {
+            guard BookmarksAccess.request() else { throw BookmarksAccess.AccessError() }
+        }
         do { return try install() }
         catch is BookmarksAccess.AccessError {
+            BookmarksAccess.clear()
             guard BookmarksAccess.request() else { throw BookmarksAccess.AccessError() }
             return try install()
         }
@@ -262,8 +266,20 @@ enum BookmarksAccess {
         #endif
     }
 
+    /// The saved folder is Application Support and macOS still starts its security scope.
+    static func usable() -> Bool {
+        guard let url = resolved(), grantsChromeAccess(url) else { return false }
+        let started = url.startAccessingSecurityScopedResource()
+        if started { url.stopAccessingSecurityScopedResource() }
+        return started
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: defaultsKey)
+    }
+
     #if os(macOS)
-    /// The system open panel. The in-app alert could not present a folder picker from this sheet, so Allow did nothing.
+    /// The system open panel. A click on Library does not grant Application Support.
     @MainActor
     static func request() -> Bool {
         let panel = NSOpenPanel()
@@ -272,17 +288,19 @@ enum BookmarksAccess {
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
         panel.showsHiddenFiles = true
-        panel.prompt = "Allow"
-        panel.message = "Select Application Support, then click Allow. Dear saves the Chrome connection there."
+        panel.prompt = "Open"
+        panel.title = "Open Application Support"
+        panel.message = "macOS is asking which folder Dear may use. Select Application Support, then click Open."
         panel.directoryURL = supportURL.deletingLastPathComponent()
         let delegate = BookmarksPanelDelegate()
         panel.delegate = delegate
-        // fileImporter cannot present from the integration sheet. This is the system open panel.
+        NSApp.activate(ignoringOtherApps: true)
         let response = panel.runModal()
         guard response == .OK, let url = panel.url, grantsChromeAccess(url) else { return false }
-        let started = url.startAccessingSecurityScopedResource()
-        defer { if started { url.stopAccessingSecurityScopedResource() } }
-        return save(url)
+        guard url.startAccessingSecurityScopedResource() else { return false }
+        defer { url.stopAccessingSecurityScopedResource() }
+        guard save(url), usable() else { clear(); return false }
+        return true
     }
     #endif
 
@@ -293,13 +311,11 @@ enum BookmarksAccess {
         return try body()
     }
 
-    /// Application Support, or the Library folder the system panel opens in. Either grant covers the Chrome connection.
+    /// Only the Application Support folder. A grant for Library does not include it.
     static func grantsChromeAccess(_ url: URL) -> Bool {
         let chosen = url.resolvingSymlinksInPath().standardizedFileURL.path
         let support = supportURL.resolvingSymlinksInPath().standardizedFileURL.path
-        let library = supportURL.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
         return chosen.caseInsensitiveCompare(support) == .orderedSame
-            || chosen.caseInsensitiveCompare(library) == .orderedSame
     }
 
     /// Application Support itself, or a parent folder whose access includes it.
@@ -344,13 +360,5 @@ private final class BookmarksPanelDelegate: NSObject, NSOpenSavePanelDelegate {
         ])
     }
 
-    func panel(_ sender: Any, didChangeToDirectoryURL url: URL?) {
-        guard let url, let panel = sender as? NSOpenPanel else { return }
-        let chosen = url.resolvingSymlinksInPath().standardizedFileURL.path
-        let support = BookmarksAccess.supportURL.resolvingSymlinksInPath().standardizedFileURL.path
-        if chosen.caseInsensitiveCompare(support) == .orderedSame {
-            panel.directoryURL = url.deletingLastPathComponent()
-        }
-    }
 }
 #endif

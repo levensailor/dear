@@ -609,6 +609,10 @@ final class IntegrationStore {
                     break
                 case .bookmarks:
                     #if os(macOS)
+                    if !BookmarksAccess.usable(), !askedSkillsAccess.contains(id) {
+                        askedSkillsAccess.insert(id)
+                        guard BookmarksAccess.request() else { throw BookmarksAccess.AccessError() }
+                    }
                     try await BookmarkSync.run(config: c, notes: notes, integrations: self)
                     #else
                     break
