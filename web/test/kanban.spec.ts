@@ -166,3 +166,27 @@ test('a board is not listed as a note in All Notes', async ({ page }) => {
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: /^All notes/ }).click();
   await expect(page.locator('.note-row', { hasText: 'Work' })).toHaveCount(0);
 });
+
+test('clicking anywhere else saves and closes an open card, like Done', async ({ page }) => {
+  await openBoard(page);
+  await page.locator('[data-card="C1"]').click();
+  const name = page.getByRole('textbox', { name: 'Card name' });
+  await name.fill('Write the brief');
+  await page.getByRole('textbox', { name: 'Card details' }).fill('Two pages');
+  const board = (await page.locator('.kanban-board').boundingBox())!;
+  await page.mouse.click(board.x + board.width - 30, board.y + board.height - 30);
+  await expect(name).toHaveCount(0);
+  await expect(page.locator('[data-card="C1"] .kanban-card-title')).toHaveText('Write the brief');
+  await expect.poll(async () => (await saves(page)).some(record => record.recordName === 'C1' && record.fields.title?.value === 'Write the brief' && record.fields.text?.value === 'Two pages')).toBe(true);
+});
+
+test('the trash button next to Done removes the open card with Undo', async ({ page }) => {
+  await openBoard(page);
+  await page.locator('[data-card="C2"]').click();
+  await expect(page.locator('.kanban-editor .kanban-done')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove card' }).click();
+  await expect(page.locator('[data-card="C2"]')).toHaveCount(0);
+  await expect(page.locator('.kanban-undo')).toContainText('Removed “Review”');
+  await page.locator('.kanban-undo').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('[data-card="C2"]')).toBeVisible();
+});

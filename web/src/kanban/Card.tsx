@@ -18,10 +18,11 @@ type Props = {
   register: (id: string, node: HTMLElement | null) => void;
   onOpen: (id: string | null) => void;
   onEdit: (id: string, change: { title?: string; text?: string }) => void;
+  onRemove: (id: string) => void;
   onMenu: (id: string, anchor: DOMRect) => void;
 };
 
-export function KanbanCardView({ card, lane, open, register, onOpen, onEdit, onMenu }: Props) {
+export function KanbanCardView({ card, lane, open, register, onOpen, onEdit, onRemove, onMenu }: Props) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
   const [edge, setEdge] = useState<Edge | null>(null);
@@ -55,7 +56,7 @@ export function KanbanCardView({ card, lane, open, register, onOpen, onEdit, onM
   };
 
   if (open) return <div ref={setRef} className="kanban-card kanban-card-open" data-card={card.id}>
-    <CardEditor card={card} onEdit={onEdit} onClose={() => onOpen(null)} />
+    <CardEditor card={card} onEdit={onEdit} onRemove={() => onRemove(card.id)} onClose={() => onOpen(null)} />
   </div>;
 
   return <div
@@ -82,8 +83,11 @@ export function KanbanCardView({ card, lane, open, register, onOpen, onEdit, onM
   </div>;
 }
 
-/** The open card: its title and details edit in place, and extra text shows only here. */
-function CardEditor({ card, onEdit, onClose }: { card: Card; onEdit: Props['onEdit']; onClose: () => void }) {
+/**
+ * The open card: its title and details edit in place, and extra text shows only here. Leaving it, by clicking
+ * anywhere else, saves and closes it the way Done does.
+ */
+function CardEditor({ card, onEdit, onRemove, onClose }: { card: Card; onEdit: Props['onEdit']; onRemove: () => void; onClose: () => void }) {
   const [title, setTitle] = useState(card.title);
   const [text, setText] = useState(card.text);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -103,7 +107,12 @@ function CardEditor({ card, onEdit, onClose }: { card: Card; onEdit: Props['onEd
 
   return <div
     className="kanban-editor"
-    onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) { commit(); onClose(); } }}
+    onBlur={event => {
+      // Switching to another app blurs the field too; the card stays open for when the window comes back.
+      if (!document.hasFocus() || event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+      commit();
+      onClose();
+    }}
     onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); commit(); onClose(); } }}
   >
     <input
@@ -115,6 +124,9 @@ function CardEditor({ card, onEdit, onClose }: { card: Card; onEdit: Props['onEd
       onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit(); onClose(); } }}
     />
     <textarea aria-label="Card details" rows={3} placeholder="Details" value={text} onChange={event => { setText(event.target.value); later(); }} />
-    <button type="button" className="kanban-done" onClick={() => { commit(); onClose(); }}>Done</button>
+    <div className="kanban-editor-actions">
+      <button type="button" className="kanban-icon kanban-trash" aria-label="Remove card" title="Remove" onClick={() => { commit(); onRemove(); }}><Glyph name="trash" /></button>
+      <button type="button" className="kanban-done" onClick={() => { commit(); onClose(); }}>Done</button>
+    </div>
   </div>;
 }

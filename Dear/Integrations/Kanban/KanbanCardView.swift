@@ -105,7 +105,8 @@ struct KanbanCardView: View {
     }
 }
 
-/// The open card: its name and details edit in place, and extra text shows only here.
+/// The open card: its name and details edit in place, and extra text shows only here. A click anywhere else on
+/// the board closes it the way Done does (see `KanbanBoardView`).
 private struct KanbanCardEditor: View {
     @Environment(\.dearTheme) private var theme
     let card: Kanban.Card
@@ -130,8 +131,17 @@ private struct KanbanCardEditor: View {
                 .font(.footnote)
                 .textFieldStyle(.plain)
                 .lineLimit(3...8)
-            HStack {
+            HStack(spacing: 8) {
                 Spacer()
+                Button(action: remove) {
+                    KanbanGlyph(spec: KanbanGlyphs.trash)
+                        .frame(width: 26, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(theme.secondaryColor)
+                .help("Remove")
+                .accessibilityLabel("Remove card")
                 Button("Done", action: done)
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -166,6 +176,12 @@ private struct KanbanCardEditor: View {
 
     private func done() {
         commit()
+        close()
+    }
+
+    private func remove() {
+        commit()
+        actions.remove(card.id)
         close()
     }
 }

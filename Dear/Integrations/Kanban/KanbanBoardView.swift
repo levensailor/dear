@@ -69,6 +69,9 @@ struct KanbanBoardView: View {
             if compact { laneStrip(lanes) }
             lanesView(lanes: lanes, placed: placed, actions: actions)
         }
+        .simultaneousGesture(SpatialTapGesture(coordinateSpace: .named(KanbanDragEngine.space)).onEnded { value in
+            closeOpenCard(outside: value.location)
+        })
         .coordinateSpace(.named(KanbanDragEngine.space))
         .overlay { dragLayer }
         .overlay(alignment: .bottom) { undoToast }
@@ -290,6 +293,12 @@ struct KanbanBoardView: View {
                 }
             }
         )
+    }
+
+    /// A click anywhere but the open card saves and closes it, the way Done does; the editor saves as it goes away.
+    private func closeOpenCard(outside point: CGPoint) {
+        guard let id = openCard, let frame = engine.cardFrames[id], !frame.contains(point), openCard == id else { return }
+        openCard = nil
     }
 
     private func addLane() {

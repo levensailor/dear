@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-18
+
+- An open Kanban card has a trash button next to Done, and clicking anywhere else on the board saves and closes it the way Done does, on the Mac, iPhone, and web.
+
 ## 2026-12-17
 
 - Rebuild Kanban on the Mac, iPhone, and web: each card is its own iCloud record ordered by a rank, so a move saves one card and a sync no longer reshuffles or brings back cards.

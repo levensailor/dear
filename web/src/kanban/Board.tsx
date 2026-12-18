@@ -294,6 +294,7 @@ export function KanbanBoardView({ note, store, onSaveBoard }: Props) {
           const next = card && editCard(card, change, Date.now());
           if (next) store.change(next);
         }}
+        onRemoveCard={id => { setOpenCard(null); removeCard(id); }}
         onCardMenu={(id, anchor) => setMenu({ kind: 'card', id, x: anchor.left, y: anchor.bottom + 4 })}
         onLaneMenu={(id, anchor) => setMenu({ kind: 'lane', id, x: anchor.left, y: anchor.bottom + 4 })}
         onStartRename={setRenaming}

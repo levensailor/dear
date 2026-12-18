@@ -19,6 +19,7 @@ type Props = {
   registerLane: (id: string, node: HTMLElement | null) => void;
   onOpen: (id: string | null) => void;
   onEdit: (id: string, change: { title?: string; text?: string }) => void;
+  onRemoveCard: (id: string) => void;
   onCardMenu: (id: string, anchor: DOMRect) => void;
   onLaneMenu: (id: string, anchor: DOMRect) => void;
   onRename: (id: string, name: string | null) => void;
@@ -100,6 +101,7 @@ export function KanbanLaneView(props: Props) {
         register={props.register}
         onOpen={props.onOpen}
         onEdit={props.onEdit}
+        onRemove={props.onRemoveCard}
         onMenu={props.onCardMenu}
       />)}
     </div>

@@ -3155,6 +3155,16 @@ textarea::placeholder { color: var(--subtle); }
 .kanban-editor input:focus,
 .kanban-editor textarea:focus { outline: none; }
 
+.kanban-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+}
+
+.shell .kanban-trash:hover,
+.shell .kanban-trash:focus-visible { color: var(--kanban-danger); }
+
 .shell .kanban-done {
   align-self: flex-end;
   padding: 3px 10px;
