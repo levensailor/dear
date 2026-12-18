@@ -13,7 +13,7 @@ export interface Props {
 const { device, alt, class: className = '', loading = 'lazy' } = Astro.props;
 const light = screenshot(device, 'light');
 const dark = screenshot(device, 'dark') ?? light;
-const kind = device === 'iphone' || device === 'web-phone' ? 'phone' : device === 'web' ? 'browser' : 'window';
+const kind = device === 'iphone' ? 'phone' : device === 'web' ? 'browser' : 'window';
 const host = new URL(DEAR.appURL).host;
 const widths = kind === 'phone' ? [240, 360, 480, 720] : [640, 960, 1280, 1920];
 const sizes = kind === 'phone' ? '(max-width: 768px) 60vw, 320px' : '(max-width: 1024px) 100vw, 1100px';

@@ -27,6 +27,7 @@ import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.ts
 import { KanbanStore } from './kanban/store.ts';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
+import { demoNotes } from './demo.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
 import 'skullet/styles.css';
@@ -72,13 +73,6 @@ function readPaneWidths() {
 function clampPane(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
-const demoNotes = [
-  noteFromFields('field', 'Personal/Field Notes.md', '# Field Notes\n\nAn evening walk, the river after rain, and a few things worth keeping.\n\n## Before the next walk\n\n- [x] Clean the binoculars\n- [ ] Mark the footbridge on the map\n- [ ] Bring a pencil\n\nSee [[Reading List]] for the book about river birds.\n\n#outside/walks', Date.UTC(2026, 0, 14), true),
-  noteFromFields('reading', 'Personal/Reading List.md', '# Reading List\n\n- *The Living Mountain*, Nan Shepherd\n- *The Peregrine*, J. A. Baker\n\n#books', Date.UTC(2026, 0, 13), false),
-  noteFromFields('project', 'Projects/Studio.md', '# Studio\n\nIdeas for making the workspace a little quieter.\n\n| Next | Later |\n| --- | --- |\n| Desk lamp | Shelves |\n\n#projects', Date.UTC(2026, 0, 12), false),
-  noteFromFields('review-skill', 'Skills/Review.md', skillScaffold('review', 'Review', 'music'), Date.UTC(2026, 0, 11), false),
-  noteFromFields('guide-skill', 'Skills/Field Guide.md', skillScaffold('field-guide', 'Field Guide'), Date.UTC(2026, 0, 10), false),
-];
 
 const iconPaths = {
   all: 'M4 16l3-8h10l3 8v4H4z M4 16h5l1 2h4l1-2h5 M8 4h8',

@@ -44,6 +44,7 @@ final class CloudSync: CKSyncEngineDelegate {
 
     /// Creating a CKContainer without the iCloud entitlement raises an exception, so check first.
     nonisolated static var isEntitled: Bool {
+        if NoteStore.demoLibrary != nil { return false }
         #if os(macOS)
         guard let task = SecTaskCreateFromSelf(nil) else { return false }
         return SecTaskCopyValueForEntitlement(task, "com.apple.developer.icloud-services" as CFString, nil) != nil

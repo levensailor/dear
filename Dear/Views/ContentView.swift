@@ -117,6 +117,7 @@ struct ContentView: View {
         }
         #if DEBUG
         .task { await uiBench() }
+        .task { await demoOpen() }
         #endif
         .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, UTType(filenameExtension: "bear2bk") ?? .data]) { result in
             guard case .success(let url) = result else { return }
@@ -446,6 +447,16 @@ struct ContentView: View {
             }
         }
         exit(0)
+    }
+
+    /// Dev hook: with DEAR_DEMO_LIBRARY set, opens DEAR_DEMO_OPEN (a library path) or the first pinned note.
+    private func demoOpen() async {
+        guard NoteStore.demoLibrary != nil else { return }
+        let wanted = ProcessInfo.processInfo.environment["DEAR_DEMO_OPEN"]
+        if wanted == "none" { return }
+        while !store.isLoaded || store.notes.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        let note = store.notes.first { $0.path == wanted } ?? store.notes.first { store.pinned.contains($0.path) }
+        if let note { open(note.id) }
     }
     #endif
 

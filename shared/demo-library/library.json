@@ -1,0 +1,13 @@
+{
+  "note": "The sample library on the web (?sample=1) and in the Mac and iPhone demo mode (DEAR_DEMO_LIBRARY) used for screenshots. Each entry names a Markdown file in this folder.",
+  "notes": [
+    { "id": "field", "path": "Personal/Field Notes.md", "modified": "2026-01-14T17:00:00Z", "pinned": true },
+    { "id": "garden", "path": "Projects/Garden Plan.md", "modified": "2026-01-13T21:00:00Z", "pinned": false },
+    { "id": "review-week", "path": "Work/Weekly Review.md", "modified": "2026-01-13T15:00:00Z", "pinned": false },
+    { "id": "reading", "path": "Personal/Reading List.md", "modified": "2026-01-13T00:00:00Z", "pinned": false },
+    { "id": "ramen", "path": "Recipes/Weeknight Ramen.md", "modified": "2026-01-12T19:00:00Z", "pinned": false },
+    { "id": "project", "path": "Projects/Studio.md", "modified": "2026-01-12T00:00:00Z", "pinned": false },
+    { "id": "review-skill", "path": "Skills/Review.md", "modified": "2026-01-11T00:00:00Z", "pinned": false },
+    { "id": "guide-skill", "path": "Skills/Field Guide.md", "modified": "2026-01-10T00:00:00Z", "pinned": false }
+  ]
+}

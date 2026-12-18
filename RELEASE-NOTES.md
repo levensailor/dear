@@ -1,4 +1,3 @@
-This update changes nothing inside the Mac app.
-Dear now has a home page that shows the Mac, iPhone, and web apps and explains how they sync through your iCloud.
-New Privacy Policy, Terms of Use, and Data Retention pages say where your notes live and how they are encrypted at rest.
-The integration marketplace is getting its own address at marketplace.dearnotes.app.
+This update changes nothing you use in the Mac app; it adds tooling for the new home page.
+The sample library on the web now has more example notes, the same ones the new screenshots show.
+Developer builds can open a separate demo library so screenshots never touch your real notes.

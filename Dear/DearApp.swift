@@ -59,12 +59,13 @@ struct DearApp: App {
                     await appearanceSync.refresh(settings)
                 }
                 .onChange(of: phase) { _, phase in
-                    if phase == .active { clipboard.captureIfActive() }
+                    if phase == .active, NoteStore.demoLibrary == nil { clipboard.captureIfActive() }
                 }
                 .task {
                     store.start()
-                    clipboard.start()
                     store.materializeFolders(settings.userFolders)
+                    guard NoteStore.demoLibrary == nil else { return }
+                    clipboard.start()
                     integrations.start(notes: store, settings: settings)
                     if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {
                         Task {

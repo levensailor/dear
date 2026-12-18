@@ -31,9 +31,10 @@ test('an empty library can add an integration and open the device guide', async 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?sample=1');
   const rows = page.locator('.note-row');
-  await rows.nth(0).click();
-  await rows.nth(2).click({ modifiers: ['Shift'] });
-  await page.locator('.list-actions').getByRole('button', { name: 'Trash 3 notes' }).click();
+  await expect(rows).toHaveCount(6);
+  await rows.first().click();
+  await rows.last().click({ modifiers: ['Shift'] });
+  await page.locator('.list-actions').getByRole('button', { name: 'Trash 6 notes' }).click();
   await expect(page.getByRole('heading', { name: 'Open a note.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Create a note' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Integration' })).toBeVisible();

@@ -1,6 +1,6 @@
 import type { ImageMetadata } from 'astro';
 
-export type Device = 'mac' | 'iphone' | 'web' | 'web-phone';
+export type Device = 'mac' | 'iphone' | 'web';
 export type Scheme = 'light' | 'dark';
 
 const files = import.meta.glob<{ default: ImageMetadata }>('../assets/screenshots/*.png', { eager: true });

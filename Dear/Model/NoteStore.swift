@@ -130,8 +130,21 @@ final class NoteStore {
 
     // MARK: Startup
 
+    #if DEBUG
+    /// Dev hook: DEAR_DEMO_LIBRARY=<folder> opens that folder as a local-only library, for screenshots.
+    /// Canonical (/private/tmp, not /tmp) because the library scan compares enumerated paths with the root as text.
+    nonisolated static let demoLibrary: URL? = ProcessInfo.processInfo.environment["DEAR_DEMO_LIBRARY"].map { path in
+        let url = URL(fileURLWithPath: path, isDirectory: true)
+        let canonical = (try? url.resourceValues(forKeys: [.canonicalPathKey]))?.canonicalPath
+        return canonical.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? url
+    }
+    #else
+    nonisolated static let demoLibrary: URL? = nil
+    #endif
+
     nonisolated static var supportDir: URL {
-        let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        let u = demoLibrary.map { $0.deletingLastPathComponent().appendingPathComponent("\($0.lastPathComponent)-support", isDirectory: true) }
+            ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Dear", isDirectory: true)
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)
         Self.protect(u)
@@ -158,7 +171,7 @@ final class NoteStore {
         kanban.onSave = { [weak self] id in self?.sync?.cardChanged(id) }
         kanban.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
         let fm = FileManager.default
-        let root = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
+        let root = Self.demoLibrary ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
         Self.protect(root)
         Self.protect(Self.supportDir)
