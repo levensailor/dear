@@ -653,7 +653,7 @@ final class NoteStore {
             if n.isTrashed { c.trash += 1; continue }
             if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
-            c.all += 1
+            if !Kanban.looksLikeBoard(n.body) { c.all += 1 }
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }

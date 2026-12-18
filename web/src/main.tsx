@@ -22,7 +22,7 @@ import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushSca
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
 import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
-import { boardBody, boardNoteID, boardNoteIn, freshDoc, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
+import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
 import { KanbanBoardView, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -1114,7 +1114,7 @@ function App() {
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library]);
-  const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || !isIntegrationNote(note, integrationFolders))).sort(byRecent), [library, filter, query, integrationFolders]);
+  const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, integrationFolders) && !isBoardListing(note)))).sort(byRecent), [library, filter, query, integrationFolders]);
   const folders = useMemo(() => {
     const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
       const parts = folder ? folder.split('/') : [];
@@ -1666,7 +1666,7 @@ function App() {
   }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
   const counts = useMemo(() => ({
-    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, integrationFolders)).length,
+    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, integrationFolders) && !isBoardListing(note)).length,
     pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
     tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,

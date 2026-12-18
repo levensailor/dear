@@ -144,6 +144,9 @@ enum Kanban {
 
     static func isBoard(_ body: String) -> Bool { body.contains(anyMarker) && parse(body) != nil }
 
+    /// A board note is a board, not a note, so the note collections leave it out. A substring check keeps lists fast.
+    static func looksLikeBoard(_ body: String) -> Bool { body.contains(anyMarker) }
+
     static func parse(_ body: String) -> Doc? {
         let name = heading(body)
         if let raw = marked(body, boardMarker) { return readV2(raw, name: name) }

@@ -185,6 +185,11 @@ export function parseBoard(body: string): BoardDoc | undefined {
   return v1 ? readV1(v1, name) : undefined;
 }
 
+/** A board note is a board, not a note, so All Notes leaves it out, including before its body loads. */
+export function isBoardListing(note: { body: string; partial?: boolean; kind?: string }): boolean {
+  return note.kind === 'kanban' || note.body.includes('<!-- dear-kanban');
+}
+
 export function isBoard(body: string): boolean {
   return body.includes('<!-- dear-kanban') && !!parseBoard(body);
 }

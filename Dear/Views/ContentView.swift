@@ -973,7 +973,7 @@ struct TypingCaret: View {
 func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
     let notes = notes.filter { !BookmarkSync.isMarker($0) }
     switch item {
-    case .all: return notes.filter { note in !note.isTrashed && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
+    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
     case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }
     case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
     case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }

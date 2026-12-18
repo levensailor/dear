@@ -118,6 +118,11 @@ final class KanbanModelTests: XCTestCase {
         XCTAssertEqual(Kanban.changedFields(move, moved[0]), [.placement])
     }
 
+    func testBoardNotesAreNotListedAsNotes() {
+        XCTAssertTrue(Kanban.looksLikeBoard(Kanban.body(Kanban.fresh(name: "Work"))))
+        XCTAssertFalse(Kanban.looksLikeBoard("# Groceries\n\n- eggs"))
+    }
+
     func testAnUnrankedRecordGoesLastOrStaysDeleted() throws {
         var doc = Kanban.fresh(name: "Work", laneID: "L1")
         doc.deleted = [Kanban.Tomb(id: "OLD", rev: 3)]

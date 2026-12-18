@@ -1,3 +1,3 @@
-The web sidebar no longer shows a _Trash folder under Integrations.
-A Kanban board note moved to the Trash was still counted as a board, so its Trash folder looked like one.
-Trashed notes now never count as boards on the web, matching the Mac and iPhone.
+Kanban boards no longer appear as notes in All Notes on the Mac, iPhone, and web.
+The All Notes count leaves boards out too, so it matches the list.
+A board still opens from its name under Integrations, and its cards are unchanged.

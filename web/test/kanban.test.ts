@@ -271,3 +271,12 @@ test('a board note in the Trash does not make the Trash a board folder', () => {
   assert.equal(isKanbanFolder('Kanban', notes), true);
   assert.equal(boardNoteIn(notes, '_Trash'), undefined);
 });
+
+import { isBoardListing } from '../src/kanban/model.ts';
+
+test('a board note stays out of All Notes, even before its body loads', () => {
+  assert.equal(isBoardListing({ body: boardBody(freshDoc('Work')) }), true);
+  assert.equal(isBoardListing({ body: fixtures.bodies[0].input }), true);
+  assert.equal(isBoardListing({ body: '', partial: true, kind: 'kanban' }), true);
+  assert.equal(isBoardListing({ body: '# Groceries\n\n- eggs' }), false);
+});

@@ -160,3 +160,9 @@ test('a card moved on another device stays on the board through later polls', as
   await expect(page.locator('[data-lane="L2"] .kanban-card-title')).toHaveText(['Write brief']);
   await expect(page.locator('[data-lane="L1"] .kanban-card-title')).toHaveText(['Review']);
 });
+
+test('a board is not listed as a note in All Notes', async ({ page }) => {
+  await openBoard(page);
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: /^All notes/ }).click();
+  await expect(page.locator('.note-row', { hasText: 'Work' })).toHaveCount(0);
+});
