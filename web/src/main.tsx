@@ -28,6 +28,7 @@ import { KanbanStore } from './kanban/store.ts';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { demoNotes } from './demo.ts';
+import { appOrigin, marketplaceURL } from './origins.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
 import 'skullet/styles.css';
@@ -37,7 +38,7 @@ const apiToken = import.meta.env.VITE_CLOUDKIT_API_TOKEN?.trim();
 const environment = import.meta.env.VITE_CLOUDKIT_ENVIRONMENT || 'development';
 const containerID = import.meta.env.VITE_CLOUDKIT_CONTAINER || 'iCloud.com.levensailor.dear';
 // Preview deployments must never connect to Production, even if given its build variables.
-const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === 'https://dearnotes.app');
+const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === appOrigin);
 const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
 const boardRemovalMessage = 'The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back.';
 const sessionJar = (() => { try { return sessionStorage; } catch { return undefined; } })();
@@ -1965,7 +1966,7 @@ function App() {
           {nav('clipboard', 'Clipboard', 'clipboard', clips.length || undefined)}
         </div>
         <h2>Integrations</h2><div className="nav-group">
-          <a className="nav" href="/marketplace"><FolderIcon iconID="compass" /><span className="nav-label">Marketplace</span></a>
+          <a className="nav" href={marketplaceURL}><FolderIcon iconID="compass" /><span className="nav-label">Marketplace</span></a>
           {integrationFolders.map(folder => folderNav(folder))}
         </div>
         {boardMenu && <KanbanMenu x={boardMenu.x} y={boardMenu.y} onClose={() => setBoardMenu(null)} items={[{ label: 'Remove Integration…', danger: true, run: () => {
@@ -2206,7 +2207,7 @@ function App() {
             </button>)}
           </div>
           <div className="skill-name-actions">
-            <a className="btn-ghost" href="/marketplace">Browse the marketplace</a>
+            <a className="btn-ghost" href={marketplaceURL}>Browse the marketplace</a>
             <button type="button" className="btn-ghost" autoFocus onClick={() => setAddIntegration(null)}>Close</button>
           </div>
         </> : addIntegration !== 'note' ? <>

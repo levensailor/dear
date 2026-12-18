@@ -1,5 +1,7 @@
 DEFINE SCHEMA
 
+    CREATE ROLE DearShareService;
+
     RECORD TYPE Appearance (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
@@ -93,9 +95,9 @@ DEFINE SCHEMA
         note            STRING,
         title           STRING,
         used            INT64,
+        GRANT READ, WRITE TO DearShareService,
         GRANT WRITE TO "_creator",
-        GRANT CREATE TO "_icloud",
-        GRANT READ TO "_world"
+        GRANT CREATE TO "_icloud"
     );
 
     RECORD TYPE ExternalLink (
@@ -173,10 +175,13 @@ DEFINE SCHEMA
         "___recordID"   REFERENCE,
         board           REFERENCE QUERYABLE,
         lane            STRING QUERYABLE,
+        modified        TIMESTAMP,
         order           DOUBLE SORTABLE,
+        rank            STRING SORTABLE,
         rev             INT64,
         text            STRING,
         title           STRING,
+        trashed         INT64 QUERYABLE,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"

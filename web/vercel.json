@@ -58,14 +58,6 @@
     {
       "source": "/api/share/:path*",
       "destination": "/api/share"
-    },
-    {
-      "source": "/marketplace",
-      "destination": "/marketplace/index.html"
-    },
-    {
-      "source": "/marketplace/",
-      "destination": "/marketplace/index.html"
     }
   ],
   "functions": {

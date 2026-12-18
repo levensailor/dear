@@ -158,7 +158,7 @@ The browser talks to Apple directly. Note text is not stored on the Dear website
 
 ## Runtime
 
-This is the web app, built with Vite and served at [dearnotes.app](https://dearnotes.app). It needs a current browser. The production site uses the production iCloud environment. A development deploy uses a development CloudKit token restricted to that site's address. The page does not include the Mac auto-update check.
+This is the web app, built with Vite and served at [my.dearnotes.app](https://my.dearnotes.app). The home page and the Privacy Policy are at [dearnotes.app](https://dearnotes.app), and the integration marketplace is at [marketplace.dearnotes.app](https://marketplace.dearnotes.app). It needs a current browser. The production site uses the production iCloud environment. A development deploy uses a development CloudKit token restricted to that site's address. The page does not include the Mac auto-update check.
 
 ## Repository and contributing
 

@@ -23,7 +23,12 @@ from .mcp_server import current, mcp, principal_from_header
 store.configure_from_env()
 bill_log.configure()
 
-ALLOWED_ORIGINS = {"https://dearnotes.app", "http://localhost:5173", "http://127.0.0.1:5173"}
+DEFAULT_ALLOWED_ORIGINS = "https://my.dearnotes.app,https://dearnotes.app,http://localhost:5173,http://127.0.0.1:5173"
+ALLOWED_ORIGINS = {
+    origin.strip().rstrip("/")
+    for origin in os.environ.get("ALLOWED_ORIGINS", DEFAULT_ALLOWED_ORIGINS).split(",")
+    if origin.strip()
+}
 
 def read_token() -> str:
     return os.environ.get("DEAR_READ_TOKEN", "")

@@ -24,7 +24,8 @@ test('a new folder takes a typed name and a dragged note', async ({ page }) => {
   await expect(reading).toHaveAttribute('aria-selected', 'true');
   await field.dragTo(nav.getByRole('button', { name: 'Travel' }));
   await nav.getByRole('button', { name: 'Travel' }).click();
-  await expect(page.locator('.note-row')).toHaveCount(3);
+  // The shift range from Field Notes to Reading List also takes Garden Plan and Weekly Review.
+  await expect(page.locator('.note-row')).toHaveCount(5);
 });
 
 test('shift-click selects several notes and deletes them', async ({ page }) => {
@@ -33,10 +34,11 @@ test('shift-click selects several notes and deletes them', async ({ page }) => {
   const rows = page.locator('.note-row');
   await rows.nth(0).click();
   await rows.nth(2).click({ modifiers: ['Shift'] });
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(6);
   for (const index of [0, 1, 2]) await expect(rows.nth(index)).toHaveAttribute('aria-selected', 'true');
+  await expect(rows.nth(3)).not.toHaveAttribute('aria-selected', 'true');
   await page.locator('.list-actions').getByRole('button', { name: 'Trash 3 notes' }).click();
-  await expect(page.locator('.note-row')).toHaveCount(0);
+  await expect(page.locator('.note-row')).toHaveCount(3);
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: /^Trash/ }).click();
   await expect(page.locator('.note-row')).toHaveCount(3);
   await page.locator('.note-row').nth(0).click({ modifiers: ['Meta'] });

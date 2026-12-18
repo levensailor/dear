@@ -28,7 +28,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser -- test/startup.spec.ts test/home.spec.ts test/kanban.spec.ts test/marketplace.spec.ts test/share.spec.ts
+      - run: npm run test:browser -- test/startup.spec.ts test/home.spec.ts test/kanban.spec.ts test/share.spec.ts
       - run: npm run test:browser -- test/workspace.spec.ts --grep "a new folder takes a typed name and a dragged note"
 
   share-api:

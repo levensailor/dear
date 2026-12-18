@@ -1,3 +1,5 @@
-This update changes nothing you use in the Mac app.
-The marketplace page on the web stays at its current address until the move to marketplace.dearnotes.app.
-The new home page shows real screenshots of the Mac, iPhone, and web apps in light and dark.
+The Dear web app moves to my.dearnotes.app, so sign in once there; your notes are already waiting in iCloud.
+Shared note links from the Mac, iPhone, and web open at my.dearnotes.app and work exactly once.
+Shared notes can no longer be listed by anyone else; only the person with the link can open one.
+The integration marketplace now lives at marketplace.dearnotes.app.
+The Welcome note's web section points to the new addresses.

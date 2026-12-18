@@ -4,6 +4,7 @@ test('the sidebar and note list resize by dragging their edges', async ({ page }
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?sample=1');
+  await expect(page.locator('.sidebar').getByRole('link', { name: 'Marketplace' })).toHaveAttribute('href', 'https://marketplace.dearnotes.app');
   const sidebar = page.locator('.sidebar');
   const list = page.locator('.list');
   const beforeSide = (await sidebar.boundingBox())!.width;
