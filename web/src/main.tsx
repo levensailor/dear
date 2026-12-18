@@ -25,6 +25,7 @@ import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRo
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
+import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
@@ -38,6 +39,14 @@ const containerID = import.meta.env.VITE_CLOUDKIT_CONTAINER || 'iCloud.com.leven
 const cloudAvailable = !!apiToken && (environment !== 'production' || location.origin === 'https://dearnotes.app');
 const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
 const boardRemovalMessage = 'The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back.';
+const sessionJar = (() => { try { return sessionStorage; } catch { return undefined; } })();
+/** An integration picked in the marketplace, opened once this tab is signed in. */
+const marketplaceAdd = takeAddRequest(location.search, sessionJar);
+if (new URLSearchParams(location.search).has('add')) {
+  const url = new URL(location.href);
+  url.searchParams.delete('add');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
 const signInTagline = "A notes app you'll fawn over";
 const appleMountID = 'apple-sign-in-button';
 const sidebarPaneMin = 168;
@@ -506,6 +515,13 @@ function App() {
   /** Each board folder's fixed note id, so this tab shows the same board note as the Mac and iPhone. */
   const [boardIDs, setBoardIDs] = useState<Record<string, string>>({});
   const [boardMenu, setBoardMenu] = useState<{ folder: string; x: number; y: number } | null>(null);
+  const pendingAdd = useRef<IntegrationID | undefined>(marketplaceAdd);
+  useEffect(() => {
+    if (!connected || !pendingAdd.current) return;
+    setAddIntegration(pendingAdd.current);
+    pendingAdd.current = undefined;
+    clearAddRequest(sessionJar);
+  }, [connected]);
   /** Saves a lane change to a board note. A newer board on the server gets the same change applied again. */
   const saveBoardChange = async (note: Note, change: BoardChange) => {
     const save = persist.current;
@@ -1464,6 +1480,14 @@ function App() {
     if (synced.includes(folder)) changeAppearance({ ...appearance, integrationFolders: synced.filter(item => item !== folder) });
     if (filter === `folder:${folder}`) show('all');
   };
+  /** GitHub and GitLab start as a folder under Integrations; the folder asks for the personal access token. */
+  const addHostIntegration = (id: 'github' | 'gitlab') => {
+    const folder = id === 'github' ? 'GitHub' : 'GitLab';
+    const icon = id === 'github' ? 'code' : 'git-branch';
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? icon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
   const createKanban = async () => {
     if (!persist.current) return;
     const name = folderName(kanbanName);
@@ -1947,7 +1971,10 @@ function App() {
           {nav('trash', 'Trash', 'trash', counts.trash)}
           {nav('clipboard', 'Clipboard', 'clipboard', clips.length || undefined)}
         </div>
-        {!!integrationFolders.length && <><h2>Integrations</h2><div className="nav-group">{integrationFolders.map(folder => folderNav(folder))}</div></>}
+        <h2>Integrations</h2><div className="nav-group">
+          <a className="nav" href="/marketplace"><FolderIcon iconID="compass" /><span className="nav-label">Marketplace</span></a>
+          {integrationFolders.map(folder => folderNav(folder))}
+        </div>
         {boardMenu && <KanbanMenu x={boardMenu.x} y={boardMenu.y} onClose={() => setBoardMenu(null)} items={[{ label: 'Remove Integration…', danger: true, run: () => {
           if (confirm(`Remove ${boardMenu.folder}? ${boardRemovalMessage}`)) void removeBoard(boardMenu.folder);
         } }]} />}
@@ -2186,6 +2213,7 @@ function App() {
             </button>)}
           </div>
           <div className="skill-name-actions">
+            <a className="btn-ghost" href="/marketplace">Browse the marketplace</a>
             <button type="button" className="btn-ghost" autoFocus onClick={() => setAddIntegration(null)}>Close</button>
           </div>
         </> : addIntegration !== 'note' ? <>
@@ -2200,6 +2228,7 @@ function App() {
             {addIntegration === 'accounts' && !integrationFolder('accounts') && <button type="button" className="btn-primary-soft" onClick={() => void createAccounts()} disabled={!persist.current}>Create Accounts</button>}
             {addIntegration === 'house' && !integrationFolder('house') && <button type="button" className="btn-primary-soft" onClick={() => void createHouse()} disabled={!persist.current}>Create House</button>}
             {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
+            {(addIntegration === 'github' || addIntegration === 'gitlab') && !integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => addHostIntegration(addIntegration)} disabled={!persist.current}>Add {addIntegration === 'github' ? 'GitHub' : 'GitLab'}</button>}
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration(null)}>Close</button>
           </div>

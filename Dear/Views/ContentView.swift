@@ -43,6 +43,7 @@ enum SidebarItem: Hashable {
     case integration(UUID)
     case vault
     case clipboard
+    case marketplace
 
     var title: String {
         switch self {
@@ -56,6 +57,7 @@ enum SidebarItem: Hashable {
         case .integration: "Integration"
         case .vault: "Vault"
         case .clipboard: "Clipboard"
+        case .marketplace: "Marketplace"
         }
     }
 }
@@ -242,7 +244,17 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || kanbanOpen || clipboardOpen }
+    private var marketplaceOpen: Bool {
+        if case .marketplace = sidebar { return true }
+        return false
+    }
+
+    private var boardOpen: Bool { accountsOpen || houseOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
+
+    private func addFromMarketplace(_ kind: IntegrationKind) {
+        pendingIntegration = kind
+        showAddIntegration = true
+    }
 
     /// A board on a wide iPhone or iPad hides the note list column.
     private var splitColumns: Binding<NavigationSplitViewVisibility> {
@@ -313,6 +325,8 @@ struct ContentView: View {
                 KanbanBoardView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
+            } else if marketplaceOpen && !accountsUseDetail {
+                MarketplaceBoard(onAdd: addFromMarketplace, onOpen: { sidebar = .integration($0) })
             } else if !boardOpen {
                 contentColumn
                     .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
@@ -346,6 +360,8 @@ struct ContentView: View {
     @ViewBuilder private var detail: some View {
         if clipboardOpen && accountsUseDetail {
             ClipboardBoard()
+        } else if marketplaceOpen && accountsUseDetail {
+            MarketplaceBoard(onAdd: addFromMarketplace, onOpen: { sidebar = .integration($0) })
         } else if let folder = accountsFolder, accountsUseDetail {
             AccountBoard(folder: folder)
         } else if let folder = houseFolder, accountsUseDetail {
@@ -369,7 +385,7 @@ struct ContentView: View {
             EmptyState(
                 item: openRepoKind == .gitlab || devOpen ? "project" : reposOpen ? "repo" : skillsOpen ? "skill" : "note",
                 onCreate: newNote,
-                onAddIntegration: { pendingIntegration = nil; showAddIntegration = true },
+                onAddIntegration: { sidebar = .marketplace },
                 onDocs: openWelcome,
                 onKind: { pendingIntegration = $0; showAddIntegration = true }
             )
@@ -442,7 +458,7 @@ struct ContentView: View {
         let visible: Bool
         switch current {
         case .integration(let cid): visible = integrations.config(cid).map { n.folder == $0.folder } ?? false
-        case .vault, .clipboard: visible = false
+        case .vault, .clipboard, .marketplace: visible = false
         default: visible = !filter([n], item: current, pinned: store.pinned).isEmpty
         }
         if !visible {
@@ -715,6 +731,7 @@ struct SidebarView: View {
         case .integration(let id): return integrations.config(id).map { c.folders[$0.folder] ?? 0 } ?? 0
         case .vault: return 0
         case .clipboard: return clipboard.items.count
+        case .marketplace: return 0
         }
     }
 
@@ -736,6 +753,12 @@ struct SidebarView: View {
             let accountFolders = store.folders.filter { Accounts.isAccountRoot($0) && !owned.contains($0) }
             let kanbanFolders = store.folders.filter { Kanban.containsBoard($0, store: store) && !owned.contains($0) }
             Section {
+                HStack(spacing: 6) {
+                    FolderIconView(iconID: "compass", size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
+                    Text("Marketplace")
+                    Spacer()
+                }
+                .tag(SidebarItem.marketplace)
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
                         .contextMenu {
@@ -762,15 +785,15 @@ struct SidebarView: View {
                         }
                 }
                 if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty {
-                    Button { showAddIntegration = true } label: { Label("Add Integration…", systemImage: "plus") }
+                    Button { selection = .marketplace } label: { Label("Add Integration…", systemImage: "plus") }
                         .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
                 }
             } header: {
                 HStack {
                     PlateHeader(title: "Integrations")
                     Spacer()
-                    Button { showAddIntegration = true } label: { Image(systemName: "plus") }
-                        .buttonStyle(.borderless).help("Add Integration")
+                    Button { selection = .marketplace } label: { Image(systemName: "plus") }
+                        .buttonStyle(.borderless).help("Marketplace")
                 }
             }
             let discovered = store.folders.filter { isLibraryFolder($0, owned: owned) }
@@ -1013,7 +1036,7 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: 
     case .tag(let t):
         let sub = t + "/"
         return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
-    case .integration, .vault, .clipboard:
+    case .integration, .vault, .clipboard, .marketplace:
         return []   // ContentView shows an integration's folder, the Vault, or the clipboard instead
     }
 }

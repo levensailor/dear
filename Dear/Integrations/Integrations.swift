@@ -76,6 +76,30 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "Open board"
         }
     }
+    /// One line for the marketplace, the same text as `shared/integrations.json` and the web marketplace.
+    var tagline: String {
+        switch self {
+        case .kanban: "Named boards of lanes and cards that sync on every device."
+        case .house: "A tile for each chore, with how long is left before it is due."
+        case .accounts: "A tile for each monthly bill, with the last twelve months drawn on it."
+        case .github: "A note for each repository you choose, from a personal access token."
+        case .gitlab: "A note for each project on gitlab.com or your own server."
+        case .crutch: "Songs from the Crutch lyrics site, synced both ways."
+        case .skills: "Agent skills from ~/.agents/skills, kept as notes."
+        case .bookmarks: "Every Chrome bookmark as a note, kept in sync with Chrome."
+        case .dev: "A note for each project in a folder on your Mac."
+        }
+    }
+    /// Where it can be added, in the marketplace's order.
+    var platforms: [String] {
+        switch self {
+        case .kanban, .house, .accounts, .github, .gitlab: ["Mac", "iPhone", "Web"]
+        case .crutch, .skills, .bookmarks: ["Mac", "iPhone"]
+        case .dev: ["Mac"]
+        }
+    }
+    /// The marketplace order, shared with the web.
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .house, .accounts, .github, .gitlab, .crutch, .skills, .bookmarks, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true

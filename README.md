@@ -30,6 +30,8 @@ Docs: [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADM
 
 ## Dear Web
 
+The integration marketplace is public at `https://dearnotes.app/marketplace`; anyone can browse it, and adding an integration signs you in to the app first.
+
 Run `npm ci`, `npm test`, and `npm run dev` from `web/`. With no CloudKit configuration, the site offers a sample library. The beta reads Production notes when deployed on `https://dearnotes.app` with CloudKit configured. Source edits are local drafts that can be downloaded as Markdown. The beta does not write notes to iCloud or fetch attachments yet.
 
 1. In Vercel, import `levensailor/dear` with root directory `web`, framework Vite, and production branch `main`.
