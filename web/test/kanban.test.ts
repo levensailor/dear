@@ -257,3 +257,17 @@ test('cards of an extra board note move to the primary board after its cards', (
 function sortedFirst(doc: ReturnType<typeof freshDoc>) {
   return [...doc.lanes].sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : a.id < b.id ? -1 : 1))[0].id;
 }
+
+import { isKanbanFolder, kanbanRoots } from '../src/kanban/model.ts';
+
+test('a board note in the Trash does not make the Trash a board folder', () => {
+  const body = boardBody(freshDoc('Kanban', 'L1'));
+  const notes = [
+    { id: 'MAIN', path: 'Kanban/Kanban.md', folder: 'Kanban', body },
+    { id: 'COPY', path: '_Trash/Kanban (conflict copy).md', folder: '_Trash', body },
+  ];
+  assert.deepEqual(kanbanRoots(notes), ['Kanban']);
+  assert.equal(isKanbanFolder('_Trash', notes), false);
+  assert.equal(isKanbanFolder('Kanban', notes), true);
+  assert.equal(boardNoteIn(notes, '_Trash'), undefined);
+});

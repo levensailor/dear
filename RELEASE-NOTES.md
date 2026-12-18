@@ -1,3 +1,3 @@
-The project notes for future work now describe Kanban removal, one board per folder, and cards kept on each device.
-They also record how releases, checks, and CloudKit schema deploys run.
-Nothing in the apps changed in this update.
+The web sidebar no longer shows a _Trash folder under Integrations.
+A Kanban board note moved to the Trash was still counted as a board, so its Trash folder looked like one.
+Trashed notes now never count as boards on the web, matching the Mac and iPhone.

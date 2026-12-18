@@ -189,7 +189,13 @@ export function isBoard(body: string): boolean {
   return body.includes('<!-- dear-kanban') && !!parseBoard(body);
 }
 
-type FolderNote = { folder: string; body: string; partial?: boolean; trashed?: boolean };
+type FolderNote = { folder: string; body: string; path?: string; partial?: boolean };
+const trashFolder = '_Trash';
+
+/** A note in the Trash is never a board, so a trashed board note does not make `_Trash` look like a board folder. */
+function inTrash(note: FolderNote): boolean {
+  return note.folder === trashFolder || note.folder.startsWith(`${trashFolder}/`) || !!note.path?.startsWith(`${trashFolder}/`);
+}
 const boardNotes = new WeakMap<FolderNote, boolean>();
 
 /** Whether a note is a board. Remembered per note object, so the sidebar does not parse every body on each render. */
@@ -204,7 +210,7 @@ function isBoardNote(note: FolderNote): boolean {
 export function kanbanRoots(notes: readonly FolderNote[]): string[] {
   const found = new Set<string>();
   for (const note of notes) {
-    if (note.trashed || !isBoardNote(note)) continue;
+    if (inTrash(note) || !isBoardNote(note)) continue;
     const top = note.folder.split('/')[0];
     if (top) found.add(top);
   }
@@ -214,7 +220,8 @@ export function kanbanRoots(notes: readonly FolderNote[]): string[] {
 export function isKanbanFolder(folder: string | undefined, notes: readonly FolderNote[]): boolean {
   if (!folder) return false;
   const top = folder.split('/')[0];
-  return notes.some(note => (note.folder === top || note.folder.startsWith(`${top}/`)) && isBoardNote(note));
+  if (top === trashFolder) return false;
+  return notes.some(note => !inTrash(note) && (note.folder === top || note.folder.startsWith(`${top}/`)) && isBoardNote(note));
 }
 
 /**
@@ -224,7 +231,7 @@ export function isKanbanFolder(folder: string | undefined, notes: readonly Folde
 export function boardNoteIn<T extends FolderNote & { id: string; kind?: string }>(notes: readonly T[], folder: string, preferred?: string): T | undefined {
   const top = folder.split('/')[0];
   if (!top) return;
-  const boards = notes.filter(note => (note.folder === top || note.folder.startsWith(`${top}/`)) && (isBoardNote(note) || (!!note.partial && note.kind === 'kanban')));
+  const boards = notes.filter(note => !inTrash(note) && (note.folder === top || note.folder.startsWith(`${top}/`)) && (isBoardNote(note) || (!!note.partial && note.kind === 'kanban')));
   const id = primaryBoardID(boards.map(note => note.id), preferred);
   return boards.find(note => note.id === id);
 }
