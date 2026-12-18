@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- Add Songs on the Mac, iPhone, and web: a lyrics editor with an iPhone showing where each page lands, plus cues, page breaks, and chord pills. Lyrics and the Crutch site stay as they are.
 - The web app moves to my.dearnotes.app and the integration marketplace to marketplace.dearnotes.app, while dearnotes.app becomes the home page; old share, add, and sample links redirect.
 - Shared notes are no longer world-readable in CloudKit; a DearShareService role lets the share endpoint read and delete them, so links cannot be listed by anyone.
 - The Mac, iPhone, and web apps share one demo library, and scripts/screenshots.sh captures all three in light and dark for the home page.

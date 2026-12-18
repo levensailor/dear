@@ -3377,3 +3377,72 @@ textarea::placeholder { color: var(--subtle); }
   .kanban-lane, .kanban-card { transition: none; }
   .kanban-poof { display: none; }
 }
+
+.songs {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 320px;
+  gap: 14px;
+  align-items: start;
+  padding: 16px;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+.songs .panel {
+  background: var(--surface-canvas, #fffaf2);
+  border: 1px solid var(--line-strong, #ded2c3);
+  border-radius: 18px;
+  padding: 16px;
+  min-width: 0;
+}
+.songs-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.songs-list li { display: grid; grid-template-columns: 42px 1fr; gap: 8px; }
+.songs-list-head, .songs-label-row, .songs-actions, .songs-pages, .songs-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.songs-kicker { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); }
+.songs h2 { margin: 8px 0; font-size: 22px; }
+.songs h3 { margin: 0; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }
+.songs-muted { color: var(--text); opacity: 0.72; font-size: 13px; }
+.songs-title, .songs textarea {
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line-strong, #ded2c3);
+  border-radius: 12px;
+  font: inherit;
+}
+.songs-title { font-size: 28px; font-weight: 800; border-width: 0 0 2px; border-radius: 0; padding: 4px 0 8px; margin-bottom: 12px; }
+.songs textarea { min-height: 280px; resize: vertical; padding: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.songs-button, .songs-tool, .songs-handle, .songs-row {
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line-strong, #111);
+  border-radius: 999px;
+}
+.songs-button, .songs-tool { padding: 8px 12px; }
+.songs-button.danger { background: #9d1717; color: #fff; border-color: #9d1717; }
+.songs-tool.pink { background: rgba(255, 45, 130, 0.16); }
+.songs-tool.green { background: rgba(52, 199, 89, 0.18); }
+.songs-handle { border-style: dashed; border-radius: 14px; }
+.songs-row { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; border-radius: 14px; padding: 10px 12px; }
+.songs-row.selected { outline: 2px solid var(--text); }
+.songs-palette { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; padding: 10px; border: 1px dashed var(--line-strong, #ded2c3); border-radius: 14px; }
+.songs-phone { background: #111; border-radius: 36px; box-shadow: inset 0 0 0 10px #050505; padding: 12px; width: min(100%, 280px); margin: 0 auto; }
+.songs-screen { position: relative; aspect-ratio: 393 / 852; background: #fff; color: #000; border-radius: 26px; overflow: hidden; padding: 12px; display: flex; }
+.songs-lyrics { flex: 1; white-space: pre-wrap; font-size: 13px; font-weight: 800; line-height: 1.18; color: #000; }
+.songs-lyrics mark { border-radius: 4px; color: inherit; padding: 0 2px; }
+.songs-lyrics mark.pink { background: rgba(255, 45, 130, 0.28); }
+.songs-lyrics mark.green { background: rgba(52, 199, 89, 0.28); }
+.songs-page-count { position: absolute; right: 12px; bottom: 8px; color: rgba(0, 0, 0, 0.45); font-size: 12px; font-weight: 800; }
+.songs-pill { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 18px; padding: 0 6px; border: 1.25px solid #111; border-radius: 999px; background: #fffaf2; color: #111; font-size: 10px; font-weight: 800; touch-action: none; user-select: none; cursor: grab; }
+.songs-pill.placed { position: absolute; z-index: 2; }
+.songs-pill.dragging { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18); }
+.songs-pill.removing { background: rgba(157, 23, 23, 0.18); border-color: #9d1717; color: #9d1717; }
+.songs-pill.ghost { position: fixed; z-index: 20; pointer-events: none; }
+.songs-dense { color: #9d1717; font-weight: 800; }
+.songs-tools, .songs-actions, .songs-pages { margin-top: 10px; }
+@media (max-width: 1100px) {
+  .songs { grid-template-columns: 1fr; }
+}

@@ -12,6 +12,7 @@ export const integrationCatalog: CatalogEntry[] = [
   { id: 'github', kind: 'github', name: 'GitHub', icon: 'code', tagline: 'A note for each repository you choose, from a personal access token.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'gitlab', kind: 'gitlab', name: 'GitLab', icon: 'git-branch', tagline: 'A note for each project on gitlab.com or your own server.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'lyrics', kind: 'crutch', name: 'Lyrics', icon: 'mic', tagline: 'Songs from the Crutch lyrics site, synced both ways.', platforms: ['Mac', 'iPhone'] },
+  { id: 'songs', kind: 'songs', name: 'Songs', icon: 'music', tagline: 'Write lyrics, page them for an iPhone, and drop chord pills on the screen.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'skills', kind: 'skills', name: 'Skills', icon: 'file-text', tagline: 'Agent skills from ~/.agents/skills, kept as notes.', platforms: ['Mac', 'iPhone'] },
   { id: 'bookmarks', kind: 'bookmarks', name: 'Bookmarks', icon: 'bookmark', tagline: 'Every Chrome bookmark as a note, kept in sync with Chrome.', platforms: ['Mac', 'iPhone'] },
   { id: 'dev', kind: 'dev', name: 'Dev Folder', icon: 'laptop', tagline: 'A note for each project in a folder on your Mac.', platforms: ['Mac'] },

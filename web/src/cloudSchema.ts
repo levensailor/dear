@@ -18,6 +18,7 @@ const roots: [RegExp, string][] = [
   [/^Accounts(?: \d+)?$/, 'account'],
   [/^Bookmarks(?: \d+)?$/, 'bookmark'],
   [/^House(?: \d+)?$/, 'house'],
+  [/^Songs(?: \d+)?$/, 'song'],
   [/^Crutch(?: \d+)?$/, 'lyrics'],
 ];
 

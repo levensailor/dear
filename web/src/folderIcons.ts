@@ -12,6 +12,7 @@ export const folderIconDefaults: Record<string, string> = {
   gitlab: 'git-branch',
   dev: 'laptop',
   crutch: 'mic',
+  songs: 'music',
   work: 'briefcase',
   prompts: 'message-square',
   recipes: 'utensils',

@@ -40,6 +40,10 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks on ordinary schedules, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today. The X moves a chore to the Trash.
 
+### Songs
+
+A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. Songs are notes in a Songs folder. This is separate from Lyrics, which still syncs with the Crutch site.
+
 ## Authentication
 
 Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Lyrics connects to the site you name. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
@@ -94,6 +98,10 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 A tile for each chore, with how long is left before it is due. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today.
 
+### Songs
+
+The same lyrics editor as the Mac, with the iPhone stage view on the page. Page breaks, cues, and chord pills stay with the song. Songs sync through iCloud and stay separate from the Crutch lyrics site.
+
 ## Authentication
 
 Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Lyrics connects to the site you name. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
@@ -147,6 +155,10 @@ Bills are tiles: provider, account number, sign-in link, autopay, and last month
 ### House
 
 Chores are tiles that show how long is left, such as the months before an air filter or a refrigerator water filter. Add one with the plus tile. Done records that you did it today. The X moves a chore to the Trash. The same notes sync to the Mac and iPhone.
+
+### Songs
+
+Write a song, page the lyrics, and see an iPhone showing where that page lands. Pink and green cues and chord pills are on the page. The notes sync to the Mac and iPhone. This does not change the Crutch lyrics site.
 
 ## Authentication
 

@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { addInterval, daysBetween, houseBody, houseLabel, todayISO } from '../src/house.ts';
+import { songBody } from '../src/songs.ts';
 
 test('a new folder takes a typed name and a dragged note', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
@@ -958,4 +959,59 @@ test('house hides the list and shows how long is left', async ({ page }) => {
   expect(created.fields.body.value).toContain('every: 2');
   expect(created.fields.body.value).toContain('unit: week');
   expect(created.fields.body.value).toContain('# Water the plants');
+});
+
+test('songs shows the iPhone and where each lyric page lands', async ({ page }) => {
+  const first = songBody('Start a Fire', 'light the **match**\n#####\nsecond page', {
+    startsOn: '', hidden: false, sort: 0, tabs: { version: 1, pages: [] },
+  });
+  const second = songBody('Pete Davidson', 'later', {
+    startsOn: '', hidden: false, sort: 1, tabs: { version: 1, pages: [] },
+  });
+  const records = [
+    { recordName: 'S1', recordType: 'Note', recordChangeTag: 't1', fields: {
+      path: { value: 'Songs/Start a Fire.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: first },
+    } },
+    { recordName: 'S2', recordType: 'Note', recordChangeTag: 't1', fields: {
+      path: { value: 'Songs/Pete Davidson.md' }, modified: { value: 1001 }, pinned: { value: 0 }, body: { value: second },
+    } },
+  ];
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: { Songs: 'music' }, integrationFolders: ['Songs'] }) } } };
+    const notes = ${JSON.stringify(records)};
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => {
+          if (record.recordType === 'Note') window.created = record;
+          return { records: [{ ...record, recordChangeTag: 't2' }] };
+        },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  await nav.getByRole('button', { name: 'Songs', exact: true }).click();
+  await expect(page.locator('.list')).toBeHidden();
+  const board = page.locator('.songs');
+  await expect(board.getByText('iPhone 16 Pro simulator')).toBeVisible();
+  await expect(board.locator('.songs-phone')).toBeVisible();
+  await expect(board.locator('.songs-lyrics mark.pink')).toHaveText('match');
+  await expect(board.getByText('Page 1 / 2')).toBeVisible();
+  await board.getByRole('button', { name: 'Next' }).click();
+  await expect(board.locator('.songs-lyrics')).toHaveText('second page');
+  await expect(board.getByText('Page 2 / 2')).toBeVisible();
+  await board.getByRole('button', { name: 'Previous' }).click();
+  await board.getByRole('button', { name: 'New song' }).click();
+  await expect(board.getByLabel('Song title')).toHaveValue('Untitled song');
+  const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
+  expect(created.fields.path.value).toBe('Songs/Untitled song.md');
+  expect(created.fields.body.value).toContain('<!-- dear-song');
 });

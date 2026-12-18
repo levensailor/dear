@@ -22,6 +22,7 @@ enum FolderIcons {
         "gitlab": "git-branch",
         "dev": "laptop",
         "crutch": "mic",
+        "songs": "music",
         "work": "briefcase",
         "prompts": "message-square",
         "recipes": "utensils",

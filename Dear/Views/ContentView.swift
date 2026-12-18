@@ -224,6 +224,21 @@ struct ContentView: View {
 
     private var houseOpen: Bool { houseFolder != nil }
 
+    /// The Songs folder open in the sidebar.
+    private var songsFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .songs { return config.folder }
+        case .folder(let folder) where Songs.isTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var songsOpen: Bool { songsFolder != nil }
+
     /// The Kanban board open in the sidebar. The folder name is the board name.
     private var kanbanFolder: String? {
         switch sidebar {
@@ -250,7 +265,7 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
         pendingIntegration = kind
@@ -322,6 +337,8 @@ struct ContentView: View {
                 AccountBoard(folder: folder)
             } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
                 HouseBoard(folder: folder)
+            } else if songsOpen && !accountsUseDetail, let folder = songsFolder {
+                SongsBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
                 KanbanBoardView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
@@ -367,6 +384,8 @@ struct ContentView: View {
             AccountBoard(folder: folder)
         } else if let folder = houseFolder, accountsUseDetail {
             HouseBoard(folder: folder)
+        } else if let folder = songsFolder, accountsUseDetail {
+            SongsBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
             KanbanBoardView(folder: folder)
         } else if detailSelection.count > 1 {
@@ -527,12 +546,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) { return }
             folder = f
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .songs { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -954,7 +973,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Kanban.containsBoard(folder, store: store)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Kanban.containsBoard(folder, store: store)
     }
 
     private func makeFolder() {
