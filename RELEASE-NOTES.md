@@ -1,3 +1,4 @@
-Song rows in Songs show only the song name.
-The Edit lyrics label is gone on the Mac, iPhone, and web.
-The song still opens in the editor when you select it.
+Songs now appears under Integrations on the Mac.
+The song list compiles, so this update can install.
+Your songs stay in setlist order, with page breaks and chord pills.
+Open Songs after Dear finishes updating.

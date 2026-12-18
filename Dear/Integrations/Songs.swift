@@ -227,24 +227,13 @@ struct SongsBoard: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
-                    HStack(spacing: 8) {
-                        Text("\(index + 1)")
-                            .frame(width: 36, height: 36)
-                            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3])))
-                            .onDrag { draggingSong = note.id; return NSItemProvider(object: note.id.uuidString as NSString) }
-                        Button {
-                            selected = note.id
-                        } label: {
-                            Text(Songs.draft(title: note.title, body: store.currentBody(note.id)).title).fontWeight(.bold)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    .padding(6)
-                    .background(selected == note.id ? Color.primary.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
-                    .onDrop(of: [UTType.text]) { _ in
+                    SongRow(index: index + 1, title: songTitle(note), selected: selected == note.id) {
+                        selected = note.id
+                    } onDrag: {
+                        draggingSong = note.id
+                        return NSItemProvider(object: note.id.uuidString as NSString)
+                    } onDrop: {
                         moveSong(onto: note.id)
-                        return true
                     }
                 }
             }
@@ -364,6 +353,10 @@ struct SongsBoard: View {
         .onPreferenceChange(PhoneFrameKey.self) { phone = $0 }
     }
 
+    private func songTitle(_ note: Note) -> String {
+        Songs.draft(title: note.title, body: store.currentBody(note.id)).title
+    }
+
     private func loadSelected() {
         let id = selected ?? notes.first?.id
         selected = id
@@ -437,6 +430,34 @@ struct SongsBoard: View {
     private func remove(_ id: String) {
         guard let pageIndex = fields.tabs.pages.firstIndex(where: { $0.pageIndex == safePage }) else { return }
         fields.tabs.pages[pageIndex].notes.removeAll { $0.id == id }
+    }
+}
+
+private struct SongRow: View {
+    let index: Int
+    let title: String
+    let selected: Bool
+    let onSelect: () -> Void
+    let onDrag: () -> NSItemProvider
+    let onDrop: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("\(index)")
+                .frame(width: 36, height: 36)
+                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3])))
+                .onDrag(onDrag)
+            Button(action: onSelect) {
+                Text(title).fontWeight(.bold).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(6)
+        .background(selected ? Color.primary.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+        .onDrop(of: [UTType.text]) { _ in
+            onDrop()
+            return true
+        }
     }
 }
 
