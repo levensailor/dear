@@ -330,6 +330,7 @@ final class IntegrationStore {
         Task { @MainActor [weak self] in
             // First pass once the notes are loaded.
             while notes.isLoaded == false { try? await Task.sleep(for: .milliseconds(300)) }
+            self?.adoptSongs()
             self?.tick()
         }
     }
@@ -473,6 +474,23 @@ final class IntegrationStore {
         let occupied = notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
         if occupied { return }
         notes.createNamed(in: folder, body: Kanban.body(Kanban.fresh(name: config.name)), name: config.name, id: Kanban.noteID(folder: folder))
+    }
+
+    /// Notes already written into a Songs folder become the Songs integration. The Crutch site is left alone.
+    private func adoptSongs() {
+        guard !configs.contains(where: { $0.kind == .songs }), let notes else { return }
+        let folder = notes.notes.compactMap { note -> String? in
+            guard !note.isTrashed, note.body.contains("<!-- dear-song ") else { return nil }
+            let top = note.folder.split(separator: "/").first.map(String.init) ?? ""
+            return Songs.isRoot(top) ? top : nil
+        }.first
+        guard let folder else { return }
+        var config = IntegrationConfig(kind: .songs, name: "Songs", folder: folder)
+        config.id = UUID()
+        configs.append(config)
+        if !folder.isEmpty { settings?.setFolderIcon(IntegrationKind.songs.icon, for: folder) }
+        publishFolders()
+        save()
     }
 
     /// The first time House is added to an empty folder, start the catch-up chores from today.
