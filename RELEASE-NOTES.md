@@ -1,5 +1,3 @@
-Connecting Bookmarks opens the macOS folder chooser for Application Support.
-The Open button grants that folder. A click on Library does not.
-Dear keeps the grant only after macOS starts access to Application Support.
-An existing Bookmarks connection asks again the next time it syncs.
-Chrome still applies bookmark changes through the Dear extension.
+This update changes no app behavior on the Mac, iPhone, or web.
+The project notes now describe how Kanban boards stay out of All Notes and how the Trash folder is recognized.
+Personal billing details were removed from the public project notes.
