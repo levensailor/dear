@@ -1,3 +1,3 @@
-This update changes nothing you use in the Mac app; it adds tooling for the new home page.
-The sample library on the web now has more example notes, the same ones the new screenshots show.
-Developer builds can open a separate demo library so screenshots never touch your real notes.
+This update changes nothing you use in the Mac app.
+The new home page now shows real screenshots of the Mac, iPhone, and web apps in light and dark.
+The screenshot tool opens the Mac app's styled Markdown view so every note reads clearly.

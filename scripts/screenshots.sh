@@ -6,6 +6,9 @@
 # so it never opens your real library. The Mac capture needs Screen Recording permission
 # for the app running this script (Terminal, for example).
 #
+# The Mac shot uses the styled Markdown source view; the rendered view is a web view that an
+# unsigned Debug build leaves blank.
+#
 # Usage: scripts/screenshots.sh [mac] [iphone] [web]   (default: all three)
 # Env: SCREENSHOT_DIR, DEMO_BUNDLE_ID, SIM_DEVICE, WEB_PORT
 set -euo pipefail
@@ -73,7 +76,7 @@ SWIFT
     seed "$library"
     log "Mac, $scheme"
     DEAR_DEMO_LIBRARY="$library" "$app/Contents/MacOS/Dear" \
-      -themeID "dear-$scheme" -dear.cloudAppearanceOwner demo -ApplePersistenceIgnoreState YES >/dev/null 2>&1 &
+      -themeID "dear-$scheme" -dear.cloudAppearanceOwner demo -renderMarkdown NO -ApplePersistenceIgnoreState YES >/dev/null 2>&1 &
     local pid=$!
     local id=""
     for _ in $(seq 1 30); do

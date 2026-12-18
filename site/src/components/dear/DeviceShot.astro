@@ -36,7 +36,7 @@ const sizes = kind === 'phone' ? '(max-width: 768px) 60vw, 320px' : '(max-width:
     {
       light ? (
         <>
-          <Image src={light} alt={alt} widths={widths} sizes={sizes} format="webp" loading={loading} class="dark:hidden" />
+          <Image src={light} alt={alt} widths={widths} sizes={sizes} format="webp" loading={loading} class="block dark:hidden" />
           {dark && (
             <Image
               src={dark}
@@ -63,7 +63,6 @@ const sizes = kind === 'phone' ? '(max-width: 768px) 60vw, 320px' : '(max-width:
     margin: 0;
   }
   .dear-shot__screen :global(img) {
-    display: block;
     width: 100%;
     height: auto;
   }
