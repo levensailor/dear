@@ -207,6 +207,7 @@ struct SongsBoard: View {
         }
         .padding(16)
         .coordinateSpace(.named("songs"))
+        .overlay { dragGhost }
         .onAppear(perform: loadSelected)
         .onChange(of: selected) { _, _ in loadSelected() }
         .onChange(of: notes.map(\.id)) { _, ids in
@@ -256,14 +257,17 @@ struct SongsBoard: View {
     private var editor: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Untitled song", text: $title).font(.title.weight(.bold)).textFieldStyle(.plain).accessibilityLabel("Song title")
-            Text("Use cues, page breaks, and the Tabs panel to shape each page for the iPhone stage view.")
-                .font(.caption).foregroundStyle(.secondary)
-            HStack {
-                Button("Pink cue") { wrap("**") }
-                Button("Green cue") { wrap("~~") }
-                Button("Auto add page breaks") { lyrics = Songs.autoBreak(lyrics); page = 0 }
+            HStack(alignment: .top, spacing: 12) {
+                HStack {
+                    Button("Pink cue") { wrap("**") }
+                    Button("Green cue") { wrap("~~") }
+                    Button("Auto add page breaks") { lyrics = Songs.autoBreak(lyrics); page = 0 }
+                }
+                Spacer(minLength: 8)
+                notePalette
             }
-            TextEditor(text: $lyrics).font(.system(.body, design: .monospaced)).frame(minHeight: 240).accessibilityLabel("Lyrics")
+            .padding(.bottom, 8)
+            TextEditor(text: $lyrics).font(.system(.body, design: .monospaced)).frame(maxHeight: .infinity).accessibilityLabel("Lyrics")
             HStack {
                 Spacer()
                 if let selected {
@@ -274,30 +278,43 @@ struct SongsBoard: View {
         }
     }
 
+    private var notePalette: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 36), spacing: 6)], spacing: 6) {
+            ForEach(Songs.notes, id: \.self) { note in
+                Text(note)
+                    .font(.system(size: 10, weight: .bold))
+                    .frame(minWidth: 32, minHeight: 18)
+                    .background(Color(red: 1, green: 0.98, blue: 0.95), in: Capsule())
+                    .overlay(Capsule().stroke(Color.black, lineWidth: 1))
+                    .foregroundStyle(.black)
+                    .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("songs"))
+                        .onChanged { ghost = (note, $0.location) }
+                        .onEnded { value in
+                            if phone.contains(value.location) { add(note, at: value.location) }
+                            ghost = nil
+                        })
+                    .accessibilityLabel("Add \(note) to page \(safePage + 1)")
+            }
+        }
+        .frame(maxWidth: 220)
+    }
+
+    @ViewBuilder private var dragGhost: some View {
+        if let ghost {
+            Text(ghost.note)
+                .font(.system(size: 10, weight: .bold))
+                .padding(.horizontal, 6)
+                .frame(height: 18)
+                .background(Color(red: 1, green: 0.98, blue: 0.95), in: Capsule())
+                .overlay(Capsule().stroke(Color.black, lineWidth: 1))
+                .position(ghost.point)
+                .allowsHitTesting(false)
+        }
+    }
+
     private var stage: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("IPHONE 16 PRO SIMULATOR").font(.caption.weight(.heavy))
-            Text(title.isEmpty ? "Untitled song" : title).font(.title3.weight(.bold))
-            Text("Drag a note onto the screen for page \(safePage + 1). Drag a placed note off the screen to remove it.")
-                .font(.caption).foregroundStyle(.secondary)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 36), spacing: 6)], spacing: 6) {
-                ForEach(Songs.notes, id: \.self) { note in
-                    Text(note)
-                        .font(.system(size: 10, weight: .bold))
-                        .frame(minWidth: 32, minHeight: 18)
-                        .background(Color(red: 1, green: 0.98, blue: 0.95), in: Capsule())
-                        .overlay(Capsule().stroke(Color.black, lineWidth: 1))
-                        .foregroundStyle(.black)
-                        .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("songs"))
-                            .onChanged { ghost = (note, $0.location) }
-                            .onEnded { value in
-                                if phone.contains(value.location) { add(note, at: value.location) }
-                                ghost = nil
-                            })
-                        .accessibilityLabel("Add \(note) to page \(safePage + 1)")
-                }
-            }
-            phoneFrame
+            phoneFrame.frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack {
                 Button("Previous") { page = max(0, safePage - 1) }.disabled(safePage == 0)
                 Spacer()
@@ -306,16 +323,6 @@ struct SongsBoard: View {
             Text("\(lineCount) lines on this page\(dense ? ". This may be too dense for the iPhone stage view." : ". This should be readable if the lines stay short.")")
                 .font(.caption.weight(dense ? .heavy : .regular))
                 .foregroundStyle(dense ? Color.red : Color.secondary)
-            if let ghost {
-                Text(ghost.note)
-                    .font(.system(size: 10, weight: .bold))
-                    .padding(.horizontal, 6)
-                    .frame(height: 18)
-                    .background(Color(red: 1, green: 0.98, blue: 0.95), in: Capsule())
-                    .overlay(Capsule().stroke(Color.black, lineWidth: 1))
-                    .position(ghost.point)
-                    .allowsHitTesting(false)
-            }
         }
     }
 
@@ -355,9 +362,8 @@ struct SongsBoard: View {
                 .padding(12)
                 .preference(key: PhoneFrameKey.self, value: screen)
             }
-            .aspectRatio(393.0 / 852.0, contentMode: .fit)
         }
-        .frame(maxWidth: 280)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onPreferenceChange(PhoneFrameKey.self) { phone = $0 }
     }
 

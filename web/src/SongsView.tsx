@@ -124,14 +124,15 @@ export function SongsView({ notes, onSave, onCreate, onDelete, onReorder }: Prop
     </section>
     <section className="songs-editor panel">
       <input className="songs-title" aria-label="Song title" placeholder="Untitled song" value={title} onChange={event => setTitle(event.target.value)} />
-      <div className="songs-label-row">
-        <label htmlFor="song-lyrics">Lyrics</label>
-        <span className="songs-muted">Use cues, page breaks, and the Tabs panel to shape each page for the iPhone stage view.</span>
-      </div>
       <div className="songs-tools" aria-label="Lyrics formatting tools">
-        <button type="button" className="songs-tool pink" onClick={() => wrap('**')}>Pink cue</button>
-        <button type="button" className="songs-tool green" onClick={() => wrap('~~')}>Green cue</button>
-        <button type="button" className="songs-tool" onClick={() => { setLyrics(autoAddPageMarkers(lyrics)); setPageIndex(0); }}>Auto add page breaks</button>
+        <div className="songs-cues">
+          <button type="button" className="songs-tool pink" onClick={() => wrap('**')}>Pink cue</button>
+          <button type="button" className="songs-tool green" onClick={() => wrap('~~')}>Green cue</button>
+          <button type="button" className="songs-tool" onClick={() => { setLyrics(autoAddPageMarkers(lyrics)); setPageIndex(0); }}>Auto add page breaks</button>
+        </div>
+        <div className="songs-palette" aria-label="Tab note palette">
+          {tabNotes.map(note => <div key={note} role="button" className="songs-pill" aria-label={`Add ${note} to page ${safePage + 1}`} onPointerDown={event => startPalette(event, note)} onPointerMove={movePalette} onPointerUp={endPalette} onPointerCancel={endPalette}>{note}</div>)}
+        </div>
       </div>
       <textarea id="song-lyrics" ref={textarea} aria-label="Lyrics" value={lyrics} disabled={!!selected?.partial} onChange={event => setLyrics(event.target.value)} />
       <div className="songs-actions">
@@ -139,16 +140,7 @@ export function SongsView({ notes, onSave, onCreate, onDelete, onReorder }: Prop
         <button type="button" className="songs-button" onClick={save} disabled={!selected || selected.partial}>Save lyrics</button>
       </div>
     </section>
-    <aside className="songs-stage panel">
-      <p className="songs-kicker">iPhone 16 Pro simulator</p>
-      <h2>{title || 'Untitled song'}</h2>
-      <div className="songs-label-row">
-        <h3>Tabs</h3>
-        <span className="songs-muted">Drag a note onto the screen for page {safePage + 1}. Drag a placed note off the screen to remove it.</span>
-      </div>
-      <div className="songs-palette" aria-label="Tab note palette">
-        {tabNotes.map(note => <div key={note} role="button" className="songs-pill" aria-label={`Add ${note} to page ${safePage + 1}`} onPointerDown={event => startPalette(event, note)} onPointerMove={movePalette} onPointerUp={endPalette} onPointerCancel={endPalette}>{note}</div>)}
-      </div>
+    <aside className="songs-stage panel" aria-label="iPhone stage">
       <div className="songs-phone">
         <div className="songs-screen" ref={screen}>
           <div className="songs-lyrics" dangerouslySetInnerHTML={{ __html: renderInlineMarkers(currentPage) }} />

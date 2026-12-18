@@ -1,5 +1,5 @@
-Songs is a new integration on the Mac, iPhone, and web.
-The editor shows an iPhone and where the current lyric page lands.
-Pink cues, green cues, page breaks, and chord pills stay with each song.
-Songs are notes in your library and sync through iCloud.
-Lyrics still syncs with the Crutch site, and that site is unchanged.
+The Songs editor keeps the cue buttons on the left and the chord notes on the right.
+Those controls sit above the lyrics, with space between them.
+The lyrics fill the pane from top to bottom.
+The iPhone preview is only the screen, with the lyrics filling it.
+Lyrics and the Crutch site are unchanged.
