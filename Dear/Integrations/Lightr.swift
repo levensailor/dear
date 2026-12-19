@@ -470,7 +470,7 @@ final class LightrSceneView: SCNView {
     var onZoom: ((Double) -> Void)?
     var onInspect: ((CGPoint?) -> Void)?
     private let cameraNode = SCNNode()
-    private let vinyl = LighterMesh.material(color: platformPaint(.white), roughness: 0.25)
+    private let vinyl = LighterMesh.material(color: platformGray(1), roughness: 0.25)
     private let plastic = LighterMesh.material(color: platformPaint(Lightr.Shell.red), roughness: 0.41)
     private var wrapNode: SCNNode?
     private var lastDesign: Lightr.Design?
@@ -515,7 +515,7 @@ final class LightrSceneView: SCNView {
         let horizontal = distance * cos(pitch)
         cameraNode.position = v3(horizontal * sin(yaw), 1.58 + distance * sin(pitch), horizontal * cos(yaw))
         cameraNode.look(at: target, up: v3(0, 1, 0), localFront: v3(0, 0, -1))
-        needsDisplay = true
+        refresh()
     }
 
     func updateTexture(_ design: Lightr.Design) {
@@ -523,7 +523,15 @@ final class LightrSceneView: SCNView {
         lastDesign = design
         plastic.diffuse.contents = platformPaint(design.bodyColor)
         vinyl.diffuse.contents = renderWrap(design, simulate: true)
+        refresh()
+    }
+
+    private func refresh() {
+        #if os(macOS)
         needsDisplay = true
+        #else
+        setNeedsDisplay()
+        #endif
     }
 
     private func light(_ type: SCNLight.LightType, intensity: CGFloat, at position: SCNVector3, in scene: SCNScene) {
@@ -1001,12 +1009,6 @@ private func platformPaint(_ shell: Lightr.Shell) -> Any {
     UIColor(cgColor: platformCG(shell))
     #endif
 }
-
-private func platformPaint(_ color: PlatformWhite) -> Any {
-    platformGray(1)
-}
-
-private enum PlatformWhite { case white }
 
 private func platformGray(_ white: CGFloat) -> Any {
     #if os(macOS)
