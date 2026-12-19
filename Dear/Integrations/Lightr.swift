@@ -139,6 +139,10 @@ struct LightrBoard: View {
             }
         }
         .foregroundStyle(theme.textColor)
+        .onPasteCommand(of: [.image, .png, .jpeg, .tiff]) { _ in paste() }
+        #if os(macOS)
+        .background(LightrPasteCatcher(onPaste: paste))
+        #endif
         .onAppear(perform: load)
         .onChange(of: selected) { _, _ in load() }
     }
@@ -314,18 +318,10 @@ struct LightrBoard: View {
     }
 
     private func paste() {
-        #if os(macOS)
-        guard let image = NSPasteboard.general.readObjects(forClasses: [NSImage.self], options: nil)?.first as? NSImage,
-              let tiff = image.tiffRepresentation, let data = pngData(tiff) else {
+        guard let data = clipboardImage() else {
             message = "Copy an image, then paste it into the studio."
             return
         }
-        #else
-        guard let image = UIPasteboard.general.image, let data = image.pngData() else {
-            message = "Copy an image, then paste it into the studio."
-            return
-        }
-        #endif
         add(data, name: "Pasted Image")
     }
 
@@ -962,6 +958,30 @@ private func sheetSlots() -> [SheetSlot] {
 }
 
 #if os(macOS)
+private struct LightrPasteCatcher: NSViewRepresentable {
+    var onPaste: () -> Void
+
+    func makeNSView(context: Context) -> LightrPasteView {
+        let view = LightrPasteView()
+        view.onPaste = onPaste
+        return view
+    }
+
+    func updateNSView(_ view: LightrPasteView, context: Context) {
+        view.onPaste = onPaste
+        DispatchQueue.main.async {
+            guard let window = view.window, !(window.firstResponder is NSTextView) else { return }
+            window.makeFirstResponder(view)
+        }
+    }
+}
+
+private final class LightrPasteView: NSView {
+    var onPaste: (() -> Void)?
+    override var acceptsFirstResponder: Bool { true }
+    @objc func paste(_ sender: Any?) { onPaste?() }
+}
+
 extension LightrScene: NSViewRepresentable {
     func makeNSView(context: Context) -> LightrSceneView { make() }
     func updateNSView(_ view: LightrSceneView, context: Context) { update(view) }
@@ -1017,6 +1037,26 @@ private func platformImage(_ data: Data) -> CGImage? {
 private func pngData(_ data: Data) -> Data? {
     guard let image = platformImage(data) else { return nil }
     return pngData(from: image)
+}
+
+private func clipboardImage() -> Data? {
+    #if os(macOS)
+    let pasteboard = NSPasteboard.general
+    if let png = pasteboard.data(forType: .png), png.count > 8 { return png }
+    if let jpeg = pasteboard.data(forType: NSPasteboard.PasteboardType("public.jpeg")), jpeg.count > 8 {
+        return pngData(jpeg) ?? jpeg
+    }
+    if let tiff = pasteboard.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff),
+       let png = rep.representation(using: .png, properties: [:]), png.count > 8 {
+        return png
+    }
+    guard let image = pasteboard.readObjects(forClasses: [NSImage.self], options: nil)?.first as? NSImage,
+          let tiff = image.tiffRepresentation else { return nil }
+    return pngData(tiff)
+    #else
+    if let png = UIPasteboard.general.data(forPasteboardType: UTType.png.identifier), png.count > 8 { return png }
+    return UIPasteboard.general.image?.pngData()
+    #endif
 }
 
 private func renderWrap(_ design: Lightr.Design, simulate: Bool) -> CGImage? {

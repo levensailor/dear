@@ -1059,6 +1059,20 @@ test('lightr opens the wrap studio and the print sheet', async ({ page }) => {
   await expect(studio.getByRole('tab', { name: 'Tour wrap' })).toBeVisible();
   await expect(studio.getByLabel('Interactive lighter preview')).toBeInViewport();
   await expect(studio.getByText('Vinyl & Shell')).toBeInViewport();
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 12;
+    canvas.height = 12;
+    const paint = canvas.getContext('2d')!;
+    paint.fillStyle = '#2151A7';
+    paint.fillRect(0, 0, 12, 12);
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(value => resolve(value!), 'image/png'));
+    const file = new File([blob], 'paste.png', { type: 'image/png' });
+    const data = new DataTransfer();
+    data.items.add(file);
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(studio.getByRole('button', { name: 'paste.png' })).toBeVisible();
   await studio.getByRole('button', { name: 'Clear Vinyl' }).click();
   await studio.getByRole('button', { name: 'Print Sheet' }).click();
   await expect(studio.getByLabel('Six-slot Letter sheet preview')).toBeVisible();

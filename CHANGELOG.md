@@ -2,6 +2,7 @@
 
 ## 2026-12-19
 
+- Paste an image into Lightr with the keyboard shortcut on the web and Mac, the same way Paste Image adds a layer.
 - Move the Lightr wrap list to GIMP-style tabs at the top right on the Mac, iPhone, and web, with New wrap beside the tabs.
 - Round the Lightr 3D lighter on the Mac, iPhone, and web so the body corners, top and bottom rims, and metal hood follow a BIC Maxi.
 

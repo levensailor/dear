@@ -36,6 +36,7 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
   const drag = useRef<Drag | null>(null);
   const orbit = useRef<{ x: number; y: number; travel: number } | null>(null);
   const images = useRef(new Map<string, HTMLImageElement>());
+  const addImageRef = useRef<(file: Blob, name: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
     if (!selected || selected.partial) return;
@@ -81,6 +82,18 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
     setLayerID(next.id);
     setWorkspace('studio');
   }
+  addImageRef.current = addImage;
+
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      const file = clipboardImage(event.clipboardData);
+      if (!file) return;
+      event.preventDefault();
+      void addImageRef.current(file, file.name || 'Pasted Image');
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, []);
 
   async function paste() {
     try {
@@ -569,6 +582,19 @@ function paintWrap(ctx: CanvasRenderingContext2D, design: Design, simulate: bool
     ctx.drawImage(art, -w / 2, -h / 2, w, h);
     ctx.restore();
   }
+}
+
+function clipboardImage(data: DataTransfer | null) {
+  if (!data) return null;
+  for (const item of data.items) {
+    if (!item.type.startsWith('image/')) continue;
+    const file = item.getAsFile();
+    if (file) return file;
+  }
+  for (const file of data.files) {
+    if (file.type.startsWith('image/')) return file;
+  }
+  return null;
 }
 
 function loadImage(src: string, cache: Map<string, HTMLImageElement>) {
