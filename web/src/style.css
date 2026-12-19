@@ -3461,6 +3461,7 @@ textarea::placeholder { color: var(--subtle); }
 }
 
 .inspiration-board { flex: 1; min-height: 0; height: calc(100dvh - 6.5rem); background: #07080c; }
+.inspiration-board canvas { width: 100%; height: 100%; display: block; }
 .lightr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; flex: 1 1 auto; height: calc(100dvh - 6.5rem); min-height: 0; padding: 12px; box-sizing: border-box; }
 .lightr-main, .lightr-inspector, .lightr-pane { min-width: 0; min-height: 0; }
 .lightr-pane, .lightr-inspector, .lightr-sheet-slots { background: var(--surface-canvas, #fffaf2); border: 1px solid var(--line-strong, #ded2c3); border-radius: 18px; padding: 12px; }

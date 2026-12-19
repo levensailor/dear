@@ -90,7 +90,7 @@
       let board = options.board || { entities: [], edges: [], media: {} };
       const onChange = options.onChange || function () {};
       let selected = null, hovered = null, hotRim = null, placement = null, assign = null, link = null, ghost = null;
-      let grabbing = false, yaw = 0, pitch = 0.094, radius = 7.43, vy = 0, vp = 0;
+      let grabbing = false, yaw = 0, pitch = 0, radius = 7.43, vy = 0, vp = 0;
       const textures = {};
 
       host.classList.add('insp-stage');
@@ -132,15 +132,25 @@
       scene.add(lines);
 
       function camPos() { return [camera.position.x, camera.position.y, camera.position.z]; }
+      function fitRadius() {
+        const pad = 1.34;
+        const half = (camera.fov * Math.PI) / 360;
+        const vertical = (R * pad) / Math.tan(half);
+        const horizontal = vertical / Math.max(camera.aspect, 0.001);
+        return Math.max(vertical, horizontal);
+      }
       function placeCamera() {
-        camera.position.set(radius * Math.cos(pitch) * Math.sin(yaw), radius * Math.sin(pitch) + 0.15, radius * Math.cos(pitch) * Math.cos(yaw));
+        camera.position.set(radius * Math.cos(pitch) * Math.sin(yaw), radius * Math.sin(pitch), radius * Math.cos(pitch) * Math.cos(yaw));
         camera.lookAt(0, 0, 0);
       }
       function resize() {
         const w = host.clientWidth || 1, h = host.clientHeight || 1;
-        renderer.setSize(w, h, false);
+        renderer.setSize(w, h, true);
+        renderer.domElement.style.width = '100%';
+        renderer.domElement.style.height = '100%';
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
+        radius = fitRadius();
       }
       function save() { onChange(board); }
       function entity(id) { return board.entities.find(function (e) { return e.id === id; }); }
