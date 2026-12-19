@@ -139,8 +139,8 @@ struct LightrBoard: View {
             }
         }
         .foregroundStyle(theme.textColor)
-        .onPasteCommand(of: [.image, .png, .jpeg, .tiff]) { _ in paste() }
         #if os(macOS)
+        .onPasteCommand(of: [.image, .png, .jpeg, .tiff]) { _ in paste() }
         .background(LightrPasteCatcher(onPaste: paste))
         #endif
         .onAppear(perform: load)
