@@ -1,5 +1,5 @@
-The Lightr 3D preview now uses a rounder BIC Maxi body.
-The lighter corners, top rim, and bottom rim are rounded instead of sharp.
-The metal hood and buttons are rounded to match the lighter.
-White vinyl and clear vinyl both show the curved shell.
-The same rounded lighter appears on the Mac, iPhone, and web.
+Dear now records Lightr and Inspiration as shared studio integrations.
+A brought-in app is matched to its source look on the Mac, iPhone, and web.
+Song names fill their pills on one line.
+The public site does not mention Bear.
+Lightr wraps and the Inspiration board stay notes and stay out of All Notes.
