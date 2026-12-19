@@ -607,10 +607,34 @@ private enum LighterMesh {
         let u: Double
     }
 
-    static let radius = 0.28
+    static let radius = 0.33
+    static let fillet = 0.058
+    static let filletSteps = 6
     static let perimeter = Double(Lightr.trim.width / 300)
     static let halfStraight = (perimeter - 2 * .pi * radius) / 4
     static let height = Double(Lightr.trim.height / 300)
+
+    static func profile(at y: Double) -> (shrink: Double, ny: Double, side: Double) {
+        if y < fillet {
+            let dy = fillet - y
+            let horiz = sqrt(max(0, fillet * fillet - dy * dy))
+            return (fillet - horiz, -dy / fillet, horiz / fillet)
+        }
+        if y > height - fillet {
+            let dy = y - (height - fillet)
+            let horiz = sqrt(max(0, fillet * fillet - dy * dy))
+            return (fillet - horiz, dy / fillet, horiz / fillet)
+        }
+        return (0, 0, 1)
+    }
+
+    static func bodyHeights() -> [Double] {
+        var ys: [Double] = []
+        for i in 0...filletSteps { ys.append(fillet * Double(i) / Double(filletSteps)) }
+        ys.append(height - fillet)
+        for i in 1...filletSteps { ys.append(height - fillet + fillet * Double(i) / Double(filletSteps)) }
+        return ys
+    }
 
     static func perimeterSamples(arcSteps: Int = 32) -> [Sample] {
         let steps = max(2, arcSteps)
@@ -638,19 +662,25 @@ private enum LighterMesh {
 
     static func body(_ material: SCNMaterial) -> SCNGeometry {
         let ring = perimeterSamples()
+        let heights = bodyHeights()
         var vertices: [SCNVector3] = []
         var normals: [SCNVector3] = []
         var uv: [CGPoint] = []
         var indices: [UInt16] = []
-        for sample in ring {
-            vertices += [v3(sample.x, height, sample.z), v3(sample.x, 0, sample.z)]
-            let normal = v3(sample.normalX, 0, sample.normalZ)
-            normals += [normal, normal]
-            uv += [CGPoint(x: sample.u, y: 0), CGPoint(x: sample.u, y: 1)]
+        for y in heights {
+            let profile = profile(at: y)
+            for sample in ring {
+                vertices.append(v3(sample.x - sample.normalX * profile.shrink, y, sample.z - sample.normalZ * profile.shrink))
+                normals.append(v3(sample.normalX * profile.side, profile.ny, sample.normalZ * profile.side))
+                uv.append(CGPoint(x: sample.u, y: 1 - y / height))
+            }
         }
-        for i in 0..<(ring.count - 1) {
-            let a = UInt16(i * 2)
-            indices += [a, a + 1, a + 2, a + 2, a + 1, a + 3]
+        for row in 0..<(heights.count - 1) {
+            for i in 0..<(ring.count - 1) {
+                let a = UInt16(row * ring.count + i)
+                let b = a + UInt16(ring.count)
+                indices += [a, a + 1, b, a + 1, b + 1, b]
+            }
         }
         return geometry(vertices, normals, uv: uv, indices: indices, material: material)
     }
@@ -661,11 +691,12 @@ private enum LighterMesh {
         var normals: [SCNVector3] = []
         var indices: [UInt16] = []
         for (y, up) in [(0.0, -1.0), (height, 1.0)] {
+            let profile = profile(at: y)
             let center = UInt16(vertices.count)
             vertices.append(v3(0, y, 0))
             normals.append(v3(0, up, 0))
             for sample in ring {
-                vertices.append(v3(sample.x, y, sample.z))
+                vertices.append(v3(sample.x - sample.normalX * profile.shrink, y, sample.z - sample.normalZ * profile.shrink))
                 normals.append(v3(0, up, 0))
             }
             for i in 1..<ring.count {

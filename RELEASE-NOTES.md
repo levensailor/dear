@@ -1,5 +1,5 @@
-Lightr now opens as a wrap studio with the flat artboard, a 3D lighter, and the inspector side by side.
-The lighter preview uses the BIC Maxi shape, metal hardware, and camera snaps from the original app.
-Clear vinyl shows the shell color, and white vinyl keeps an opaque white wrap.
-The print sheet is a US Letter page with six wraps, bleed, and cut guides.
-The Mac and iPhone apps compile the new Lightr studio, including the 3D preview.
+The Lightr 3D preview now uses a rounder BIC Maxi body.
+The lighter corners, top rim, and bottom rim are rounded instead of sharp.
+The metal hood and buttons are rounded to match the lighter.
+White vinyl and clear vinyl both show the curved shell.
+The same rounded lighter appears on the Mac, iPhone, and web.
