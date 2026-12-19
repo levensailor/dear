@@ -59,7 +59,7 @@
       if (!THREE) throw new Error('THREE missing');
       let board = ready(options.board);
       const onChange = options.onChange || function () {};
-      let selected = null, editing = null, dragging = false;
+      let selected = null, editing = null, dragging = false, offer = null;
       let yaw = 0, pitch = 0, radius = 7.43, vy = 0, vp = 0, coasting = false;
       if (board.view && typeof board.view.yaw === 'number') yaw = board.view.yaw;
       if (board.view && typeof board.view.pitch === 'number') pitch = clamp(board.view.pitch, -1.2, 1.2);
@@ -76,7 +76,7 @@
       word.textContent = 'Inspiration';
       const hint = document.createElement('p');
       hint.className = 'insp-hint';
-      hint.textContent = 'Add a bubble.';
+      hint.textContent = 'Choose a spot on the globe to add a bubble.';
       const labels = document.createElement('div');
       labels.className = 'insp-labels';
       const ui = document.createElement('div');
@@ -86,6 +86,7 @@
       add.className = 'insp-add';
       add.setAttribute('aria-label', 'Add bubble');
       add.textContent = '+';
+      add.hidden = true;
       host.append(canvasHost, vignette, labels, word, hint, ui, add);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -280,8 +281,24 @@
         };
       }
 
-      function addBubble() {
-        const spot = frontSpot();
+      function offerAt(spot) {
+        offer = spot;
+        add.hidden = !spot;
+        placeOffer();
+      }
+
+      /** Pins the plus to the clicked point on the sphere, and hides it while that point faces away. */
+      function placeOffer() {
+        if (!offer) return;
+        const c = toCart(offer.theta, offer.phi, R + LIFT);
+        const screen = facing(c, camPos()) ? project(c) : null;
+        const rect = host.getBoundingClientRect();
+        add.style.visibility = screen ? 'visible' : 'hidden';
+        if (screen) add.style.transform = 'translate(' + (screen.x - rect.left) + 'px, ' + (screen.y - rect.top) + 'px) translate(-50%, -50%)';
+      }
+
+      function addBubble(spot) {
+        offerAt(null);
         const item = { id: uid(), kind: 'bubble', theta: spot.theta, phi: spot.phi, scale: 1, title: '' };
         board.entities.push(item);
         closeEditor();
@@ -293,7 +310,7 @@
       add.addEventListener('click', function (event) {
         event.preventDefault();
         event.stopPropagation();
-        addBubble();
+        if (offer) addBubble(offer);
       });
 
       const raycaster = new THREE.Raycaster();
@@ -337,7 +354,7 @@
           gesture = { type: 'body', id: hit.id, x: event.clientX, y: event.clientY, moved: false };
           return;
         }
-        gesture = { type: 'sphere', x: event.clientX, y: event.clientY, moved: false };
+        gesture = { type: 'sphere', x: event.clientX, y: event.clientY, moved: false, theta: hit.theta, phi: hit.phi };
         vy = 0; vp = 0; coasting = false;
       });
       window.addEventListener('pointermove', function (event) {
@@ -345,6 +362,7 @@
         const travel = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
         if (travel <= CLICK) return;
         gesture.moved = true;
+        if (offer) offerAt(null);
         if (gesture.type === 'empty') return;
         if (gesture.type === 'sphere') {
           yaw -= (event.clientX - gesture.x) * 0.005;
@@ -369,14 +387,20 @@
         dragging = false;
         host.classList.remove('grabbing');
         if (!current || editing) return;
-        if (current.type === 'body' && !current.moved) { openEditor(current.id); return; }
+        if (current.type === 'body' && !current.moved) { offerAt(null); openEditor(current.id); return; }
         if (current.type === 'body' && current.moved) { rebuild(); save(); return; }
         if (current.type === 'sphere' && current.moved) coasting = true;
+        offerAt(current.type === 'sphere' && !current.moved ? { theta: current.theta, phi: current.phi } : null);
         closeEditor();
         save();
       });
       window.addEventListener('keydown', function (event) {
-        if (event.key === 'Escape') { closeEditor(); save(); return; }
+        if (event.key === 'Escape') { offerAt(null); closeEditor(); save(); return; }
+        if ((event.key === '+' || event.key === '=') && !editing) {
+          const tag = event.target && event.target.tagName;
+          if (tag !== 'INPUT' && tag !== 'TEXTAREA') { event.preventDefault(); addBubble(frontSpot()); }
+          return;
+        }
         if (event.key !== 'Backspace' && event.key !== 'Delete') return;
         const tag = event.target && event.target.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -413,6 +437,7 @@
         });
         renderer.render(scene, camera);
         if (!dragging) drawLabels();
+        placeOffer();
         requestAnimationFrame(frame);
       }
       resize();
@@ -427,6 +452,7 @@
           board = incoming;
           if (incoming.view && typeof incoming.view.yaw === 'number') yaw = incoming.view.yaw;
           if (incoming.view && typeof incoming.view.pitch === 'number') pitch = clamp(incoming.view.pitch, -1.2, 1.2);
+          offerAt(null);
           closeEditor();
           rebuild();
         },

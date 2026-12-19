@@ -1113,6 +1113,8 @@ test('inspiration opens the globe and keeps the board in the note', async ({ pag
   await expect(board.locator('.insp-word')).toHaveText('Inspiration');
   await expect(board.locator('.insp-title')).toHaveText('a line');
   await expect(board.getByRole('button', { name: 'text' })).toHaveCount(0);
+  const box = (await board.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await board.getByRole('button', { name: 'Add bubble' }).click();
   await board.getByLabel('Bubble name').fill('second line');
   await expect.poll(async () => page.evaluate(() => (window as unknown as { created?: { fields: { body: { value: string } } } }).created?.fields.body.value ?? '')).toContain('second line');

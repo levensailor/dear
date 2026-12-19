@@ -2,6 +2,7 @@
 
 ## 2026-12-19
 
+- Inspiration offers its plus where you click the globe without spinning it, and adds the bubble at that spot; the fixed plus in the corner is gone, and the + key adds a bubble facing you, on the Mac, iPhone, and web.
 - Inspiration on the Mac, iPhone, and web adds bubbles with a plus. Click a bubble to name it or fill it with a cropped photo, drag it, and click the globe to save. Coming back shows the same globe.
 - Paste an image into Lightr with the keyboard shortcut on the web and Mac, the same way Paste Image adds a layer.
 - Move the Lightr wrap list to GIMP-style tabs at the top right on the Mac, iPhone, and web, with New wrap beside the tabs.
