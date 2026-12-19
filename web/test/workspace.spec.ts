@@ -1112,13 +1112,9 @@ test('inspiration opens the globe and keeps the board in the note', async ({ pag
   const board = page.locator('.inspiration-board');
   await expect(board.locator('.insp-word')).toHaveText('Inspiration');
   await expect(board.locator('.insp-title')).toHaveText('a line');
-  const canvas = board.locator('canvas');
-  const box = await canvas.boundingBox();
-  await canvas.click({ position: { x: (box?.width ?? 800) / 2, y: (box?.height ?? 600) / 2 } });
-  await expect(board.getByRole('button', { name: 'text' })).toBeVisible();
-  await board.getByRole('button', { name: 'text' }).click();
-  await board.getByLabel('a line').fill('second line');
-  await board.getByRole('button', { name: 'place' }).click();
+  await expect(board.getByRole('button', { name: 'text' })).toHaveCount(0);
+  await board.getByRole('button', { name: 'Add bubble' }).click();
+  await board.getByLabel('Bubble name').fill('second line');
   await expect.poll(async () => page.evaluate(() => (window as unknown as { created?: { fields: { body: { value: string } } } }).created?.fields.body.value ?? '')).toContain('second line');
 });
 

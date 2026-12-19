@@ -38,7 +38,7 @@ struct InspirationBoard: View {
         InspirationWeb(json: Inspiration.boardJSON(note?.body ?? Inspiration.emptyBody)) { json in
             guard let note else { return }
             let next = Inspiration.body(json: json)
-            if next != note.body { store.update(note.id, body: next) }
+            if next != note.body { store.replaceBody(note.id, with: next) }
         }
         .background(Color(red: 0.027, green: 0.031, blue: 0.047))
         .task(id: folder) {

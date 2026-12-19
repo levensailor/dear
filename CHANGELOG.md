@@ -2,6 +2,7 @@
 
 ## 2026-12-19
 
+- Inspiration on the Mac, iPhone, and web adds bubbles with a plus. Click a bubble to name it or fill it with a cropped photo, drag it, and click the globe to save. Coming back shows the same globe.
 - Paste an image into Lightr with the keyboard shortcut on the web and Mac, the same way Paste Image adds a layer.
 - Move the Lightr wrap list to GIMP-style tabs at the top right on the Mac, iPhone, and web, with New wrap beside the tabs.
 - Round the Lightr 3D lighter on the Mac, iPhone, and web so the body corners, top and bottom rims, and metal hood follow a BIC Maxi.

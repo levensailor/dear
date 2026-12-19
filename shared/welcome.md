@@ -42,7 +42,7 @@ A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, an
 
 ### Inspiration
 
-Click the globe, place a line, feeling, clip, or song idea, then drag, resize, and link ideas when the line snaps. The board is a note in the Inspiration folder.
+A plus adds a bubble. Click a bubble to name it or add a photo that fills the circle. Drag a bubble, then click the globe to save its place. Leaving and coming back shows the same globe.
 
 ### Vault
 
@@ -104,7 +104,7 @@ The same lyrics editor as the Mac, with the iPhone stage view on the page. Page 
 
 ### Inspiration
 
-The same globe as the Mac. Click it to place an idea, drag and resize a disc, and link ideas when the line snaps. The board syncs through iCloud.
+The same globe as the Mac. A plus adds a bubble. Click a bubble to name it or add a photo, drag it, then click the globe to save its place. Coming back shows the same globe.
 
 ### Vault
 
@@ -166,7 +166,7 @@ Write a song, page the lyrics, and see an iPhone showing where that page lands. 
 
 ### Inspiration
 
-Click the globe, place an idea, drag and resize a disc, and link ideas when the line snaps. The board is a note and syncs to the Mac and iPhone.
+A plus adds a bubble. Click a bubble to name it or add a photo that fills the circle. Drag it, then click the globe to save its place. Coming back shows the same globe, and the note syncs to the Mac and iPhone.
 
 ### Vault
 

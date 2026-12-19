@@ -13,7 +13,7 @@ export const integrationCatalog: CatalogEntry[] = [
   { id: 'gitlab', kind: 'gitlab', name: 'GitLab', icon: 'git-branch', tagline: 'A note for each project on gitlab.com or your own server.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'songs', kind: 'songs', name: 'Songs', icon: 'music', tagline: 'Write lyrics, page them for an iPhone, and drop chord pills on the screen.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'lightr', kind: 'lightr', name: 'Lightr', icon: 'flame', tagline: 'Design a lighter wrap, preview it in 3D, and print a Letter sheet.', platforms: ['Mac', 'iPhone', 'Web'] },
-  { id: 'inspiration', kind: 'inspiration', name: 'Inspiration', icon: 'globe', tagline: 'Place ideas on a globe and link them when a line snaps.', platforms: ['Mac', 'iPhone', 'Web'] },
+  { id: 'inspiration', kind: 'inspiration', name: 'Inspiration', icon: 'globe', tagline: 'Add a bubble, name it or fill it with a photo, and drag it on the globe.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'skills', kind: 'skills', name: 'Skills', icon: 'file-text', tagline: 'Agent skills from ~/.agents/skills, kept as notes.', platforms: ['Mac', 'iPhone'] },
   { id: 'bookmarks', kind: 'bookmarks', name: 'Bookmarks', icon: 'bookmark', tagline: 'Every Chrome bookmark as a note, kept in sync with Chrome.', platforms: ['Mac', 'iPhone'] },
   { id: 'vault', kind: 'vault', name: 'Vault', icon: 'fa-key', tagline: 'Finds passwords and keys in your notes and keeps them masked.', platforms: ['Mac', 'iPhone'] },

@@ -73,7 +73,7 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   dev: 'On a Mac, point Dear at a folder of projects, usually ~/dev. Each project becomes a note, and edits are saved in that folder. This integration is not on iPhone, iPad, or the web.',
   songs: 'A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. The songs are notes, so they sync to the Mac, iPhone, and web.',
   lightr: 'A lighter-wrap studio. Paste art, preview it on a lighter, remove a background, and print a six-slot Letter sheet. Each wrap is a note, so it syncs to the Mac, iPhone, and web.',
-  inspiration: 'Click the globe, place a line, feeling, clip, or song idea, then drag, resize, and link ideas when the line snaps. The board is a note, so it syncs to the Mac, iPhone, and web.',
+  inspiration: 'A plus adds a bubble on the globe. Click a bubble to name it or add a photo that fills the circle. Drag a bubble, then click the globe to save its place. The board is a note, so it returns the same way on the Mac, iPhone, and web.',
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',

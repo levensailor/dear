@@ -15,10 +15,13 @@ export type InspirationEntity = {
   color?: string;
 };
 
+export type InspirationViewState = { yaw: number; pitch: number };
+
 export type InspirationBoard = {
   entities: InspirationEntity[];
   edges: { id: string; a: string; b: string }[];
   media: Record<string, string>;
+  view?: InspirationViewState;
 };
 
 export function inspirationRoots(folders: readonly string[]): string[] {
@@ -43,12 +46,16 @@ export function readBoard(body: string): InspirationBoard {
   const line = body.split('\n').find(item => item.startsWith(marker) && item.endsWith(' -->'));
   if (!line) return emptyBoard();
   try {
-    const parsed = JSON.parse(line.slice(marker.length, -4)) as { version?: number; entities?: InspirationEntity[]; edges?: InspirationBoard['edges']; media?: Record<string, string> };
+    const parsed = JSON.parse(line.slice(marker.length, -4)) as { version?: number; entities?: InspirationEntity[]; edges?: InspirationBoard['edges']; media?: Record<string, string>; view?: InspirationViewState };
     if (parsed.version !== 1) return emptyBoard();
+    const view = parsed.view && typeof parsed.view.yaw === 'number' && typeof parsed.view.pitch === 'number'
+      ? { yaw: parsed.view.yaw, pitch: parsed.view.pitch }
+      : undefined;
     return {
       entities: Array.isArray(parsed.entities) ? parsed.entities : [],
       edges: Array.isArray(parsed.edges) ? parsed.edges : [],
       media: parsed.media && typeof parsed.media === 'object' ? parsed.media : {},
+      ...(view ? { view } : {}),
     };
   } catch {
     return emptyBoard();

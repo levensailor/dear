@@ -1,5 +1,5 @@
-Command-V or Control-V now pastes a copied image into the Lightr studio.
-The pasted picture lands as a new layer on the wrap.
-Paste Image still works from the toolbar.
-A text paste in the wrap name field stays in that field.
-The same keyboard paste works on the web and the Mac.
+Inspiration now adds bubbles with a single plus on the globe.
+Click a bubble to name it or fill it with a photo that crops to the circle.
+Drag a bubble, then click anywhere else to save its place.
+Leaving Inspiration and coming back shows the same globe and the same bubbles.
+The board still syncs as a note on the Mac, iPhone, and web.

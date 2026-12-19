@@ -10,6 +10,7 @@ test('an Inspiration board round-trips through the note marker', () => {
     entities: [{ id: 'a', kind: 'text', theta: 0.2, phi: 1.1, scale: 1, title: 'a line' }],
     edges: [{ id: 'e', a: 'a', b: 'b' }],
     media: { pic: 'data:image/png;base64,aaa' },
+    view: { yaw: 0.4, pitch: -0.2 },
   };
   const body = boardBody(board);
   assert.match(body, /^# Inspiration\n/);

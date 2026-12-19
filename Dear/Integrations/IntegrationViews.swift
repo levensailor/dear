@@ -222,7 +222,7 @@ private struct IntegrationSetup: View {
             }
         case .inspiration:
             Section {
-                Label("Click the globe to place an idea. Drag a disc, resize it, and link ideas when the line snaps. The board stays in a note.", systemImage: "globe")
+                Label("A plus adds a bubble. Click a bubble to name it or add a photo that fills the circle. Drag it, then click the globe to save its place.", systemImage: "globe")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .kanban:
