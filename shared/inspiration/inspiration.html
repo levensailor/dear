@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inspiration</title>
+  <link rel="stylesheet" href="inspiration.css">
+  <style>html, body, #stage { height: 100%; margin: 0; background: #07080c; }</style>
+</head>
+<body>
+  <div id="stage"></div>
+  <script src="three.min.js"></script>
+  <script src="globe.js"></script>
+  <script>
+    const stage = document.getElementById('stage');
+    let handle = null;
+    function post(board) {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.inspiration) {
+        window.webkit.messageHandlers.inspiration.postMessage(JSON.stringify(board));
+      }
+    }
+    window.DearInspirationHost = {
+      load: function (board) {
+        if (!handle) handle = window.DearInspiration.mount(stage, { board: board, onChange: post });
+        else handle.load(board);
+      }
+    };
+  </script>
+</body>
+</html>

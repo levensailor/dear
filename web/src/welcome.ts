@@ -49,7 +49,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -58,6 +58,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'dev', label: 'Dev', icon: 'laptop' },
   { id: 'songs', label: 'Songs', icon: 'music' },
   { id: 'lightr', label: 'Lightr', icon: 'flame' },
+  { id: 'inspiration', label: 'Inspiration', icon: 'globe' },
   { id: 'skills', label: 'Skills', icon: 'file-text' },
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
   { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
@@ -71,6 +72,7 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   dev: 'On a Mac, point Dear at a folder of projects, usually ~/dev. Each project becomes a note, and edits are saved in that folder. This integration is not on iPhone, iPad, or the web.',
   songs: 'A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. The songs are notes, so they sync to the Mac, iPhone, and web.',
   lightr: 'A lighter-wrap studio. Paste art, preview it on a lighter, remove a background, and print a six-slot Letter sheet. Each wrap is a note, so it syncs to the Mac, iPhone, and web.',
+  inspiration: 'Click the globe, place a line, feeling, clip, or song idea, then drag, resize, and link ideas when the line snaps. The board is a note, so it syncs to the Mac, iPhone, and web.',
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',

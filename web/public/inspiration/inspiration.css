@@ -1,0 +1,29 @@
+.insp-stage { position: relative; height: 100%; min-height: 420px; overflow: hidden; background: #07080c; color: #e8edf5; cursor: pointer; user-select: none; touch-action: none; }
+.insp-stage.grabbing, .insp-stage.grabbing * { cursor: grabbing !important; }
+.insp-globe, .insp-globe canvas { position: absolute; inset: 0; display: block; outline: none; }
+.insp-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,.42) 100%); }
+.insp-word { position: absolute; top: 18px; left: 20px; z-index: 3; margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .16em; color: rgba(238,242,248,.78); pointer-events: none; }
+.insp-hint { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 3; margin: 0; text-align: center; font-size: 13px; letter-spacing: .12em; color: rgba(232,236,244,.42); pointer-events: none; }
+.insp-labels { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
+.insp-copy { position: absolute; top: 0; left: 0; width: 168px; text-align: center; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
+.insp-kind { display: block; margin-bottom: 3px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: rgba(236,240,246,.62); }
+.insp-title { display: block; font-size: 13px; line-height: 1.35; color: #f4f7fb; }
+.insp-media { width: 148px; pointer-events: auto; }
+.insp-media.video { height: 84px; border-radius: 8px; background: #000; }
+.insp-ui { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.insp-scrim { position: absolute; inset: 0; background: rgba(5,6,10,.28); pointer-events: auto; }
+.insp-origin { position: absolute; z-index: 5; width: 0; height: 0; }
+.insp-origin.stack { left: 16px; right: 16px; bottom: 16px; top: auto; width: auto; height: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.insp-seed { position: absolute; display: flex; align-items: center; gap: 7px; padding: 6px 11px 6px 7px; border: 1px solid rgba(255,255,255,.14); border-radius: 999px; background: rgba(10,12,16,.78); color: #eef2f8; font-size: 12px; letter-spacing: .06em; white-space: nowrap; pointer-events: auto; }
+.insp-origin.stack .insp-seed { position: static; }
+.insp-seed i { width: 10px; height: 10px; border-radius: 50%; display: block; }
+.insp-card { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: min(260px, calc(100% - 32px)); padding: 16px; border-radius: 18px; background: rgba(10,12,16,.86); border: 1px solid rgba(255,255,255,.12); pointer-events: auto; }
+.insp-card-kind { margin: 0; font-size: 13px; letter-spacing: .14em; }
+.insp-quiet { margin: 10px 0 0; font-size: 12px; color: rgba(232,236,244,.62); }
+.insp-card input[type="text"], .insp-card input:not([type]) { display: block; width: 100%; margin-top: 12px; padding: 8px 0; border: 0; border-bottom: 1px solid rgba(255,255,255,.22); background: transparent; color: inherit; outline: none; }
+.insp-swatches { display: flex; gap: 8px; margin-top: 14px; }
+.insp-swatch { width: 16px; height: 16px; padding: 0; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; }
+.insp-swatch.on { box-shadow: 0 0 0 2px #07080c, 0 0 0 3px #f7f9fc; }
+.insp-file { display: inline-block; margin-top: 12px; font-size: 12px; color: rgba(232,236,244,.78); }
+.insp-file input { display: none; }
+.insp-place { display: inline-flex; margin-top: 14px; padding: 6px 14px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; background: transparent; color: inherit; letter-spacing: .08em; font-size: 12px; }

@@ -20,6 +20,7 @@ const roots: [RegExp, string][] = [
   [/^House(?: \d+)?$/, 'house'],
   [/^Songs(?: \d+)?$/, 'song'],
   [/^Lightr(?: \d+)?$/, 'lightr'],
+  [/^Inspiration(?: \d+)?$/, 'inspiration'],
 ];
 
 export type CloudValue = { value: string | number | string[] | { recordName: string; zoneID?: { zoneName: string }; action?: string }; type?: string };

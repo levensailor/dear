@@ -23,6 +23,7 @@ enum FolderIcons {
         "dev": "laptop",
         "songs": "music",
         "lightr": "flame",
+        "inspiration": "globe",
         "work": "briefcase",
         "prompts": "message-square",
         "recipes": "utensils",

@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- Add Inspiration on the Mac, iPhone, and web: a globe of ideas you place, drag, resize, and link. The board is a note and syncs across devices.
 - Retire the Lyrics integration: Songs is the lyrics integration on the Mac, iPhone, and web. Each device moves its old Lyrics folder to the Trash once, and Dear no longer talks to the lyrics site.
 - Size each song name in the Songs list to fill its pill: short names grow to the pill's height and long names shrink to its width, on one line, on the Mac, iPhone, and web.
 - Add Lightr on the Mac, iPhone, and web: a lighter-wrap studio with a flat collage, a 3D preview, background removal, and a six-slot Letter sheet. Each wrap is a note and syncs across devices.

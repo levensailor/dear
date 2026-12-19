@@ -718,6 +718,7 @@ enum CloudSchema {
         case "House": return "house"
         case "Songs": return "song"
         case "Lightr": return "lightr"
+        case "Inspiration": return "inspiration"
         default: return "note"
         }
     }

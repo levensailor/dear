@@ -60,7 +60,7 @@ export function catalogNote(id: string, path: string, modified: number, pinned: 
 
 export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
-const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|_Trash)(?: \d+)?$/;
+const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|_Trash)(?: \d+)?$/;
 
 /** A folder name the user typed. Slashes become dashes. Integration names are refused. */
 export function folderName(raw: string): string | undefined {

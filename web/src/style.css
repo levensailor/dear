@@ -2981,7 +2981,8 @@ textarea::placeholder { color: var(--subtle); }
 .main-scroll:has(.kanban),
 .main-scroll:has(.kanban-wait),
 .main-scroll:has(.songs),
-.main-scroll:has(.lightr) {
+.main-scroll:has(.lightr),
+.main-scroll:has(.inspiration-board) {
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -3459,6 +3460,7 @@ textarea::placeholder { color: var(--subtle); }
   .songs { grid-template-columns: 1fr; }
 }
 
+.inspiration-board { flex: 1; min-height: 0; height: calc(100dvh - 6.5rem); background: #07080c; }
 .lightr { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 6.5rem); padding: 12px; box-sizing: border-box; }
 .lightr-list, .lightr-main, .lightr-inspector { min-width: 0; }
 .lightr-row, .lightr-studio, .lightr-sheet { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

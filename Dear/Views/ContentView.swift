@@ -237,6 +237,20 @@ struct ContentView: View {
 
     private var lightrOpen: Bool { lightrFolder != nil }
 
+    private var inspirationFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .inspiration { return config.folder }
+        case .folder(let folder) where Inspiration.isTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var inspirationOpen: Bool { inspirationFolder != nil }
+
     /// The Kanban board open in the sidebar. The folder name is the board name.
     private var kanbanFolder: String? {
         switch sidebar {
@@ -263,7 +277,7 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || inspirationOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
         pendingIntegration = kind
@@ -339,6 +353,8 @@ struct ContentView: View {
                 SongsBoard(folder: folder)
             } else if lightrOpen && !accountsUseDetail, let folder = lightrFolder {
                 LightrBoard(folder: folder)
+            } else if inspirationOpen && !accountsUseDetail, let folder = inspirationFolder {
+                InspirationBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
                 KanbanBoardView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
@@ -388,6 +404,8 @@ struct ContentView: View {
             SongsBoard(folder: folder)
         } else if let folder = lightrFolder, accountsUseDetail {
             LightrBoard(folder: folder)
+        } else if let folder = inspirationFolder, accountsUseDetail {
+            InspirationBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
             KanbanBoardView(folder: folder)
         } else if detailSelection.count > 1 {
@@ -548,12 +566,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) { return }
             folder = f
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .songs || config.kind == .lightr { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .songs || config.kind == .lightr || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -974,7 +992,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Kanban.containsBoard(folder, store: store)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store)
     }
 
     private func makeFolder() {

@@ -220,6 +220,11 @@ private struct IntegrationSetup: View {
                 Label("A flat wrap, a lighter preview, background removal, and a six-slot Letter sheet. Designs sync as notes.", systemImage: "flame")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .inspiration:
+            Section {
+                Label("Click the globe to place an idea. Drag a disc, resize it, and link ideas when the line snaps. The board stays in a note.", systemImage: "globe")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .kanban:
             Section {
                 EntryField(label: "Board name", prompt: "Work", text: $boardName)
@@ -279,6 +284,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .lightr:
             Label("No sign-in is required. Wraps stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .inspiration:
+            Label("No sign-in is required. The globe stays in your notes and syncs with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .kanban:
             Label("No sign-in is required. The board syncs with your other devices.", systemImage: "checkmark.circle")
@@ -371,7 +379,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs, .lightr:
+        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)

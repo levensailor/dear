@@ -104,7 +104,7 @@ Keep every current field. Old records omit the new ones. Readers derive the old 
 |---|---|---|---|
 | `title` | String | First heading, or the file name. | Searchable, queryable |
 | `folder` | String | Parent path. Empty at the library root. | Queryable |
-| `kind` | String | `note`, `skill`, `repo`, `kanban`, `account`, `house`, `bookmark`, `song`, `lightr`, `dev` | Queryable. Records saved before Lyrics was retired may still say `lyrics`. |
+| `kind` | String | `note`, `skill`, `repo`, `kanban`, `account`, `house`, `bookmark`, `song`, `lightr`, `inspiration`, `dev` | Queryable. Records saved before Lyrics was retired may still say `lyrics`. |
 | `tags` | List of String | Hashtags outside code. | Queryable |
 | `trashed` | Int64 | `1` when `path` is under `_Trash/`. | Queryable |
 | `snippet` | String | The short line already shown in the list. | |

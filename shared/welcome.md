@@ -40,6 +40,10 @@ A tile for each chore, with how long is left before it is due. An empty folder s
 
 A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. Songs are notes in a Songs folder, kept in setlist order.
 
+### Inspiration
+
+Click the globe, place a line, feeling, clip, or song idea, then drag, resize, and link ideas when the line snaps. The board is a note in the Inspiration folder.
+
 ## Authentication
 
 Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
@@ -94,6 +98,10 @@ A tile for each chore, with how long is left before it is due. On iPhone the til
 
 The same lyrics editor as the Mac, with the iPhone stage view on the page. Page breaks, cues, and chord pills stay with the song. Songs sync through iCloud.
 
+### Inspiration
+
+The same globe as the Mac. Click it to place an idea, drag and resize a disc, and link ideas when the line snaps. The board syncs through iCloud.
+
 ## Authentication
 
 Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
@@ -147,6 +155,10 @@ Chores are tiles that show how long is left, such as the months before an air fi
 ### Songs
 
 Write a song, page the lyrics, and see an iPhone showing where that page lands. Pink and green cues and chord pills are on the page. The notes sync to the Mac and iPhone.
+
+### Inspiration
+
+Click the globe, place an idea, drag and resize a disc, and link ideas when the line snaps. The board is a note and syncs to the Mac and iPhone.
 
 ## Authentication
 

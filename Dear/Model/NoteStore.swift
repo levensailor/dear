@@ -917,7 +917,7 @@ final class NoteStore {
         let trim = CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines)
         s = s.trimmingCharacters(in: trim)
         if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: trim) }
-        guard !s.isEmpty, s.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|_Trash)(?: \d+)?$"#, options: .regularExpression) == nil else { return nil }
+        guard !s.isEmpty, s.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|_Trash)(?: \d+)?$"#, options: .regularExpression) == nil else { return nil }
         return s
     }
 

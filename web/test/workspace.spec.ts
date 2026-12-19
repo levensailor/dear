@@ -1064,3 +1064,44 @@ test('lightr opens the wrap studio and the print sheet', async ({ page }) => {
   expect(created.fields.path.value).toBe('Lightr/Untitled wrap.md');
   expect(created.fields.body.value).toContain('<!-- dear-lightr');
 });
+
+test('inspiration opens the globe and keeps the board in the note', async ({ page }) => {
+  const body = '# Inspiration\n\n<!-- dear-inspiration {"version":1,"entities":[{"id":"a","kind":"text","theta":0.4,"phi":1.2,"scale":1,"title":"a line"}],"edges":[],"media":{}} -->\n';
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: { Inspiration: 'globe' }, integrationFolders: ['Inspiration'] }) } } };
+    const notes = [{ recordName: 'I1', recordType: 'Note', recordChangeTag: 't1', fields: {
+      path: { value: 'Inspiration/Inspiration.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: ${JSON.stringify(body)} },
+    } }];
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => {
+          if (record.recordType === 'Note') window.created = record;
+          return { records: [{ ...record, recordChangeTag: 't2' }] };
+        },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Inspiration', exact: true }).click();
+  await expect(page.locator('.list')).toBeHidden();
+  const board = page.locator('.inspiration-board');
+  await expect(board.locator('.insp-word')).toHaveText('Inspiration');
+  await expect(board.locator('.insp-title')).toHaveText('a line');
+  const canvas = board.locator('canvas');
+  const box = await canvas.boundingBox();
+  await canvas.click({ position: { x: (box?.width ?? 800) / 2, y: (box?.height ?? 600) / 2 } });
+  await expect(board.getByRole('button', { name: 'text' })).toBeVisible();
+  await board.getByRole('button', { name: 'text' }).click();
+  await board.getByLabel('a line').fill('second line');
+  await board.getByRole('button', { name: 'place' }).click();
+  await expect.poll(async () => page.evaluate(() => (window as unknown as { created?: { fields: { body: { value: string } } } }).created?.fields.body.value ?? '')).toContain('second line');
+});
+
