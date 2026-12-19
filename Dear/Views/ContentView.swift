@@ -492,6 +492,11 @@ struct ContentView: View {
         let wanted = ProcessInfo.processInfo.environment["DEAR_DEMO_OPEN"]
         if wanted == "none" { return }
         while !store.isLoaded || store.notes.isEmpty { try? await Task.sleep(for: .milliseconds(200)) }
+        // DEAR_DEMO_FOLDER opens a folder instead, such as a Songs folder for its board.
+        if let folder = ProcessInfo.processInfo.environment["DEAR_DEMO_FOLDER"] {
+            sidebar = .folder(folder)
+            return
+        }
         let note = store.notes.first { $0.path == wanted } ?? store.notes.first { store.pinned.contains($0.path) }
         if let note { open(note.id) }
     }

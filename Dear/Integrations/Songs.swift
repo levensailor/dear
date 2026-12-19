@@ -175,22 +175,51 @@ enum Songs {
     }
 }
 
+extension Songs {
+    /// The web board's chord pill, ink, and warning colors.
+    static let paper = Color(hex: "FFFAF2")
+    static let ink = Color(hex: "111111")
+    static let danger = Color(hex: "9D1717")
+    static let pink = Color(red: 1, green: 45 / 255, blue: 130 / 255)
+    static let green = Color(red: 52 / 255, green: 199 / 255, blue: 89 / 255)
+    static let pill = CGSize(width: 32, height: 18)
+}
+
+/// The Songs board, laid out like the web: a song list, the lyrics editor, and the iPhone stage.
 struct SongsBoard: View {
     @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
     let folder: String
     @State private var selected: UUID?
     @State private var title = ""
     @State private var lyrics = ""
+    @State private var selection: TextSelection?
     @State private var fields = Songs.Fields()
     @State private var page = 0
     @State private var loaded: UUID?
-    @State private var phone = CGRect.zero
+    @State private var loadedBody = ""
+    @State private var screen = CGRect.zero
     @State private var ghost: (note: String, point: CGPoint)?
+    @State private var moving: PillDrag?
     @State private var draggingSong: UUID?
 
+    private struct PillDrag { var id: String; var start: CGPoint; var off: Bool }
+
+    /// Three columns once the editor keeps 240 points, as the web does above its 1100-pixel breakpoint.
+    private static let wideWidth: CGFloat = 220 + 240 + 320 + 2 * 14 + 2 * 16
+    /// The web stage's phone proportions, used when the board stacks.
+    private static let phoneAspect: CGFloat = 286 / 658
+
+    /// In song order, then by name, as the web lists them.
     private var notes: [Note] {
-        store.ordered.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
-            .sorted { Songs.draft(title: $0.title, body: store.currentBody($0.id)).fields.sort < Songs.draft(title: $1.title, body: store.currentBody($1.id)).fields.sort }
+        let songs: [(note: Note, draft: Songs.Draft)] = store.ordered
+            .filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+            .map { note in (note, Songs.draft(title: note.title, body: store.currentBody(note.id))) }
+        return songs.sorted { a, b in
+            if a.draft.fields.sort != b.draft.fields.sort { return a.draft.fields.sort < b.draft.fields.sort }
+            return a.draft.title.localizedCompare(b.draft.title) == .orderedAscending
+        }
+        .map(\.note)
     }
 
     private var pages: [String] { Songs.pages(lyrics) }
@@ -198,159 +227,239 @@ struct SongsBoard: View {
     private var currentPage: String { pages.indices.contains(safePage) ? pages[safePage] : "" }
     private var lineCount: Int { currentPage.isEmpty ? 0 : currentPage.split(separator: "\n", omittingEmptySubsequences: false).count }
     private var dense: Bool { lineCount > 28 || currentPage.count > 850 }
+    private var placements: [Songs.Placement] { fields.tabs.pages.first { $0.pageIndex == safePage }?.notes ?? [] }
+    private var selectedBody: String { selected.map { store.currentBody($0) } ?? "" }
+    private var line: Color { theme.textColor.opacity(0.22) }
+    private var muted: Color { theme.textColor.opacity(0.72) }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 14) { list.frame(width: 220); editor; stage.frame(width: 320) }
-            ScrollView { VStack(alignment: .leading, spacing: 14) { list; editor; stage } }
+        GeometryReader { geo in
+            if geo.size.width >= Self.wideWidth {
+                HStack(alignment: .top, spacing: 14) {
+                    panel(fill: true) { list(scrolls: true) }.frame(width: 220)
+                    panel(fill: true) { editor(lyricsHeight: nil) }
+                    panel(fill: true) { stage(phoneWidth: nil) }.frame(width: 320)
+                }
+                .padding(16)
+            } else {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        panel(fill: false) { list(scrolls: false) }
+                        panel(fill: false) { editor(lyricsHeight: 280) }
+                        panel(fill: false) { stage(phoneWidth: min(max(geo.size.width - 64, 160), 300)) }
+                    }
+                    .padding(16)
+                }
+            }
         }
-        .padding(16)
+        .foregroundStyle(theme.textColor)
         .coordinateSpace(.named("songs"))
         .overlay { dragGhost }
         .onAppear(perform: loadSelected)
         .onChange(of: selected) { _, _ in loadSelected() }
+        .onChange(of: selectedBody) { _, body in
+            guard body != loadedBody else { return }
+            loaded = nil
+            loadSelected()
+        }
         .onChange(of: notes.map(\.id)) { _, ids in
             if selected == nil || !ids.contains(selected!) { selected = ids.first }
         }
     }
 
-    private var list: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func panel<Content: View>(fill: Bool, @ViewBuilder _ content: () -> Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        return content()
+            .padding(16)
+            .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
+            .background(theme.backgroundColor, in: shape)
+            .overlay(shape.strokeBorder(line, lineWidth: 1))
+    }
+
+    // MARK: Song list
+
+    @ViewBuilder private func list(scrolls: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("SONGS").font(.caption.weight(.heavy))
+                Text("SONGS").font(.system(size: 12, weight: .heavy)).tracking(0.96)
                 Spacer()
-                Button("New song") { create() }.buttonStyle(.borderedProminent)
+                Button("New song", action: create).buttonStyle(SongsButtonStyle())
             }
             if notes.isEmpty {
                 Text("No songs yet. Create the first one to shape pages for the iPhone.")
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 13))
+                    .foregroundStyle(muted)
+                    .padding(.top, 8)
+            } else if scrolls {
+                ScrollView { rows }.scrollIndicators(.never)
             } else {
-                ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
-                    SongRow(index: index + 1, title: songTitle(note), selected: selected == note.id) {
-                        selected = note.id
-                    } onDrag: {
-                        draggingSong = note.id
-                        return NSItemProvider(object: note.id.uuidString as NSString)
-                    } drop: {
-                        moveSong(onto: note.id)
-                    }
+                rows
+            }
+        }
+    }
+
+    private var rows: some View {
+        VStack(spacing: 8) {
+            ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
+                SongRow(index: index + 1, title: songTitle(note), selected: selected == note.id) {
+                    selected = note.id
+                } onDrag: {
+                    draggingSong = note.id
+                    return NSItemProvider(object: note.id.uuidString as NSString)
+                } drop: {
+                    moveSong(onto: note.id)
                 }
             }
         }
     }
 
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            TextField("Untitled song", text: $title).font(.title.weight(.bold)).textFieldStyle(.plain).accessibilityLabel("Song title")
-            HStack(alignment: .top, spacing: 12) {
-                HStack {
-                    Button("Pink cue") { wrap("**") }
-                    Button("Green cue") { wrap("~~") }
-                    Button("Auto add page breaks") { lyrics = Songs.autoBreak(lyrics); page = 0 }
+    // MARK: Editor
+
+    private func editor(lyricsHeight: CGFloat?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("Untitled song", text: $title)
+                .font(.system(size: 28, weight: .heavy))
+                .textFieldStyle(.plain)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
+                .overlay(alignment: .bottom) { Rectangle().fill(line).frame(height: 2) }
+                .padding(.bottom, 12)
+                .accessibilityLabel("Song title")
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 8) {
+                    cues.fixedSize()
+                    Spacer(minLength: 0)
+                    notePalette.frame(width: 211)
                 }
-                Spacer(minLength: 8)
-                notePalette
+                VStack(alignment: .leading, spacing: 8) {
+                    SongsWrap(spacing: 8) { cueButtons }
+                    notePalette.frame(maxWidth: .infinity, alignment: .trailing)
+                }
             }
-            .padding(.bottom, 8)
-            TextEditor(text: $lyrics).font(.system(.body, design: .monospaced)).frame(maxHeight: .infinity).accessibilityLabel("Lyrics")
+            .padding(.bottom, 16)
+            TextEditor(text: $lyrics, selection: $selection)
+                .font(.system(size: 15, design: .monospaced))
+                .scrollContentBackground(.hidden)
+                .padding(12)
+                .frame(height: lyricsHeight)
+                .frame(maxHeight: lyricsHeight == nil ? .infinity : nil)
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(line, lineWidth: 1))
+                .accessibilityLabel("Lyrics")
             HStack {
-                Spacer()
                 if let selected {
                     Button("Delete song", role: .destructive) { store.trash(selected); self.selected = nil }
+                        .buttonStyle(SongsButtonStyle(tint: .danger))
                 }
-                Button("Save lyrics") { save() }.buttonStyle(.borderedProminent).disabled(selected == nil)
+                Spacer()
+                Button("Save lyrics", action: save).buttonStyle(SongsButtonStyle()).disabled(selected == nil)
             }
+            .padding(.top, 10)
         }
+    }
+
+    private var cues: some View { HStack(spacing: 8) { cueButtons } }
+
+    @ViewBuilder private var cueButtons: some View {
+        Button("Pink cue") { wrap("**") }.buttonStyle(SongsButtonStyle(tint: .pink))
+        Button("Green cue") { wrap("~~") }.buttonStyle(SongsButtonStyle(tint: .green))
+        Button("Auto add page breaks") { lyrics = Songs.autoBreak(lyrics); page = 0 }.buttonStyle(SongsButtonStyle())
     }
 
     private var notePalette: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 36), spacing: 6)], spacing: 6) {
+        SongsWrap(spacing: 6, alignment: .trailing) {
             ForEach(Songs.notes, id: \.self) { note in
-                Text(note)
-                    .font(.system(size: 10, weight: .bold))
-                    .frame(minWidth: 32, minHeight: 18)
-                    .background(Color(red: 1, green: 0.98, blue: 0.95), in: Capsule())
-                    .overlay(Capsule().stroke(Color.black, lineWidth: 1))
-                    .foregroundStyle(.black)
+                SongPill(note: note)
                     .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("songs"))
                         .onChanged { ghost = (note, $0.location) }
                         .onEnded { value in
-                            if phone.contains(value.location) { add(note, at: value.location) }
+                            if screen.contains(value.location) { add(note, at: value.location) }
                             ghost = nil
                         })
                     .accessibilityLabel("Add \(note) to page \(safePage + 1)")
             }
         }
-        .frame(maxWidth: 220)
     }
 
     @ViewBuilder private var dragGhost: some View {
         if let ghost {
-            Text(ghost.note)
-                .font(.system(size: 10, weight: .bold))
-                .padding(.horizontal, 6)
-                .frame(height: 18)
-                .background(Color(red: 1, green: 0.98, blue: 0.95), in: Capsule())
-                .overlay(Capsule().stroke(Color.black, lineWidth: 1))
-                .position(ghost.point)
-                .allowsHitTesting(false)
+            SongPill(note: ghost.note).position(ghost.point).allowsHitTesting(false)
         }
     }
 
-    private var stage: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            phoneFrame.frame(maxWidth: .infinity, maxHeight: .infinity)
+    // MARK: Stage
+
+    private func stage(phoneWidth: CGFloat?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            phone
+                .frame(width: phoneWidth, height: phoneWidth.map { $0 / Self.phoneAspect })
+                .frame(maxWidth: .infinity, maxHeight: phoneWidth == nil ? .infinity : nil)
             HStack {
                 Button("Previous") { page = max(0, safePage - 1) }.disabled(safePage == 0)
                 Spacer()
                 Button("Next") { page = min(pages.count - 1, safePage + 1) }.disabled(safePage >= pages.count - 1)
             }
+            .buttonStyle(SongsButtonStyle())
+            .padding(.top, 10)
             Text("\(lineCount) lines on this page\(dense ? ". This may be too dense for the iPhone stage view." : ". This should be readable if the lines stay short.")")
-                .font(.caption.weight(dense ? .heavy : .regular))
-                .foregroundStyle(dense ? Color.red : Color.secondary)
+                .font(.system(size: 13, weight: dense ? .heavy : .regular))
+                .foregroundStyle(dense ? Songs.danger : muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
         }
     }
 
-    private var phoneFrame: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 36).fill(Color.black)
-            GeometryReader { geo in
-                let screen = geo.frame(in: .named("songs")).insetBy(dx: 12, dy: 12)
-                ZStack(alignment: .topLeading) {
-                    Text(Songs.styled(currentPage))
-                        .font(.system(size: 13, weight: .heavy))
-                        .foregroundStyle(.black)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        .padding(12)
-                    ForEach(fields.tabs.pages.first { $0.pageIndex == safePage }?.notes ?? []) { pill in
-                        Text(pill.note)
-                            .font(.system(size: 10, weight: .bold))
-                            .frame(width: 32, height: 18)
-                            .background(Color(red: 1, green: 0.98, blue: 0.95), in: Capsule())
-                            .overlay(Capsule().stroke(Color.black, lineWidth: 1))
-                            .foregroundStyle(.black)
-                            .position(x: 16 + pill.x * max(screen.width, 1), y: 9 + pill.y * max(screen.height, 1))
-                            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("songs"))
-                                .onChanged { value in move(pill, to: value.location, screen: screen) }
-                                .onEnded { value in
-                                    if !screen.contains(value.location) { remove(pill.id) }
-                                })
-                            .accessibilityLabel("\(pill.note) pill, drag to move or off-screen to remove")
-                    }
-                    Text("Page \(min(safePage + 1, pages.count)) / \(pages.count)")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(.black.opacity(0.45))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .padding(10)
-                }
-                .background(Color.white, in: RoundedRectangle(cornerRadius: 26))
-                .padding(12)
-                .preference(key: PhoneFrameKey.self, value: screen)
+    private var phone: some View {
+        let shell = RoundedRectangle(cornerRadius: 36, style: .continuous)
+        let glass = RoundedRectangle(cornerRadius: 26, style: .continuous)
+        return GeometryReader { geo in
+            let frame = geo.frame(in: .named("songs"))
+            ZStack(alignment: .topLeading) {
+                Text(Songs.styled(currentPage))
+                    .font(.system(size: 13, weight: .heavy))
+                    .foregroundStyle(.black)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(12)
+                ForEach(placements) { pill in placed(pill, in: geo.size) }
+                Text("Page \(min(safePage + 1, pages.count)) / \(pages.count)")
+                    .font(.system(size: 12, weight: .heavy))
+                    .foregroundStyle(.black.opacity(0.45))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(.trailing, 12)
+                    .padding(.bottom, 8)
             }
+            .onAppear { screen = frame }
+            .onChange(of: frame) { _, next in screen = next }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onPreferenceChange(PhoneFrameKey.self) { phone = $0 }
+        .background(Color.white, in: glass)
+        .clipShape(glass)
+        .padding(12)
+        .background(Songs.ink, in: shell)
+        .overlay(shell.strokeBorder(Color(hex: "050505"), lineWidth: 10))
     }
+
+    private func placed(_ pill: Songs.Placement, in size: CGSize) -> some View {
+        let look: SongPill.Look = moving?.id == pill.id ? (moving?.off == true ? .removing : .dragging) : .idle
+        return SongPill(note: pill.note, look: look)
+            .position(x: pill.x * size.width + Songs.pill.width / 2, y: pill.y * size.height + Songs.pill.height / 2)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("songs"))
+                .onChanged { value in
+                    if moving?.id != pill.id {
+                        moving = PillDrag(id: pill.id, start: CGPoint(x: screen.minX + pill.x * screen.width + Songs.pill.width / 2,
+                                                                      y: screen.minY + pill.y * screen.height + Songs.pill.height / 2), off: false)
+                    }
+                    guard let start = moving?.start else { return }
+                    let over = screen.contains(value.location)
+                    moving?.off = !over
+                    if over { move(pill.id, to: CGPoint(x: start.x + value.translation.width, y: start.y + value.translation.height)) }
+                }
+                .onEnded { value in
+                    if !screen.contains(value.location) { remove(pill.id) }
+                    moving = nil
+                })
+            .accessibilityLabel("\(pill.note) pill, drag to move or off-screen to remove")
+    }
+
+    // MARK: Actions
 
     private func songTitle(_ note: Note) -> String {
         Songs.draft(title: note.title, body: store.currentBody(note.id)).title
@@ -360,18 +469,23 @@ struct SongsBoard: View {
         let id = selected ?? notes.first?.id
         selected = id
         guard let id, loaded != id, let note = store.note(id) else { return }
-        let draft = Songs.draft(title: note.title, body: store.currentBody(id))
+        let body = store.currentBody(id)
+        let draft = Songs.draft(title: note.title, body: body)
         loaded = id
+        loadedBody = body
         title = draft.title
         lyrics = draft.lyrics
         fields = draft.fields
+        selection = nil
         page = 0
     }
 
     private func save() {
         guard let selected else { return }
-        let draft = Songs.Draft(title: title, lyrics: lyrics, fields: fields)
-        store.replaceBody(selected, with: Songs.body(draft))
+        fields.tabs.pages.removeAll { $0.pageIndex >= pages.count }
+        let body = Songs.body(Songs.Draft(title: title, lyrics: lyrics, fields: fields))
+        loadedBody = body
+        store.replaceBody(selected, with: body)
     }
 
     private func create() {
@@ -398,32 +512,45 @@ struct SongsBoard: View {
         self.draggingSong = nil
     }
 
+    /// Wraps the selected lyrics in a cue marker, or unwraps them when they already carry it.
     private func wrap(_ marker: String) {
-        lyrics += lyrics.isEmpty ? "\(marker)cue\(marker)" : " \(marker)cue\(marker)"
+        guard case .selection(let range)? = selection?.indices, !range.isEmpty,
+              range.lowerBound >= lyrics.startIndex, range.upperBound <= lyrics.endIndex else { return }
+        let picked = String(lyrics[range])
+        let wrapped = picked.count >= marker.count * 2 && picked.hasPrefix(marker) && picked.hasSuffix(marker)
+        let replacement = wrapped ? String(picked.dropFirst(marker.count).dropLast(marker.count)) : marker + picked + marker
+        let start = lyrics.distance(from: lyrics.startIndex, to: range.lowerBound)
+        lyrics.replaceSubrange(range, with: replacement)
+        let lower = lyrics.index(lyrics.startIndex, offsetBy: start)
+        selection = TextSelection(range: lower..<lyrics.index(lower, offsetBy: replacement.count))
+    }
+
+    /// A pill's top-left corner as a fraction of the screen, kept fully on the screen.
+    private func normalized(_ center: CGPoint) -> (x: Double, y: Double) {
+        let maxX = max(screen.width - Songs.pill.width, 1)
+        let maxY = max(screen.height - Songs.pill.height, 1)
+        let x = min(maxX, max(0, center.x - screen.minX - Songs.pill.width / 2))
+        let y = min(maxY, max(0, center.y - screen.minY - Songs.pill.height / 2))
+        return (x / max(screen.width, 1), y / max(screen.height, 1))
     }
 
     private func add(_ note: String, at point: CGPoint) {
-        let local = CGPoint(x: point.x - phone.minX, y: point.y - phone.minY)
-        let x = min(1, max(0, (local.x - 16) / max(phone.width, 1)))
-        let y = min(1, max(0, (local.y - 9) / max(phone.height, 1)))
-        var tabs = fields.tabs
-        let placement = Songs.Placement(id: UUID().uuidString, note: note, x: x, y: y)
-        if let index = tabs.pages.firstIndex(where: { $0.pageIndex == safePage }) {
-            tabs.pages[index].notes.append(placement)
+        let spot = normalized(point)
+        let placement = Songs.Placement(id: UUID().uuidString, note: note, x: spot.x, y: spot.y)
+        if let index = fields.tabs.pages.firstIndex(where: { $0.pageIndex == safePage }) {
+            fields.tabs.pages[index].notes.append(placement)
         } else {
-            tabs.pages.append(Songs.Page(pageIndex: safePage, notes: [placement]))
-            tabs.pages.sort { $0.pageIndex < $1.pageIndex }
+            fields.tabs.pages.append(Songs.Page(pageIndex: safePage, notes: [placement]))
+            fields.tabs.pages.sort { $0.pageIndex < $1.pageIndex }
         }
-        fields.tabs = tabs
     }
 
-    private func move(_ pill: Songs.Placement, to point: CGPoint, screen: CGRect) {
-        let x = min(1, max(0, (point.x - screen.minX - 16) / max(screen.width, 1)))
-        let y = min(1, max(0, (point.y - screen.minY - 9) / max(screen.height, 1)))
+    private func move(_ id: String, to center: CGPoint) {
+        let spot = normalized(center)
         guard let pageIndex = fields.tabs.pages.firstIndex(where: { $0.pageIndex == safePage }),
-              let noteIndex = fields.tabs.pages[pageIndex].notes.firstIndex(where: { $0.id == pill.id }) else { return }
-        fields.tabs.pages[pageIndex].notes[noteIndex].x = x
-        fields.tabs.pages[pageIndex].notes[noteIndex].y = y
+              let noteIndex = fields.tabs.pages[pageIndex].notes.firstIndex(where: { $0.id == id }) else { return }
+        fields.tabs.pages[pageIndex].notes[noteIndex].x = spot.x
+        fields.tabs.pages[pageIndex].notes[noteIndex].y = spot.y
     }
 
     private func remove(_ id: String) {
@@ -432,7 +559,102 @@ struct SongsBoard: View {
     }
 }
 
+/// The web board's capsule buttons.
+private struct SongsButtonStyle: ButtonStyle {
+    enum Tint { case plain, pink, green, danger }
+    var tint: Tint = .plain
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12.3, weight: .semibold))
+            .foregroundStyle(tint == .danger ? Color.white : theme.textColor)
+            .padding(.horizontal, 11.25)
+            .padding(.vertical, 5.7)
+            .frame(minHeight: 30)
+            .background(fill, in: Capsule())
+            .overlay(Capsule().strokeBorder(tint == .danger ? Songs.danger : theme.textColor.opacity(0.14), lineWidth: 1))
+            .contentShape(Capsule())
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+    }
+
+    private var fill: Color {
+        switch tint {
+        case .plain: theme.backgroundColor.opacity(0.72)
+        case .pink: Songs.pink.opacity(0.16)
+        case .green: Songs.green.opacity(0.18)
+        case .danger: Songs.danger
+        }
+    }
+}
+
+/// A chord pill: in the palette, on the stage, and under the pointer while it is dragged.
+private struct SongPill: View {
+    enum Look { case idle, dragging, removing }
+    let note: String
+    var look: Look = .idle
+
+    var body: some View {
+        let removing = look == .removing
+        Text(note)
+            .font(.system(size: 10, weight: .heavy))
+            .foregroundStyle(removing ? Songs.danger : Songs.ink)
+            .padding(.horizontal, 6)
+            .frame(minWidth: Songs.pill.width, minHeight: Songs.pill.height, maxHeight: Songs.pill.height)
+            .background(removing ? Songs.danger.opacity(0.18) : Songs.paper, in: Capsule())
+            .overlay(Capsule().strokeBorder(removing ? Songs.danger : Songs.ink, lineWidth: 1.25))
+            .shadow(color: .black.opacity(look == .dragging ? 0.18 : 0), radius: 8, y: 6)
+            .fixedSize()
+    }
+}
+
+/// Lays children out in rows, wrapping at the offered width, aligned to the leading or trailing edge.
+private struct SongsWrap: Layout {
+    var spacing: CGFloat = 8
+    var alignment: HorizontalAlignment = .leading
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let lines = rows(subviews, width: proposal.width ?? .infinity)
+        let width = lines.map(\.width).max() ?? 0
+        let height = lines.map(\.height).reduce(0, +) + spacing * CGFloat(max(lines.count - 1, 0))
+        return CGSize(width: proposal.width.map { min($0, width) } ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in rows(subviews, width: bounds.width) {
+            var x = alignment == .trailing ? bounds.maxX - row.width : bounds.minX
+            for index in row.items {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y + (row.height - size.height) / 2), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private func rows(_ subviews: Subviews, width: CGFloat) -> [(items: [Int], width: CGFloat, height: CGFloat)] {
+        var rows: [(items: [Int], width: CGFloat, height: CGFloat)] = []
+        var current: (items: [Int], width: CGFloat, height: CGFloat) = ([], 0, 0)
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let next = current.items.isEmpty ? size.width : current.width + spacing + size.width
+            if !current.items.isEmpty && next > width {
+                rows.append(current)
+                current = ([index], size.width, size.height)
+            } else {
+                current = (current.items + [index], next, max(current.height, size.height))
+            }
+        }
+        if !current.items.isEmpty { rows.append(current) }
+        return rows
+    }
+}
+
+/// A numbered capsule to drag by, and the song's name centered in a capsule that it fills.
 private struct SongRow: View {
+    @Environment(\.dearTheme) private var theme
     let index: Int
     let title: String
     let selected: Bool
@@ -440,36 +662,37 @@ private struct SongRow: View {
     let onDrag: () -> NSItemProvider
     let drop: () -> Void
 
-    /// Song names fill the row: as large as its 36-point height allows, shrunk until they fit its width.
-    @ScaledMetric(relativeTo: .title2) private var titleMax: CGFloat = 24
+    /// Same as the web pill: 30 points tall, names as large as 20 points and shrunk until they fit its width.
+    @ScaledMetric(relativeTo: .title3) private var titleMax: CGFloat = 20
     private static let titleMin: CGFloat = 9
 
     var body: some View {
         HStack(spacing: 8) {
             Text("\(index)")
-                .frame(width: 36, height: 36)
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3])))
+                .font(.system(size: 12.3, weight: .semibold))
+                .frame(width: 42, height: 30)
+                .background(theme.backgroundColor.opacity(0.72), in: Capsule())
+                .overlay(Capsule().strokeBorder(theme.textColor.opacity(0.14), lineWidth: 1))
+                .contentShape(Capsule())
                 .onDrag(onDrag)
+                .accessibilityLabel("Drag \(title) to reorder")
             Button(action: onSelect) {
                 Text(title)
-                    .font(.system(size: titleMax, weight: .bold))
+                    .font(.system(size: titleMax, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(min(1, Self.titleMin / titleMax))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 11.25)
+                    .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30)
+                    .background(theme.backgroundColor.opacity(0.72), in: Capsule())
+                    .overlay(Capsule().strokeBorder(selected ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected ? 2 : 1))
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
         }
-        .padding(6)
-        .background(selected ? Color.primary.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 12))
         .onDrop(of: [UTType.text], isTargeted: nil) { providers in
             guard !providers.isEmpty else { return false }
             drop()
             return true
         }
     }
-}
-
-private struct PhoneFrameKey: PreferenceKey {
-    static var defaultValue: CGRect = .zero
-    static func reduce(value: inout CGRect, nextValue: () -> CGRect) { value = nextValue() }
 }
