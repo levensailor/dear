@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- Add Lightr on the Mac, iPhone, and web: a lighter-wrap studio with a flat collage, a 3D preview, background removal, and a six-slot Letter sheet. Each wrap is a note and syncs across devices.
 - Songs shows in the Mac sidebar once the app update installs. The previous Mac build could not compile the song list.
 - Song rows show only the song name. The “Edit lyrics” label is gone on the Mac, iPhone, and web.
 - Songs brought over from the Crutch site keep their setlist order, page breaks, and chord pills. The Crutch site and the Lyrics integration stay as they are.

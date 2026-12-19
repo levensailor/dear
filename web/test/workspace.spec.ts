@@ -1025,3 +1025,42 @@ test('songs shows the iPhone and where each lyric page lands', async ({ page }) 
   expect(created.fields.path.value).toBe('Songs/Untitled song.md');
   expect(created.fields.body.value).toContain('<!-- dear-song');
 });
+
+test('lightr opens the wrap studio and the print sheet', async ({ page }) => {
+  const body = '# Tour wrap\n\n<!-- dear-lightr {"version":1,"design":{"vinyl":"white","bodyColor":"red","layers":[]}} -->\n';
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: { Lightr: 'flame' }, integrationFolders: ['Lightr'] }) } } };
+    const notes = [{ recordName: 'L1', recordType: 'Note', recordChangeTag: 't1', fields: {
+      path: { value: 'Lightr/Tour wrap.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: ${JSON.stringify(body)} },
+    } }];
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => {
+          if (record.recordType === 'Note') window.created = record;
+          return { records: [{ ...record, recordChangeTag: 't2' }] };
+        },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.setViewportSize({ width: 1400, height: 900 });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Lightr', exact: true }).click();
+  await expect(page.locator('.list')).toBeHidden();
+  const studio = page.locator('.lightr');
+  await expect(studio.getByLabel('Wrap artboard')).toBeVisible();
+  await expect(studio.getByLabel('Interactive lighter preview')).toBeVisible();
+  await studio.getByRole('button', { name: 'Clear Vinyl' }).click();
+  await studio.getByRole('button', { name: 'Print Sheet' }).click();
+  await expect(studio.getByLabel('Six-slot Letter sheet preview')).toBeVisible();
+  await studio.getByRole('button', { name: 'New wrap' }).click();
+  const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
+  expect(created.fields.path.value).toBe('Lightr/Untitled wrap.md');
+  expect(created.fields.body.value).toContain('<!-- dear-lightr');
+});

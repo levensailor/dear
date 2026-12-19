@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch, songs, skills, accounts, bookmarks, house, kanban
+    case github, gitlab, dev, crutch, songs, lightr, skills, accounts, bookmarks, house, kanban
 
     var id: String { rawValue }
     var title: String {
@@ -17,6 +17,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "Dev Folder"
         case .crutch: "Lyrics"
         case .songs: "Songs"
+        case .lightr: "Lightr"
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
@@ -32,6 +33,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "laptop"
         case .crutch: "mic"
         case .songs: "music"
+        case .lightr: "flame"
         case .skills: "file-text"
         case .accounts: "briefcase"
         case .bookmarks: "bookmark"
@@ -46,6 +48,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "A project for every folder in your dev directory. Selecting one opens its files, and edits are saved in the folder."
         case .crutch: "Song lyrics, synced both ways with the Crutch site."
         case .songs: "A lyrics editor with an iPhone stage view. Page breaks, pink and green cues, and chord pills land where you place them."
+        case .lightr: "A lighter-wrap studio: collage, 3D preview, background removal, and a Letter print sheet."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
@@ -60,6 +63,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "Dev"
         case .crutch: "Crutch"
         case .songs: "Songs"
+        case .lightr: "Lightr"
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
@@ -74,6 +78,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .dev: "Open in VS Code"
         case .crutch: "Open lyrics"
         case .songs: "Open song"
+        case .lightr: "Open wrap"
         case .skills: "Open Skills Folder"
         case .accounts: "Open sign-in page"
         case .bookmarks: "Open bookmark"
@@ -91,6 +96,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .gitlab: "A note for each project on gitlab.com or your own server."
         case .crutch: "Songs from the Crutch lyrics site, synced both ways."
         case .songs: "Write lyrics, page them for an iPhone, and drop chord pills on the screen."
+        case .lightr: "Design a lighter wrap, preview it in 3D, and print a Letter sheet."
         case .skills: "Agent skills from ~/.agents/skills, kept as notes."
         case .bookmarks: "Every Chrome bookmark as a note, kept in sync with Chrome."
         case .dev: "A note for each project in a folder on your Mac."
@@ -99,13 +105,13 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     /// Where it can be added, in the marketplace's order.
     var platforms: [String] {
         switch self {
-        case .kanban, .house, .accounts, .github, .gitlab, .songs: ["Mac", "iPhone", "Web"]
+        case .kanban, .house, .accounts, .github, .gitlab, .songs, .lightr: ["Mac", "iPhone", "Web"]
         case .crutch, .skills, .bookmarks: ["Mac", "iPhone"]
         case .dev: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .house, .accounts, .github, .gitlab, .crutch, .songs, .skills, .bookmarks, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .house, .accounts, .github, .gitlab, .crutch, .songs, .lightr, .skills, .bookmarks, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -113,7 +119,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .crutch && self != .songs && self != .skills && self != .accounts && self != .bookmarks && self != .house }
+    var allowsMultiple: Bool { self != .crutch && self != .songs && self != .lightr && self != .skills && self != .accounts && self != .bookmarks && self != .house }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -359,13 +365,13 @@ final class IntegrationStore {
     /// Crutch every minute (it's two-way), Dev every 5 minutes, repositories every 30, bookmarks every minute.
     private func tick() {
         for c in configs {
-            if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .songs { continue }
+            if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .songs || c.kind == .lightr { continue }
             let every: TimeInterval = switch c.kind {
             case .crutch: 55
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
-            case .accounts, .house, .kanban, .songs: 24 * 60 * 60
+            case .accounts, .house, .kanban, .songs, .lightr: 24 * 60 * 60
             case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -447,7 +453,7 @@ final class IntegrationStore {
         save()
         if config.kind == .accounts { seedAccounts(config) }
         else if config.kind == .house { seedHouse(config) }
-        else if config.kind == .songs { }
+        else if config.kind == .songs || config.kind == .lightr { }
         else if config.kind == .kanban { seedKanban(config) }
         else { sync(config.id) }
         if config.kind.usesToken { Task { await HostTokenSync.refresh(self) } }
@@ -630,7 +636,7 @@ final class IntegrationStore {
                     try await CrutchSync.run(config: c, notes: notes, integrations: self)
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
-                case .accounts, .house, .kanban, .songs:
+                case .accounts, .house, .kanban, .songs, .lightr:
                     break
                 case .bookmarks:
                     #if os(macOS)

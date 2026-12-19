@@ -2980,7 +2980,8 @@ textarea::placeholder { color: var(--subtle); }
 
 .main-scroll:has(.kanban),
 .main-scroll:has(.kanban-wait),
-.main-scroll:has(.songs) {
+.main-scroll:has(.songs),
+.main-scroll:has(.lightr) {
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -3455,3 +3456,16 @@ textarea::placeholder { color: var(--subtle); }
 @media (max-width: 1100px) {
   .songs { grid-template-columns: 1fr; }
 }
+
+.lightr { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; height: calc(100dvh - 6.5rem); padding: 12px; box-sizing: border-box; }
+.lightr-list, .lightr-main, .lightr-inspector { min-width: 0; }
+.lightr-row, .lightr-studio, .lightr-sheet { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.lightr-studio { align-items: flex-start; }
+.lightr-design, .lightr button, .lightr select, .lightr input[type="text"], .lightr input:not([type]) { font: inherit; }
+.lightr-design { display: block; width: 100%; text-align: left; margin: 4px 0; }
+.lightr-design.selected, .lightr-inspector button.selected { outline: 2px solid var(--text); }
+.lightr canvas { max-width: 100%; background: #ece7df; }
+.lightr-meta { font-size: 12px; }
+.lightr-file input { display: none; }
+.lightr-inspector { display: grid; gap: 8px; max-width: 240px; }
+@media (max-width: 1100px) { .lightr { grid-template-columns: 1fr; height: auto; } }

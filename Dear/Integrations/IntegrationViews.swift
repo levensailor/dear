@@ -221,6 +221,11 @@ private struct IntegrationSetup: View {
                 Label("A song list, a lyrics editor, and an iPhone showing where each page lands. Pink and green cues, page breaks, and chord pills stay in the note.", systemImage: "iphone")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .lightr:
+            Section {
+                Label("A flat wrap, a lighter preview, background removal, and a six-slot Letter sheet. Designs sync as notes.", systemImage: "flame")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .kanban:
             Section {
                 EntryField(label: "Board name", prompt: "Work", text: $boardName)
@@ -282,6 +287,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .songs:
             Label("No sign-in is required. Songs stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .lightr:
+            Label("No sign-in is required. Wraps stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .kanban:
             Label("No sign-in is required. The board syncs with your other devices.", systemImage: "checkmark.circle")
@@ -376,7 +384,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs:
+        case .accounts, .bookmarks, .house, .songs, .lightr:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
