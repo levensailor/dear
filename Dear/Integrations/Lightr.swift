@@ -325,7 +325,11 @@ private struct LightrScene {
     func update(_ view: SCNView) {
         guard let body = view.scene?.rootNode.childNode(withName: "body", recursively: false) else { return }
         body.geometry?.firstMaterial?.diffuse.contents = renderWrap(design)
+        #if os(macOS)
         body.eulerAngles.y = CGFloat(yaw)
+        #else
+        body.eulerAngles.y = Float(yaw)
+        #endif
     }
 }
 
