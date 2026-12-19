@@ -16,6 +16,7 @@ export const integrationCatalog: CatalogEntry[] = [
   { id: 'inspiration', kind: 'inspiration', name: 'Inspiration', icon: 'globe', tagline: 'Place ideas on a globe and link them when a line snaps.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'skills', kind: 'skills', name: 'Skills', icon: 'file-text', tagline: 'Agent skills from ~/.agents/skills, kept as notes.', platforms: ['Mac', 'iPhone'] },
   { id: 'bookmarks', kind: 'bookmarks', name: 'Bookmarks', icon: 'bookmark', tagline: 'Every Chrome bookmark as a note, kept in sync with Chrome.', platforms: ['Mac', 'iPhone'] },
+  { id: 'vault', kind: 'vault', name: 'Vault', icon: 'fa-key', tagline: 'Finds passwords and keys in your notes and keeps them masked.', platforms: ['Mac', 'iPhone'] },
   { id: 'dev', kind: 'dev', name: 'Dev Folder', icon: 'laptop', tagline: 'A note for each project in a folder on your Mac.', platforms: ['Mac'] },
 ];
 

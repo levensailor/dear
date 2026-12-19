@@ -44,6 +44,10 @@ A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, an
 
 Click the globe, place a line, feeling, clip, or song idea, then drag, resize, and link ideas when the line snaps. The board is a note in the Inspiration folder.
 
+### Vault
+
+Add it from the marketplace. It finds passwords, PINs, keys, tokens, and card or account numbers in your notes on this Mac, with Apple Intelligence when it is on. It reads every note and owns no folder. Values stay masked until you unlock it with Touch ID or your password.
+
 ## Authentication
 
 Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
@@ -102,6 +106,10 @@ The same lyrics editor as the Mac, with the iPhone stage view on the page. Page 
 
 The same globe as the Mac. Click it to place an idea, drag and resize a disc, and link ideas when the line snaps. The board syncs through iCloud.
 
+### Vault
+
+Add it from the marketplace. It finds passwords, PINs, keys, tokens, and card or account numbers in your notes on this device. Values stay masked until you unlock it.
+
 ## Authentication
 
 Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
@@ -159,6 +167,10 @@ Write a song, page the lyrics, and see an iPhone showing where that page lands. 
 ### Inspiration
 
 Click the globe, place an idea, drag and resize a disc, and link ideas when the line snaps. The board is a note and syncs to the Mac and iPhone.
+
+### Vault
+
+The Vault runs in the Mac and iPhone apps, where you add it from the marketplace. It scans notes on that device. This page does not scan notes.
 
 ## Authentication
 

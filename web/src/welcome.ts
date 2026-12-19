@@ -49,7 +49,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban' | 'vault'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -64,6 +64,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
   { id: 'house', label: 'House', icon: 'home' },
   { id: 'kanban', label: 'Kanban', icon: 'file-text' },
+  { id: 'vault', label: 'Vault', icon: 'fa-key' },
 ];
 
 export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, string> = {
@@ -78,4 +79,5 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',
   house: 'A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today.',
   kanban: 'A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane.',
+  vault: 'On the Mac and iPhone, the Vault finds passwords, PINs, keys, tokens, and card or account numbers in your notes, on the device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password. Add it from the marketplace in the Mac or iPhone app. The web app does not scan notes.',
 };

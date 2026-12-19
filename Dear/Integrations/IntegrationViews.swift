@@ -236,6 +236,11 @@ private struct IntegrationSetup: View {
                 Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .vault:
+            Section {
+                Label("The Vault reads every note on this device and owns no folder. Unlocking scans again; it locks after five minutes and clears a copied value from the clipboard after a minute.", systemImage: "lock.shield")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -290,6 +295,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .kanban:
             Label("No sign-in is required. The board syncs with your other devices.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .vault:
+            Label("Unlocks with Touch ID, Face ID, or your device password. Nothing it finds leaves the device.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .bookmarks:
             #if os(macOS)
@@ -379,7 +387,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration:
+        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)

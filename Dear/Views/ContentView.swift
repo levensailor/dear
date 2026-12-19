@@ -41,7 +41,6 @@ enum SidebarItem: Hashable {
     case folder(String)
     case tag(String)
     case integration(UUID)
-    case vault
     case clipboard
     case marketplace
 
@@ -55,7 +54,6 @@ enum SidebarItem: Hashable {
         case .folder(let f): (f as NSString).lastPathComponent
         case .tag(let t): "#" + t
         case .integration: "Integration"
-        case .vault: "Vault"
         case .clipboard: "Clipboard"
         case .marketplace: "Marketplace"
         }
@@ -434,10 +432,10 @@ struct ContentView: View {
 
     @ViewBuilder private var contentColumn: some View {
         switch sidebar {
-        case .vault:
-            VaultView(selection: $selection)
         case .integration(let id):
-            if let c = integrations.config(id) {
+            if let c = integrations.config(id), c.kind == .vault {
+                VaultView(selection: $selection)
+            } else if let c = integrations.config(id) {
                 notesList(.folder(c.folder), title: c.displayName, integration: c.id)
             } else {
                 notesList(.all)
@@ -507,8 +505,8 @@ struct ContentView: View {
         let current = sidebar ?? .all
         let visible: Bool
         switch current {
-        case .integration(let cid): visible = integrations.config(cid).map { n.folder == $0.folder } ?? false
-        case .vault, .clipboard, .marketplace: visible = false
+        case .integration(let cid): visible = integrations.config(cid).map { !$0.folder.isEmpty && n.folder == $0.folder } ?? false
+        case .clipboard, .marketplace: visible = false
         default: visible = !filter([n], item: current, pinned: store.pinned).isEmpty
         }
         if !visible {
@@ -778,8 +776,7 @@ struct SidebarView: View {
         case .trash: return c.trash
         case .folder(let f): return c.folders[f] ?? 0
         case .tag: return 0
-        case .integration(let id): return integrations.config(id).map { c.folders[$0.folder] ?? 0 } ?? 0
-        case .vault: return 0
+        case .integration(let id): return integrations.config(id).map { $0.folder.isEmpty ? 0 : (c.folders[$0.folder] ?? 0) } ?? 0
         case .clipboard: return clipboard.items.count
         case .marketplace: return 0
         }
@@ -792,7 +789,6 @@ struct SidebarView: View {
                 row("Pinned", "pin", .pinned)
                 row("Untagged", "tag.slash", .untagged)
                 row("Todo", "checkmark.circle", .todo)
-                row("Vault", "lock.shield", .vault)
                 row("Clipboard", "doc.on.clipboard", .clipboard)
                 row("Trash", "trash", .trash)
             } header: {
@@ -812,7 +808,7 @@ struct SidebarView: View {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
                         .contextMenu {
-                            Button("Sync Now") { integrations.sync(c.id) }
+                            if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
                             if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
                             if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
@@ -1085,7 +1081,7 @@ func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: 
     case .tag(let t):
         let sub = t + "/"
         return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
-    case .integration, .vault, .clipboard, .marketplace:
+    case .integration, .clipboard, .marketplace:
         return []   // ContentView shows an integration's folder, the Vault, or the clipboard instead
     }
 }
