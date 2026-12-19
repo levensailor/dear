@@ -1,5 +1,3 @@
-The public site no longer names another notes app.
-The feature list still describes importing a backup on the Mac.
-Dates, pins, archived notes, and attachments still come along with that import.
-The client table calls that row Import a backup.
-The rest of the site is unchanged.
+Song names in the Songs list now fill their pill: short names get bigger and long names shrink to fit.
+Every name stays on one line, and the pills keep their size on the Mac, iPhone, and web.
+Very long names shrink to a readable minimum and then end with an ellipsis.

@@ -1,9 +1,38 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Note } from './library.ts';
-import { autoAddPageMarkers, readSong, renderInlineMarkers, splitByPageMarkers, tabNotes, type SongFields, type SongTabs, type TabNote, type TabPlacement } from './songs.ts';
+import { autoAddPageMarkers, fitFontSize, readSong, renderInlineMarkers, songTitleSize, splitByPageMarkers, tabNotes, type SongFields, type SongTabs, type TabNote, type TabPlacement } from './songs.ts';
 
 const pillWidth = 32;
 const pillHeight = 18;
+
+/** Measures the name at the largest size, then scales it to the width the pill leaves it. */
+function SongTitle({ text }: { text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const fit = () => {
+      // Fractional widths: scrollWidth rounds, and a sub-pixel overflow still shows the ellipsis.
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      const available = element.getBoundingClientRect().width - 1;
+      let size = songTitleSize.max;
+      element.style.fontSize = `${size}px`;
+      // System fonts change tracking with size, so one proportional step can still overflow.
+      for (let pass = 0; pass < 4 && size > songTitleSize.min; pass++) {
+        const natural = text.getBoundingClientRect().width;
+        if (natural <= available) break;
+        size = Math.max(songTitleSize.min, Math.min(size - 0.1, fitFontSize(available, natural, songTitleSize.min, size)));
+        element.style.fontSize = `${size}px`;
+      }
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [text]);
+  return <span ref={ref} className="songs-row-title">{text}</span>;
+}
 
 type Props = {
   notes: Note[];
@@ -115,7 +144,7 @@ export function SongsView({ notes, onSave, onCreate, onDelete, onReorder }: Prop
           return <li key={note.id} onDragOver={event => event.preventDefault()} onDrop={() => moveSong(note.id)}>
             <button type="button" className="songs-handle" draggable aria-label={`Drag ${song.title} to reorder`} onDragStart={() => setDrag({ kind: 'song', id: note.id })} onDragEnd={() => setDrag(current => current?.kind === 'song' ? null : current)}>{index + 1}</button>
             <button type="button" className={note.id === selected?.id ? 'songs-row selected' : 'songs-row'} onClick={() => { loaded.current = ''; setSelectedID(note.id); }}>
-              <span>{song.title}</span>
+              <SongTitle text={song.title} />
               {note.partial && <span className="songs-muted">Loading</span>}
             </button>
           </li>;

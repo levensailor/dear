@@ -21,6 +21,15 @@ export type SongFields = {
 
 export const emptyTabs = (): SongTabs => ({ version: 1, pages: [] });
 
+/** Song names in the list: as large as the pill's height allows, shrunk until they fit its width. */
+export const songTitleSize = { min: 9, max: 20 };
+
+/** The font size at which text that is `natural` pixels wide at `max` fits in `available` pixels. */
+export function fitFontSize(available: number, natural: number, min = songTitleSize.min, max = songTitleSize.max): number {
+  if (!(available > 0) || !(natural > 0)) return max;
+  return Math.min(max, Math.max(min, Math.floor((max * available / natural) * 10) / 10));
+}
+
 const songRoot = /^Songs(?: \d+)?$/;
 const marker = /^<!-- dear-song (.*) -->$/;
 

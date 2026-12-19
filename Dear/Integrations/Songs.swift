@@ -441,6 +441,10 @@ private struct SongRow: View {
     let onDrag: () -> NSItemProvider
     let drop: () -> Void
 
+    /// Song names fill the row: as large as its 36-point height allows, shrunk until they fit its width.
+    @ScaledMetric(relativeTo: .title2) private var titleMax: CGFloat = 24
+    private static let titleMin: CGFloat = 9
+
     var body: some View {
         HStack(spacing: 8) {
             Text("\(index)")
@@ -448,7 +452,11 @@ private struct SongRow: View {
                 .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [3])))
                 .onDrag(onDrag)
             Button(action: onSelect) {
-                Text(title).fontWeight(.bold).frame(maxWidth: .infinity, alignment: .leading)
+                Text(title)
+                    .font(.system(size: titleMax, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(min(1, Self.titleMin / titleMax))
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
         }
