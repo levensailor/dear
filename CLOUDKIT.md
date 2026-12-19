@@ -86,7 +86,7 @@ Opening the link writes `used` back to `1`. This is not a `CKShare`.
 
 | Data | Where | Why it matters |
 |---|---|---|
-| `ExternalLink` | `integrations.json` on the device | Which note is which GitHub, GitLab, Dev, or Lyrics item. Other devices cannot see it, so a repository note can be created twice. |
+| `ExternalLink` | `integrations.json` on the device | Which note is which GitHub, GitLab, or Dev item. Other devices cannot see it, so a repository note can be created twice. |
 | Integration `known` and `selected` | Same file | Which repos are chosen. Unchoosing a repo trashes the note on that device. |
 | Dev and Bookmarks folder grant | Security-scoped bookmark | The grant cannot move to another Mac. |
 | Keychain copy of tokens | Keychain | The private CloudKit payload is the copy other clients read. |
@@ -104,7 +104,7 @@ Keep every current field. Old records omit the new ones. Readers derive the old 
 |---|---|---|---|
 | `title` | String | First heading, or the file name. | Searchable, queryable |
 | `folder` | String | Parent path. Empty at the library root. | Queryable |
-| `kind` | String | `note`, `skill`, `repo`, `kanban`, `account`, `house`, `bookmark`, `lyrics`, `song`, `dev` | Queryable |
+| `kind` | String | `note`, `skill`, `repo`, `kanban`, `account`, `house`, `bookmark`, `song`, `lightr`, `dev` | Queryable. Records saved before Lyrics was retired may still say `lyrics`. |
 | `tags` | List of String | Hashtags outside code. | Queryable |
 | `trashed` | Int64 | `1` when `path` is under `_Trash/`. | Queryable |
 | `snippet` | String | The short line already shown in the list. | |
@@ -139,7 +139,7 @@ Zone `Notes`. Record name is `link-` plus the note UUID. The note already uses t
 |---|---|---|
 | `note` | Reference to `Note` | Queryable |
 | `integration` | String | Queryable |
-| `kind` | String | Queryable. `github`, `gitlab`, `dev`, `lyrics` |
+| `kind` | String | Queryable. `github`, `gitlab`, `dev` |
 | `externalID` | String | Queryable |
 | `target` | String | |
 | `fullName` | String | Queryable. `owner/name` |

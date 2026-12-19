@@ -518,11 +518,11 @@ export async function deleteCards(database: PrivateDatabase, ids: readonly strin
 export async function saveNoteCompanions(database: PrivateDatabase, note: Note, body: string): Promise<void> {
   const kind = noteKind(note.path, body);
   const zone = { zoneName: 'Notes' };
-  if (kind === 'repo' || kind === 'dev' || kind === 'lyrics') {
+  if (kind === 'repo' || kind === 'dev') {
     const stamp = repoFromNote(note.title, body);
     const fullName = kind === 'repo' ? stamp.fullName : (stamp.fullName || note.title);
     if (fullName) {
-      const host = kind === 'lyrics' ? 'crutch' : kind === 'dev' ? 'dev' : (stamp.host ?? 'github');
+      const host = kind === 'dev' ? 'dev' : (stamp.host ?? 'github');
       await saveCompanion(database, {
         recordName: linkRecordName(note.id),
         recordType: 'ExternalLink',

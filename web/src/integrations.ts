@@ -11,7 +11,6 @@ export const integrationCatalog: CatalogEntry[] = [
   { id: 'accounts', kind: 'accounts', name: 'Accounts', icon: 'briefcase', tagline: 'A tile for each monthly bill, with the last twelve months drawn on it.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'github', kind: 'github', name: 'GitHub', icon: 'code', tagline: 'A note for each repository you choose, from a personal access token.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'gitlab', kind: 'gitlab', name: 'GitLab', icon: 'git-branch', tagline: 'A note for each project on gitlab.com or your own server.', platforms: ['Mac', 'iPhone', 'Web'] },
-  { id: 'lyrics', kind: 'crutch', name: 'Lyrics', icon: 'mic', tagline: 'Songs from the Crutch lyrics site, synced both ways.', platforms: ['Mac', 'iPhone'] },
   { id: 'songs', kind: 'songs', name: 'Songs', icon: 'music', tagline: 'Write lyrics, page them for an iPhone, and drop chord pills on the screen.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'lightr', kind: 'lightr', name: 'Lightr', icon: 'flame', tagline: 'Design a lighter wrap, preview it in 3D, and print a Letter sheet.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'skills', kind: 'skills', name: 'Skills', icon: 'file-text', tagline: 'Agent skills from ~/.agents/skills, kept as notes.', platforms: ['Mac', 'iPhone'] },

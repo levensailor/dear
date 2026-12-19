@@ -1,8 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Songs kept as notes in a Songs folder. The editor matches the lyrics manager:
-/// cues, page breaks, and chord pills placed on an iPhone stage view.
+/// Songs kept as notes in a Songs folder, with cues, page breaks, and chord pills placed on an iPhone stage view.
 enum Songs {
     static let notes = ["A", "A#", "B", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "Am", "A#m", "Bm", "Cm", "C#m", "Dm", "D#m", "Em", "Fm", "F#m", "Gm", "G#m"]
 

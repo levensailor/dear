@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, crutch, songs, lightr, skills, accounts, bookmarks, house, kanban
+    case github, gitlab, dev, songs, lightr, skills, accounts, bookmarks, house, kanban
 
     var id: String { rawValue }
     var title: String {
@@ -15,7 +15,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "GitHub"
         case .gitlab: "GitLab"
         case .dev: "Dev Folder"
-        case .crutch: "Lyrics"
         case .songs: "Songs"
         case .lightr: "Lightr"
         case .skills: "Skills"
@@ -31,7 +30,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "code"
         case .gitlab: "git-branch"
         case .dev: "laptop"
-        case .crutch: "mic"
         case .songs: "music"
         case .lightr: "flame"
         case .skills: "file-text"
@@ -46,7 +44,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "Each repository you choose. The list shows the repo, and selecting it opens the README and files."
         case .gitlab: "Each project you choose. The list matches GitLab, and selecting one opens the README and files."
         case .dev: "A project for every folder in your dev directory. Selecting one opens its files, and edits are saved in the folder."
-        case .crutch: "Song lyrics, synced both ways with the Crutch site."
         case .songs: "A lyrics editor with an iPhone stage view. Page breaks, pink and green cues, and chord pills land where you place them."
         case .lightr: "A lighter-wrap studio: collage, 3D preview, background removal, and a Letter print sheet."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
@@ -61,7 +58,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "GitHub"
         case .gitlab: "GitLab"
         case .dev: "Dev"
-        case .crutch: "Crutch"
         case .songs: "Songs"
         case .lightr: "Lightr"
         case .skills: "Skills"
@@ -76,7 +72,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .github: "Open on GitHub"
         case .gitlab: "Open on GitLab"
         case .dev: "Open in VS Code"
-        case .crutch: "Open lyrics"
         case .songs: "Open song"
         case .lightr: "Open wrap"
         case .skills: "Open Skills Folder"
@@ -94,7 +89,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "A tile for each monthly bill, with the last twelve months drawn on it."
         case .github: "A note for each repository you choose, from a personal access token."
         case .gitlab: "A note for each project on gitlab.com or your own server."
-        case .crutch: "Songs from the Crutch lyrics site, synced both ways."
         case .songs: "Write lyrics, page them for an iPhone, and drop chord pills on the screen."
         case .lightr: "Design a lighter wrap, preview it in 3D, and print a Letter sheet."
         case .skills: "Agent skills from ~/.agents/skills, kept as notes."
@@ -106,12 +100,12 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     var platforms: [String] {
         switch self {
         case .kanban, .house, .accounts, .github, .gitlab, .songs, .lightr: ["Mac", "iPhone", "Web"]
-        case .crutch, .skills, .bookmarks: ["Mac", "iPhone"]
+        case .skills, .bookmarks: ["Mac", "iPhone"]
         case .dev: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .house, .accounts, .github, .gitlab, .crutch, .songs, .lightr, .skills, .bookmarks, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .house, .accounts, .github, .gitlab, .songs, .lightr, .skills, .bookmarks, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -119,7 +113,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .crutch && self != .songs && self != .lightr && self != .skills && self != .accounts && self != .bookmarks && self != .house }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .skills && self != .accounts && self != .bookmarks && self != .house }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -158,7 +152,7 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     var name: String
     /// Notes folder this integration owns.
     var folder: String
-    /// GitLab server or Crutch site.
+    /// GitLab server.
     var host = ""
     /// Signed-in user name (GitHub, GitLab).
     var account = ""
@@ -179,13 +173,8 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     var lastSync: Date?
     var lastError: String?
 
-    /// The name shown in the sidebar. A folder saved as Crutch still reads as Lyrics.
-    var displayName: String {
-        if kind == .crutch, name == "Crutch" || name.hasPrefix("Crutch ") {
-            return name.replacingOccurrences(of: "Crutch", with: "Lyrics")
-        }
-        return name
-    }
+    /// The name shown in the sidebar.
+    var displayName: String { name }
 
     init(kind: IntegrationKind, name: String, folder: String) {
         self.kind = kind
@@ -228,7 +217,7 @@ struct ExternalLink: Codable, Hashable {
     var externalID: String
     /// Web URL, or a local folder path for Dev.
     var target: String
-    /// Crutch: hash of the title and lyrics both sides agreed on at the last sync.
+    /// Bookmarks: hash of the bookmark both sides agreed on at the last sync.
     var baseHash: String?
     /// When the repo, folder or song was created and last changed (for sorting).
     var created: Date?
@@ -253,11 +242,11 @@ struct ExternalLink: Codable, Hashable {
     var pipeline: String?
 }
 
-/// Songs a sync wanted to delete from Crutch; held until the user confirms (protects the band's setlist).
+/// Bookmarks a sync wanted to delete from Chrome; held until the user confirms.
 struct PendingDeletes: Identifiable {
     let id = UUID()
     let integration: UUID
-    let items: [(noteID: UUID, songID: String, title: String)]
+    let items: [(noteID: UUID, externalID: String, title: String)]
 }
 
 struct IntegrationError: LocalizedError {
@@ -304,18 +293,38 @@ final class IntegrationStore {
         var links: [String: ExternalLink]?
     }
 
+    /// The kind saved by the Lyrics integration, which Songs replaced. It no longer decodes as an `IntegrationKind`.
+    private static let retiredLyricsKind = "crutch"
+    private struct SavedKind: Decodable {
+        var id: UUID
+        var kind: String
+        var folder: String
+    }
+    private struct SavedKinds: Decodable {
+        var configs: [Lossy<SavedKind>]?
+        var links: [String: ExternalLink]?
+    }
+
     // MARK: Lifecycle
 
     func start(notes: NoteStore, settings: AppSettings? = nil) {
         guard self.notes == nil else { return }
         self.notes = notes
         self.settings = settings
+        var retiredFolders: [String] = []
+        var retiredLinks: [UUID] = []
         if let d = try? Data(contentsOf: Self.fileURL), let p = try? JSONDecoder().decode(Loaded.self, from: d) {
             configs = (p.configs ?? []).compactMap(\.value)
             let ids = Set(configs.map(\.id))
             links = Dictionary(uniqueKeysWithValues: (p.links ?? [:]).compactMap { k, v in
                 UUID(uuidString: k).flatMap { ids.contains(v.integration) ? ($0, v) : nil }
             })
+            if let saved = try? JSONDecoder().decode(SavedKinds.self, from: d) {
+                let retired = (saved.configs ?? []).compactMap(\.value).filter { $0.kind == Self.retiredLyricsKind }
+                let retiredIDs = Set(retired.map(\.id))
+                retiredFolders = retired.map(\.folder).filter { !$0.isEmpty }
+                retiredLinks = (saved.links ?? [:]).compactMap { k, v in retiredIDs.contains(v.integration) ? UUID(uuidString: k) : nil }
+            }
         }
         if let settings {
             settings.setLocalIntegrationFolders(configs.map(\.folder))
@@ -333,9 +342,10 @@ final class IntegrationStore {
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
-        Task { @MainActor [weak self] in
+        Task { @MainActor [weak self, retiredFolders, retiredLinks] in
             // First pass once the notes are loaded.
             while notes.isLoaded == false { try? await Task.sleep(for: .milliseconds(300)) }
+            self?.retireLyrics(folders: retiredFolders, links: retiredLinks)
             self?.adoptSongs()
             self?.tick()
         }
@@ -362,12 +372,11 @@ final class IntegrationStore {
     }
     #endif
 
-    /// Crutch every minute (it's two-way), Dev every 5 minutes, repositories every 30, bookmarks every minute.
+    /// Dev every 5 minutes, repositories every 30, bookmarks every minute.
     private func tick() {
         for c in configs {
             if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .songs || c.kind == .lightr { continue }
             let every: TimeInterval = switch c.kind {
-            case .crutch: 55
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
@@ -482,7 +491,23 @@ final class IntegrationStore {
         notes.createNamed(in: folder, body: Kanban.body(Kanban.fresh(name: config.name)), name: config.name, id: Kanban.noteID(folder: folder))
     }
 
-    /// Notes already written into a Songs folder become the Songs integration. The Crutch site is left alone.
+    /// Lyrics, retired for Songs, mirrored a lyrics site into a folder. Those copies go to the Trash, the folder leaves
+    /// Integrations, and the iCloud links go. Nothing is sent to the lyrics site.
+    private func retireLyrics(folders: [String], links retiredLinks: [UUID]) {
+        guard let notes, !folders.isEmpty || !retiredLinks.isEmpty else { return }
+        for id in retiredLinks { notes.cloudLinkChanged(id, nil, kind: "") }
+        for folder in folders {
+            let copies = notes.notes.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }.map(\.id)
+            quiet = true
+            for id in copies { notes.trash(id) }
+            quiet = false
+            settings?.retireIntegrationFolder(folder)
+        }
+        publishFolders()
+        save()
+    }
+
+    /// Notes already written into a Songs folder become the Songs integration.
     private func adoptSongs() {
         guard !configs.contains(where: { $0.kind == .songs }), let notes else { return }
         let folder = notes.notes.compactMap { note -> String? in
@@ -558,9 +583,8 @@ final class IntegrationStore {
         guard links[noteID] != link else { return }
         links[noteID] = link
         save()
-        let kind = link.flatMap { config($0.integration)?.kind }
-        let cloudKind = kind == .crutch ? "lyrics" : kind?.rawValue
-        if let cloudKind, ["github", "gitlab", "dev", "lyrics"].contains(cloudKind) {
+        let cloudKind = link.flatMap { config($0.integration)?.kind.rawValue }
+        if let cloudKind, ["github", "gitlab", "dev"].contains(cloudKind) {
             notes?.cloudLinkChanged(noteID, link, kind: cloudKind)
         } else if link == nil {
             notes?.cloudLinkChanged(noteID, nil, kind: "")
@@ -632,8 +656,6 @@ final class IntegrationStore {
                     let fetched = try await RepoSources.items(for: c, token: try token(for: c))
                     items[id] = fetched
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
-                case .crutch:
-                    try await CrutchSync.run(config: c, notes: notes, integrations: self)
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 case .accounts, .house, .kanban, .songs, .lightr:
@@ -770,18 +792,10 @@ final class IntegrationStore {
     }
 
     func confirmPendingDeletes(_ delete: Bool) {
-        guard let p = pendingDeletes, let c = config(p.integration) else { pendingDeletes = nil; return }
+        guard let p = pendingDeletes, config(p.integration)?.kind == .bookmarks else { pendingDeletes = nil; return }
         pendingDeletes = nil
         Task { @MainActor in
-            if c.kind == .bookmarks {
-                await BookmarkSync.confirmDeletes(p.items, delete: delete, integrations: self)
-                return
-            }
-            if delete {
-                for item in p.items { try? await CrutchAPI(host: c.host).delete(item.songID) }
-            }
-            // Either way the notes are no longer tied to those songs. Kept songs come back as notes on the next sync.
-            for item in p.items { setLink(item.noteID, nil) }
+            await BookmarkSync.confirmDeletes(p.items, delete: delete, integrations: self)
         }
     }
 

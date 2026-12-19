@@ -21,7 +21,6 @@ enum FolderIcons {
         "github": "code",
         "gitlab": "git-branch",
         "dev": "laptop",
-        "crutch": "mic",
         "songs": "music",
         "lightr": "flame",
         "work": "briefcase",

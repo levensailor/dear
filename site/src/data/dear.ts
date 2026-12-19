@@ -20,7 +20,6 @@ const summaries = integrationSummaries as Record<string, string>;
 
 /** Integrations that only some clients can add still show their synced notes elsewhere. */
 const showsNotesOn: Record<string, Platform[]> = {
-  lyrics: ['Web'],
   skills: ['Web'],
   bookmarks: ['Web'],
 };

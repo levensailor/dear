@@ -9,7 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, billHistoryText, byRecent, chartValues, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, enteredBill, folderLabel, folderName, formatModified, githubRoots, gitlabRoots, gmailBill, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, parseBillHistory, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, sparklinePaths, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, billHistoryText, byRecent, chartValues, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, enteredBill, folderName, formatModified, githubRoots, gitlabRoots, gmailBill, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, parseBillHistory, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, sparklinePaths, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -1434,7 +1434,6 @@ function App() {
     if (id === 'github') return match(/^GitHub(?: \d+)?$/);
     if (id === 'gitlab') return match(/^GitLab(?: \d+)?$/);
     if (id === 'dev') return match(/^Dev(?: \d+)?$/);
-    if (id === 'lyrics') return match(/^Crutch(?: \d+)?$/);
     if (id === 'skills') return match(/^Skills(?: \d+)?$/);
     if (id === 'bookmarks') return match(/^Bookmarks(?: \d+)?$/);
     if (id === 'house') return match(/^House(?: \d+)?$/);
@@ -1960,7 +1959,7 @@ function App() {
       void moveNotes(draggedNoteIDs(event.dataTransfer.getData('text/plain')), folder);
     }}>
       <FolderIcon iconID={iconID} />
-      <span className="nav-label">{folderLabel(folder, integrationFolders)}</span>
+      <span className="nav-label">{folder}</span>
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];

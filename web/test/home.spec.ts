@@ -40,15 +40,15 @@ test('an empty library can add an integration and open the device guide', async 
   await expect(page.getByRole('button', { name: 'Create a note' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Integration' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'View Docs' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Lyrics', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Crutch' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Songs', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lyrics', exact: true })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Add Integration' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Add Integration' })).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Lyrics' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Lyrics' }).click();
-  await expect(dialog.getByText(/Crutch lyrics site/)).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Lyrics' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Songs' }).click();
+  await expect(dialog.getByText(/lyrics editor with an iPhone on the page/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Close' }).click();
   await expect(dialog).toHaveCount(0);
 

@@ -149,32 +149,16 @@ struct ContentView: View {
             ThemedRoot { AddIntegrationSheet(initial: pendingIntegration) }.environment(store).environment(settings).environment(integrations)
         }
         // Dismissal goes through the buttons only, so closing the alert can't race the choice.
-        .alert(deleteTitle, isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
-            Button(deleteConfirm, role: .destructive) { integrations.confirmPendingDeletes(true) }
-            Button(deleteCancel, role: .cancel) { integrations.confirmPendingDeletes(false) }
+        .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from Chrome?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
+            Button("Delete Bookmarks", role: .destructive) { integrations.confirmPendingDeletes(true) }
+            Button("Keep Bookmarks", role: .cancel) { integrations.confirmPendingDeletes(false) }
         } message: {
             let names = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
-            Text(deleteMessage(names))
+            Text("These notes were moved to the Trash: \(names). Delete the bookmarks from Chrome too? Keeping them brings their notes back on the next sync.")
         }
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
-    }
-
-    private var pendingBookmarkDeletes: Bool {
-        guard let id = integrations.pendingDeletes?.integration, let kind = integrations.config(id)?.kind else { return false }
-        return kind == .bookmarks
-    }
-    private var deleteTitle: String {
-        let count = integrations.pendingDeletes?.items.count ?? 0
-        return pendingBookmarkDeletes ? "Delete \(count) bookmarks from Chrome?" : "Delete \(count) songs from Lyrics?"
-    }
-    private var deleteConfirm: String { pendingBookmarkDeletes ? "Delete Bookmarks" : "Delete Songs" }
-    private var deleteCancel: String { pendingBookmarkDeletes ? "Keep Bookmarks" : "Keep Songs" }
-    private func deleteMessage(_ names: String) -> String {
-        pendingBookmarkDeletes
-            ? "These notes were moved to the Trash: \(names). Delete the bookmarks from Chrome too? Keeping them brings their notes back on the next sync."
-            : "These notes were moved to the Trash: \(names). Delete the songs from Lyrics too? Keeping them brings their notes back on the next sync."
     }
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
@@ -945,8 +929,7 @@ struct SidebarView: View {
                 if c.kind == .kanban {
                     Text(Self.boardRemovalMessage)
                 } else {
-                    Text(c.folder.isEmpty ? "Your notes are not changed." :
-                         "Its notes stay in the \(c.folder) folder as ordinary notes.\(c.kind == .crutch ? " Songs in Lyrics are not changed." : "")")
+                    Text(c.folder.isEmpty ? "Your notes are not changed." : "Its notes stay in the \(c.folder) folder as ordinary notes.")
                 }
             }
         }

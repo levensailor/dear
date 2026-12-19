@@ -289,7 +289,7 @@ enum BookmarkSync {
         let planLinks = ownLinks.map { Link(noteID: $0.key, chromeID: $0.value.externalID, baseHash: $0.value.baseHash) }
         let held = hold(plan(nodes: nodes, notes: locals, links: planLinks, now: Date().timeIntervalSince1970 * 1000), linkedCount: planLinks.filter { !$0.chromeID.isEmpty }.count)
         if !held.pending.isEmpty && integrations.pendingDeletes == nil {
-            integrations.pendingDeletes = PendingDeletes(integration: config.id, items: held.pending.map { (noteID: $0.noteID, songID: $0.chromeID, title: $0.title) })
+            integrations.pendingDeletes = PendingDeletes(integration: config.id, items: held.pending.map { (noteID: $0.noteID, externalID: $0.chromeID, title: $0.title) })
         }
         var folders = folderIDs(nodes)
         for action in held.actions {
@@ -299,10 +299,10 @@ enum BookmarkSync {
     }
 
     @MainActor
-    static func confirmDeletes(_ items: [(noteID: UUID, songID: String, title: String)], delete: Bool, integrations: IntegrationStore) async {
+    static func confirmDeletes(_ items: [(noteID: UUID, externalID: String, title: String)], delete: Bool, integrations: IntegrationStore) async {
         if delete {
             for item in items {
-                try? await BookmarksBridge.shared.roundTrip(["type": "remove", "id": item.songID, "folder": false])
+                try? await BookmarksBridge.shared.roundTrip(["type": "remove", "id": item.externalID, "folder": false])
             }
         }
         for item in items { integrations.setLink(item.noteID, nil) }

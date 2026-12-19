@@ -1,3 +1,5 @@
-Song names in the Songs list now fill their pill: short names get bigger and long names shrink to fit.
-Every name stays on one line, and the pills keep their size on the Mac, iPhone, and web.
-Very long names shrink to a readable minimum and then end with an ellipsis.
+Lyrics is retired, and Songs is now the place for lyrics on the Mac, iPhone, and web.
+Songs keeps your setlist order, page breaks, pink and green cues, and chord pills.
+On first launch, each Mac and iPhone moves its old Lyrics folder to the Trash, where you can still restore a note.
+Dear no longer connects to the old lyrics site and never changes the songs there.
+Lyrics is gone from the marketplace, Add Integration, and the welcome guide.

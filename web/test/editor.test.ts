@@ -141,7 +141,7 @@ test('a typed folder name is kept, and a note drag is the only drop that counts'
 });
 
 test('resolves and validates synced folder icons with safe fallbacks', () => {
-  assert.equal(resolveFolderIconID('Crutch'), 'mic');
+  assert.equal(resolveFolderIconID('Songs'), 'music');
   assert.equal(resolveFolderIconID('GitLab'), 'git-branch');
   assert.equal(resolveFolderIconID('GitHub'), 'code');
   assert.equal(resolveFolderIconID('Dev'), 'laptop');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { folderLabel, noteFromFields } from '../src/library.ts';
+import { noteFromFields } from '../src/library.ts';
 import { isStockWelcome, stockWelcome, welcomeSlice } from '../src/welcome.ts';
 
 const guide = readFileSync(new URL('../../shared/welcome.md', import.meta.url), 'utf8');
@@ -40,8 +40,8 @@ test('only the old checklist counts as the stock welcome', () => {
   assert.equal(isStockWelcome(guide), false);
 });
 
-test('a Crutch integration folder is labeled Lyrics', () => {
-  assert.equal(folderLabel('Crutch', ['Crutch']), 'Lyrics');
-  assert.equal(folderLabel('Crutch 2', ['Crutch 2']), 'Lyrics 2');
-  assert.equal(folderLabel('Crutch', []), 'Crutch');
+test('the guide no longer offers the retired Lyrics integration', () => {
+  for (const device of ['web', 'macos', 'ios'] as const) {
+    assert.doesNotMatch(welcomeSlice(guide, device), /### Lyrics|lyrics site/i);
+  }
 });

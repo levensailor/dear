@@ -65,7 +65,7 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | Themes | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✗ | ✗ |
 | Web app | ✗ | ✓ | ✓ | ✗ | ✓ | ✓ | ◐ | ✗ | ✗ | ✓ | ✓ |
 
-Dear notes: live styling is Bear-like but tasks and links aren't clickable yet; tables have an insert button but aren't aligned; attachments come only from import and sync; the Todo list has no dates; integrations (GitHub, GitLab, Dev, Crutch) are the closest thing to an API; AI is on-device and used only by the Vault; import covers Bear backups and markdown folders.
+Dear notes: live styling is Bear-like but tasks and links aren't clickable yet; tables have an insert button but aren't aligned; attachments come only from import and sync; the Todo list has no dates; integrations (GitHub, GitLab, Dev, Songs) are the closest thing to an API; AI is on-device and used only by the Vault; import covers Bear backups and markdown folders.
 
 ## Table stakes
 Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in brackets.

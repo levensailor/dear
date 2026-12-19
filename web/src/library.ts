@@ -60,7 +60,7 @@ export function catalogNote(id: string, path: string, modified: number, pinned: 
 
 export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
-const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Crutch|_Trash)(?: \d+)?$/;
+const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|_Trash)(?: \d+)?$/;
 
 /** A folder name the user typed. Slashes become dashes. Integration names are refused. */
 export function folderName(raw: string): string | undefined {
@@ -216,15 +216,6 @@ export const starterAccounts = ['Power', 'Water', 'Mortgage/Rent', 'Gym', 'Inter
 /** Top-level Accounts folders, including "Accounts 2". */
 export function accountRoots(folders: readonly string[]): string[] {
   return [...new Set(folders.map(folder => folder.split('/')[0]).filter(folder => accountRoot.test(folder)))].sort();
-}
-
-const lyricsRoot = /^Crutch(?: \d+)?$/;
-
-/** The Lyrics integration keeps its folder name so existing notes still match. */
-export function folderLabel(folder: string, integrationFolders: readonly string[]): string {
-  const top = folder.split('/')[0];
-  if (!integrationFolders.includes(top) || !lyricsRoot.test(top)) return folder;
-  return `${top.replace('Crutch', 'Lyrics')}${folder.slice(top.length)}`;
 }
 
 export function isAccountsFolder(folder: string | undefined, integrationFolders: readonly string[]): boolean {

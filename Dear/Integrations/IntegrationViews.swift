@@ -175,7 +175,7 @@ private struct IntegrationSetup: View {
         }
         .fileDialogDefaultDirectory(folderStart)
         .onChange(of: token) { _, _ in if kind.usesToken { verified = nil; items = nil } }
-        .onChange(of: host) { _, _ in if kind == .gitlab || kind == .crutch { verified = nil; items = nil } }
+        .onChange(of: host) { _, _ in if kind == .gitlab { verified = nil; items = nil } }
         .onAppear { if kind.usesToken { tokenFocused = true } }
     }
 
@@ -189,12 +189,6 @@ private struct IntegrationSetup: View {
         switch kind {
         case .gitlab:
             Section { EntryField(label: "Server", prompt: "https://gitlab.com", text: $host) }
-        case .crutch:
-            Section {
-                EntryField(label: "Lyrics site", prompt: CrutchAPI.defaultHost, text: $host)
-                Label("Edits sync both ways about once a minute. A new note in the folder becomes a new song, and moving a song's note to the Trash deletes the song.", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
         case .dev:
             Section {
                 LabeledContent("Opens with", value: Self.hasVSCode ? "Visual Studio Code" : "VS Code (not found; install it to use the launch button)")
@@ -260,11 +254,6 @@ private struct IntegrationSetup: View {
                 draft.selected = draft.known
                 items = fetched
                 return "Signed in as \(user): \(fetched.count) repositories"
-            }
-        case .crutch:
-            verifyRow("Connect", enabled: true) {
-                let n = try await CrutchAPI(host: host).list().count
-                return "Connected: \(n) songs"
             }
         case .skills:
             #if os(macOS)
@@ -376,8 +365,6 @@ private struct IntegrationSetup: View {
         case .gitlab:
             c.host = RepoSources.normalizedHost(host)
             if let h = URL(string: c.host)?.host, h != "gitlab.com" { c.name = "GitLab (\(h))" }
-        case .crutch:
-            c.host = CrutchAPI(host: host).base
         case .dev:
             c.path = folder?.path ?? ""
             c.name = folder.map { "Dev (\(($0.path as NSString).abbreviatingWithTildeInPath))" } ?? "Dev"

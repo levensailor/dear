@@ -63,7 +63,7 @@ final class NoteStore {
         .init(name: "House Projects", icon: "hammer", seed: "# House Projects\n\n- [ ] First project\n"),
         .init(name: "Home Maintenance", icon: "bell",
               seed: "# Home Maintenance\n\nRecurring chores with reminders. (Planned: scheduler.)\n\n- [ ] Clean the fridge\n- [ ] Replace air filters\n- [ ] Water plants\n"),
-        .init(name: "Band", icon: "music", seed: "# Band\n\nSetlists and gig notes. To sync lyrics, add the Lyrics integration with the + next to Integrations.\n"),
+        .init(name: "Band", icon: "music", seed: "# Band\n\nSetlists and gig notes. To write and page lyrics, add the Songs integration with the + next to Integrations.\n"),
     ]
 
     // Observed state
@@ -917,7 +917,7 @@ final class NoteStore {
         let trim = CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines)
         s = s.trimmingCharacters(in: trim)
         if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: trim) }
-        guard !s.isEmpty, s.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Crutch|_Trash)(?: \d+)?$"#, options: .regularExpression) == nil else { return nil }
+        guard !s.isEmpty, s.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|_Trash)(?: \d+)?$"#, options: .regularExpression) == nil else { return nil }
         return s
     }
 

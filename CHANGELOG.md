@@ -2,13 +2,14 @@
 
 ## 2026-12-18
 
+- Retire the Lyrics integration: Songs is the lyrics integration on the Mac, iPhone, and web. Each device moves its old Lyrics folder to the Trash once, and Dear no longer talks to the lyrics site.
 - Size each song name in the Songs list to fill its pill: short names grow to the pill's height and long names shrink to its width, on one line, on the Mac, iPhone, and web.
 - Add Lightr on the Mac, iPhone, and web: a lighter-wrap studio with a flat collage, a 3D preview, background removal, and a six-slot Letter sheet. Each wrap is a note and syncs across devices.
 - Songs shows in the Mac sidebar once the app update installs. The previous Mac build could not compile the song list.
 - Song rows show only the song name. The “Edit lyrics” label is gone on the Mac, iPhone, and web.
-- Songs brought over from the Crutch site keep their setlist order, page breaks, and chord pills. The Crutch site and the Lyrics integration stay as they are.
+- Songs brought over from the lyrics site keep their setlist order, page breaks, and chord pills.
 - The Songs editor puts cue buttons on the left and chord notes on the right, above lyrics that fill the pane. The iPhone preview is just the screen.
-- Add Songs on the Mac, iPhone, and web: a lyrics editor with an iPhone showing where each page lands, plus cues, page breaks, and chord pills. Lyrics and the Crutch site stay as they are.
+- Add Songs on the Mac, iPhone, and web: a lyrics editor with an iPhone showing where each page lands, plus cues, page breaks, and chord pills.
 - The web app moves to my.dearnotes.app and the integration marketplace to marketplace.dearnotes.app, while dearnotes.app becomes the home page; old share, add, and sample links redirect.
 - Shared notes are no longer world-readable in CloudKit; a DearShareService role lets the share endpoint read and delete them, so links cannot be listed by anyone.
 - The Mac, iPhone, and web apps share one demo library, and scripts/screenshots.sh captures all three in light and dark for the home page.
@@ -76,7 +77,7 @@
 - After a GitHub or GitLab token is saved, replace the token form with a short active line and buttons to update or revoke it.
 - Open a library with no note selected on a home page that can create a note, add an integration, or open the docs, with a bubble for a note and each integration.
 - Replace the stock Welcome to Dear note with a guide for the device you are using, and a switcher for macOS, iOS, and the web. New libraries already include that note.
-- Rename the Crutch integration to Lyrics. The folder and the Crutch site stay as they are.
+- Name the song sync integration Lyrics in the sidebar.
 - Add an Accounts integration: the list is hidden, and the rest of the window is tiles for each monthly bill, including Power, Water, Mortgage/Rent, Gym, and Internet, plus a tile to add another.
 - Remove an account from the X on its tile. The main Mac window keeps close, minimize, and zoom.
 - Keep the sign-in tagline while the Apple window is still open, instead of saying sign-in did not complete.
@@ -98,7 +99,7 @@
 - Choose a folder icon from the pictures themselves. The picker no longer lists the icon names.
 - Save a GitHub or GitLab token in the web app. It stays in this browser and is sent when that host is opened.
 - Fit each skill name inside its tile. The tile has a hard black shadow, and the icon is larger and in color.
-- Let notes, skills, Crutch, and Dev use the full view pane, with the editor menu on one row.
+- Let notes, skills, Lyrics, and Dev use the full view pane, with the editor menu on one row.
 - Show Dev as projects in a Finder-style list. Opening one shows its files, with the editor on top and the folder underneath, and edits are saved into the folder.
 
 ## 2026-12-10

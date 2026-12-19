@@ -9,7 +9,7 @@ None of the planned milestones needs a CloudKit schema change.
 |---|---|
 | v0.1 | Editor with live markdown styling, folders, nested tags, themes, plain files synced through CloudKit, Bear import |
 | v0.2 | Attachments sync, formatting toolbar, speed work |
-| v0.3 | Integrations: GitHub, GitLab, Dev folders (VS Code), Crutch two-way sync; Vault; Sparkle auto update |
+| v0.3 | Integrations: GitHub, GitLab, Dev folders (VS Code), Lyrics two-way sync (since replaced by Songs); Vault; Sparkle auto update |
 | v0.3.2 | Integration sorting, choosing repositories, Vault in Library, auto organize (empty notes, archive unread) |
 | v0.4 | Integration tokens kept on this device only (Keychain, never iCloud Keychain or backups); version history with restore; conflict copies instead of last-writer-wins |
 | v0.5 | Clickable tasks and links; Quick Open (Cmd-O); `[[wiki links]]` with autocomplete and backlinks; aligned tables |

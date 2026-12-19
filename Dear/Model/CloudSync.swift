@@ -116,7 +116,7 @@ final class CloudSync: CKSyncEngineDelegate {
     /// The link record uses `link-` plus the note id. The note already owns the bare UUID.
     func linkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         let name = "link-\(id.uuidString)"
-        if let link, ["github", "gitlab", "dev", "lyrics"].contains(kind) {
+        if let link, ["github", "gitlab", "dev"].contains(kind) {
             pendingLinks[name] = (link, kind)
             engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(name))])
         } else {
@@ -127,7 +127,7 @@ final class CloudSync: CKSyncEngineDelegate {
 
     private func enqueueCompanions(_ n: Note) {
         let kind = CloudSchema.kind(path: n.path, body: n.body)
-        if kind == "repo" || kind == "dev" || kind == "lyrics" {
+        if kind == "repo" || kind == "dev" {
             engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID("link-\(n.id.uuidString)"))])
         }
         if kind == "account" {
@@ -396,7 +396,7 @@ final class CloudSync: CKSyncEngineDelegate {
         rec["target"] = (pending?.0.target ?? "") as CKRecordValue
         let cloudKind = pending?.1 ?? CloudSchema.kind(path: note.path, body: note.body)
         let repoHost = note.body.contains("\"host\":\"gitlab\"") ? "gitlab" : "github"
-        rec["host"] = (cloudKind == "repo" ? repoHost : (cloudKind == "lyrics" ? "crutch" : cloudKind)) as CKRecordValue
+        rec["host"] = (cloudKind == "repo" ? repoHost : cloudKind) as CKRecordValue
         rec["kind"] = (cloudKind == "repo" ? repoHost : cloudKind) as CKRecordValue
         rec["hidden"] = ((pending?.0.hidden == true || note.path.hasPrefix("_Trash/")) ? 1 : 0) as CKRecordValue
         if let detail = pending?.0.detail { rec["detail"] = detail as CKRecordValue }
@@ -718,7 +718,6 @@ enum CloudSchema {
         case "House": return "house"
         case "Songs": return "song"
         case "Lightr": return "lightr"
-        case "Crutch": return "lyrics"
         default: return "note"
         }
     }

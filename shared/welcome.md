@@ -24,10 +24,6 @@ A personal access token with the `read_api` scope, for gitlab.com or your own se
 
 Point Dear at a folder of projects, usually `~/dev`. Each project folder becomes a note, and edits are saved in that folder. The launch button opens the project in Visual Studio Code when it is installed. This integration is only on the Mac.
 
-### Lyrics
-
-Songs from the Crutch lyrics site, shown here as Lyrics. Dear syncs the title and the lyrics both ways about once a minute. A new note in the folder becomes a song. Moving a song's note to the Trash deletes the song, and more than three at once asks first. If both sides changed, the newer edit wins and the other is kept as a conflict copy. The site address is the one you enter when you connect.
-
 ### Skills
 
 On this Mac, Dear reads `~/.agents/skills/<name>/SKILL.md`, makes a note named after that folder, and keeps the note and the file together. A missing icon uses the default. New skills start from the template.
@@ -42,11 +38,11 @@ A tile for each chore, with how long is left before it is due. An empty folder s
 
 ### Songs
 
-A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. Songs are notes in a Songs folder. This is separate from Lyrics, which still syncs with the Crutch site.
+A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. Songs are notes in a Songs folder, kept in setlist order.
 
 ## Authentication
 
-Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Lyrics connects to the site you name. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
+Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
 
 ## Security
 
@@ -82,10 +78,6 @@ A personal access token with the `repo` and `read:org` scopes. A token saved her
 
 A personal access token with the `read_api` scope, for gitlab.com or your own server. A token saved here, on the Mac, or on the web works in all three. Selecting a project opens the README and the files.
 
-### Lyrics
-
-Songs from the Crutch lyrics site, shown here as Lyrics. The title and lyrics sync both ways about once a minute. A new note in the folder becomes a song. Trashing the note deletes the song, and more than three at once asks first. If both sides changed, the newer edit wins and the other is kept as a conflict copy.
-
 ### Skills
 
 The skill notes sync here through iCloud. Creating and editing the `SKILL.md` files in `~/.agents/skills` happens on a Mac. This device shows the notes.
@@ -100,11 +92,11 @@ A tile for each chore, with how long is left before it is due. On iPhone the til
 
 ### Songs
 
-The same lyrics editor as the Mac, with the iPhone stage view on the page. Page breaks, cues, and chord pills stay with the song. Songs sync through iCloud and stay separate from the Crutch lyrics site.
+The same lyrics editor as the Mac, with the iPhone stage view on the page. Page breaks, cues, and chord pills stay with the song. Songs sync through iCloud.
 
 ## Authentication
 
-Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Lyrics connects to the site you name. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
+Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
 
 ## Security
 
@@ -140,10 +132,6 @@ Open the GitHub folder and save a personal access token, or save it on the Mac o
 
 Open the GitLab folder and save a personal access token, or save it on the Mac or iPhone, for gitlab.com or your own server. The scope is `read_api`. Dear then lists the projects that token can see.
 
-### Lyrics
-
-Song notes synced by the Mac or iPhone app appear in the Lyrics folder. Connecting the Crutch site and the two-way sync run in the native app. This page shows the notes.
-
 ### Skills
 
 Skill notes from `~/.agents/skills` appear here after a Mac has synced them. Editing the skill file on disk is a Mac action. You can read and edit the note here, and that edit syncs through iCloud.
@@ -158,7 +146,7 @@ Chores are tiles that show how long is left, such as the months before an air fi
 
 ### Songs
 
-Write a song, page the lyrics, and see an iPhone showing where that page lands. Pink and green cues and chord pills are on the page. The notes sync to the Mac and iPhone. This does not change the Crutch lyrics site.
+Write a song, page the lyrics, and see an iPhone showing where that page lands. Pink and green cues and chord pills are on the page. The notes sync to the Mac and iPhone.
 
 ## Authentication
 
