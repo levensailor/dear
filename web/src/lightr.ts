@@ -5,6 +5,30 @@ export const trim = { width: 792, height: 813 };
 export const bleed = 0.125 * lightrDpi;
 export const seam = 0.125 * lightrDpi;
 export const fullBleed = { x: -bleed, y: -bleed, width: trim.width + bleed * 2, height: trim.height + bleed * 2 };
+export const letter = { width: 612, height: 792 };
+export const sheetGutter = 18;
+export const pointsPerPixel = 72 / lightrDpi;
+
+export type SheetSlot = {
+  bleed: { x: number; y: number; width: number; height: number };
+  trim: { x: number; y: number; width: number; height: number };
+};
+
+export function sheetSlots(): SheetSlot[] {
+  const width = fullBleed.width * pointsPerPixel;
+  const height = fullBleed.height * pointsPerPixel;
+  const inset = bleed * pointsPerPixel;
+  const totalWidth = 2 * width + sheetGutter;
+  const totalHeight = 3 * height + 2 * sheetGutter;
+  return Array.from({ length: 6 }, (_, index) => {
+    const x = (letter.width - totalWidth) / 2 + (index % 2) * (width + sheetGutter);
+    const y = (letter.height - totalHeight) / 2 + Math.floor(index / 2) * (height + sheetGutter);
+    return {
+      bleed: { x, y, width, height },
+      trim: { x: x + inset, y: y + inset, width: width - inset * 2, height: height - inset * 2 },
+    };
+  });
+}
 
 export type Vinyl = 'white' | 'clear';
 export type BodyColor = 'red' | 'blue' | 'yellow' | 'black' | 'white' | 'pink' | 'forestGreen';

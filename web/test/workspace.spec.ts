@@ -1055,7 +1055,8 @@ test('lightr opens the wrap studio and the print sheet', async ({ page }) => {
   await expect(page.locator('.list')).toBeHidden();
   const studio = page.locator('.lightr');
   await expect(studio.getByLabel('Wrap artboard')).toBeVisible();
-  await expect(studio.getByLabel('Interactive lighter preview')).toBeVisible();
+  await expect(studio.getByLabel('Interactive lighter preview')).toBeInViewport();
+  await expect(studio.getByText('Vinyl & Shell')).toBeInViewport();
   await studio.getByRole('button', { name: 'Clear Vinyl' }).click();
   await studio.getByRole('button', { name: 'Print Sheet' }).click();
   await expect(studio.getByLabel('Six-slot Letter sheet preview')).toBeVisible();

@@ -2,6 +2,7 @@
 
 ## 2026-12-18
 
+- Match Lightr on the Mac, iPhone, and web to the original studio: a flat wrap, a BIC-style 3D lighter you can orbit, a vinyl and shell inspector, and a six-slot Letter sheet with cut guides.
 - Match the Songs board on the Mac and iPhone to the web: three bordered panels that stack when narrow, capsule buttons, fitted song-name pills, cue buttons that wrap the selected lyrics, and chord pills that stay on the stage and show when they will be removed.
 - Add Inspiration on the Mac, iPhone, and web: a globe of ideas you place, drag, resize, and link. The board is a note and syncs across devices.
 - Vault is now an integration in the marketplace on the Mac and iPhone instead of a fixed Library row. Add it once and it shows under Integrations; it reads every note and owns no folder.

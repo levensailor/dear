@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { designBody, emptyDesign, readDesign, solidBackgroundMask } from '../src/lightr.ts';
+import { designBody, emptyDesign, readDesign, sheetSlots, solidBackgroundMask } from '../src/lightr.ts';
 
 test('a wrap note keeps the vinyl, shell, and layer placement', () => {
   const design = emptyDesign();
@@ -32,4 +32,12 @@ test('solid background removal clears an edge color and keeps the middle', () =>
   assert.ok(mask);
   assert.equal(mask!.data[0], 0);
   assert.equal(mask!.data[(1 * 4 + 1) * 4], 255);
+});
+
+test('the letter sheet places six wraps with bleed around each trim', () => {
+  const slots = sheetSlots();
+  assert.equal(slots.length, 6);
+  assert.ok(slots[0].trim.x > slots[0].bleed.x);
+  assert.ok(slots[1].bleed.x > slots[0].bleed.x);
+  assert.ok(slots[2].bleed.y > slots[0].bleed.y);
 });

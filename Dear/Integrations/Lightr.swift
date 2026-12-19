@@ -14,6 +14,7 @@ enum Lightr {
     static let trim = CGSize(width: 792, height: 813)
     static let bleed: CGFloat = 37.5
     static let seam: CGFloat = 37.5
+    static let letter = CGSize(width: 612, height: 792)
 
     enum Vinyl: String, Codable, CaseIterable, Identifiable {
         case white, clear
@@ -102,13 +103,20 @@ enum Lightr {
 
 struct LightrBoard: View {
     @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let folder: String
     @State private var selected: UUID?
     @State private var title = "Untitled wrap"
     @State private var design = Lightr.Design()
     @State private var layerID: UUID?
     @State private var sheet = false
+    @State private var showBleed = true
+    @State private var showSeam = true
+    @State private var inspect: CGPoint?
     @State private var yaw = 0.42
+    @State private var pitch = 0.14
+    @State private var distance = 6.3
     @State private var message = ""
     @State private var loaded: UUID?
 
@@ -116,19 +124,42 @@ struct LightrBoard: View {
         store.ordered.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
     }
 
+    private var compact: Bool { sizeClass == .compact }
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            designList.frame(width: 180)
-            VStack(alignment: .leading, spacing: 8) {
-                toolbar
-                if !message.isEmpty { Text(message).foregroundStyle(.red).font(.caption) }
-                if sheet { LightrSheet(design: design, notes: notes, store: store) }
-                else { studio }
+        Group {
+            if compact {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        designList
+                        studioColumn
+                    }
+                    .padding(12)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 12) {
+                    designList.frame(width: 168)
+                    studioColumn
+                }
+                .padding(12)
             }
         }
-        .padding(12)
+        .foregroundStyle(theme.textColor)
         .onAppear(perform: load)
         .onChange(of: selected) { _, _ in load() }
+    }
+
+    private var studioColumn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            toolbar
+            if !message.isEmpty { Text(message).foregroundStyle(.red).font(.caption) }
+            if sheet {
+                LightrSheet(design: design, notes: notes, store: store)
+            } else {
+                studio
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var designList: some View {
@@ -147,27 +178,97 @@ struct LightrBoard: View {
                 Button("Delete wrap", role: .destructive) { store.trash(selected); self.selected = nil }
             }
         }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var toolbar: some View {
         HStack {
             TextField("Wrap name", text: $title).textFieldStyle(.roundedBorder).frame(maxWidth: 180)
                 .onSubmit(save)
-            Button(sheet ? "Wrap Studio" : "Print Sheet") { sheet.toggle() }
+            Picker("Workspace", selection: $sheet) {
+                Text("Wrap Studio").tag(false)
+                Text("Print Sheet").tag(true)
+            }
+            .pickerStyle(.segmented)
+            .frame(maxWidth: 240)
             Button("Paste Image") { paste() }
             Button("Save") { save() }
         }
     }
 
     private var studio: some View {
-        HStack(alignment: .top, spacing: 12) {
-            LightrCanvas(design: $design, layerID: $layerID, onCommit: save)
-                .frame(minWidth: 280, minHeight: 360)
-            LightrPreview(design: design, yaw: $yaw)
-                .frame(minWidth: 220, minHeight: 320)
-            LightrInspector(design: $design, layerID: $layerID, message: $message, onCommit: save)
-                .frame(width: 220)
+        Group {
+            if compact {
+                VStack(spacing: 10) {
+                    canvasPane.frame(minHeight: 320)
+                    previewPane.frame(minHeight: 320)
+                    LightrInspector(design: $design, layerID: $layerID, message: $message, onCommit: save)
+                }
+            } else {
+                HStack(alignment: .top, spacing: 10) {
+                    canvasPane
+                    previewPane
+                    LightrInspector(design: $design, layerID: $layerID, message: $message, onCommit: save)
+                        .frame(width: 240)
+                }
+            }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var canvasPane: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Flat Wrap").font(.headline)
+                Spacer()
+                Toggle("Bleed", isOn: $showBleed)
+                Toggle("Back Seam", isOn: $showSeam)
+            }
+            .padding(12)
+            Divider()
+            LightrCanvas(design: $design, layerID: $layerID, showBleed: showBleed, showSeam: showSeam, inspect: inspect, onCommit: save)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            HStack {
+                Text("2.64 × 2.71 in · 792 × 813 px · 300 DPI")
+                Spacer()
+                if let inspect {
+                    Text("X \(Int(inspect.x.rounded()))  Y \(Int(inspect.y.rounded())) px").monospacedDigit()
+                }
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(10)
+        }
+        .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var previewPane: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Lighter Studio").font(.headline)
+                Spacer()
+                Text("Drag to orbit · Scroll to zoom").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Button("Reset View") {
+                    yaw = 0.42; pitch = 0.14; distance = 6.3; inspect = nil
+                }
+            }
+            .padding(12)
+            Divider()
+            LightrPreview(design: design, yaw: $yaw, pitch: $pitch, distance: $distance, inspect: $inspect)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Divider()
+            HStack {
+                Button("Front") { yaw = 0; pitch = 0 }
+                Button("Left") { yaw = -.pi / 2; pitch = 0 }
+                Button("Right") { yaw = .pi / 2; pitch = 0 }
+                Button("Back Seam") { yaw = .pi; pitch = 0 }
+            }
+            .padding(8)
+        }
+        .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private func load() {
@@ -224,112 +325,409 @@ struct LightrBoard: View {
 private struct LightrCanvas: View {
     @Binding var design: Lightr.Design
     @Binding var layerID: UUID?
+    var showBleed: Bool
+    var showSeam: Bool
+    var inspect: CGPoint?
     var onCommit: () -> Void
-    @State private var dragStart: CGPoint?
+    @State private var drag: CanvasDrag?
+
+    private struct CanvasDrag {
+        var id: UUID
+        var mode: Mode
+        var start: CGPoint
+        var layer: Lightr.Layer
+        enum Mode { case move, scale, rotate }
+    }
 
     var body: some View {
         GeometryReader { geo in
-            let zoom = min((geo.size.width - 24) / (Lightr.trim.width + Lightr.bleed * 2), (geo.size.height - 24) / (Lightr.trim.height + Lightr.bleed * 2))
+            let area = showBleed
+                ? CGRect(x: -Lightr.bleed, y: -Lightr.bleed, width: Lightr.trim.width + Lightr.bleed * 2, height: Lightr.trim.height + Lightr.bleed * 2)
+                : CGRect(origin: .zero, size: Lightr.trim)
+            let zoom = min((geo.size.width - 48) / area.width, (geo.size.height - 48) / area.height)
             Canvas { context, size in
-                let origin = CGPoint(x: size.width / 2, y: size.height / 2)
-                context.translateBy(x: origin.x, y: origin.y)
+                context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.93)))
+                context.translateBy(x: size.width / 2, y: size.height / 2)
                 context.scaleBy(x: zoom, y: zoom)
-                context.fill(Path(CGRect(x: -Lightr.bleed, y: -Lightr.bleed, width: Lightr.trim.width + Lightr.bleed * 2, height: Lightr.trim.height + Lightr.bleed * 2)), with: .color(design.vinyl == .white ? .white : design.bodyColor.color))
-                for layer in design.layers {
-                    draw(layer, in: &context)
+                context.translateBy(x: -(area.midX), y: -(area.midY))
+                context.fill(Path(area), with: .color(.white))
+                drawWrap(design, simulate: true, in: &context)
+                if showBleed {
+                    context.stroke(Path(CGRect(origin: .zero, size: Lightr.trim)), with: .color(.black), style: StrokeStyle(lineWidth: 1 / zoom, dash: [5 / zoom, 4 / zoom]))
                 }
-                context.stroke(Path(CGRect(x: -Lightr.trim.width / 2, y: -Lightr.trim.height / 2, width: Lightr.trim.width, height: Lightr.trim.height)), with: .color(.black), style: StrokeStyle(lineWidth: 1 / zoom, dash: [5, 4]))
+                if showSeam {
+                    let seam = CGRect(x: Lightr.trim.width - Lightr.seam, y: 0, width: Lightr.seam, height: Lightr.trim.height)
+                    context.fill(Path(seam), with: .color(.orange.opacity(0.26)))
+                }
+                if let layerID, let layer = design.layers.first(where: { $0.id == layerID }) {
+                    let corners = layerCorners(layer)
+                    var outline = Path()
+                    outline.addLines(corners)
+                    outline.closeSubpath()
+                    context.stroke(outline, with: .color(.blue), lineWidth: 1.5 / zoom)
+                    for point in corners {
+                        context.fill(Path(ellipseIn: CGRect(x: point.x - 4.5 / zoom, y: point.y - 4.5 / zoom, width: 9 / zoom, height: 9 / zoom)), with: .color(.blue))
+                    }
+                }
+                if let inspect {
+                    var cross = Path()
+                    cross.move(to: CGPoint(x: inspect.x - 10, y: inspect.y))
+                    cross.addLine(to: CGPoint(x: inspect.x + 10, y: inspect.y))
+                    cross.move(to: CGPoint(x: inspect.x, y: inspect.y - 10))
+                    cross.addLine(to: CGPoint(x: inspect.x, y: inspect.y + 10))
+                    context.stroke(cross, with: .color(.black), lineWidth: 2 / zoom)
+                }
             }
             .gesture(DragGesture().onChanged { value in
-                let point = canvasPoint(value.location, in: geo.size, zoom: zoom)
-                if dragStart == nil {
-                    dragStart = point
-                    layerID = design.layers.reversed().first { contains($0, point) }?.id
+                let point = canvasPoint(value.location, in: geo.size, zoom: zoom, area: area)
+                if drag == nil {
+                    if let layerID, let layer = design.layers.first(where: { $0.id == layerID }),
+                       layerCorners(layer).contains(where: { hypot($0.x - point.x, $0.y - point.y) < 12 / zoom }) {
+                        drag = CanvasDrag(id: layer.id, mode: .scale, start: point, layer: layer)
+                    } else if let hit = design.layers.reversed().first(where: { contains($0, point) }) {
+                        layerID = hit.id
+                        drag = CanvasDrag(id: hit.id, mode: .move, start: point, layer: hit)
+                    } else {
+                        layerID = nil
+                    }
                 }
-                guard let layerID, let index = design.layers.firstIndex(where: { $0.id == layerID }), let start = dragStart else { return }
-                design.layers[index].center.x += point.x - start.x
-                design.layers[index].center.y += point.y - start.y
-                dragStart = point
+                guard var current = drag, let index = design.layers.firstIndex(where: { $0.id == current.id }) else { return }
+                if current.mode == .move {
+                    design.layers[index].center.x = current.layer.center.x + point.x - current.start.x
+                    design.layers[index].center.y = current.layer.center.y + point.y - current.start.y
+                } else if current.mode == .scale {
+                    let before = max(hypot(current.start.x - current.layer.center.x, current.start.y - current.layer.center.y), 1)
+                    let after = hypot(point.x - current.layer.center.x, point.y - current.layer.center.y)
+                    design.layers[index].scale = min(20, max(0.03, current.layer.scale * after / before))
+                }
             }.onEnded { _ in
-                dragStart = nil
+                drag = nil
                 onCommit()
             })
         }
-        .background(Color(white: 0.93))
         .accessibilityLabel("Wrap artboard")
     }
 
-    private func draw(_ layer: Lightr.Layer, in context: inout GraphicsContext) {
-        guard let image = platformImage(layer.sourcePNG) else { return }
-        let width = layer.size.width * layer.scale
-        let height = layer.size.height * layer.scale
-        context.drawLayer { layerContext in
-            layerContext.translateBy(x: layer.center.x - Lightr.trim.width / 2, y: layer.center.y - Lightr.trim.height / 2)
-            layerContext.rotate(by: .radians(layer.angle))
-            layerContext.draw(Image(decorative: image, scale: 1), in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
-        }
-    }
-
-    private func canvasPoint(_ location: CGPoint, in size: CGSize, zoom: CGFloat) -> CGPoint {
-        CGPoint(x: (location.x - size.width / 2) / zoom + Lightr.trim.width / 2, y: (location.y - size.height / 2) / zoom + Lightr.trim.height / 2)
+    private func canvasPoint(_ location: CGPoint, in size: CGSize, zoom: CGFloat, area: CGRect) -> CGPoint {
+        CGPoint(x: (location.x - size.width / 2) / zoom + area.midX, y: (location.y - size.height / 2) / zoom + area.midY)
     }
 
     private func contains(_ layer: Lightr.Layer, _ point: CGPoint) -> Bool {
         let dx = point.x - layer.center.x
         let dy = point.y - layer.center.y
-        return abs(dx) <= layer.size.width * layer.scale / 2 && abs(dy) <= layer.size.height * layer.scale / 2
+        let cosA = cos(-layer.angle), sinA = sin(-layer.angle)
+        let lx = dx * cosA - dy * sinA
+        let ly = dx * sinA + dy * cosA
+        return abs(lx) <= layer.size.width * layer.scale / 2 && abs(ly) <= layer.size.height * layer.scale / 2
     }
 }
 
 private struct LightrPreview: View {
     let design: Lightr.Design
     @Binding var yaw: Double
+    @Binding var pitch: Double
+    @Binding var distance: Double
+    @Binding var inspect: CGPoint?
 
     var body: some View {
-        VStack {
-            Text("Lighter Studio").font(.headline)
-            LightrScene(design: design, yaw: yaw)
-                .gesture(DragGesture().onChanged { yaw -= $0.translation.width * 0.002 })
-            HStack {
-                Button("Front") { yaw = 0 }
-                Button("Left") { yaw = -.pi / 2 }
-                Button("Right") { yaw = .pi / 2 }
-                Button("Back Seam") { yaw = .pi }
-                Button("Reset View") { yaw = 0.42 }
-            }
-        }
+        LightrScene(design: design, yaw: yaw, pitch: pitch, distance: distance, onOrbit: { dx, dy in
+            yaw -= dx * 0.009
+            pitch = max(-1.45, min(1.45, pitch + dy * 0.009))
+        }, onZoom: { factor in
+            distance = max(3, min(15, distance * factor))
+        }, onInspect: { inspect = $0 })
+        .background(Color(red: 0.095, green: 0.107, blue: 0.13))
+        .accessibilityLabel("Interactive lighter preview")
     }
 }
 
 private struct LightrScene {
     let design: Lightr.Design
     let yaw: Double
+    let pitch: Double
+    let distance: Double
+    var onOrbit: (Double, Double) -> Void
+    var onZoom: (Double) -> Void
+    var onInspect: (CGPoint?) -> Void
 
-    func make() -> SCNView {
-        let view = SCNView()
-        let scene = SCNScene()
-        scene.background.contents = platformColor(white: 0.1)
-        let body = SCNNode(geometry: SCNBox(width: 1.1, height: 2.4, length: 0.55, chamferRadius: 0.22))
-        body.name = "body"
-        scene.rootNode.addChildNode(body)
-        let camera = SCNNode()
-        camera.camera = SCNCamera()
-        camera.position = SCNVector3(0, 0.2, 6.3)
-        scene.rootNode.addChildNode(camera)
-        view.scene = scene
-        view.pointOfView = camera
-        view.autoenablesDefaultLighting = true
+    func make() -> LightrSceneView {
+        let view = LightrSceneView()
+        view.installScene()
         return view
     }
 
-    func update(_ view: SCNView) {
-        guard let body = view.scene?.rootNode.childNode(withName: "body", recursively: false) else { return }
-        body.geometry?.firstMaterial?.diffuse.contents = renderWrap(design)
-        #if os(macOS)
-        body.eulerAngles.y = CGFloat(yaw)
-        #else
-        body.eulerAngles.y = Float(yaw)
+    func update(_ view: LightrSceneView) {
+        view.onOrbit = onOrbit
+        view.onZoom = onZoom
+        view.onInspect = onInspect
+        view.positionCamera(yaw: yaw, pitch: pitch, distance: distance)
+        view.updateTexture(design)
+    }
+}
+
+final class LightrSceneView: SCNView {
+    var onOrbit: ((Double, Double) -> Void)?
+    var onZoom: ((Double) -> Void)?
+    var onInspect: ((CGPoint?) -> Void)?
+    private let cameraNode = SCNNode()
+    private let vinyl = LighterMesh.material(color: platformPaint(.white), roughness: 0.25)
+    private let plastic = LighterMesh.material(color: platformPaint(Lightr.Shell.red), roughness: 0.41)
+    private var wrapNode: SCNNode?
+    private var lastDesign: Lightr.Design?
+    #if os(macOS)
+    private var lastPointer: CGPoint?
+    private var pointerTravel: CGFloat = 0
+    #endif
+
+    func installScene() {
+        let scene = SCNScene()
+        scene.background.contents = platformGray(0.1)
+        let printSurface = SCNNode(geometry: LighterMesh.body(vinyl))
+        wrapNode = printSurface
+        scene.rootNode.addChildNode(printSurface)
+        scene.rootNode.addChildNode(SCNNode(geometry: LighterMesh.caps(plastic)))
+        LighterMesh.addHardware(to: scene.rootNode, plastic: plastic)
+        cameraNode.camera = SCNCamera()
+        cameraNode.camera?.fieldOfView = 39
+        cameraNode.camera?.zNear = 0.02
+        cameraNode.camera?.zFar = 40
+        scene.rootNode.addChildNode(cameraNode)
+        light(.ambient, intensity: 400, at: v3(0, 0, 0), in: scene)
+        light(.directional, intensity: 1100, at: v3(3, 5, 6), in: scene)
+        light(.directional, intensity: 750, at: v3(-3, 4, -4), in: scene)
+        light(.directional, intensity: 270, at: v3(-5, 0, 2), in: scene)
+        self.scene = scene
+        pointOfView = cameraNode
+        allowsCameraControl = false
+        antialiasingMode = .multisampling4X
+        #if os(iOS)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        addGestureRecognizer(pan)
+        let pinch = UIPinchGestureRecognizer(target: self, action: #selector(handlePinch(_:)))
+        addGestureRecognizer(pinch)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+        addGestureRecognizer(tap)
         #endif
+    }
+
+    func positionCamera(yaw: Double, pitch: Double, distance: Double) {
+        let target = v3(0, 1.58, 0)
+        let horizontal = distance * cos(pitch)
+        cameraNode.position = v3(horizontal * sin(yaw), 1.58 + distance * sin(pitch), horizontal * cos(yaw))
+        cameraNode.look(at: target, up: v3(0, 1, 0), localFront: v3(0, 0, -1))
+        needsDisplay = true
+    }
+
+    func updateTexture(_ design: Lightr.Design) {
+        guard lastDesign != design else { return }
+        lastDesign = design
+        plastic.diffuse.contents = platformPaint(design.bodyColor)
+        vinyl.diffuse.contents = renderWrap(design, simulate: true)
+        needsDisplay = true
+    }
+
+    private func light(_ type: SCNLight.LightType, intensity: CGFloat, at position: SCNVector3, in scene: SCNScene) {
+        let node = SCNNode()
+        let lamp = SCNLight()
+        lamp.type = type
+        lamp.intensity = intensity
+        node.light = lamp
+        node.position = position
+        scene.rootNode.addChildNode(node)
+        if type != .ambient { node.look(at: v3(0, 1.5, 0)) }
+    }
+
+    private func inspect(at point: CGPoint) {
+        let result = hitTest(point, options: [.searchMode: SCNHitTestSearchMode.closest.rawValue]).first
+        if let result, result.node === wrapNode {
+            let uv = result.textureCoordinates(withMappingChannel: 0)
+            onInspect?(CGPoint(x: uv.x * Lightr.trim.width, y: uv.y * Lightr.trim.height))
+        } else {
+            onInspect?(nil)
+        }
+    }
+
+    #if os(macOS)
+    override func mouseDown(with event: NSEvent) {
+        lastPointer = convert(event.locationInWindow, from: nil)
+        pointerTravel = 0
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard let lastPointer else { return }
+        let dx = point.x - lastPointer.x
+        let dy = point.y - lastPointer.y
+        pointerTravel += hypot(dx, dy)
+        if pointerTravel > 3 { onOrbit?(Double(dx), Double(-dy)) }
+        self.lastPointer = point
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        defer { lastPointer = nil }
+        guard lastPointer != nil, pointerTravel <= 3 else { return }
+        inspect(at: convert(event.locationInWindow, from: nil))
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        onZoom?(exp(-max(-55, min(55, event.scrollingDeltaY)) * 0.012))
+    }
+    #else
+    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
+        let delta = gesture.translation(in: self)
+        gesture.setTranslation(.zero, in: self)
+        onOrbit?(Double(delta.x), Double(-delta.y))
+    }
+
+    @objc private func handlePinch(_ gesture: UIPinchGestureRecognizer) {
+        onZoom?(Double(1 / max(gesture.scale, 0.01)))
+        gesture.scale = 1
+    }
+
+    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
+        inspect(at: gesture.location(in: self))
+    }
+    #endif
+}
+
+private enum LighterMesh {
+    struct Sample {
+        let x: Double
+        let z: Double
+        let normalX: Double
+        let normalZ: Double
+        let u: Double
+    }
+
+    static let radius = 0.28
+    static let perimeter = Double(Lightr.trim.width / 300)
+    static let halfStraight = (perimeter - 2 * .pi * radius) / 4
+    static let height = Double(Lightr.trim.height / 300)
+
+    static func perimeterSamples(arcSteps: Int = 32) -> [Sample] {
+        let steps = max(2, arcSteps)
+        var points: [Sample] = []
+        func add(_ x: Double, _ z: Double, _ nx: Double, _ nz: Double, _ distance: Double) {
+            points.append(Sample(x: x, z: z, normalX: nx, normalZ: nz, u: distance / perimeter))
+        }
+        let s = halfStraight
+        let r = radius
+        let arc = Double.pi * r
+        add(0, -r, 0, -1, 0)
+        for i in 0...steps {
+            let fraction = Double(i) / Double(steps)
+            let theta = fraction * .pi
+            add(-s - r * sin(theta), -r * cos(theta), -sin(theta), -cos(theta), s + arc * fraction)
+        }
+        for i in 0...steps {
+            let fraction = Double(i) / Double(steps)
+            let theta = fraction * .pi
+            add(s + r * sin(theta), r * cos(theta), sin(theta), cos(theta), 3 * s + arc * (1 + fraction))
+        }
+        add(0, -r, 0, -1, perimeter)
+        return points
+    }
+
+    static func body(_ material: SCNMaterial) -> SCNGeometry {
+        let ring = perimeterSamples()
+        var vertices: [SCNVector3] = []
+        var normals: [SCNVector3] = []
+        var uv: [CGPoint] = []
+        var indices: [UInt16] = []
+        for sample in ring {
+            vertices += [v3(sample.x, height, sample.z), v3(sample.x, 0, sample.z)]
+            let normal = v3(sample.normalX, 0, sample.normalZ)
+            normals += [normal, normal]
+            uv += [CGPoint(x: sample.u, y: 0), CGPoint(x: sample.u, y: 1)]
+        }
+        for i in 0..<(ring.count - 1) {
+            let a = UInt16(i * 2)
+            indices += [a, a + 1, a + 2, a + 2, a + 1, a + 3]
+        }
+        return geometry(vertices, normals, uv: uv, indices: indices, material: material)
+    }
+
+    static func caps(_ material: SCNMaterial) -> SCNGeometry {
+        let ring = perimeterSamples()
+        var vertices: [SCNVector3] = []
+        var normals: [SCNVector3] = []
+        var indices: [UInt16] = []
+        for (y, up) in [(0.0, -1.0), (height, 1.0)] {
+            let center = UInt16(vertices.count)
+            vertices.append(v3(0, y, 0))
+            normals.append(v3(0, up, 0))
+            for sample in ring {
+                vertices.append(v3(sample.x, y, sample.z))
+                normals.append(v3(0, up, 0))
+            }
+            for i in 1..<ring.count {
+                let a = center + UInt16(i)
+                indices += up > 0 ? [center, a, a + 1] : [center, a + 1, a]
+            }
+        }
+        return geometry(vertices, normals, indices: indices, material: material)
+    }
+
+    private static func geometry(_ vertices: [SCNVector3], _ normals: [SCNVector3],
+                                 uv: [CGPoint] = [], indices: [UInt16], material: SCNMaterial) -> SCNGeometry {
+        var sources = [SCNGeometrySource(vertices: vertices), SCNGeometrySource(normals: normals)]
+        if !uv.isEmpty { sources.append(SCNGeometrySource(textureCoordinates: uv)) }
+        let element = SCNGeometryElement(indices: indices, primitiveType: .triangles)
+        let result = SCNGeometry(sources: sources, elements: [element])
+        result.materials = [material]
+        return result
+    }
+
+    static func material(color: Any, roughness: CGFloat, metal: CGFloat = 0) -> SCNMaterial {
+        let material = SCNMaterial()
+        material.lightingModel = .physicallyBased
+        material.diffuse.contents = color
+        material.roughness.contents = roughness
+        material.metalness.contents = metal
+        return material
+    }
+
+    static func addHardware(to root: SCNNode, plastic: SCNMaterial) {
+        let steel = material(color: platformGray(0.72), roughness: 0.29, metal: 0.62)
+        let wheelMetal = material(color: platformGray(0.34), roughness: 0.39, metal: 0.56)
+        let dark = material(color: platformGray(0.09), roughness: 0.55)
+        func add(_ geometry: SCNGeometry, _ material: SCNMaterial, at position: SCNVector3) -> SCNNode {
+            geometry.materials = [material]
+            let node = SCNNode(geometry: geometry)
+            node.position = position
+            root.addChildNode(node)
+            return node
+        }
+        let top = height
+        _ = add(SCNBox(width: 0.86, height: 0.085, length: 0.46, chamferRadius: 0.04), dark, at: v3(0, top + 0.034, 0))
+        _ = add(SCNBox(width: 0.52, height: 0.44, length: 0.51, chamferRadius: 0.105), steel, at: v3(-0.174, top + 0.26, 0))
+        for side in [-1.0, 1.0] {
+            for step in 0..<3 {
+                _ = add(SCNBox(width: 0.049, height: 0.12, length: 0.008, chamferRadius: 0.003),
+                        dark, at: v3(-0.29 + Double(step) * 0.11, top + 0.30, side * 0.255))
+            }
+            _ = add(SCNBox(width: 0.22, height: 0.095, length: 0.105, chamferRadius: 0.025),
+                    plastic, at: v3(0.20, top + 0.23, side * 0.13))
+        }
+        _ = add(SCNBox(width: 0.14, height: 0.11, length: 0.36, chamferRadius: 0.035), plastic, at: v3(0.35, top + 0.21, 0))
+        let wheel = SCNCylinder(radius: 0.125, height: 0.205)
+        wheel.radialSegmentCount = 40
+        let axle = add(wheel, wheelMetal, at: v3(0.13, top + 0.41, 0))
+        #if os(macOS)
+        axle.eulerAngles.z = .pi / 2
+        #else
+        axle.eulerAngles.z = Float.pi / 2
+        #endif
+        for step in 0..<20 {
+            let theta = Double(step) * 2 * .pi / 20
+            let tooth = add(SCNBox(width: 0.202, height: 0.016, length: 0.025, chamferRadius: 0.002),
+                            steel, at: v3(0.13, top + 0.41 + 0.125 * cos(theta), 0.125 * sin(theta)))
+            #if os(macOS)
+            tooth.eulerAngles.x = CGFloat(theta)
+            #else
+            tooth.eulerAngles.x = Float(theta)
+            #endif
+        }
     }
 }
 
@@ -341,17 +739,28 @@ private struct LightrInspector: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Vinyl & Shell").font(.headline)
                 Picker("Vinyl", selection: $design.vinyl) {
                     ForEach(Lightr.Vinyl.allCases) { Text($0.title).tag($0) }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
                 .onChange(of: design.vinyl) { _, _ in onCommit() }
                 Picker("Shell Color", selection: $design.bodyColor) {
                     ForEach(Lightr.Shell.allCases) { Text($0.title).tag($0) }
                 }
                 .onChange(of: design.bodyColor) { _, _ in onCommit() }
+                Divider()
+                Text("Layers").font(.headline)
+                if design.layers.isEmpty {
+                    Text("Copy an image, then paste it here to start.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 ForEach(design.layers.reversed()) { layer in
-                    Button(layer.name) { layerID = layer.id }.buttonStyle(.plain)
+                    Button(layer.name) { layerID = layer.id }
+                        .buttonStyle(.plain)
+                        .fontWeight(layerID == layer.id ? .bold : .regular)
                 }
                 if let index = design.layers.firstIndex(where: { $0.id == layerID }) {
                     Slider(value: $design.layers[index].scale, in: 0.03...20) { Text("Scale") }
@@ -371,8 +780,12 @@ private struct LightrInspector: View {
                     Button("Apply") { onCommit() }
                 }
             }
+            .padding(12)
         }
+        .background(themeBackground, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
+
+    private var themeBackground: Color { Color.primary.opacity(0.04) }
 
     private func duplicate(_ index: Int) {
         var copy = design.layers[index]
@@ -404,38 +817,139 @@ private struct LightrSheet: View {
     @State private var slots = Array(repeating: "active", count: 6)
 
     var body: some View {
-        VStack(alignment: .leading) {
-            Text("US Letter · six wraps").font(.headline)
-            HStack {
-                Button("Fill with Active") { slots = Array(repeating: "active", count: 6) }
-                Button("Clear Slots") { slots = Array(repeating: "", count: 6) }
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("US Letter · Full Bleed").font(.headline)
+                sheetPreview
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel("Six-slot Letter sheet preview")
             }
-            ForEach(0..<6, id: \.self) { index in
-                Picker("Slot \(index + 1)", selection: $slots[index]) {
-                    Text("Empty").tag("")
-                    Text("Active Wrap").tag("active")
-                    ForEach(notes) { note in
-                        Text(note.title).tag(note.id.uuidString)
+            .padding(12)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Sheet Slots").font(.headline)
+                Text("Two columns × three rows, with ⅛ in bleed and printed cut guides.")
+                    .font(.callout).foregroundStyle(.secondary)
+                HStack {
+                    Button("Fill with Active") { slots = Array(repeating: "active", count: 6) }
+                    Button("Clear Slots") { slots = Array(repeating: "", count: 6) }
+                }
+                ForEach(0..<6, id: \.self) { index in
+                    Picker("Slot \(index + 1)", selection: $slots[index]) {
+                        Text("Empty").tag("")
+                        Text("Active Wrap").tag("active")
+                        ForEach(notes) { note in
+                            Text(Lightr.read(title: note.title, body: store.currentBody(note.id)).0).tag(note.id.uuidString)
+                        }
                     }
                 }
+                Text("Cut along the inner edge of the black outline. Print at 100% on US Letter.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            Text("Cut along the inner edge of the black outline. Print at 100% on US Letter.")
-                .font(.caption).foregroundStyle(.secondary)
+            .padding(12)
+            .frame(width: 280)
         }
+    }
+
+    private var sheetPreview: some View {
+        Canvas { context, size in
+            let scale = min(size.width / Lightr.letter.width, size.height / Lightr.letter.height)
+            context.translateBy(x: (size.width - Lightr.letter.width * scale) / 2, y: (size.height - Lightr.letter.height * scale) / 2)
+            context.scaleBy(x: scale, y: scale)
+            context.fill(Path(CGRect(origin: .zero, size: Lightr.letter)), with: .color(.white))
+            for (index, slot) in sheetSlots().enumerated() {
+                if let wrap = resolved(slots[index]) {
+                    context.drawLayer { layer in
+                        layer.clip(to: Path(slot.bleed))
+                        layer.translateBy(x: slot.trim.minX, y: slot.trim.minY)
+                        layer.scaleBy(x: slot.trim.width / Lightr.trim.width, y: slot.trim.height / Lightr.trim.height)
+                        drawWrap(wrap, simulate: false, in: &layer)
+                    }
+                    context.stroke(Path(slot.trim), with: .color(.black), lineWidth: 0.7)
+                } else {
+                    context.stroke(Path(slot.bleed), with: .color(.gray), style: StrokeStyle(lineWidth: 0.6, dash: [4, 4]))
+                }
+            }
+        }
+        .background(Color(white: 0.86))
+    }
+
+    private func resolved(_ slot: String) -> Lightr.Design? {
+        if slot.isEmpty { return nil }
+        if slot == "active" { return design }
+        guard let id = UUID(uuidString: slot), let note = notes.first(where: { $0.id == id }) else { return nil }
+        return Lightr.read(title: note.title, body: store.currentBody(note.id)).1
+    }
+}
+
+private struct SheetSlot {
+    var bleed: CGRect
+    var trim: CGRect
+}
+
+private func sheetSlots() -> [SheetSlot] {
+    let unit = 72.0 / 300.0
+    let width = (Lightr.trim.width + Lightr.bleed * 2) * unit
+    let height = (Lightr.trim.height + Lightr.bleed * 2) * unit
+    let inset = Lightr.bleed * unit
+    let gutter = 18.0
+    let totalWidth = 2 * width + gutter
+    let totalHeight = 3 * height + 2 * gutter
+    return (0..<6).map { index in
+        let x = (Lightr.letter.width - totalWidth) / 2 + CGFloat(index % 2) * (width + gutter)
+        let y = (Lightr.letter.height - totalHeight) / 2 + CGFloat(index / 2) * (height + gutter)
+        let bleed = CGRect(x: x, y: y, width: width, height: height)
+        return SheetSlot(bleed: bleed, trim: bleed.insetBy(dx: inset, dy: inset))
     }
 }
 
 #if os(macOS)
 extension LightrScene: NSViewRepresentable {
-    func makeNSView(context: Context) -> SCNView { make() }
-    func updateNSView(_ view: SCNView, context: Context) { update(view) }
+    func makeNSView(context: Context) -> LightrSceneView { make() }
+    func updateNSView(_ view: LightrSceneView, context: Context) { update(view) }
 }
 #else
 extension LightrScene: UIViewRepresentable {
-    func makeUIView(context: Context) -> SCNView { make() }
-    func updateUIView(_ view: SCNView, context: Context) { update(view) }
+    func makeUIView(context: Context) -> LightrSceneView { make() }
+    func updateUIView(_ view: LightrSceneView, context: Context) { update(view) }
 }
 #endif
+
+private func layerCorners(_ layer: Lightr.Layer) -> [CGPoint] {
+    let hw = layer.size.width * layer.scale / 2
+    let hh = layer.size.height * layer.scale / 2
+    return [CGPoint(x: -hw, y: -hh), CGPoint(x: hw, y: -hh), CGPoint(x: hw, y: hh), CGPoint(x: -hw, y: hh)].map { point in
+        let cosA = cos(layer.angle), sinA = sin(layer.angle)
+        return CGPoint(x: layer.center.x + point.x * cosA - point.y * sinA, y: layer.center.y + point.x * sinA + point.y * cosA)
+    }
+}
+
+private func drawWrap(_ design: Lightr.Design, simulate: Bool, in context: inout GraphicsContext) {
+    if design.vinyl == .white || simulate {
+        let fill = design.vinyl == .white ? Color.white : design.bodyColor.color
+        context.fill(Path(CGRect(x: -Lightr.bleed, y: -Lightr.bleed, width: Lightr.trim.width + Lightr.bleed * 2, height: Lightr.trim.height + Lightr.bleed * 2)), with: .color(fill))
+    }
+    for layer in design.layers {
+        guard let image = maskedImage(layer) else { continue }
+        let width = layer.size.width * layer.scale
+        let height = layer.size.height * layer.scale
+        context.drawLayer { layerContext in
+            layerContext.translateBy(x: layer.center.x, y: layer.center.y)
+            layerContext.rotate(by: .radians(layer.angle))
+            layerContext.draw(Image(decorative: image, scale: 1), in: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
+        }
+    }
+}
+
+private func maskedImage(_ layer: Lightr.Layer) -> CGImage? {
+    guard let image = platformImage(layer.sourcePNG) else { return nil }
+    guard let maskData = layer.maskPNG, let mask = platformImage(maskData) else { return image }
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let ctx = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return image }
+    ctx.clip(to: CGRect(x: 0, y: 0, width: image.width, height: image.height), mask: mask)
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    return ctx.makeImage()
+}
 
 private func platformImage(_ data: Data) -> CGImage? {
     guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
@@ -444,21 +958,19 @@ private func platformImage(_ data: Data) -> CGImage? {
 
 private func pngData(_ data: Data) -> Data? {
     guard let image = platformImage(data) else { return nil }
-    let output = NSMutableData()
-    guard let dest = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(dest, image, nil)
-    guard CGImageDestinationFinalize(dest) else { return nil }
-    return output as Data
+    return pngData(from: image)
 }
 
-private func renderWrap(_ design: Lightr.Design) -> CGImage? {
+private func renderWrap(_ design: Lightr.Design, simulate: Bool) -> CGImage? {
     let width = 396, height = 406
     guard let space = CGColorSpace(name: CGColorSpace.sRGB),
           let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-    ctx.setFillColor(platformCG(design.bodyColor))
-    ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    if design.vinyl == .white || simulate {
+        ctx.setFillColor(design.vinyl == .white ? CGColor(gray: 1, alpha: 1) : platformCG(design.bodyColor))
+        ctx.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    }
     for layer in design.layers {
-        guard let image = platformImage(layer.sourcePNG) else { continue }
+        guard let image = maskedImage(layer) else { continue }
         let w = layer.size.width * layer.scale * 0.5
         let h = layer.size.height * layer.scale * 0.5
         ctx.saveGState()
@@ -482,11 +994,33 @@ private func platformCG(_ shell: Lightr.Shell) -> CGColor {
     }
 }
 
-private func platformColor(white: CGFloat) -> Any {
+private func platformPaint(_ shell: Lightr.Shell) -> Any {
+    #if os(macOS)
+    NSColor(cgColor: platformCG(shell)) ?? NSColor.red
+    #else
+    UIColor(cgColor: platformCG(shell))
+    #endif
+}
+
+private func platformPaint(_ color: PlatformWhite) -> Any {
+    platformGray(1)
+}
+
+private enum PlatformWhite { case white }
+
+private func platformGray(_ white: CGFloat) -> Any {
     #if os(macOS)
     NSColor(white: white, alpha: 1)
     #else
     UIColor(white: white, alpha: 1)
+    #endif
+}
+
+private func v3(_ x: Double, _ y: Double, _ z: Double) -> SCNVector3 {
+    #if os(macOS)
+    SCNVector3(x, y, z)
+    #else
+    SCNVector3(Float(x), Float(y), Float(z))
     #endif
 }
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Note } from './library.ts';
-import { bleed, bodyColors, bodyHex, designBody, emptyDesign, fullBleed, layerContains, layerCorners, readDesign, seam, solidBackgroundMask, subjectMask, trim, type Design, type Layer } from './lightr.ts';
+import { bleed, bodyColors, bodyHex, designBody, emptyDesign, fullBleed, layerContains, layerCorners, letter, readDesign, seam, sheetSlots, solidBackgroundMask, subjectMask, trim, type Design, type Layer } from './lightr.ts';
+import { mountLighter, startingPose, type LighterHandle, type LighterPose } from './lightrPreview.ts';
 
 type Props = {
   notes: Note[];
@@ -21,15 +22,17 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
   const [showBleed, setShowBleed] = useState(true);
   const [showSeam, setShowSeam] = useState(true);
   const [inspect, setInspect] = useState<[number, number] | null>(null);
-  const [yaw, setYaw] = useState(0.42);
-  const [pitch, setPitch] = useState(0.14);
-  const [distance, setDistance] = useState(6.3);
+  const [pose, setPose] = useState<LighterPose>(startingPose);
   const [slots, setSlots] = useState<(string | null)[]>(Array(6).fill('active'));
   const [error, setError] = useState('');
   const [undo, setUndo] = useState<Design[]>([]);
+  const [frame, setFrame] = useState(0);
   const loaded = useRef('');
   const art = useRef<HTMLCanvasElement | null>(null);
   const preview = useRef<HTMLCanvasElement | null>(null);
+  const artHost = useRef<HTMLDivElement | null>(null);
+  const previewHost = useRef<HTMLDivElement | null>(null);
+  const lighter = useRef<LighterHandle | null>(null);
   const drag = useRef<Drag | null>(null);
   const orbit = useRef<{ x: number; y: number; travel: number } | null>(null);
   const images = useRef(new Map<string, HTMLImageElement>());
@@ -109,8 +112,30 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
   }
 
   useEffect(() => {
+    const hosts = [artHost.current, previewHost.current].filter((node): node is HTMLDivElement => !!node);
+    if (!hosts.length) return;
+    const fit = () => {
+      const artCanvas = art.current;
+      if (artCanvas && artHost.current) {
+        const width = Math.max(1, Math.floor(artHost.current.clientWidth));
+        const height = Math.max(1, Math.floor(artHost.current.clientHeight));
+        if (artCanvas.width !== width || artCanvas.height !== height) {
+          artCanvas.width = width;
+          artCanvas.height = height;
+        }
+      }
+      lighter.current?.resize(previewHost.current?.clientWidth ?? 1, previewHost.current?.clientHeight ?? 1);
+      setFrame(value => value + 1);
+    };
+    const observer = new ResizeObserver(fit);
+    hosts.forEach(host => observer.observe(host));
+    fit();
+    return () => observer.disconnect();
+  }, [workspace]);
+
+  useEffect(() => {
     const canvas = art.current;
-    if (!canvas) return;
+    if (!canvas || workspace !== 'studio') return;
     const ctx = canvas.getContext('2d')!;
     const area = showBleed ? fullBleed : { x: 0, y: 0, width: trim.width, height: trim.height };
     const zoom = Math.min((canvas.width - 48) / area.width, (canvas.height - 48) / area.height);
@@ -120,7 +145,13 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.scale(zoom, zoom);
     ctx.translate(-(area.x + area.width / 2), -(area.y + area.height / 2));
-    paintWrap(ctx, design, true, images.current, () => { canvas.dispatchEvent(new Event('lightr-redraw')); });
+    ctx.shadowColor = 'rgba(0,0,0,0.25)';
+    ctx.shadowBlur = 10 / zoom;
+    ctx.shadowOffsetY = 3 / zoom;
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(area.x, area.y, area.width, area.height);
+    ctx.shadowColor = 'transparent';
+    paintWrap(ctx, design, true, images.current, () => { canvas.dispatchEvent(new Event('lightr-redraw')); setFrame(value => value + 1); });
     if (showBleed) {
       ctx.strokeStyle = '#111';
       ctx.setLineDash([5 / zoom, 4 / zoom]);
@@ -130,15 +161,25 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
     if (showSeam) {
       ctx.fillStyle = 'rgba(255, 140, 0, 0.26)';
       ctx.fillRect(trim.width - seam, 0, seam, trim.height);
+      ctx.strokeStyle = '#ff8c00';
+      ctx.beginPath();
+      ctx.moveTo(trim.width - seam, 0);
+      ctx.lineTo(trim.width - seam, trim.height);
+      ctx.stroke();
     }
     if (layer) {
       const corners = layerCorners(layer);
       ctx.strokeStyle = '#2151A7';
+      ctx.lineWidth = 1.5 / zoom;
       ctx.beginPath();
       corners.forEach(([x, y], index) => index ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
       ctx.closePath();
       ctx.stroke();
       const handleY = layer.center[1] - (layer.size[1] * layer.scale) / 2 - 23 / zoom;
+      ctx.beginPath();
+      ctx.moveTo(layer.center[0], layer.center[1] - (layer.size[1] * layer.scale) / 2);
+      ctx.lineTo(layer.center[0], handleY);
+      ctx.stroke();
       ctx.beginPath();
       ctx.arc(layer.center[0], handleY, 5 / zoom, 0, Math.PI * 2);
       ctx.fillStyle = '#2151A7';
@@ -147,6 +188,7 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
     }
     if (inspect) {
       ctx.strokeStyle = '#111';
+      ctx.lineWidth = 2 / zoom;
       ctx.beginPath();
       ctx.moveTo(inspect[0] - 10, inspect[1]);
       ctx.lineTo(inspect[0] + 10, inspect[1]);
@@ -155,46 +197,23 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
       ctx.stroke();
     }
     ctx.restore();
-  }, [design, layer, showBleed, showSeam, inspect, workspace]);
+  }, [design, layer, showBleed, showSeam, inspect, workspace, frame]);
 
   useEffect(() => {
     const canvas = preview.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#181b21';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (!canvas || workspace !== 'studio') return;
+    if (!lighter.current) lighter.current = mountLighter(canvas);
     const texture = document.createElement('canvas');
-    texture.width = 396;
-    texture.height = 407;
-    const t = texture.getContext('2d')!;
-    t.scale(0.5, 0.5);
-    paintWrap(t, design, true, images.current, () => preview.current?.dispatchEvent(new Event('lightr-redraw')));
-    const cx = canvas.width / 2;
-    const cy = canvas.height / 2 + 10;
-    const scale = 46 / distance * 6.3;
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(pitch * 0.15);
-    const w = 118 * scale / 46;
-    const h = 168 * scale / 46;
-    ctx.fillStyle = bodyHex[design.bodyColor];
-    roundRect(ctx, -w / 2, -h / 2, w, h, 28);
-    ctx.fill();
-    ctx.save();
-    roundRect(ctx, -w / 2 + 8, -h / 2 + 28, w - 16, h - 40, 16);
-    ctx.clip();
-    const shift = ((yaw / (Math.PI * 2)) % 1) * (w - 16);
-    ctx.drawImage(texture, -w / 2 + 8 - shift, -h / 2 + 28, w - 16, h - 40);
-    ctx.drawImage(texture, -w / 2 + 8 - shift + (w - 16), -h / 2 + 28, w - 16, h - 40);
-    ctx.restore();
-    ctx.fillStyle = '#c8c4bc';
-    ctx.fillRect(-w / 2 + 10, -h / 2 - 8, w - 20, 28);
-    ctx.fillStyle = '#8d8a84';
-    ctx.beginPath();
-    ctx.arc(w / 2 - 28, -h / 2 + 8, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }, [design, yaw, pitch, distance, workspace]);
+    texture.width = trim.width;
+    texture.height = trim.height;
+    paintWrap(texture.getContext('2d')!, design, true, images.current, () => setFrame(value => value + 1));
+    lighter.current.setShell(design.bodyColor);
+    lighter.current.setWrap(texture);
+    lighter.current.setPose(pose);
+    lighter.current.resize(canvas.clientWidth || canvas.width, canvas.clientHeight || canvas.height);
+  }, [design, pose, workspace, frame]);
+
+  useEffect(() => () => { lighter.current?.dispose(); lighter.current = null; }, []);
 
   const sheetDesigns = useMemo(() => slots.map(slot => {
     if (!slot) return null;
@@ -203,6 +222,8 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
     return note ? readDesign(note).design : null;
   }), [slots, design, notes]);
 
+  const shellTitle = (color: Design['bodyColor']) => color === 'forestGreen' ? 'Forest Green' : color[0].toUpperCase() + color.slice(1);
+
   return <div className="lightr">
     <aside className="lightr-list">
       <div className="lightr-row"><strong>Lightr</strong><button type="button" onClick={onCreate}>New wrap</button></div>
@@ -210,10 +231,12 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
       {selected && <button type="button" onClick={() => onDelete(selected)}>Delete wrap</button>}
     </aside>
     <section className="lightr-main">
-      <div className="lightr-row">
+      <div className="lightr-toolbar">
         <input aria-label="Wrap name" value={title} onChange={event => setTitle(event.target.value)} onBlur={() => selected && onSave(selected, title, design)} />
-        <button type="button" aria-pressed={workspace === 'studio'} onClick={() => setWorkspace('studio')}>Wrap Studio</button>
-        <button type="button" aria-pressed={workspace === 'sheet'} onClick={() => setWorkspace('sheet')}>Print Sheet</button>
+        <div className="lightr-switch" role="group" aria-label="Workspace">
+          <button type="button" aria-pressed={workspace === 'studio'} onClick={() => setWorkspace('studio')}>Wrap Studio</button>
+          <button type="button" aria-pressed={workspace === 'sheet'} onClick={() => setWorkspace('sheet')}>Print Sheet</button>
+        </div>
         <button type="button" onClick={() => void paste()}>Paste Image</button>
         <label className="lightr-file">Add image<input aria-label="Add image" type="file" accept="image/*" onChange={event => { const file = event.target.files?.[0]; if (file) void addImage(file, file.name); }} /></label>
         <button type="button" onClick={() => downloadWrap(design, false)}>PNG trim</button>
@@ -223,116 +246,127 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
       </div>
       {error && <p role="alert">{error}</p>}
       {workspace === 'studio' ? <div className="lightr-studio">
-        <div>
-          <div className="lightr-row"><strong>Flat Wrap</strong>
+        <div className="lightr-pane">
+          <div className="lightr-pane-head"><strong>Flat Wrap</strong>
             <label><input type="checkbox" checked={showBleed} onChange={event => setShowBleed(event.target.checked)} /> Bleed</label>
             <label><input type="checkbox" checked={showSeam} onChange={event => setShowSeam(event.target.checked)} /> Back Seam</label>
           </div>
-          <canvas ref={art} width={720} height={760} aria-label="Wrap artboard" tabIndex={0}
-            onPointerDown={event => {
-              const point = canvasPoint(event);
-              setInspect(null);
-              if (layer) {
-                const handleY = layer.center[1] - (layer.size[1] * layer.scale) / 2 - 23 / point.zoom;
-                if (Math.hypot(point.x - layer.center[0], point.y - handleY) < 14 / point.zoom) {
-                  drag.current = { id: layer.id, mode: 'rotate', startX: point.x, startY: point.y, layer };
-                  return;
+          <div className="lightr-stage" ref={artHost}>
+            <canvas ref={art} aria-label="Wrap artboard" tabIndex={0}
+              onPointerDown={event => {
+                const point = canvasPoint(event);
+                setInspect(null);
+                if (layer) {
+                  const handleY = layer.center[1] - (layer.size[1] * layer.scale) / 2 - 23 / point.zoom;
+                  if (Math.hypot(point.x - layer.center[0], point.y - handleY) < 14 / point.zoom) {
+                    drag.current = { id: layer.id, mode: 'rotate', startX: point.x, startY: point.y, layer };
+                    return;
+                  }
+                  if (layerCorners(layer).some(([x, y]) => Math.hypot(point.x - x, point.y - y) < 12 / point.zoom)) {
+                    drag.current = { id: layer.id, mode: 'scale', startX: point.x, startY: point.y, layer };
+                    return;
+                  }
                 }
-                if (layerCorners(layer).some(([x, y]) => Math.hypot(point.x - x, point.y - y) < 12 / point.zoom)) {
-                  drag.current = { id: layer.id, mode: 'scale', startX: point.x, startY: point.y, layer };
-                  return;
+                const hit = [...design.layers].reverse().find(item => layerContains(item, point.x, point.y));
+                setLayerID(hit?.id ?? null);
+                if (hit) drag.current = { id: hit.id, mode: 'move', startX: point.x, startY: point.y, layer: hit };
+              }}
+              onPointerMove={event => {
+                const current = drag.current;
+                if (!current) return;
+                const point = canvasPoint(event);
+                const next = { ...current.layer };
+                if (current.mode === 'move') next.center = [current.layer.center[0] + point.x - current.startX, current.layer.center[1] + point.y - current.startY];
+                if (current.mode === 'scale') {
+                  const before = Math.hypot(current.startX - current.layer.center[0], current.startY - current.layer.center[1]) || 1;
+                  const after = Math.hypot(point.x - current.layer.center[0], point.y - current.layer.center[1]);
+                  next.scale = Math.min(20, Math.max(0.03, current.layer.scale * after / before));
                 }
-              }
-              const hit = [...design.layers].reverse().find(item => layerContains(item, point.x, point.y));
-              setLayerID(hit?.id ?? null);
-              if (hit) drag.current = { id: hit.id, mode: 'move', startX: point.x, startY: point.y, layer: hit };
-            }}
-            onPointerMove={event => {
-              const current = drag.current;
-              if (!current) return;
-              const point = canvasPoint(event);
-              const next = { ...current.layer };
-              if (current.mode === 'move') next.center = [current.layer.center[0] + point.x - current.startX, current.layer.center[1] + point.y - current.startY];
-              if (current.mode === 'scale') {
-                const before = Math.hypot(current.startX - current.layer.center[0], current.startY - current.layer.center[1]) || 1;
-                const after = Math.hypot(point.x - current.layer.center[0], point.y - current.layer.center[1]);
-                next.scale = Math.min(20, Math.max(0.03, current.layer.scale * after / before));
-              }
-              if (current.mode === 'rotate') {
-                const delta = Math.atan2(point.y - current.layer.center[1], point.x - current.layer.center[0]) - Math.atan2(current.startY - current.layer.center[1], current.startX - current.layer.center[0]);
-                const angle = current.layer.angle + delta;
-                next.angle = event.shiftKey ? Math.round(angle / (Math.PI / 12)) * (Math.PI / 12) : angle;
-              }
-              setDesign(value => ({ ...value, layers: value.layers.map(item => item.id === next.id ? next : item) }));
-            }}
-            onPointerUp={() => {
-              if (!drag.current) return;
-              const moved = design.layers.find(item => item.id === drag.current?.id);
-              drag.current = null;
-              if (moved) editLayer(moved.id, moved);
-            }}
-            onKeyDown={event => {
-              if (!layer) return;
-              const step = event.shiftKey ? 10 : 1;
-              const delta = event.key === 'ArrowLeft' ? [-step, 0] : event.key === 'ArrowRight' ? [step, 0] : event.key === 'ArrowUp' ? [0, -step] : event.key === 'ArrowDown' ? [0, step] : null;
-              if (delta) { event.preventDefault(); editLayer(layer.id, { center: [layer.center[0] + delta[0], layer.center[1] + delta[1]] }); }
-              if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); commit({ ...design, layers: design.layers.filter(item => item.id !== layer.id) }); setLayerID(null); }
-              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
-                event.preventDefault();
-                const copy = { ...layer, id: crypto.randomUUID(), name: `${layer.name} Copy`, center: [layer.center[0] + 18, layer.center[1] + 18] as [number, number] };
-                commit({ ...design, layers: [...design.layers, copy] });
-                setLayerID(copy.id);
-              }
-              if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
-                event.preventDefault();
-                const previous = undo.at(-1);
-                if (!previous) return;
-                setUndo(undo.slice(0, -1));
-                setDesign(previous);
-                if (selected) onSave(selected, title, previous);
-              }
-            }}
-          />
+                if (current.mode === 'rotate') {
+                  const delta = Math.atan2(point.y - current.layer.center[1], point.x - current.layer.center[0]) - Math.atan2(current.startY - current.layer.center[1], current.startX - current.layer.center[0]);
+                  const angle = current.layer.angle + delta;
+                  next.angle = event.shiftKey ? Math.round(angle / (Math.PI / 12)) * (Math.PI / 12) : angle;
+                }
+                setDesign(value => ({ ...value, layers: value.layers.map(item => item.id === next.id ? next : item) }));
+              }}
+              onPointerUp={() => {
+                if (!drag.current) return;
+                const moved = design.layers.find(item => item.id === drag.current?.id);
+                drag.current = null;
+                if (moved) editLayer(moved.id, moved);
+              }}
+              onKeyDown={event => {
+                if (!layer) return;
+                const step = event.shiftKey ? 10 : 1;
+                const delta = event.key === 'ArrowLeft' ? [-step, 0] : event.key === 'ArrowRight' ? [step, 0] : event.key === 'ArrowUp' ? [0, -step] : event.key === 'ArrowDown' ? [0, step] : null;
+                if (delta) { event.preventDefault(); editLayer(layer.id, { center: [layer.center[0] + delta[0], layer.center[1] + delta[1]] }); }
+                if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); commit({ ...design, layers: design.layers.filter(item => item.id !== layer.id) }); setLayerID(null); }
+                if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'd') {
+                  event.preventDefault();
+                  const copy = { ...layer, id: crypto.randomUUID(), name: `${layer.name} Copy`, center: [layer.center[0] + 18, layer.center[1] + 18] as [number, number] };
+                  commit({ ...design, layers: [...design.layers, copy] });
+                  setLayerID(copy.id);
+                }
+                if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') {
+                  event.preventDefault();
+                  const previous = undo.at(-1);
+                  if (!previous) return;
+                  setUndo(undo.slice(0, -1));
+                  setDesign(previous);
+                  if (selected) onSave(selected, title, previous);
+                }
+              }}
+            />
+          </div>
           <p className="lightr-meta">2.64 × 2.71 in · 792 × 813 px · 300 DPI{inspect ? ` · X ${Math.round(inspect[0])} Y ${Math.round(inspect[1])} px` : ''}</p>
         </div>
-        <div>
-          <div className="lightr-row"><strong>Lighter Studio</strong><button type="button" onClick={() => { setYaw(0.42); setPitch(0.14); setDistance(6.3); setInspect(null); }}>Reset View</button></div>
-          <canvas ref={preview} width={360} height={420} aria-label="Interactive lighter preview"
-            onPointerDown={event => { orbit.current = { x: event.clientX, y: event.clientY, travel: 0 }; }}
-            onPointerMove={event => {
-              if (!orbit.current) return;
-              const dx = event.clientX - orbit.current.x;
-              const dy = event.clientY - orbit.current.y;
-              orbit.current = { x: event.clientX, y: event.clientY, travel: orbit.current.travel + Math.hypot(dx, dy) };
-              setYaw(value => value - dx * 0.009);
-              setPitch(value => Math.max(-1.45, Math.min(1.45, value + dy * 0.009)));
-            }}
-            onPointerUp={event => {
-              const travel = orbit.current?.travel ?? 99;
-              orbit.current = null;
-              if (travel > 3) return;
-              const box = event.currentTarget.getBoundingClientRect();
-              const u = (event.clientX - box.left) / box.width;
-              const v = (event.clientY - box.top) / box.height;
-              setInspect([u * trim.width, v * trim.height]);
-            }}
-            onWheel={event => { event.preventDefault(); setDistance(value => Math.max(3, Math.min(15, value * Math.exp(event.deltaY * 0.002)))); }}
-          />
-          <div className="lightr-row">
-            <button type="button" onClick={() => { setYaw(0); setPitch(0); }}>Front</button>
-            <button type="button" onClick={() => { setYaw(-Math.PI / 2); setPitch(0); }}>Left</button>
-            <button type="button" onClick={() => { setYaw(Math.PI / 2); setPitch(0); }}>Right</button>
-            <button type="button" onClick={() => { setYaw(Math.PI); setPitch(0); }}>Back Seam</button>
+        <div className="lightr-pane lightr-preview-pane">
+          <div className="lightr-pane-head"><strong>Lighter Studio</strong>
+            <button type="button" onClick={() => { setPose(startingPose); setInspect(null); }}>Reset View</button>
+          </div>
+          <p className="lightr-meta">Drag to orbit · Scroll to zoom</p>
+          <div className="lightr-stage lightr-preview-stage" ref={previewHost}>
+            <canvas ref={preview} aria-label="Interactive lighter preview"
+              onPointerDown={event => { orbit.current = { x: event.clientX, y: event.clientY, travel: 0 }; }}
+              onPointerMove={event => {
+                if (!orbit.current) return;
+                const dx = event.clientX - orbit.current.x;
+                const dy = event.clientY - orbit.current.y;
+                orbit.current = { x: event.clientX, y: event.clientY, travel: orbit.current.travel + Math.hypot(dx, dy) };
+                setPose(value => ({
+                  yaw: value.yaw - dx * 0.009,
+                  pitch: Math.max(-1.45, Math.min(1.45, value.pitch + dy * 0.009)),
+                  distance: value.distance,
+                }));
+              }}
+              onPointerUp={event => {
+                const travel = orbit.current?.travel ?? 99;
+                orbit.current = null;
+                if (travel > 3) return;
+                setInspect(lighter.current?.inspect(event.clientX, event.clientY) ?? null);
+              }}
+              onWheel={event => { event.preventDefault(); setPose(value => ({ ...value, distance: Math.max(3, Math.min(15, value.distance * Math.exp(event.deltaY * 0.002))) })); }}
+            />
+          </div>
+          <div className="lightr-snaps">
+            <button type="button" onClick={() => setPose({ yaw: 0, pitch: 0, distance: startingPose.distance })}>Front</button>
+            <button type="button" onClick={() => setPose({ yaw: -Math.PI / 2, pitch: 0, distance: startingPose.distance })}>Left</button>
+            <button type="button" onClick={() => setPose({ yaw: Math.PI / 2, pitch: 0, distance: startingPose.distance })}>Right</button>
+            <button type="button" onClick={() => setPose({ yaw: Math.PI, pitch: 0, distance: startingPose.distance })}>Back Seam</button>
           </div>
         </div>
         <div className="lightr-inspector">
           <strong>Vinyl & Shell</strong>
-          <div className="lightr-row">
+          <div className="lightr-switch">
             <button type="button" aria-pressed={design.vinyl === 'white'} onClick={() => commit({ ...design, vinyl: 'white' })}>White Vinyl</button>
             <button type="button" aria-pressed={design.vinyl === 'clear'} onClick={() => commit({ ...design, vinyl: 'clear' })}>Clear Vinyl</button>
           </div>
-          <label>Shell Color<select aria-label="Shell Color" value={design.bodyColor} onChange={event => commit({ ...design, bodyColor: event.target.value as Design['bodyColor'] })}>{bodyColors.map(color => <option key={color} value={color}>{color === 'forestGreen' ? 'Forest Green' : color[0].toUpperCase() + color.slice(1)}</option>)}</select></label>
+          <div className="lightr-swatches" role="group" aria-label="Shell Color">
+            {bodyColors.map(color => <button key={color} type="button" aria-label={shellTitle(color)} aria-pressed={design.bodyColor === color} style={{ background: bodyHex[color] }} onClick={() => commit({ ...design, bodyColor: color })} />)}
+          </div>
+          <label className="lightr-shell-fallback">Shell Color<select aria-label="Shell Color" value={design.bodyColor} onChange={event => commit({ ...design, bodyColor: event.target.value as Design['bodyColor'] })}>{bodyColors.map(color => <option key={color} value={color}>{shellTitle(color)}</option>)}</select></label>
           <strong>Layers</strong>
+          {design.layers.length === 0 && <p className="lightr-meta">Copy an image, then paste it here to start.</p>}
           {[...design.layers].reverse().map(item => <button key={item.id} type="button" className={item.id === layerID ? 'selected' : ''} onClick={() => setLayerID(item.id)}>{item.name}</button>)}
           {layer && <>
             <div className="lightr-row">
@@ -353,9 +387,13 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
         </div>
       </div> : <div className="lightr-sheet">
         <SheetPreview designs={sheetDesigns} images={images.current} />
-        <div>
-          <button type="button" onClick={() => setSlots(Array(6).fill('active'))}>Fill with Active</button>
-          <button type="button" onClick={() => setSlots(Array(6).fill(null))}>Clear Slots</button>
+        <div className="lightr-sheet-slots">
+          <strong>Sheet Slots</strong>
+          <p className="lightr-meta">Two columns × three rows, with ⅛ in bleed and printed cut guides.</p>
+          <div className="lightr-row">
+            <button type="button" onClick={() => setSlots(Array(6).fill('active'))}>Fill with Active</button>
+            <button type="button" onClick={() => setSlots(Array(6).fill(null))}>Clear Slots</button>
+          </div>
           {slots.map((slot, index) => <label key={index}>Slot {index + 1}<select aria-label={`Slot ${index + 1}`} value={slot ?? ''} onChange={event => setSlots(current => current.map((item, i) => i === index ? event.target.value || null : item))}>
             <option value="">Empty</option>
             <option value="active">Active Wrap</option>
@@ -400,29 +438,95 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
 
 function SheetPreview({ designs, images }: { designs: (Design | null)[]; images: Map<string, HTMLImageElement> }) {
   const ref = useRef<HTMLCanvasElement | null>(null);
+  const host = useRef<HTMLDivElement | null>(null);
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    const node = host.current;
+    if (!node) return;
+    const fit = () => {
+      const canvas = ref.current;
+      if (!canvas) return;
+      const width = Math.max(1, Math.floor(node.clientWidth));
+      const height = Math.max(1, Math.floor(node.clientHeight));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      setFrame(value => value + 1);
+    };
+    const observer = new ResizeObserver(fit);
+    observer.observe(node);
+    fit();
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const canvas = ref.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d')!;
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = '#d9d3c8';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    designs.forEach((design, index) => {
-      if (!design) return;
-      const col = index % 2;
-      const row = Math.floor(index / 2);
-      const x = 36 + col * 190;
-      const y = 28 + row * 175;
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(0.2, 0.2);
-      ctx.translate(bleed, bleed);
-      paintWrap(ctx, design, false, images, () => canvas.dispatchEvent(new Event('lightr-redraw')));
-      ctx.restore();
-      ctx.strokeStyle = '#111';
-      ctx.strokeRect(x + bleed * 0.2, y + bleed * 0.2, trim.width * 0.2, trim.height * 0.2);
+    const scale = Math.min((canvas.width - 32) / letter.width, (canvas.height - 32) / letter.height);
+    const originX = (canvas.width - letter.width * scale) / 2;
+    const originY = (canvas.height - letter.height * scale) / 2;
+    ctx.save();
+    ctx.translate(originX, originY);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, letter.width, letter.height);
+    sheetSlots().forEach((slot, index) => {
+      const design = designs[index];
+      if (design) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(slot.bleed.x, slot.bleed.y, slot.bleed.width, slot.bleed.height);
+        ctx.clip();
+        ctx.translate(slot.trim.x, slot.trim.y);
+        ctx.scale(slot.trim.width / trim.width, slot.trim.height / trim.height);
+        paintWrap(ctx, design, false, images, () => setFrame(value => value + 1));
+        ctx.restore();
+        drawCutGuides(ctx, slot);
+      } else {
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = '#bbb';
+        ctx.strokeRect(slot.bleed.x, slot.bleed.y, slot.bleed.width, slot.bleed.height);
+        ctx.setLineDash([]);
+      }
     });
-  }, [designs, images]);
-  return <canvas ref={ref} width={420} height={560} aria-label="Six-slot Letter sheet preview" />;
+    ctx.restore();
+  }, [designs, images, frame]);
+  return <div className="lightr-sheet-page" ref={host}><canvas ref={ref} aria-label="Six-slot Letter sheet preview" /></div>;
+}
+
+function drawCutGuides(ctx: CanvasRenderingContext2D, slot: ReturnType<typeof sheetSlots>[number]) {
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(slot.trim.x - 1.15, slot.trim.y - 1.15, slot.trim.width + 2.3, 1.15);
+  ctx.fillRect(slot.trim.x - 1.15, slot.trim.y + slot.trim.height, slot.trim.width + 2.3, 1.15);
+  ctx.fillRect(slot.trim.x - 1.15, slot.trim.y, 1.15, slot.trim.height);
+  ctx.fillRect(slot.trim.x + slot.trim.width, slot.trim.y, 1.15, slot.trim.height);
+  ctx.fillStyle = '#111';
+  ctx.fillRect(slot.trim.x - 0.55, slot.trim.y - 0.55, slot.trim.width + 1.1, 0.55);
+  ctx.fillRect(slot.trim.x - 0.55, slot.trim.y + slot.trim.height, slot.trim.width + 1.1, 0.55);
+  ctx.fillRect(slot.trim.x - 0.55, slot.trim.y, 0.55, slot.trim.height);
+  ctx.fillRect(slot.trim.x + slot.trim.width, slot.trim.y, 0.55, slot.trim.height);
+  ctx.strokeStyle = '#111';
+  ctx.lineWidth = 0.25;
+  const reach = 7;
+  for (const x of [slot.trim.x, slot.trim.x + slot.trim.width]) {
+    ctx.beginPath();
+    ctx.moveTo(x, slot.bleed.y - 2);
+    ctx.lineTo(x, slot.bleed.y - reach);
+    ctx.moveTo(x, slot.bleed.y + slot.bleed.height + 2);
+    ctx.lineTo(x, slot.bleed.y + slot.bleed.height + reach);
+    ctx.stroke();
+  }
+  for (const y of [slot.trim.y, slot.trim.y + slot.trim.height]) {
+    ctx.beginPath();
+    ctx.moveTo(slot.bleed.x - 2, y);
+    ctx.lineTo(slot.bleed.x - reach, y);
+    ctx.moveTo(slot.bleed.x + slot.bleed.width + 2, y);
+    ctx.lineTo(slot.bleed.x + slot.bleed.width + reach, y);
+    ctx.stroke();
+  }
 }
 
 function paintWrap(ctx: CanvasRenderingContext2D, design: Design, simulate: boolean, cache: Map<string, HTMLImageElement>, redraw: () => void) {
@@ -470,11 +574,6 @@ function loadImage(src: string, cache: Map<string, HTMLImageElement>) {
   });
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-}
-
 function renderWrap(design: Design, withBleed: boolean) {
   const canvas = document.createElement('canvas');
   const box = withBleed ? fullBleed : { x: 0, y: 0, width: trim.width, height: trim.height };
@@ -512,26 +611,25 @@ function printSheet(designs: (Design | null)[]) {
 
 function sheetPDF(designs: (Design | null)[]) {
   const canvas = document.createElement('canvas');
-  canvas.width = 850;
-  canvas.height = 1100;
+  canvas.width = 2550;
+  canvas.height = 3300;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
-  designs.forEach((design, index) => {
+  const scale = canvas.width / letter.width;
+  ctx.scale(scale, scale);
+  sheetSlots().forEach((slot, index) => {
+    const design = designs[index];
     if (!design) return;
-    const col = index % 2;
-    const row = Math.floor(index / 2);
-    const x = 70 + col * 370;
-    const y = 40 + row * 350;
     ctx.save();
-    ctx.translate(x, y);
-    ctx.scale(0.38, 0.38);
-    ctx.translate(bleed, bleed);
+    ctx.beginPath();
+    ctx.rect(slot.bleed.x, slot.bleed.y, slot.bleed.width, slot.bleed.height);
+    ctx.clip();
+    ctx.translate(slot.trim.x, slot.trim.y);
+    ctx.scale(slot.trim.width / trim.width, slot.trim.height / trim.height);
     paintWrap(ctx, design, false, new Map(), () => {});
     ctx.restore();
-    ctx.strokeStyle = '#000';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x + bleed * 0.38, y + bleed * 0.38, trim.width * 0.38, trim.height * 0.38);
+    drawCutGuides(ctx, slot);
   });
   return jpegPDF(canvas, 612, 792);
 }
