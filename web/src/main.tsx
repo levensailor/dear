@@ -27,7 +27,7 @@ import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from '.
 import { LightrView } from './LightrView.tsx';
 import { designBody, emptyDesign, isLightrFolder, lightrRoots, readDesign, type Design } from './lightr.ts';
 import { InspirationView } from './InspirationView.tsx';
-import { boardBody, isInspirationFolder, inspirationRoots } from './inspiration.ts';
+import { boardBody as inspirationBody, isInspirationFolder, inspirationRoots } from './inspiration.ts';
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
@@ -1820,7 +1820,7 @@ function App() {
   const createInspiration = async () => {
     if (demo || !persist.current || !activeFolder || !isInspirationFolder(activeFolder, integrationFolders)) return;
     if (library.some(note => !isTrashed(note) && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)))) return;
-    const text = boardBody({ entities: [], edges: [], media: {} });
+    const text = inspirationBody({ entities: [], edges: [], media: {} });
     const path = uniquePath(library, activeFolder, noteFileBase('Inspiration'));
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
     try { await persist.current(note, text); } catch { setStatus('Could not create the globe in iCloud. Try again.'); }
