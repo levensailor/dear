@@ -225,24 +225,32 @@ export function LightrView({ notes, onSave, onCreate, onDelete }: Props) {
   const shellTitle = (color: Design['bodyColor']) => color === 'forestGreen' ? 'Forest Green' : color[0].toUpperCase() + color.slice(1);
 
   return <div className="lightr">
-    <aside className="lightr-list">
-      <div className="lightr-row"><strong>Lightr</strong><button type="button" onClick={onCreate}>New wrap</button></div>
-      {notes.map(note => <button key={note.id} type="button" className={note.id === selected?.id ? 'lightr-design selected' : 'lightr-design'} onClick={() => { loaded.current = ''; setSelectedID(note.id); }}>{note.partial ? 'Loading' : readDesign(note).title}</button>)}
-      {selected && <button type="button" onClick={() => onDelete(selected)}>Delete wrap</button>}
-    </aside>
     <section className="lightr-main">
-      <div className="lightr-toolbar">
-        <input aria-label="Wrap name" value={title} onChange={event => setTitle(event.target.value)} onBlur={() => selected && onSave(selected, title, design)} />
-        <div className="lightr-switch" role="group" aria-label="Workspace">
-          <button type="button" aria-pressed={workspace === 'studio'} onClick={() => setWorkspace('studio')}>Wrap Studio</button>
-          <button type="button" aria-pressed={workspace === 'sheet'} onClick={() => setWorkspace('sheet')}>Print Sheet</button>
+      <div className="lightr-top">
+        <div className="lightr-tabs" role="tablist" aria-label="Wraps">
+          {notes.map(note => {
+            const name = note.partial ? 'Loading' : readDesign(note).title;
+            const active = note.id === selected?.id;
+            return <div key={note.id} className={active ? 'lightr-tab selected' : 'lightr-tab'}>
+              <button type="button" role="tab" aria-selected={active} onClick={() => { loaded.current = ''; setSelectedID(note.id); }}>{name}</button>
+              <button type="button" className="lightr-tab-close" aria-label={`Delete wrap ${name}`} onClick={() => onDelete(note)}>×</button>
+            </div>;
+          })}
+          <button type="button" className="lightr-tab-new" onClick={onCreate}>New wrap</button>
         </div>
-        <button type="button" onClick={() => void paste()}>Paste Image</button>
-        <label className="lightr-file">Add image<input aria-label="Add image" type="file" accept="image/*" onChange={event => { const file = event.target.files?.[0]; if (file) void addImage(file, file.name); }} /></label>
-        <button type="button" onClick={() => downloadWrap(design, false)}>PNG trim</button>
-        <button type="button" onClick={() => downloadWrap(design, true)}>PNG bleed</button>
-        <button type="button" onClick={() => downloadPDF(design)}>Wrap PDF</button>
-        <button type="button" disabled={!undo.length} onClick={() => { const previous = undo.at(-1); if (!previous) return; setUndo(undo.slice(0, -1)); setDesign(previous); if (selected) onSave(selected, title, previous); }}>Undo</button>
+        <div className="lightr-toolbar">
+          <input aria-label="Wrap name" value={title} onChange={event => setTitle(event.target.value)} onBlur={() => selected && onSave(selected, title, design)} />
+          <div className="lightr-switch" role="group" aria-label="Workspace">
+            <button type="button" aria-pressed={workspace === 'studio'} onClick={() => setWorkspace('studio')}>Wrap Studio</button>
+            <button type="button" aria-pressed={workspace === 'sheet'} onClick={() => setWorkspace('sheet')}>Print Sheet</button>
+          </div>
+          <button type="button" onClick={() => void paste()}>Paste Image</button>
+          <label className="lightr-file">Add image<input aria-label="Add image" type="file" accept="image/*" onChange={event => { const file = event.target.files?.[0]; if (file) void addImage(file, file.name); }} /></label>
+          <button type="button" onClick={() => downloadWrap(design, false)}>PNG trim</button>
+          <button type="button" onClick={() => downloadWrap(design, true)}>PNG bleed</button>
+          <button type="button" onClick={() => downloadPDF(design)}>Wrap PDF</button>
+          <button type="button" disabled={!undo.length} onClick={() => { const previous = undo.at(-1); if (!previous) return; setUndo(undo.slice(0, -1)); setDesign(previous); if (selected) onSave(selected, title, previous); }}>Undo</button>
+        </div>
       </div>
       {error && <p role="alert">{error}</p>}
       {workspace === 'studio' ? <div className="lightr-studio">

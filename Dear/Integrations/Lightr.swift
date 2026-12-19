@@ -130,18 +130,12 @@ struct LightrBoard: View {
         Group {
             if compact {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        designList
-                        studioColumn
-                    }
-                    .padding(12)
+                    studioColumn
+                        .padding(12)
                 }
             } else {
-                HStack(alignment: .top, spacing: 12) {
-                    designList.frame(width: 168)
-                    studioColumn
-                }
-                .padding(12)
+                studioColumn
+                    .padding(12)
             }
         }
         .foregroundStyle(theme.textColor)
@@ -151,7 +145,7 @@ struct LightrBoard: View {
 
     private var studioColumn: some View {
         VStack(alignment: .leading, spacing: 10) {
-            toolbar
+            topBar
             if !message.isEmpty { Text(message).foregroundStyle(.red).font(.caption) }
             if sheet {
                 LightrSheet(design: design, notes: notes, store: store)
@@ -162,25 +156,50 @@ struct LightrBoard: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private var designList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("LIGHTR").font(.caption.weight(.heavy))
-                Spacer()
+    private var topBar: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            wrapTabs
+            toolbar
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var wrapTabs: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(notes) { note in
+                    wrapTab(note)
+                }
                 Button("New wrap") { create() }
-            }
-            ForEach(notes) { note in
-                Button(Lightr.read(title: note.title, body: store.currentBody(note.id)).0) { selected = note.id }
-                    .buttonStyle(.plain)
-                    .fontWeight(selected == note.id ? .bold : .regular)
-            }
-            if let selected {
-                Button("Delete wrap", role: .destructive) { store.trash(selected); self.selected = nil }
+                    .padding(.leading, 6)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .accessibilityLabel("Wraps")
+    }
+
+    private func wrapTab(_ note: Note) -> some View {
+        let name = Lightr.read(title: note.title, body: store.currentBody(note.id)).0
+        let active = selected == note.id
+        return HStack(spacing: 2) {
+            Button(name) { selected = note.id }
+                .buttonStyle(.plain)
+                .fontWeight(active ? .semibold : .regular)
+                .lineLimit(1)
+            Button {
+                store.trash(note.id)
+                if selected == note.id { selected = nil }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption2)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete wrap \(name)")
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(active ? theme.backgroundColor : theme.textColor.opacity(0.06), in: UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 8, style: .continuous))
+        .overlay(UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 8, style: .continuous).strokeBorder(theme.textColor.opacity(0.18), lineWidth: 1))
     }
 
     private var toolbar: some View {
