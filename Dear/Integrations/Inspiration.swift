@@ -94,8 +94,10 @@ private final class InspirationBridge: NSObject, WKScriptMessageHandler, WKNavig
     func makeView() -> WKWebView {
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "inspiration")
+        #if os(iOS)
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
+        #endif
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = self
         #if os(macOS)
