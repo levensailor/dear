@@ -1,4 +1,3 @@
-Songs now appears under Integrations on the Mac.
-The update that adds it can install.
-Your songs stay in setlist order, with page breaks and chord pills.
-Quit Dear and open it again after the update so Songs is in the sidebar.
+This update changes nothing inside the Mac app.
+The project notes now describe Songs as its own editor on the Mac, iPhone, and web.
+Lyrics stays the Crutch sync, and the Crutch site is unchanged.
