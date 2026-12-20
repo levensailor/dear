@@ -58,11 +58,15 @@
     {
       "source": "/api/share/:path*",
       "destination": "/api/share"
+    },
+    {
+      "source": "/api/inspiration/:path*",
+      "destination": "/api/share"
     }
   ],
   "functions": {
     "api/share.py": {
-      "maxDuration": 15,
+      "maxDuration": 30,
       "excludeFiles": "{node_modules/**,dist/**,src/**,test/**,test-results/**,public/**}"
     }
   },

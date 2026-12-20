@@ -198,6 +198,122 @@ def test_sweep_deletes_only_expired_links(monkeypatch, configured):
     assert other in fake.records
 
 
+IMAGE = "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0" + b"\x00" * 64).decode()
+
+
+def ticket(expires_ms: int, note: str = "inspiration-describe") -> dict:
+    return {
+        "recordName": TOKEN,
+        "recordType": "DearShare",
+        "fields": {"expires": {"value": expires_ms, "type": "TIMESTAMP"}, "note": {"value": note}},
+    }
+
+
+def describing(monkeypatch, fake: FakeDatabase, reply="Golden Gate", calls=None) -> TestClient:
+    monkeypatch.setenv("AI_GATEWAY_API_KEY", "gateway-key")
+
+    def gateway(token, payload):
+        if calls is not None:
+            calls.append((token, payload))
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    monkeypatch.setattr(share, "gateway", gateway)
+    return use(monkeypatch, fake)
+
+
+def test_describe_spends_the_ticket_and_names_the_image(monkeypatch, configured):
+    calls = []
+    fake = FakeDatabase({TOKEN: ticket(later())})
+    client = describing(monkeypatch, fake, reply='"Golden Gate Bridge at dusk."', calls=calls)
+    response = client.post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE, "hints": {"name": "bridge.jpg", "guess": "Bridge"}})
+    assert response.status_code == 200
+    assert response.json() == {"state": "named", "title": "Golden Gate"}
+    assert fake.deleted == [TOKEN]
+    token, payload = calls[0]
+    assert token == "gateway-key"
+    assert payload["model"] == share.DEFAULT_MODEL
+    assert payload["reasoning_effort"] == "none"
+    assert payload["providerOptions"] == {"gateway": {"zeroDataRetention": True, "disallowPromptTraining": True}}
+    content = payload["messages"][1]["content"]
+    assert content[0] == {"type": "text", "text": "Hints that came with the picture (they may be unhelpful):\nname: bridge.jpg"}
+    assert content[1] == {"type": "image_url", "image_url": {"url": IMAGE}}
+    again = client.post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE})
+    assert again.status_code == 403
+
+
+def test_describe_refuses_tickets_that_are_not_for_naming(monkeypatch, configured):
+    calls = []
+    share_link = FakeDatabase({TOKEN: record(later())})
+    assert describing(monkeypatch, share_link, calls=calls).post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE}).status_code == 403
+    assert share_link.deleted == []
+    long_lived = FakeDatabase({TOKEN: ticket(int(time.time() * 1000) + 7 * 24 * 60 * 60 * 1000)})
+    assert describing(monkeypatch, long_lived, calls=calls).post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE}).status_code == 403
+    expired = FakeDatabase({TOKEN: ticket(int(time.time() * 1000) - 1)})
+    assert describing(monkeypatch, expired, calls=calls).post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE}).status_code == 403
+    assert calls == []
+
+
+def test_describe_rejects_anything_but_an_image_data_url(monkeypatch, configured):
+    client = describing(monkeypatch, FakeDatabase({TOKEN: ticket(later())}))
+    assert client.post("/api/inspiration/describe", json={"ticket": TOKEN, "image": "https://example.com/cat.jpg" + "x" * 32}).status_code == 422
+    assert client.post("/api/inspiration/describe", json={"ticket": TOKEN, "image": "data:text/html;base64,PGgxPmhpPC9oMT4="}).status_code == 422
+
+
+def test_describe_uses_the_vercel_oidc_header_without_a_key(monkeypatch, configured):
+    calls = []
+    client = describing(monkeypatch, FakeDatabase({TOKEN: ticket(later())}), calls=calls)
+    monkeypatch.delenv("AI_GATEWAY_API_KEY")
+    monkeypatch.delenv("VERCEL_OIDC_TOKEN", raising=False)
+    response = client.post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE}, headers={"x-vercel-oidc-token": "oidc-token"})
+    assert response.status_code == 200
+    assert calls[0][0] == "oidc-token"
+
+
+def test_describe_reports_a_gateway_failure(monkeypatch, configured):
+    client = describing(monkeypatch, FakeDatabase({TOKEN: ticket(later())}), reply=share.GatewayError(429))
+    response = client.post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE})
+    assert response.status_code == 503
+
+
+def test_ask_gateway_sends_an_openai_chat_completion(monkeypatch):
+    seen = {}
+
+    class Client:
+        def __init__(self, timeout):
+            seen["timeout"] = timeout
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, json, headers):
+            seen.update(url=url, json=json, headers=headers)
+            return httpx.Response(200, json={"choices": [{"message": {"role": "assistant", "content": "Cartoon Deer"}, "finish_reason": "stop"}]})
+
+    monkeypatch.setattr(share.httpx, "Client", Client)
+    assert share.ask_gateway("token", {"model": "m"}) == "Cartoon Deer"
+    assert seen["url"] == "https://ai-gateway.vercel.sh/v1/chat/completions"
+    assert seen["headers"]["Authorization"] == "Bearer token"
+
+
+@pytest.mark.parametrize(
+    ("raw", "title"),
+    [
+        ("Cartoon Deer", "Cartoon Deer"),
+        ("golden_gate bridge at dusk", "Golden gate"),
+        ("Supercalifragilistic", "Supercalifragil"),
+        ("ok", ""),
+        ("  'Café Noir.' ", "Café Noir"),
+    ],
+)
+def test_bubble_title_keeps_three_to_fifteen_characters(raw, title):
+    assert share.bubble_title(raw) == title
+
+
 def test_log_file_rotates_at_one_megabyte(tmp_path):
     share.log.handlers.clear()
     share.configure_logging(tmp_path)

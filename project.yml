@@ -73,6 +73,8 @@ targets:
         # Device builds sync with the released Mac app. Override with Development for schema work.
         "DEAR_CLOUDKIT_ENVIRONMENT[sdk=iphone*]": Production
         INFOPLIST_KEY_NSFaceIDUsageDescription: Dear uses Face ID to unlock the Vault.
+        # The web view's image picker offers Take Photo, which needs this key.
+        "INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphone*]": Dear uses the camera when you take a photo for an Inspiration bubble.
         INFOPLIST_KEY_CFBundleDisplayName: Dear
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_UILaunchScreen_Generation: YES

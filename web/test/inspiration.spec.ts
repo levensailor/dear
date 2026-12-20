@@ -21,6 +21,12 @@ async function openGlobe(page: Page) {
         },
         fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
       },
+      publicCloudDatabase: {
+        saveRecords: async record => {
+          (window.tickets ||= []).push(record);
+          return { records: [{ ...record, recordChangeTag: 'p1' }] };
+        },
+      },
     };
     window.CloudKit = { configure() {}, getDefaultContainer: () => container };
   ` }));
@@ -86,4 +92,122 @@ test('the plus key adds a bubble facing the viewer', async ({ page }) => {
   await board.click({ position: { x: 8, y: 8 } });
   await page.keyboard.press('+');
   await expect(board.getByLabel('Bubble name')).toBeVisible();
+});
+
+type Saved = { entities: { id: string; title: string; imageId?: string }[]; media: Record<string, string> };
+const savedBoard = async (page: Page): Promise<Saved> => {
+  const marked = (await savedBody(page)).split('<!-- dear-inspiration ')[1];
+  return marked ? JSON.parse(marked.split(' -->')[0]) as Saved : { entities: [], media: {} };
+};
+
+/** Pastes a red picture as a file, the way a browser does after copying an image. */
+async function pastePicture(page: Page, name: string) {
+  await page.evaluate(async fileName => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 900; canvas.height = 600;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#c0362c';
+    ctx.fillRect(0, 0, 900, 600);
+    const blob = await new Promise<Blob>(resolve => canvas.toBlob(made => resolve(made!), 'image/png'));
+    const data = new DataTransfer();
+    data.items.add(new File([blob], fileName, { type: 'image/png' }));
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  }, name);
+}
+
+test('pasting an image makes a bubble named by image analysis, after a signed-in ticket', async ({ page }) => {
+  const sent: { ticket: string; image: string; hints: Record<string, string> }[] = [];
+  await page.route('**/api/inspiration/describe', async route => {
+    sent.push(route.request().postDataJSON());
+    await route.fulfill({ json: { state: 'named', title: 'Red Square' } });
+  });
+  const board = await openGlobe(page);
+  await pastePicture(page, 'golden-gate.png');
+  await expect.poll(async () => (await savedBoard(page)).entities.map(entity => entity.title)).toContain('Red Square');
+  const saved = await savedBoard(page);
+  const bubble = saved.entities.find(entity => entity.title === 'Red Square')!;
+  expect(Object.keys(saved.media)).toEqual([bubble.imageId]);
+  expect(saved.media[bubble.imageId!]).toMatch(/^data:image\/jpeg;base64,/);
+  expect(saved.media[bubble.imageId!].length).toBeLessThan(160000);
+
+  const tickets = await page.evaluate(() => (window as unknown as { tickets: { recordType: string; recordName: string; fields: { note: { value: string }; expires: { value: number } } }[] }).tickets);
+  expect(tickets).toHaveLength(1);
+  expect(tickets[0].recordType).toBe('DearShare');
+  expect(tickets[0].fields.note.value).toBe('inspiration-describe');
+  expect(tickets[0].fields.expires.value - Date.now()).toBeLessThan(3 * 60 * 1000);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].ticket).toBe(tickets[0].recordName);
+  expect(sent[0].image).toMatch(/^data:image\/jpeg;base64,/);
+  expect(sent[0].hints).toEqual({ name: 'golden-gate.png' });
+  await expect(board.locator('.insp-title', { hasText: 'Red Square' })).toBeVisible();
+});
+
+test('a pasted image keeps the name from its file when analysis is unavailable', async ({ page }) => {
+  await page.route('**/api/inspiration/describe', route => route.fulfill({ status: 503, json: { state: 'unavailable' } }));
+  await openGlobe(page);
+  await pastePicture(page, 'golden-gate.png');
+  await expect.poll(async () => (await savedBoard(page)).entities.map(entity => entity.title)).toContain('Golden gate');
+});
+
+test('a pasted web image is fetched and named from its alt text', async ({ page }) => {
+  await page.route('**/api/inspiration/describe', route => route.fulfill({ json: { state: 'unnamed', title: '' } }));
+  const png = await (async () => {
+    await page.goto('about:blank');
+    return page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 40; canvas.height = 40;
+      canvas.getContext('2d')!.fillRect(0, 0, 40, 40);
+      return canvas.toDataURL('image/png').split(',')[1];
+    });
+  })();
+  await page.route('https://images.example.com/**', route => route.fulfill({ contentType: 'image/png', headers: { 'Access-Control-Allow-Origin': '*' }, body: Buffer.from(png, 'base64') }));
+  await openGlobe(page);
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData('text/html', '<meta charset="utf-8"><img src="https://images.example.com/aurora.png" alt="Northern Lights over Tromsø">');
+    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect.poll(async () => (await savedBoard(page)).entities.map(entity => entity.title)).toContain('Northern Lights');
+});
+
+test('choosing a new image for a bubble replaces the old one instead of keeping both', async ({ page }) => {
+  const board = await openGlobe(page);
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200; canvas.height = 800;
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#2c6bc0';
+    ctx.fillRect(0, 0, 1200, 800);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await board.click({ position: { x: 8, y: 8 } });
+  await page.keyboard.press('+');
+  await board.getByLabel('Bubble name').fill('sea');
+  const file = { name: 'sea.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') };
+  await board.getByLabel('Bubble image').setInputFiles(file);
+  await expect.poll(async () => Object.keys((await savedBoard(page)).media).length).toBe(1);
+  await board.getByLabel('Bubble image').setInputFiles(file);
+  await expect.poll(async () => {
+    const saved = await savedBoard(page);
+    const sea = saved.entities.find(entity => entity.title === 'sea');
+    return sea?.imageId && Object.keys(saved.media).length === 1 && saved.media[sea.imageId] ? 'one' : 'more';
+  }).toBe('one');
+});
+
+test('bubble titles keep three to fifteen characters of whole words', async ({ page }) => {
+  await openGlobe(page);
+  const titles = await page.evaluate(() => {
+    const globe = (window as unknown as { DearInspiration: { title: (raw: string) => string; hintTitle: (hints: Record<string, string>) => string } }).DearInspiration;
+    return [
+      globe.title('golden_gate bridge at dusk'),
+      globe.title('Supercalifragilistic'),
+      globe.title('ok'),
+      globe.title("  'Café Noir.' "),
+      globe.hintTitle({ name: 'IMG_4821.HEIC' }),
+      globe.hintTitle({ name: 'Screenshot 2026-12-18 at 9.41.03 AM.png' }),
+      globe.hintTitle({ name: 'image.png', url: 'https://cdn.example.com/photos/cherry-blossoms.jpg' }),
+      globe.hintTitle({ alt: '', title: 'Desert road', name: 'a1b2c3d4.jpg' }),
+    ];
+  });
+  expect(titles).toEqual(['Golden gate', 'Supercalifragil', '', 'Café Noir', '', '', 'Cherry blossoms', 'Desert road']);
 });

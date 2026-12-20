@@ -32,6 +32,7 @@ export interface DearConfig {
   minimumIOS: string;
   shareLifetimeDays: number;
   clipboardLimit: number;
+  imageNamingModel: string;
 }
 
 export interface SiteConfig {
@@ -225,6 +226,7 @@ const getDear = (config: Config) => {
     'marketplaceURL',
     'macDownloadURL',
     'cloudKitContainer',
+    'imageNamingModel',
   ];
   const missing = required.filter((key) => !config?.dear?.[key]);
   if (missing.length) throw new Error(`config.yaml is missing dear.${missing.join(', dear.')}`);

@@ -14,6 +14,7 @@ const sections = [
   { id: 'encryption', title: 'Encryption' },
   { id: 'access', title: 'What we can see' },
   { id: 'sharing', title: 'Shared notes' },
+  { id: 'naming', title: 'Naming pasted pictures' },
   { id: 'sign-in', title: 'Signing in' },
   { id: 'services', title: 'Integrations and other services' },
   { id: 'cookies', title: 'Cookies and tracking' },
@@ -45,8 +46,12 @@ const sections = [
       There are no ads, no analytics, and no Dear account. This website and the marketplace set no cookies.
     </li>
     <li>
-      A note you share is the one thing that leaves your private database. It is deleted the first time the link is opened, or
+      A note you share is the one note that leaves your private database. It is deleted the first time the link is opened, or
       after {DEAR.shareLifetimeDays} days if no one opens it.
+    </li>
+    <li>
+      A picture you paste onto the Inspiration globe is named on your Mac or iPhone. In the web app, a small copy is sent to an
+      AI model to suggest the name, and it is not kept.
     </li>
   </ul>
 
@@ -121,7 +126,8 @@ const sections = [
     <li>Issues you open on GitHub, which are public.</li>
     <li>
       Routine request logs from our hosting provider, such as IP address, browser, and the page requested. Our share endpoint
-      logs only whether a link opened, never the link itself or the note.
+      logs only whether a link opened, never the link itself or the note. When it names a pasted picture, it logs only whether
+      a name came back and how large the picture was, never the picture or the name.
     </li>
   </ul>
 
@@ -138,6 +144,28 @@ const sections = [
   </ol>
   <p>
     Sharing the Markdown file through AirDrop, Mail, or Messages sends the file directly and does not involve us.
+  </p>
+
+  <h2 id="naming">Naming pasted pictures</h2>
+  <p>
+    When you paste a picture onto the Inspiration globe, {DEAR.productName} makes a bubble for it and suggests a short name for
+    its topic. The picture itself is saved in the board, in your private iCloud database, like the rest of your notes.
+  </p>
+  <ul>
+    <li>
+      <strong>On a Mac, iPhone, or iPad</strong>, the name comes from Apple’s Vision framework, and from Apple Intelligence when
+      it is on. Both run on the device; the picture is not sent anywhere to be named.
+    </li>
+    <li>
+      <strong>In the web app</strong>, and only while you are signed in, the browser sends our endpoint a copy of the picture
+      reduced to at most 512 pixels, plus any file name, link, caption, or alt text that came with it. The endpoint passes them
+      through Vercel AI Gateway to {DEAR.imageNamingModel}, returns the suggested name, and keeps nothing. Each request requires
+      providers that retain no data and do not train on it.
+    </li>
+  </ul>
+  <p>
+    You can rename the bubble at any time. If a name cannot be suggested, the bubble keeps one taken from the file name, or
+    Image.
   </p>
 
   <h2 id="sign-in">Signing in</h2>
@@ -175,7 +203,9 @@ const sections = [
       your bank.
     </li>
     <li>
-      <strong>Vercel</strong> hosts this website, the marketplace, the web app, and the share endpoint.
+      <strong>Vercel</strong> hosts this website, the marketplace, the web app, and the share endpoint. In the web app, Vercel
+      AI Gateway and {DEAR.imageNamingModel} receive pictures you paste onto the Inspiration globe, as described in{' '}
+      <a href="#naming">Naming pasted pictures</a>.
     </li>
   </ul>
 

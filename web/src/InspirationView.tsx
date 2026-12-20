@@ -1,11 +1,15 @@
 import { useEffect, useRef } from 'react';
+import type { ImageHints } from './describe.ts';
 import { boardBody, readBoard, type InspirationBoard } from './inspiration.ts';
 import type { Note } from './library.ts';
+
+export type DescribeImage = (image: string, hints: ImageHints) => Promise<string>;
+type GlobeHandle = { load: (board: InspirationBoard) => void; destroy?: () => void };
 
 declare global {
   interface Window {
     THREE?: unknown;
-    DearInspiration?: { mount: (host: HTMLElement, options: { board: InspirationBoard; onChange: (board: InspirationBoard) => void }) => { load: (board: InspirationBoard) => void } };
+    DearInspiration?: { mount: (host: HTMLElement, options: { board: InspirationBoard; onChange: (board: InspirationBoard) => void; describe?: DescribeImage }) => GlobeHandle };
   }
 }
 
@@ -24,14 +28,16 @@ function loadScript(src: string): Promise<void> {
   });
 }
 
-export function InspirationView({ note, onSave }: { note: Note | undefined; onSave: (note: Note, body: string) => void }) {
+export function InspirationView({ note, onSave, describe }: { note: Note | undefined; onSave: (note: Note, body: string) => void; describe?: DescribeImage }) {
   const host = useRef<HTMLDivElement>(null);
-  const handle = useRef<{ load: (board: InspirationBoard) => void } | null>(null);
+  const handle = useRef<GlobeHandle | null>(null);
   const applied = useRef('');
   const noteRef = useRef(note);
   noteRef.current = note;
   const saveRef = useRef(onSave);
   saveRef.current = onSave;
+  const describeRef = useRef(describe);
+  describeRef.current = describe;
 
   useEffect(() => {
     let cancel = false;
@@ -59,9 +65,14 @@ export function InspirationView({ note, onSave }: { note: Note | undefined; onSa
           applied.current = text;
           saveRef.current(current, text);
         },
+        describe: (image, hints) => describeRef.current ? describeRef.current(image, hints) : Promise.resolve(''),
       });
     })();
-    return () => { cancel = true; };
+    return () => {
+      cancel = true;
+      handle.current?.destroy?.();
+      handle.current = null;
+    };
   }, []);
 
   useEffect(() => {

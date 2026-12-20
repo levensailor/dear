@@ -65,6 +65,12 @@ const schedule = [
     remove: 'Open the link yourself to use it up.',
   },
   {
+    data: 'Pictures pasted onto the Inspiration globe in the web app, for naming',
+    where: `Our endpoint, Vercel AI Gateway, and ${DEAR.imageNamingModel}`,
+    kept: `Not kept. Each picture is used for one request, only through providers that retain nothing. The sign-in ticket the request needs waits in ${DEAR.productName}’s public CloudKit database for at most two minutes and is deleted when used.`,
+    remove: 'Nothing to delete. The picture on the board is in your iCloud and goes with the board.',
+  },
+  {
     data: 'Web app session and note cache',
     where: 'The browser you use',
     kept: 'Until you sign out or clear the site’s data.',
@@ -105,8 +111,9 @@ const schedule = [
     devices.
   </p>
   <p>
-    The only data that leaves your private database is a note you choose to share, and it is deleted as soon as it is opened.
-    See the <a href={getPermalink('/privacy')}>Privacy Policy</a> for how each kind of data is used.
+    The only data that leaves your private database is a note you choose to share, which is deleted as soon as it is opened,
+    and, in the web app, a picture you paste onto the Inspiration globe, which is sent once to be named and not kept. See the{' '}
+    <a href={getPermalink('/privacy')}>Privacy Policy</a> for how each kind of data is used.
   </p>
 
   <h2 id="schedule">Retention schedule</h2>

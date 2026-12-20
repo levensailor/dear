@@ -13,16 +13,57 @@
   <script src="globe.js"></script>
   <script>
     const stage = document.getElementById('stage');
+    const waiting = {};
+    const DESCRIBE_WAIT = 20000;
     let handle = null;
+    let asked = 0;
+    function handler(name) {
+      return window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers[name];
+    }
     function post(board) {
-      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.inspiration) {
-        window.webkit.messageHandlers.inspiration.postMessage(JSON.stringify(board));
-      }
+      const inspiration = handler('inspiration');
+      if (inspiration) inspiration.postMessage(JSON.stringify(board));
+    }
+    /** The app names the image on this device and answers through DearInspirationHost.described. */
+    function describe(image, hints) {
+      const native = handler('inspirationDescribe');
+      if (!native) return Promise.resolve('');
+      const id = String(++asked);
+      return new Promise(function (resolve) {
+        waiting[id] = resolve;
+        native.postMessage(JSON.stringify({ id: id, image: image, hints: hints || {} }));
+        setTimeout(function () { if (waiting[id]) { delete waiting[id]; resolve(''); } }, DESCRIBE_WAIT);
+      });
+    }
+    function blobFrom(dataURL) {
+      const comma = dataURL.indexOf(',');
+      const type = (dataURL.slice(5, comma).split(';')[0]) || 'image/jpeg';
+      const bytes = atob(dataURL.slice(comma + 1));
+      const out = new Uint8Array(bytes.length);
+      for (let i = 0; i < bytes.length; i++) out[i] = bytes.charCodeAt(i);
+      return new Blob([out], { type: type });
+    }
+    function mount(board) {
+      handle = window.DearInspiration.mount(stage, { board: board, onChange: post, describe: describe });
     }
     window.DearInspirationHost = {
       load: function (board) {
-        if (!handle) handle = window.DearInspiration.mount(stage, { board: board, onChange: post });
+        if (!handle) mount(board);
         else handle.load(board);
+      },
+      /** An image the app read from the pasteboard, with the name, link, text or HTML that came with it. */
+      paste: function (dataURL, hints) {
+        if (!handle) return null;
+        const extra = hints || {};
+        const found = extra.html ? window.DearInspiration.htmlHints(extra.html) : {};
+        delete extra.html;
+        return handle.paste(blobFrom(dataURL), Object.assign({}, found, extra));
+      },
+      described: function (id, title) {
+        const done = waiting[id];
+        if (!done) return;
+        delete waiting[id];
+        done(title || '');
       }
     };
   </script>

@@ -56,3 +56,5 @@ dear:
   minimumIOS: iOS 18 or later
   shareLifetimeDays: 7
   clipboardLimit: 40
+  # The vision model the web app's server uses to name pasted Inspiration images (INSPIRATION_MODEL on Vercel).
+  imageNamingModel: Google Gemini

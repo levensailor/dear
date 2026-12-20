@@ -1,9 +1,14 @@
-"""One-time shared notes.
+"""One-time shared notes, and names for images pasted on the web Inspiration board.
 
 A shared note is a `DearShare` record in the container's public CloudKit database,
 created by the sharing device. Only its creator may write it, so the viewer cannot
 mark it used. This function reads it with a server-to-server key, deletes it, and
 only then returns it, so a link opens once. A daily cron deletes links past `expires`.
+
+Naming an image needs a signed-in iCloud user. CloudKit web tokens last one request,
+so the browser proves sign-in by creating a short-lived `DearShare` ticket, which only
+an iCloud user may create. This function deletes the ticket, sends the image to a
+vision model through Vercel AI Gateway, and keeps nothing.
 """
 from __future__ import annotations
 
@@ -27,7 +32,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from dotenv import load_dotenv
 from fastapi import FastAPI, Header
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 load_dotenv()
 
@@ -40,6 +45,20 @@ TOKEN_PATTERN = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A
 LOG_NAME = "dear.share"
 LOG_FILE = "dear-share.log"
 EASTERN = ZoneInfo("America/New_York")
+
+TICKET_NOTE = "inspiration-describe"
+TICKET_WINDOW_MS = 10 * 60 * 1000
+GATEWAY_URL = "https://ai-gateway.vercel.sh/v1/chat/completions"
+DEFAULT_MODEL = "google/gemini-2.5-flash"
+GATEWAY_TIMEOUT = 20
+IMAGE_LIMIT = 1_500_000
+IMAGE_PATTERN = re.compile(r"^data:image/(?:jpeg|png|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$")
+TITLE_MIN = 3
+TITLE_MAX = 15
+DESCRIBE_PROMPT = (
+    "You name pictures on a personal mood board. Reply with only a title of 3 to 15 characters: "
+    "one word or a short phrase naming the picture's topic. No quotes, no punctuation, no explanation."
+)
 
 log = logging.getLogger(LOG_NAME)
 
@@ -116,6 +135,12 @@ class CloudKitError(Exception):
     def __init__(self, code: str, status: int = 0):
         super().__init__(code)
         self.code = code
+        self.status = status
+
+
+class GatewayError(Exception):
+    def __init__(self, status: int):
+        super().__init__(status)
         self.status = status
 
 
@@ -248,6 +273,140 @@ def open_share(request: OpenRequest) -> JSONResponse:
     body = str(field(record, "body") or "")
     log.info("open: served")
     return JSONResponse({"state": "ready", "title": title, "body": body}, headers={"Cache-Control": "no-store"})
+
+
+def bubble_title(raw: str) -> str:
+    """Up to 15 characters of whole words, or '' when fewer than 3 are left. Matches `bubbleTitle` in globe.js."""
+    cleaned = re.sub(r"[^\w'&\- ]+", " ", (raw or "").replace("_", " "))
+    words = re.sub(r"\s+", " ", cleaned).strip().split(" ")
+    words = [word for word in words if word]
+    out = ""
+    for word in words:
+        joined = f"{out} {word}" if out else word
+        if len(joined) > TITLE_MAX:
+            break
+        out = joined
+    if not out and words:
+        out = words[0][:TITLE_MAX]
+    out = re.sub(r"^[-'&\s]+|[-'&\s]+$", "", out)
+    if len(out) < TITLE_MIN:
+        return ""
+    return out[0].upper() + out[1:]
+
+
+def ticket_state(record: dict[str, Any], now_ms: int) -> str:
+    if field(record, "note") != TICKET_NOTE:
+        return "denied"
+    expires = field(record, "expires")
+    if not isinstance(expires, (int, float)) or expires <= now_ms:
+        return "expired"
+    if expires > now_ms + TICKET_WINDOW_MS:
+        return "denied"
+    return "ok"
+
+
+class Hints(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    name: str = Field(default="", max_length=500)
+    alt: str = Field(default="", max_length=500)
+    title: str = Field(default="", max_length=500)
+    url: str = Field(default="", max_length=500)
+    text: str = Field(default="", max_length=500)
+
+
+class DescribeRequest(BaseModel):
+    ticket: str = Field(min_length=36, max_length=36)
+    image: str = Field(min_length=32, max_length=IMAGE_LIMIT)
+    hints: Hints = Field(default_factory=Hints)
+
+
+def describe_messages(image: str, hints: Hints) -> list[dict[str, Any]]:
+    lines = [f"{key}: {value}" for key, value in hints.model_dump().items() if value.strip()]
+    context = "Hints that came with the picture (they may be unhelpful):\n" + "\n".join(lines) if lines else "No hints came with the picture."
+    return [
+        {"role": "system", "content": DESCRIBE_PROMPT},
+        {"role": "user", "content": [{"type": "text", "text": context}, {"type": "image_url", "image_url": {"url": image}}]},
+    ]
+
+
+def gateway_token(oidc_header: str | None) -> str:
+    """An AI Gateway key when set, otherwise the OIDC token Vercel adds to each request to a deployed function."""
+    return (os.environ.get("AI_GATEWAY_API_KEY") or oidc_header or os.environ.get("VERCEL_OIDC_TOKEN") or "").strip()
+
+
+def ask_gateway(token: str, payload: dict[str, Any]) -> str:
+    """The reply text of an OpenAI-compatible chat completion through AI Gateway."""
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    with httpx.Client(timeout=GATEWAY_TIMEOUT) as client:
+        response = client.post(GATEWAY_URL, json=payload, headers=headers)
+    if response.status_code >= 400:
+        raise GatewayError(response.status_code)
+    data = response.json()
+    choice = (data.get("choices") or [{}])[0]
+    content = (choice.get("message") or {}).get("content")
+    return content if isinstance(content, str) else ""
+
+
+gateway = ask_gateway
+
+
+@app.post("/api/inspiration/describe")
+def describe_image(request: DescribeRequest, x_vercel_oidc_token: str | None = Header(default=None)) -> JSONResponse:
+    if not TOKEN_PATTERN.match(request.ticket):
+        return JSONResponse({"state": "denied"}, status_code=403)
+    if not IMAGE_PATTERN.match(request.image):
+        return JSONResponse({"state": "invalid"}, status_code=422)
+    settings = Settings.from_env()
+    token = gateway_token(x_vercel_oidc_token)
+    if not settings or not token:
+        log.error("describe: not configured (cloudkit %s, gateway %s)", bool(settings), bool(token))
+        return unavailable()
+    try:
+        database = database_factory(settings)
+        record = database.lookup(request.ticket)
+        if record is None:
+            log.info("describe: no ticket")
+            return JSONResponse({"state": "denied"}, status_code=403)
+        state = ticket_state(record, int(time.time() * 1000))
+        if state == "denied":
+            log.info("describe: not a naming ticket")
+            return JSONResponse({"state": "denied"}, status_code=403)
+        removed = request.ticket in database.delete([request.ticket])
+        if state != "ok":
+            log.info("describe: ticket %s", state)
+            return JSONResponse({"state": "denied"}, status_code=403)
+        if not removed:
+            log.error("describe: could not delete the ticket")
+            return unavailable()
+    except CloudKitError as error:
+        log.error("describe: CloudKit %s (%s)", error.code, error.status)
+        return unavailable()
+    except (httpx.HTTPError, ValueError) as error:
+        log.error("describe: %s", type(error).__name__)
+        return unavailable()
+    model = os.environ.get("INSPIRATION_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    payload = {
+        "model": model,
+        "max_tokens": 24,
+        # Without this, reasoning models spend the whole budget thinking and return no text.
+        "reasoning_effort": "none",
+        # Route only to providers that keep nothing and do not train on the image; the privacy policy depends on it.
+        "providerOptions": {"gateway": {"zeroDataRetention": True, "disallowPromptTraining": True}},
+        "messages": describe_messages(request.image, request.hints),
+    }
+    started = time.monotonic()
+    try:
+        reply = gateway(token, payload)
+    except GatewayError as error:
+        log.error("describe: gateway HTTP %s from %s", error.status, model)
+        return unavailable()
+    except (httpx.HTTPError, ValueError) as error:
+        log.error("describe: gateway %s from %s", type(error).__name__, model)
+        return unavailable()
+    title = bubble_title(reply)
+    log.info("describe: %s from %s in %.1fs, image %d chars", "named" if title else "unnamed", model, time.monotonic() - started, len(request.image))
+    return JSONResponse({"state": "named" if title else "unnamed", "title": title}, headers={"Cache-Control": "no-store"})
 
 
 def authorized(header: str | None, secret: str) -> bool:

@@ -2,6 +2,9 @@
 (function () {
   const R = 2.15, DISC = 0.22, LIFT = 0.045, PHI = 0.06;
   const CLICK = 5, BUBBLE = '#8ea2d4', LINE = '#d5dce8', HOT = '#f7f9fc';
+  // Bubble photos are stored inside the board note, and a CloudKit record holds at most 1 MB.
+  const PHOTO = 256, LOOK = 512, PHOTO_LIMIT = 120000, TITLE_MAX = 15, TITLE_MIN = 3;
+  const GENERIC = /^(image|img|photo|picture|pic|screenshot|screen shot|clipboard|pasted|untitled|download|file|unnamed|blob)\b/i;
 
   function clamp(n, a, b) { return Math.min(b, Math.max(a, n)); }
   function toCart(theta, phi, radius) {
@@ -18,22 +21,104 @@
   function facing(c, cam) { const n = norm(c), d = norm(sub(cam, c)); return n[0] * d[0] + n[1] * d[1] + n[2] * d[2] > 0.08; }
   function uid() { return crypto.randomUUID(); }
 
-  async function fitImage(file) {
-    if (!file || (file.type && !file.type.startsWith('image/'))) return null;
+  /** A JPEG no larger than `size`. `square` crops to fill; the bubble's circle hides the corners. */
+  async function fitImage(blob, size, square) {
+    if (!blob || (blob.type && !blob.type.startsWith('image/'))) return null;
     let bitmap;
-    try { bitmap = await createImageBitmap(file); } catch (e) { return null; }
+    try { bitmap = await createImageBitmap(blob); } catch (e) { return null; }
+    const scale = square ? Math.max(size / bitmap.width, size / bitmap.height) : Math.min(1, size / Math.max(bitmap.width, bitmap.height));
+    const w = Math.max(1, Math.round(bitmap.width * scale)), h = Math.max(1, Math.round(bitmap.height * scale));
     const canvas = document.createElement('canvas');
-    canvas.width = 512; canvas.height = 512;
+    canvas.width = square ? size : w;
+    canvas.height = square ? size : h;
     const ctx = canvas.getContext('2d');
     if (!ctx) { bitmap.close(); return null; }
-    const scale = Math.max(512 / bitmap.width, 512 / bitmap.height);
-    const w = bitmap.width * scale, h = bitmap.height * scale;
-    ctx.beginPath();
-    ctx.arc(256, 256, 256, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.drawImage(bitmap, (512 - w) / 2, (512 - h) / 2, w, h);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
     bitmap.close();
-    return await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/png'); });
+    return await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.82); });
+  }
+
+  /** Up to 15 characters of whole words, or '' when fewer than 3 are left. */
+  function bubbleTitle(raw) {
+    const words = String(raw || '').replace(/_+/g, ' ').replace(/[^\p{L}\p{N}'&\- ]+/gu, ' ').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    let out = '';
+    for (const word of words) {
+      const next = out ? out + ' ' + word : word;
+      if (next.length > TITLE_MAX) break;
+      out = next;
+    }
+    if (!out && words[0]) out = words[0].slice(0, TITLE_MAX);
+    out = out.replace(/^[-'&\s]+|[-'&\s]+$/g, '');
+    if (out.length < TITLE_MIN) return '';
+    return out.charAt(0).toUpperCase() + out.slice(1);
+  }
+
+  function nameWords(name) {
+    return String(name || '').replace(/\.[a-z0-9]{2,5}$/i, '').replace(/[_.\-]+/g, ' ').replace(/\b\d+\b/g, ' ');
+  }
+
+  /** A title from the alt text, title, file name or link that came with a pasted image. */
+  function hintTitle(hints) {
+    const h = hints || {};
+    let path = '';
+    try { if (h.url) path = decodeURIComponent(new URL(h.url).pathname.split('/').filter(Boolean).pop() || ''); } catch (e) { path = ''; }
+    const candidates = [h.alt, h.title, nameWords(h.name), nameWords(path)];
+    for (const candidate of candidates) {
+      const title = bubbleTitle(candidate);
+      if (!title || GENERIC.test(title)) continue;
+      if (/\d/.test(title) && /^[0-9a-f ]+$/i.test(title)) continue;
+      return title;
+    }
+    return '';
+  }
+
+  function clip(text, limit) { return String(text || '').replace(/\s+/g, ' ').trim().slice(0, limit || 200); }
+
+  /** Alt text, title, source and words from copied HTML. The parsed document is inert: nothing loads or runs. */
+  function htmlHints(html) {
+    const hints = {};
+    if (!html) return { hints: hints, src: '' };
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const img = doc.querySelector('img');
+    if (img) {
+      hints.alt = clip(img.getAttribute('alt'));
+      hints.title = clip(img.getAttribute('title'));
+    }
+    hints.text = clip(doc.body && doc.body.textContent);
+    return { hints: hints, src: (img && img.getAttribute('src')) || '' };
+  }
+
+  function linkable(src) { return /^https?:\/\//i.test(src || ''); }
+  function imageLink(text) { return /^https?:\/\/\S+\.(png|jpe?g|gif|webp|avif|heic|bmp)(\?\S*)?$/i.test(String(text || '').trim()); }
+
+  /** What a paste offers: an image file or an image link, plus hints about its topic. Reads synchronously, as clipboard data is only readable during the event. */
+  function readClipboard(data) {
+    const items = Array.from(data.items || []);
+    const item = items.find(function (entry) { return entry.kind === 'file' && entry.type.startsWith('image/'); });
+    const file = (item && item.getAsFile()) || Array.from(data.files || []).find(function (entry) { return entry.type.startsWith('image/'); }) || null;
+    const parsed = htmlHints(data.getData('text/html'));
+    const plain = data.getData('text/plain');
+    const hints = parsed.hints;
+    if (!hints.text && plain) hints.text = clip(plain);
+    const src = parsed.src || (imageLink(plain) ? plain.trim() : '');
+    if (linkable(src)) hints.url = clip(src, 500);
+    if (file && file.name) hints.name = clip(file.name, 120);
+    if (file) return { file: file, src: '', hints: hints };
+    if (linkable(src)) return { file: null, src: src, hints: hints };
+    return null;
+  }
+
+  async function fetchImage(src) {
+    try {
+      const response = await fetch(src, { credentials: 'omit' });
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return blob.type.startsWith('image/') ? blob : null;
+    } catch (e) {
+      return null;
+    }
   }
 
   function readData(blob) {
@@ -59,7 +144,8 @@
       if (!THREE) throw new Error('THREE missing');
       let board = ready(options.board);
       const onChange = options.onChange || function () {};
-      let selected = null, editing = null, dragging = false, offer = null;
+      const describe = typeof options.describe === 'function' ? options.describe : null;
+      let selected = null, editing = null, editorInput = null, dragging = false, offer = null, stopped = false;
       let yaw = 0, pitch = 0, radius = 7.43, vy = 0, vp = 0, coasting = false;
       if (board.view && typeof board.view.yaw === 'number') yaw = board.view.yaw;
       if (board.view && typeof board.view.pitch === 'number') pitch = clamp(board.view.pitch, -1.2, 1.2);
@@ -76,7 +162,7 @@
       word.textContent = 'Inspiration';
       const hint = document.createElement('p');
       hint.className = 'insp-hint';
-      hint.textContent = 'Choose a spot on the globe to add a bubble.';
+      hint.textContent = 'Choose a spot on the globe, or paste an image, to add a bubble.';
       const labels = document.createElement('div');
       labels.className = 'insp-labels';
       const ui = document.createElement('div');
@@ -127,7 +213,12 @@
         camera.updateProjectionMatrix();
         radius = fitRadius();
       }
+      function pruneMedia() {
+        const used = new Set(board.entities.map(function (item) { return item.imageId; }).filter(Boolean));
+        Object.keys(board.media).forEach(function (key) { if (!used.has(key)) delete board.media[key]; });
+      }
       function save() {
+        pruneMedia();
         board.view = { yaw: yaw, pitch: pitch };
         onChange({
           entities: board.entities,
@@ -208,7 +299,7 @@
         });
       }
 
-      function closeEditor() { editing = null; ui.innerHTML = ''; }
+      function closeEditor() { editing = null; editorInput = null; ui.innerHTML = ''; }
 
       function openEditor(id) {
         const item = entity(id);
@@ -242,33 +333,106 @@
         note.className = 'insp-quiet';
         const label = document.createElement('label');
         label.className = 'insp-file';
-        label.textContent = 'Add image';
+        label.textContent = item.imageId ? 'Change image' : 'Add image';
         const file = document.createElement('input');
         file.type = 'file';
         file.accept = 'image/*';
         file.setAttribute('aria-label', 'Bubble image');
         file.addEventListener('change', function () {
           const chosen = file.files && file.files[0];
-          if (chosen) void applyImage(id, chosen, note);
+          file.value = '';
+          if (!chosen) return;
+          void applyImage(id, chosen).then(function (error) {
+            note.textContent = error;
+            const current = entity(id);
+            if (!error && current && !current.title) void nameBubble(id, chosen, { name: clip(chosen.name, 120) });
+          });
         });
         label.appendChild(file);
         form.append(input, note, label);
         form.addEventListener('submit', function (event) { event.preventDefault(); closeEditor(); save(); });
         ui.append(scrim, form);
+        editorInput = input;
         input.focus();
       }
 
-      async function applyImage(id, file, note) {
-        const fitted = await fitImage(file);
+      /** Puts the image on the bubble and returns '' or a reason it could not. */
+      async function applyImage(id, blob) {
+        const fitted = await fitImage(blob, PHOTO, true);
         const item = entity(id);
-        if (!fitted || !item) { note.textContent = 'That file is not an image.'; return; }
-        if (fitted.size > 400000) { note.textContent = 'That image is too large.'; return; }
+        if (!fitted || !item) return 'That file is not an image.';
+        if (fitted.size > PHOTO_LIMIT) return 'That image is too large.';
         const imageId = uid();
         board.media[imageId] = await readData(fitted);
         item.imageId = imageId;
         rebuild();
         save();
-        note.textContent = '';
+        return '';
+      }
+
+      function setTitle(id, title) {
+        const item = entity(id);
+        if (!item) return;
+        item.title = title;
+        if (editing === id && editorInput) editorInput.value = title;
+        save();
+      }
+
+      /** Names an untitled bubble from hints right away, then from image analysis when that answers. A title typed meanwhile wins. */
+      async function nameBubble(id, blob, hints) {
+        const guess = hintTitle(hints) || 'Image';
+        setTitle(id, guess);
+        if (!describe) return;
+        let named = '';
+        try {
+          const look = await fitImage(blob, LOOK, false);
+          if (look) named = bubbleTitle(await describe(await readData(look), Object.assign({ guess: hintTitle(hints) }, hints)));
+        } catch (e) {
+          named = '';
+        }
+        const item = entity(id);
+        if (named && item && item.title === guess) setTitle(id, named);
+      }
+
+      /** A pasted image goes on the bubble being edited, or on a new bubble at the offered spot. */
+      async function pasteImage(blob, hints) {
+        let id = editing;
+        if (!id || !entity(id)) {
+          const spot = offer || frontSpot();
+          offerAt(null);
+          const item = { id: uid(), kind: 'bubble', theta: spot.theta, phi: spot.phi, scale: 1, title: '' };
+          board.entities.push(item);
+          selected = item.id;
+          id = item.id;
+          rebuild();
+        }
+        const error = await applyImage(id, blob);
+        if (error) {
+          const item = entity(id);
+          if (item && !item.imageId && !item.title && editing !== id) {
+            board.entities = board.entities.filter(function (entry) { return entry.id !== id; });
+            rebuild();
+            save();
+          }
+          return null;
+        }
+        const item = entity(id);
+        if (item && !item.title) await nameBubble(id, blob, hints || {});
+        return id;
+      }
+
+      function onPaste(event) {
+        if (stopped || !host.isConnected || !event.clipboardData) return;
+        const target = event.target;
+        const typing = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+        if (typing && !host.contains(target)) return;
+        const found = readClipboard(event.clipboardData);
+        if (!found || (typing && !found.file)) return;
+        event.preventDefault();
+        void (found.file ? Promise.resolve(found.file) : fetchImage(found.src)).then(function (blob) {
+          if (blob) return pasteImage(blob, found.hints);
+          return null;
+        });
       }
 
       function frontSpot() {
@@ -357,7 +521,7 @@
         gesture = { type: 'sphere', x: event.clientX, y: event.clientY, moved: false, theta: hit.theta, phi: hit.phi };
         vy = 0; vp = 0; coasting = false;
       });
-      window.addEventListener('pointermove', function (event) {
+      function onPointerMove(event) {
         if (!gesture) return;
         const travel = Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y);
         if (travel <= CLICK) return;
@@ -380,8 +544,8 @@
         const sph = toSph(point.x, point.y, point.z);
         const item = entity(gesture.id);
         if (item) { item.theta = sph.theta; item.phi = sph.phi; }
-      });
-      window.addEventListener('pointerup', function () {
+      }
+      function onPointerUp() {
         const current = gesture;
         gesture = null;
         dragging = false;
@@ -393,8 +557,9 @@
         offerAt(current.type === 'sphere' && !current.moved ? { theta: current.theta, phi: current.phi } : null);
         closeEditor();
         save();
-      });
-      window.addEventListener('keydown', function (event) {
+      }
+      function onKeyDown(event) {
+        if (!host.isConnected) return;
         if (event.key === 'Escape') { offerAt(null); closeEditor(); save(); return; }
         if ((event.key === '+' || event.key === '=') && !editing) {
           const tag = event.target && event.target.tagName;
@@ -411,9 +576,14 @@
         closeEditor();
         rebuild();
         save();
-      });
+      }
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('keydown', onKeyDown);
+      window.addEventListener('paste', onPaste);
 
       function frame() {
+        if (stopped) return;
         if (!gesture || gesture.type !== 'sphere') {
           yaw += vy; pitch = clamp(pitch + vp, -1.2, 1.2);
           vy *= 0.92; vp *= 0.92;
@@ -444,7 +614,8 @@
       rebuild();
       placeCamera();
       frame();
-      new ResizeObserver(resize).observe(host);
+      const sizer = new ResizeObserver(resize);
+      sizer.observe(host);
 
       return {
         load: function (next) {
@@ -456,7 +627,20 @@
           closeEditor();
           rebuild();
         },
+        paste: pasteImage,
+        destroy: function () {
+          stopped = true;
+          window.removeEventListener('pointermove', onPointerMove);
+          window.removeEventListener('pointerup', onPointerUp);
+          window.removeEventListener('keydown', onKeyDown);
+          window.removeEventListener('paste', onPaste);
+          sizer.disconnect();
+          renderer.dispose();
+        },
       };
     },
+    title: bubbleTitle,
+    hintTitle: hintTitle,
+    htmlHints: function (html) { return htmlHints(html).hints; },
   };
 })();
