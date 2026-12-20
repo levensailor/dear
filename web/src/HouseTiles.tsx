@@ -1,8 +1,34 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { houseBadge, houseEveryChoices, houseFields, houseStatus, houseUnits, todayISO, type HouseUnit } from './house.ts';
 import type { Note } from './library.ts';
 
 const settleDelay = 140;
+/** Chore names shrink from the largest size to the smallest until the whole name fits its box. */
+export const houseNameSize = { min: 10, max: 18, step: 0.5 };
+
+function HouseName({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const fit = () => {
+      box.classList.remove('spill');
+      const fits = () => box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1;
+      let size = houseNameSize.max;
+      box.style.fontSize = `${size}px`;
+      while (size > houseNameSize.min && !fits()) {
+        size -= houseNameSize.step;
+        box.style.fontSize = `${size}px`;
+      }
+      if (!fits()) box.classList.add('spill');
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [text]);
+  return <p className="house-name" ref={ref}>{text}</p>;
+}
 
 /** A three-row scroll wheel. It reports a value only once scrolling settles, so one turn saves once. */
 function Wheel<T extends string | number>({ label, className, values, value, format, onChange }: {
@@ -73,19 +99,19 @@ function HouseTile({ note, now, onEdit, onReset, onFrequency, onRemove }: {
   };
   return <div className="account-tile house-tile" data-tone={status?.tone ?? 'later'}>
     <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
-    <span className="house-badge" data-tone={status?.tone ?? 'later'} role="img" aria-label={label} title={label}>{status ? houseBadge(status.days) : '—'}</span>
+    <div className="house-top">
+      <button type="button" className="house-done" aria-label={`Reset ${note.title}`} disabled={!fields} onClick={() => onReset(note)}>Reset</button>
+      <span className="house-badge" data-tone={status?.tone ?? 'later'} role="img" aria-label={label} title={label}>{status ? houseBadge(status.days) : '—'}</span>
+      <button type="button" className="house-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
+    </div>
     <div className="account-body">
-      <p className="house-name">{note.title}</p>
+      <HouseName text={note.title} />
       {fields && <p className="house-meta">{fields.room}</p>}
     </div>
     {fields && <div className="house-wheels">
       <Wheel label={`How many for ${note.title}`} className="every" values={houseEveryChoices(every)} value={every} format={String} onChange={next => change(next, unit)} />
       <Wheel label={`Days, weeks, months, or years for ${note.title}`} className="unit" values={houseUnits.map(item => item.unit)} value={unit} format={item => houseUnits.find(entry => entry.unit === item)?.label ?? item} onChange={next => change(every, next)} />
     </div>}
-    <div className="house-actions">
-      <button type="button" className="house-done" aria-label={`Reset ${note.title}`} disabled={!fields} onClick={() => onReset(note)}>Reset</button>
-      <button type="button" className="house-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
-    </div>
   </div>;
 }
 

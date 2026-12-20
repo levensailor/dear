@@ -294,12 +294,27 @@ private struct HouseTile: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(note.title)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(theme.textColor)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.trailing, 54)
+            HStack(spacing: 6) {
+                Button("Reset", action: onReset)
+                    .font(.system(size: 12, weight: .semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(chore == nil)
+                    .accessibilityLabel("Reset \(note.title)")
+                Spacer(minLength: 0)
+                badge
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(theme.textColor)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(note.title)")
+            }
+            .padding(.bottom, 4)
+            HouseName(text: note.title)
             if let chore {
                 Text(chore.room)
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
@@ -316,32 +331,12 @@ private struct HouseTile: View {
                         .frame(width: 78)
                 }
             }
-            HStack {
-                Button("Reset", action: onReset)
-                    .font(.system(size: 12, weight: .semibold))
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(chore == nil)
-                    .accessibilityLabel("Reset \(note.title)")
-                Spacer(minLength: 0)
-                Button(action: onRemove) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(theme.textColor)
-                        .frame(width: 26, height: 26)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove \(note.title)")
-            }
-            .padding(.top, 6)
         }
         .padding(12)
         .frame(maxWidth: .infinity, minHeight: 180, alignment: .topLeading)
         .paperPlate()
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
-        .overlay(alignment: .topTrailing) { badge.padding(9) }
         .onChange(of: chore) { _, _ in follow() }
         .task(id: "\(every)-\(unit.rawValue)") {
             // The wheels change as they scroll; save once they rest.
@@ -370,6 +365,36 @@ private struct HouseTile: View {
         guard let chore else { return }
         if every != chore.every { every = chore.every }
         if unit != chore.unit { unit = chore.unit }
+    }
+}
+
+/// A chore name at the largest size that shows all of it in a fixed box, so a longer name gets a smaller font.
+/// Matches `HouseName` on the web.
+private struct HouseName: View {
+    @Environment(\.dearTheme) private var theme
+    let text: String
+    private let height: CGFloat = 58
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            option(18)
+            option(16.5)
+            option(15)
+            option(13.5)
+            option(12)
+            option(11)
+            Text(text)
+                .font(.system(size: 10, weight: .semibold))
+                .minimumScaleFactor(0.6)
+        }
+        .foregroundStyle(theme.textColor)
+        .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .topLeading)
+    }
+
+    private func option(_ size: CGFloat) -> some View {
+        Text(text)
+            .font(.system(size: size, weight: .semibold))
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

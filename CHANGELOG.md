@@ -2,6 +2,7 @@
 
 ## 2026-12-20
 
+- House tiles on the Mac, iPhone, and web put Reset, the countdown badge, and the close button along the top, so the chore name spans the tile; the name's font shrinks as needed so the whole name always shows.
 - House tiles on the Mac, iPhone, and web are smaller, with a countdown badge in the top right corner, two wheels for how often (1 to 10, and days, weeks, months, or years) that save as soon as they settle, and Reset in place of Done. A new House starts with a new everyday upkeep list, from an oil change to sweeping the porch.
 
 ## 2026-12-19

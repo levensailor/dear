@@ -5,11 +5,14 @@ const today = todayISO();
 const airDone = addInterval(today, -3, 'month');
 const air = houseBody({ name: 'Replace air filter', room: 'Heating and cooling', every: 3, unit: 'month', done: airDone });
 const fridge = houseBody({ name: 'Replace water filter in fridge', room: 'Kitchen', every: 6, unit: 'month', done: today });
+const longName = 'Check every subscription and streaming service and cancel the ones nobody in the house still uses';
+const long = houseBody({ name: longName, room: 'Paperwork', every: 1, unit: 'year', done: today });
 
 async function openHouse(page: Page) {
   const records = [
     { recordName: 'H1', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'House/Replace air filter.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: air } } },
     { recordName: 'H2', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'House/Replace water filter in fridge.md' }, modified: { value: 1001 }, pinned: { value: 0 }, body: { value: fridge } } },
+    { recordName: 'H3', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: `House/${longName}.md` }, modified: { value: 1002 }, pinned: { value: 0 }, body: { value: long } } },
     { recordName: 'G', recordType: 'Note', recordChangeTag: 't1', fields: { path: { value: 'Inbox/Grocery.md' }, modified: { value: 50 }, pinned: { value: 0 }, body: { value: '# Grocery list\n' } } },
   ];
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
@@ -37,7 +40,7 @@ async function openHouse(page: Page) {
   await nav.getByRole('button', { name: 'House', exact: true }).click();
   await expect(page.locator('.list')).toBeHidden();
   const grid = page.locator('main .account-grid');
-  await expect(grid.locator('.house-tile')).toHaveCount(2);
+  await expect(grid.locator('.house-tile')).toHaveCount(3);
   return { nav, grid };
 }
 
@@ -58,9 +61,20 @@ test('house tiles are compact, count down in the corner, and reset to today', as
   const badge = first.getByRole('img', { name: houseLabel(airDays, 'month') });
   await expect(badge).toHaveText(houseBadge(airDays));
   const tile = (await first.boundingBox())!;
+  const reset = (await first.getByRole('button', { name: 'Reset Replace air filter' }).boundingBox())!;
+  const close = (await first.getByRole('button', { name: 'Remove Replace air filter' }).boundingBox())!;
   const corner = (await badge.boundingBox())!;
-  expect(tile.x + tile.width - (corner.x + corner.width)).toBeLessThan(16);
-  expect(corner.y - tile.y).toBeLessThan(16);
+  const name = (await first.locator('.house-name').boundingBox())!;
+  for (const control of [reset, close, corner]) {
+    expect(control.y - tile.y).toBeLessThan(18);
+    expect(control.y + control.height).toBeLessThanOrEqual(name.y);
+  }
+  expect(reset.x - tile.x).toBeLessThan(18);
+  expect(tile.x + tile.width - (close.x + close.width)).toBeLessThan(18);
+  expect(corner.x).toBeGreaterThan(reset.x + reset.width);
+  expect(corner.x + corner.width).toBeLessThanOrEqual(close.x);
+  const inner = await first.evaluate(node => { const style = getComputedStyle(node); return node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight); });
+  expect(Math.abs(name.width - inner)).toBeLessThan(2);
   await expect(tiles.nth(1).locator('.house-badge')).toHaveText(houseBadge(daysBetween(today, addInterval(today, 6, 'month'))));
 
   await expect(first.getByRole('button', { name: /done/i })).toHaveCount(0);
@@ -109,4 +123,20 @@ test('adding a chore still takes a name, room, and schedule', async ({ page }) =
   expect(body).toContain('every: 2');
   expect(body).toContain('unit: week');
   expect(body).toContain('# Water the plants');
+});
+
+test('a chore name always shows in full, and a longer name gets a smaller font', async ({ page }) => {
+  const { grid } = await openHouse(page);
+  const measure = (title: string) => grid.locator('.house-tile', { hasText: title }).locator('.house-name').evaluate(node => ({
+    size: parseFloat(getComputedStyle(node).fontSize),
+    clipped: node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1,
+  }));
+  const short = await measure('Replace air filter');
+  const middle = await measure('Replace water filter in fridge');
+  const longest = await measure(longName);
+  expect(short.size).toBe(18);
+  expect(longest.size).toBeLessThan(middle.size);
+  expect(longest.size).toBeGreaterThanOrEqual(10);
+  for (const fit of [short, middle, longest]) expect(fit.clipped).toBe(false);
+  await expect(grid.locator('.house-tile', { hasText: longName }).locator('.house-name')).toHaveText(longName);
 });
