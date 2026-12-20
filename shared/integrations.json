@@ -2,7 +2,7 @@
   "note": "The integration marketplace on the Mac, iPhone, and web. `kind` is the native IntegrationKind; `id` is the web id. `platforms` lists where it can be added.",
   "integrations": [
     { "id": "kanban", "kind": "kanban", "name": "Kanban", "icon": "file-text", "tagline": "Named boards of lanes and cards that sync on every device.", "platforms": ["Mac", "iPhone", "Web"] },
-    { "id": "house", "kind": "house", "name": "House", "icon": "home", "tagline": "A tile for each chore, with how long is left before it is due.", "platforms": ["Mac", "iPhone", "Web"] },
+    { "id": "house", "kind": "house", "name": "House", "icon": "home", "tagline": "A small tile for each chore, with a countdown and wheels for how often.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "accounts", "kind": "accounts", "name": "Accounts", "icon": "briefcase", "tagline": "A tile for each monthly bill, with the last twelve months drawn on it.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "github", "kind": "github", "name": "GitHub", "icon": "code", "tagline": "A note for each repository you choose, from a personal access token.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "gitlab", "kind": "gitlab", "name": "GitLab", "icon": "git-branch", "tagline": "A note for each project on gitlab.com or your own server.", "platforms": ["Mac", "iPhone", "Web"] },

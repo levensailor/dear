@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-20
+
+- House tiles on the Mac, iPhone, and web are smaller, with a countdown badge in the top right corner, two wheels for how often (1 to 10, and days, weeks, months, or years) that save as soon as they settle, and Reset in place of Done. A new House starts with a new everyday upkeep list, from an oil change to sweeping the porch.
+
 ## 2026-12-19
 
 - Remove an Inspiration bubble with the trash button next to Add image on the Mac, iPhone, and web; its picture and links go with it.

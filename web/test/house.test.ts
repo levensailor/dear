@@ -2,29 +2,61 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { folderName } from '../src/library.ts';
-import { addInterval, daysBetween, houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseLabel, houseRoots, houseStatus, isHouseFolder, todayISO } from '../src/house.ts';
+import { addInterval, daysBetween, houseBadge, houseBody, houseChores, houseEvery, houseEveryChoices, houseEveryRange, houseFields, houseFileBase, houseLabel, houseRoots, houseStatus, houseUnits, isHouseFolder, todayISO } from '../src/house.ts';
 
-test('starter chores keep the household list and the published replacement intervals', () => {
-  const names = houseChores.map(chore => chore.name);
-  assert.equal(houseChores.length, 36);
-  assert.ok(names.includes('Clean out the fridge; toss expired food and wipe shelves'));
-  assert.ok(names.includes('Scrub the toilet, sink, tub, and shower'));
-  assert.ok(names.includes('Put away seasonal clothes and shoes'));
-  assert.ok(names.includes('Vacuum sofa cushions and underneath them'));
-  assert.ok(names.includes('Test smoke and carbon monoxide alarms'));
-  const air = houseChores.find(chore => chore.name === 'Replace or clean the air filter');
-  const water = houseChores.find(chore => chore.name === 'Replace the refrigerator water filter');
-  const alarms = houseChores.find(chore => chore.name === 'Test smoke and carbon monoxide alarms');
-  const dryer = houseChores.find(chore => chore.name === 'Clean the dryer vent');
-  const heater = houseChores.find(chore => chore.name === 'Flush the water heater');
-  assert.deepEqual(air, { room: 'Forgotten corners and household upkeep', name: 'Replace or clean the air filter', every: 3, unit: 'month' });
-  assert.deepEqual(water, { room: 'Kitchen', name: 'Replace the refrigerator water filter', every: 6, unit: 'month' });
-  assert.equal(alarms?.every, 1);
-  assert.equal(alarms?.unit, 'month');
-  assert.equal(dryer?.unit, 'year');
-  assert.equal(heater?.unit, 'year');
+test('starter chores are the household list, each on a schedule the tile wheels can show', () => {
+  assert.deepEqual(houseChores.map(chore => chore.name), [
+    'Car oil change',
+    'Taxes',
+    'Car registration',
+    'Trim hedges',
+    'Test smoke alarms',
+    'Replace batteries in key fobs',
+    'Replace air filter',
+    'Replace water filter in fridge',
+    'Dust miniblinds',
+    'Clean under furniture',
+    'Wipe down couch',
+    'Collect limbs and pinecones in backyard',
+    'Clean bathtub and shower',
+    'Clean rugs',
+    'Organize pantry',
+    'Check tire pressure',
+    'Clean gutters',
+    'Organize Tools',
+    'Check subscriptions and cancel unused',
+    'Touch up paint',
+    'Wipe down light switches',
+    'Sweep the porch and stairs',
+  ]);
+  for (const chore of houseChores) {
+    assert.ok(chore.every >= houseEveryRange.min && chore.every <= houseEveryRange.max, chore.name);
+    assert.ok(houseUnits.some(item => item.unit === chore.unit), chore.name);
+  }
+  const find = (name: string) => houseChores.find(chore => chore.name === name);
+  assert.deepEqual(find('Replace air filter'), { room: 'Heating and cooling', name: 'Replace air filter', every: 3, unit: 'month' });
+  assert.deepEqual(find('Replace water filter in fridge'), { room: 'Kitchen', name: 'Replace water filter in fridge', every: 6, unit: 'month' });
+  assert.equal(find('Test smoke alarms')?.unit, 'month');
+  assert.equal(find('Check tire pressure')?.unit, 'month');
+  assert.equal(find('Taxes')?.unit, 'year');
   assert.match(readFileSync(new URL('../../project.yml', import.meta.url), 'utf8'), /house-chores\.json/);
   assert.match(readFileSync(new URL('../../Dear/Integrations/House.swift', import.meta.url), 'utf8'), /house-chores/);
+});
+
+test('the corner badge counts down in days, then weeks, months, and years', () => {
+  assert.equal(houseBadge(0), 'Today');
+  assert.equal(houseBadge(5), '5d');
+  assert.equal(houseBadge(13), '13d');
+  assert.equal(houseBadge(21), '3w');
+  assert.equal(houseBadge(181), '6mo');
+  assert.equal(houseBadge(800), '2y');
+  assert.equal(houseBadge(-4), '4d late');
+});
+
+test('the number wheel offers 1 to 10 and keeps an older, larger interval', () => {
+  assert.deepEqual(houseEveryChoices(3), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  assert.deepEqual(houseEveryChoices(12), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 12]);
+  assert.deepEqual(houseUnits.map(item => item.label), ['Days', 'Weeks', 'Months', 'Years']);
 });
 
 test('a month interval lands on the same calendar day, and February clamps', () => {

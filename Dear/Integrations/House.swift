@@ -1,10 +1,12 @@
 import SwiftUI
 
 /// Household chores stored as notes in a House folder. The starter list is `shared/house-chores.json`.
-/// Intervals match the web scheduler: weekly surfaces, monthly deeper cleans, an air filter at least
-/// every 3 months (ENERGY STAR), a refrigerator water filter every 6 months (Whirlpool and GE),
-/// a monthly smoke and CO test (NFPA), a yearly dryer-vent clean, and a yearly water-heater flush.
+/// Timed checks follow published guidance: an air filter at least every 3 months (ENERGY STAR),
+/// a refrigerator water filter every 6 months (Whirlpool and GE), a monthly smoke alarm test (NFPA),
+/// and a monthly tire pressure check (NHTSA).
 enum House {
+    /// The tile's number wheel.
+    static let everyRange = 1...10
     struct Seed: Decodable {
         var room: String
         var name: String
@@ -90,6 +92,29 @@ enum House {
             return Status(days: nil, label: "Set a schedule")
         }
         return Status(days: days, label: label(days: days, unit: chore.unit))
+    }
+
+    /// 1 to 10, plus an older chore's larger interval so the wheel can still show it.
+    static func everyChoices(_ current: Int) -> [Int] {
+        let values = Array(everyRange)
+        return values.contains(current) ? values : (values + [current]).sorted()
+    }
+
+    /// The tile's corner countdown: days, then weeks, months, and years as the gap grows. Matches `houseBadge` on the web.
+    static func badge(days: Int) -> String {
+        if days == 0 { return "Today" }
+        let span = abs(days)
+        let amount: String
+        if span < 14 {
+            amount = "\(span)d"
+        } else if span < 60 {
+            amount = "\(Int((Double(span) / 7).rounded()))w"
+        } else if span < 730 {
+            amount = "\(Int((Double(span) / 30.437).rounded()))mo"
+        } else {
+            amount = "\(Int((Double(span) / 365.25).rounded()))y"
+        }
+        return days < 0 ? "\(amount) late" : amount
     }
 
     static func everyText(_ every: Int, _ unit: Unit) -> String {
@@ -184,25 +209,11 @@ enum House {
 struct HouseBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
-    #if os(iOS)
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    #endif
     let folder: String
     @State private var adding = false
     @State private var editing: Note?
 
-    private var wide: Bool {
-        #if os(iOS)
-        sizeClass != .compact
-        #else
-        true
-        #endif
-    }
-
-    private var columns: [GridItem] {
-        if wide { return Array(repeating: GridItem(.flexible(), spacing: 18), count: 4) }
-        return [GridItem(.adaptive(minimum: 240), spacing: 18)]
-    }
+    private let columns = [GridItem(.adaptive(minimum: 168), spacing: 14)]
 
     private var notes: [Note] {
         store.ordered
@@ -212,32 +223,41 @@ struct HouseBoard: View {
 
     var body: some View {
         ScrollView {
-            LazyVGrid(columns: columns, spacing: 18) {
+            LazyVGrid(columns: columns, spacing: 14) {
                 ForEach(notes) { note in
-                    HouseTile(note: note, scale: wide ? 0.75 : 1, onEdit: { editing = note }, onDone: { markDone(note) }, onRemove: { store.trash(note.id) })
+                    HouseTile(
+                        note: note,
+                        onEdit: { editing = note },
+                        onReset: { update(note.id) { $0.done = House.today() } },
+                        onFrequency: { every, unit in update(note.id) { $0.every = every; $0.unit = unit } },
+                        onRemove: { store.trash(note.id) }
+                    )
                 }
                 Button { adding = true } label: {
                     Text("+")
-                        .font(.system(size: 64 * (wide ? 0.75 : 1), weight: .medium))
+                        .font(.system(size: 44, weight: .medium))
                         .foregroundStyle(theme.textColor)
-                        .frame(maxWidth: .infinity, minHeight: 300)
+                        .frame(maxWidth: .infinity, minHeight: 180)
                         .paperPlate()
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add chore")
             }
-            .padding(18)
+            .padding(16)
         }
         .background(theme.backgroundColor)
         .sheet(isPresented: $adding) { HouseSheet(folder: folder, note: nil) }
         .sheet(item: $editing) { note in HouseSheet(folder: folder, note: note) }
     }
 
-    private func markDone(_ note: Note) {
-        guard var chore = House.chore(title: note.title, body: note.body) else { return }
-        chore.done = House.today()
+    /// Rewrites the chore from the note as it is now, so a reset and a wheel turn do not undo each other.
+    private func update(_ id: Note.ID, _ change: (inout House.Chore) -> Void) {
+        guard let note = store.ordered.first(where: { $0.id == id }),
+              var chore = House.chore(title: note.title, body: note.body) else { return }
         chore.name = note.title == "Untitled" ? chore.name : note.title
-        store.replaceBody(note.id, with: House.body(chore))
+        change(&chore)
+        let text = House.body(chore)
+        if text != note.body { store.replaceBody(note.id, with: text) }
     }
 
     private func before(_ a: Note, _ b: Note) -> Bool {
@@ -251,61 +271,163 @@ struct HouseBoard: View {
 private struct HouseTile: View {
     @Environment(\.dearTheme) private var theme
     let note: Note
-    var scale: Double = 1
     var onEdit: () -> Void
-    var onDone: () -> Void
+    var onReset: () -> Void
+    var onFrequency: (Int, House.Unit) -> Void
     var onRemove: () -> Void
+    @State private var every: Int
+    @State private var unit: House.Unit
+
+    init(note: Note, onEdit: @escaping () -> Void, onReset: @escaping () -> Void, onFrequency: @escaping (Int, House.Unit) -> Void, onRemove: @escaping () -> Void) {
+        self.note = note
+        self.onEdit = onEdit
+        self.onReset = onReset
+        self.onFrequency = onFrequency
+        self.onRemove = onRemove
+        let chore = House.chore(title: note.title, body: note.body)
+        _every = State(initialValue: chore?.every ?? 1)
+        _unit = State(initialValue: chore?.unit ?? .month)
+    }
 
     private var status: House.Status { House.status(title: note.title, body: note.body) }
     private var chore: House.Chore? { House.chore(title: note.title, body: note.body) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(status.label)
-                .font(.system(size: 28 * scale, weight: .bold, design: .rounded))
-                .foregroundStyle(status.due ? theme.accentColor : theme.textColor)
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
             Text(note.title)
-                .font(.system(size: 16 * scale, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(theme.textColor)
+                .lineLimit(3)
                 .fixedSize(horizontal: false, vertical: true)
+                .padding(.trailing, 54)
             if let chore {
-                Text("\(chore.room) · \(House.everyText(chore.every, chore.unit))")
-                    .font(.system(size: 11 * scale, weight: .bold, design: .monospaced))
+                Text(chore.room)
+                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
                     .textCase(.uppercase)
                     .foregroundStyle(theme.secondaryColor)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .lineLimit(1)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            if chore != nil {
+                HStack(spacing: 6) {
+                    HouseWheel(label: "How many for \(note.title)", values: House.everyChoices(every), selection: $every) { "\($0)" }
+                        .frame(width: 38)
+                    HouseWheel(label: "Days, weeks, months, or years for \(note.title)", values: House.Unit.allCases, selection: $unit) { $0.title }
+                        .frame(width: 78)
+                }
+            }
+            HStack {
+                Button("Reset", action: onReset)
+                    .font(.system(size: 12, weight: .semibold))
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(chore == nil)
+                    .accessibilityLabel("Reset \(note.title)")
+                Spacer(minLength: 0)
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(theme.textColor)
+                        .frame(width: 26, height: 26)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(note.title)")
+            }
+            .padding(.top, 6)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+        .padding(12)
+        .frame(maxWidth: .infinity, minHeight: 180, alignment: .topLeading)
         .paperPlate()
         .contentShape(Rectangle())
         .onTapGesture(perform: onEdit)
-        .overlay(alignment: .topTrailing) {
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13 * scale, weight: .bold))
-                    .foregroundStyle(theme.textColor)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove \(note.title)")
-            .padding(8)
-        }
-        .overlay(alignment: .bottomLeading) {
-            Button("Done", action: onDone)
-                .font(.system(size: 14 * scale, weight: .semibold))
-                .buttonStyle(.bordered)
-                .disabled(chore == nil)
-                .accessibilityLabel("Mark \(note.title) done")
-                .padding(12)
+        .overlay(alignment: .topTrailing) { badge.padding(9) }
+        .onChange(of: chore) { _, _ in follow() }
+        .task(id: "\(every)-\(unit.rawValue)") {
+            // The wheels change as they scroll; save once they rest.
+            guard let chore, chore.every != every || chore.unit != unit else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            onFrequency(every, unit)
         }
         .accessibilityElement(children: .contain)
+    }
+
+    private var badge: some View {
+        let due = status.due
+        return Text(status.days.map { House.badge(days: $0) } ?? "—")
+            .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+            .foregroundStyle(due ? theme.backgroundColor : theme.textColor)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(due ? theme.accentColor : theme.backgroundColor.opacity(0.8)))
+            .overlay(Capsule().stroke(due ? theme.accentColor : theme.textColor.opacity(0.15), lineWidth: 1))
+            .accessibilityLabel(status.label)
+    }
+
+    /// Picks up a change made on another device.
+    private func follow() {
+        guard let chore else { return }
+        if every != chore.every { every = chore.every }
+        if unit != chore.unit { unit = chore.unit }
+    }
+}
+
+/// A three-row scroll wheel. SwiftUI's wheel picker is iPhone-only and too tall for a tile.
+private struct HouseWheel<Value: Hashable>: View {
+    @Environment(\.dearTheme) private var theme
+    let label: String
+    let values: [Value]
+    @Binding var selection: Value
+    let text: (Value) -> String
+    @State private var centered: Value?
+    private let row: CGFloat = 20
+
+    var body: some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(spacing: 0) {
+                ForEach(values, id: \.self) { value in
+                    Text(text(value))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(value == selection ? theme.textColor : theme.secondaryColor)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: row)
+                        .contentShape(Rectangle())
+                        .onTapGesture { withAnimation(.snappy) { centered = value } }
+                        .id(value)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .contentMargins(.vertical, row, for: .scrollContent)
+        .scrollTargetBehavior(.viewAligned)
+        .scrollPosition(id: $centered, anchor: .center)
+        .frame(height: row * 3)
+        .background {
+            RoundedRectangle(cornerRadius: 6)
+                .fill(theme.accentColor.opacity(0.14))
+                .frame(height: row)
+        }
+        .mask {
+            LinearGradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: .black, location: 0.32),
+                .init(color: .black, location: 0.68),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+        }
+        .onAppear { centered = selection }
+        .onChange(of: centered) { _, value in
+            if let value, value != selection { selection = value }
+        }
+        .onChange(of: selection) { _, value in
+            if centered != value { centered = value }
+        }
+        .accessibilityRepresentation {
+            Picker(label, selection: $selection) {
+                ForEach(values, id: \.self) { value in Text(text(value)).tag(value) }
+            }
+        }
     }
 }
 
@@ -338,7 +460,7 @@ private struct HouseSheet: View {
             Form {
                 EntryField(label: "Name", prompt: "Replace or clean the air filter", text: $name)
                 EntryField(label: "Room", prompt: "Kitchen", text: $room)
-                Stepper(value: $every, in: 1...120) { Text("Every \(every)") }
+                Stepper(value: $every, in: House.everyRange.lowerBound...max(House.everyRange.upperBound, every)) { Text("Every \(every)") }
                 Picker("Unit", selection: $unit) {
                     ForEach(House.Unit.allCases) { item in Text(item.title).tag(item) }
                 }

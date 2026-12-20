@@ -1,5 +1,4 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { addInterval, daysBetween, houseBody, houseLabel, todayISO } from '../src/house.ts';
 import { songBody } from '../src/songs.ts';
 
 test('a new folder takes a typed name and a dragged note', async ({ page }) => {
@@ -885,80 +884,6 @@ test('the image menu deletes a pasted picture', async ({ page }) => {
   await expect(page.locator('.canvas-image')).toHaveCount(0);
   await page.getByRole('button', { name: 'Show Markdown' }).click();
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).not.toHaveValue(/data:image\/png/);
-});
-
-test('house hides the list and shows how long is left', async ({ page }) => {
-  const today = todayISO();
-  const airDone = addInterval(today, -3, 'month');
-  const air = houseBody({ name: 'Replace or clean the air filter', room: 'Forgotten corners and household upkeep', every: 3, unit: 'month', done: airDone });
-  const fridge = houseBody({ name: 'Replace the refrigerator water filter', room: 'Kitchen', every: 6, unit: 'month', done: today });
-  const airLabel = houseLabel(daysBetween(today, addInterval(airDone, 3, 'month')), 'month');
-  const fridgeLabel = houseLabel(daysBetween(today, addInterval(today, 6, 'month')), 'month');
-  const fresh = houseLabel(daysBetween(today, addInterval(today, 3, 'month')), 'month');
-  const records = [
-    { recordName: 'H1', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'House/Replace or clean the air filter.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: air },
-    } },
-    { recordName: 'H2', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'House/Replace the refrigerator water filter.md' }, modified: { value: 1001 }, pinned: { value: 0 }, body: { value: fridge },
-    } },
-    { recordName: 'G', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'Inbox/Grocery.md' }, modified: { value: 50 }, pinned: { value: 0 }, body: { value: '# Grocery list\n' },
-    } },
-  ];
-  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
-    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
-      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['House'] }) } } };
-    const notes = ${JSON.stringify(records)};
-    const container = {
-      setUpAuth: async () => ({ userRecordName: 'u' }),
-      whenUserSignsIn: () => new Promise(() => {}),
-      whenUserSignsOut: () => new Promise(() => {}),
-      privateCloudDatabase: {
-        fetchRecords: async () => ({ records: [appearance] }),
-        saveRecords: async record => {
-          if (record.recordType === 'Note') window.created = record;
-          return { records: [{ ...record, recordChangeTag: 't2' }] };
-        },
-        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
-      },
-    };
-    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
-  ` }));
-  await page.setViewportSize({ width: 1400, height: 900 });
-  await page.goto('/');
-  const nav = page.getByRole('navigation', { name: 'Note collections' });
-  await nav.getByRole('button', { name: 'House', exact: true }).click();
-  await expect(page.locator('.list')).toBeHidden();
-  const grid = page.locator('main .account-grid');
-  await expect(grid).toBeVisible();
-  await expect.poll(() => grid.evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length)).toBe(4);
-  const tiles = grid.locator('.house-tile');
-  await expect(tiles).toHaveCount(2);
-  await expect(tiles.first()).toContainText(airLabel);
-  await expect(tiles.first()).toContainText('Replace or clean the air filter');
-  await expect(tiles.nth(1)).toContainText(fridgeLabel);
-  await expect(tiles.nth(1)).toContainText('Every 6 months');
-  await tiles.first().getByRole('button', { name: 'Mark Replace or clean the air filter done' }).click();
-  await expect(tiles.first()).toContainText(fresh);
-  await nav.getByRole('button', { name: /^All notes/ }).click();
-  await expect(page.locator('.list')).toBeVisible();
-  await expect(page.locator('.note-row')).toContainText('Grocery list');
-  await expect(page.getByRole('button', { name: 'Edit Replace or clean the air filter' })).toHaveCount(0);
-  await nav.getByRole('button', { name: 'House', exact: true }).click();
-  await grid.getByRole('button', { name: 'Add chore' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add chore' });
-  await dialog.getByLabel('Chore name').fill('Water the plants');
-  await dialog.getByLabel('Room').fill('Living spaces');
-  await dialog.getByLabel('Every').fill('2');
-  await dialog.getByLabel('Unit').selectOption('week');
-  await dialog.getByRole('button', { name: 'Save chore' }).click();
-  await expect(grid.getByRole('button', { name: 'Edit Water the plants' })).toBeVisible();
-  const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
-  expect(created.fields.path.value).toBe('House/Water the plants.md');
-  expect(created.fields.body.value).toContain('every: 2');
-  expect(created.fields.body.value).toContain('unit: week');
-  expect(created.fields.body.value).toContain('# Water the plants');
 });
 
 test('songs shows the iPhone and where each lyric page lands', async ({ page }) => {

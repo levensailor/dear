@@ -34,7 +34,7 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 ### House
 
-A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks on ordinary schedules, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today. The X moves a chore to the Trash.
+A small tile for each chore, with a countdown badge in the corner. Turn its two wheels to set how often, from 1 to 10 days, weeks, months, or years; the change saves on its own. Reset records that you did it today. The X moves a chore to the Trash. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.
 
 ### Songs
 
@@ -96,7 +96,7 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 ### House
 
-A tile for each chore, with how long is left before it is due. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today.
+A small tile for each chore, with a countdown badge in the corner. Turn its two wheels to set how often, from 1 to 10 days, weeks, months, or years; the change saves on its own. Reset records that you did it today. On iPhone the tiles sit two across. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.
 
 ### Songs
 
@@ -158,7 +158,7 @@ Bills are tiles: provider, account number, sign-in link, autopay, and last month
 
 ### House
 
-Chores are tiles that show how long is left, such as the months before an air filter or a refrigerator water filter. Add one with the plus tile. Done records that you did it today. The X moves a chore to the Trash. The same notes sync to the Mac and iPhone.
+Chores are small tiles with a countdown badge in the corner. Turn a tile's two wheels to set how often, from 1 to 10 days, weeks, months, or years; the change saves on its own. Reset records that you did it today. Add one with the plus tile, and the X moves a chore to the Trash. The same notes sync to the Mac and iPhone.
 
 ### Songs
 

@@ -77,7 +77,7 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',
-  house: 'A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months. Done records that you did it today.',
+  house: 'A small tile for each chore, with a countdown badge in the corner. Two wheels set how often, from 1 to 10 days, weeks, months, or years, and save on their own. Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.',
   kanban: 'A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane.',
   vault: 'On the Mac and iPhone, the Vault finds passwords, PINs, keys, tokens, and card or account numbers in your notes, on the device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password. Add it from the marketplace in the Mac or iPhone app. The web app does not scan notes.',
 };

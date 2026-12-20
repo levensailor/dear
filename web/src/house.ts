@@ -1,16 +1,37 @@
 import rawChores from '../../shared/house-chores.json' with { type: 'json' };
 
 /**
- * Starter intervals. Cleaning cadences follow ordinary housekeeping
- * (weekly surfaces and floors, monthly deeper cleans, seasonal clothes).
- * The timed replacements follow published guidance:
+ * Starter chores. Cleaning and yard cadences follow ordinary upkeep.
+ * The timed checks follow published guidance:
  * air filter at least every 3 months (ENERGY STAR),
  * refrigerator water filter every 6 months (Whirlpool and GE),
- * smoke and CO alarm test monthly (NFPA),
- * dryer vent on a yearly clean (CPSC says periodically),
- * water heater flush at least yearly (A.O. Smith).
+ * smoke alarm test monthly (NFPA),
+ * tire pressure check monthly (NHTSA).
  */
 export type HouseUnit = 'day' | 'week' | 'month' | 'year';
+
+/** The tile's two wheels: how many, and of what. */
+export const houseEveryRange = { min: 1, max: 10 };
+export const houseUnits: { unit: HouseUnit; label: string }[] = [
+  { unit: 'day', label: 'Days' },
+  { unit: 'week', label: 'Weeks' },
+  { unit: 'month', label: 'Months' },
+  { unit: 'year', label: 'Years' },
+];
+
+/** 1 to 10, plus an older chore's larger interval so the wheel can still show it. */
+export function houseEveryChoices(current: number): number[] {
+  const values = Array.from({ length: houseEveryRange.max - houseEveryRange.min + 1 }, (_, index) => houseEveryRange.min + index);
+  return values.includes(current) ? values : [...values, current].sort((a, b) => a - b);
+}
+
+/** The tile's corner countdown: days, then weeks, months, and years as the gap grows. */
+export function houseBadge(days: number): string {
+  if (days === 0) return 'Today';
+  const span = Math.abs(days);
+  const amount = span < 14 ? `${span}d` : span < 60 ? `${Math.round(span / 7)}w` : span < 730 ? `${Math.round(span / 30.437)}mo` : `${Math.round(span / 365.25)}y`;
+  return days < 0 ? `${amount} late` : amount;
+}
 
 export type HouseSeed = { room: string; name: string; every: number; unit: HouseUnit };
 

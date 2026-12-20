@@ -21,7 +21,8 @@ import { syncHostTokens } from './hostTokenSync.ts';
 import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
-import { houseBody, houseChores, houseEvery, houseFields, houseFileBase, houseRoots, houseStatus, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
+import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
+import { HouseTiles } from './HouseTiles.tsx';
 import { SongsView } from './SongsView.tsx';
 import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from './songs.ts';
 import { LightrView } from './LightrView.tsx';
@@ -350,41 +351,6 @@ function BillSparkline({ body }: { body: string }) {
   return <svg className="bill-spark" viewBox="0 0 120 28" role="img" aria-label="Twelve month bill chart from Gmail">
     {paths.map((path, index) => <path key={index} d={path} />)}
   </svg>;
-}
-
-function HouseTiles({ notes, watch, onEdit, onDone, onAdd, onRemove }: {
-  notes: Note[];
-  watch: { current: (ids: string[]) => void };
-  onEdit: (note: Note) => void;
-  onDone: (note: Note) => void;
-  onAdd: () => void;
-  onRemove: (note: Note) => void;
-}) {
-  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
-  const now = todayISO();
-  const days = (note: Note) => {
-    const fields = houseFields(note.title, note.body);
-    return fields ? houseStatus(fields, now).days : Number.POSITIVE_INFINITY;
-  };
-  const ordered = [...notes].sort((a, b) => days(a) - days(b) || a.title.localeCompare(b.title));
-  return <div className="account-grid accounts">
-    {ordered.map(note => {
-      const fields = note.partial ? undefined : houseFields(note.title, note.body);
-      const status = fields ? houseStatus(fields, now) : undefined;
-      const label = note.partial ? 'Loading' : status?.label ?? 'Set a schedule';
-      return <div className="account-tile house-tile" data-tone={status?.tone ?? 'later'} key={note.id}>
-        <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
-        <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
-        <div className="account-body">
-          <h3>{label}</h3>
-          <p className="house-name">{note.title}</p>
-          {fields && <p className="house-meta">{fields.room} · {houseEvery(fields.every, fields.unit)}</p>}
-        </div>
-        <button type="button" className="house-done" aria-label={`Mark ${note.title} done`} disabled={!fields} onClick={() => onDone(note)}>Done</button>
-      </div>;
-    })}
-    <button type="button" className="account-add" aria-label="Add chore" onClick={onAdd}>+</button>
-  </div>;
 }
 
 function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, onAllow }: {
@@ -1615,11 +1581,12 @@ function App() {
     const name = draft.name.trim();
     if (!name) { setHouseError('Enter a name.'); return; }
     const every = Number(draft.every);
-    if (!Number.isInteger(every) || every < 1 || every > 120) { setHouseError('Enter an interval from 1 to 120.'); return; }
+    const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
+    const kept = existing ? houseFields(existing.title, existing.body)?.every : undefined;
+    if (!Number.isInteger(every) || every < houseEveryRange.min || (every > houseEveryRange.max && every !== kept)) { setHouseError(`Enter an interval from ${houseEveryRange.min} to ${houseEveryRange.max}.`); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.done)) { setHouseError('Enter the last time this was done.'); return; }
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     if (!isHouseFolder(folder, integrationFolders)) return;
-    const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
     const text = houseBody({ ...draft, name, every, room: draft.room.trim() || 'House' });
     const path = uniquePath(library.filter(note => note.id !== existing?.id), folder, houseFileBase(name));
     const note = existing
@@ -1635,11 +1602,11 @@ function App() {
       setStatus('Could not save the chore in iCloud. Try again.');
     } finally { setSaving(false); }
   };
-  const markHouseDone = async (note: Note) => {
+  const saveHouseChange = async (note: Note, change: Partial<HouseFields>) => {
     if (demo || !persist.current || note.partial) return;
     const fields = houseFields(note.title, draftsRef.current[note.id] ?? note.body);
     if (!fields) return;
-    const text = houseBody({ ...fields, name: note.title, done: todayISO() });
+    const text = houseBody({ ...fields, name: note.title, ...change });
     setSaving(true);
     try {
       await persist.current(note, text);
@@ -1648,6 +1615,8 @@ function App() {
       setStatus('Could not save the chore in iCloud. Try again.');
     } finally { setSaving(false); }
   };
+  const resetHouse = (note: Note) => saveHouseChange(note, { done: todayISO() });
+  const saveHouseFrequency = (note: Note, every: number, unit: HouseUnit) => saveHouseChange(note, { every, unit });
   const chooseSkillIcon = (note: Note, iconID: string) => {
     if (note.partial) return;
     const text = draftsRef.current[note.id] ?? note.body;
@@ -2193,7 +2162,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onDone={note => { void markHouseDone(note); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
@@ -2359,7 +2328,7 @@ function App() {
         <h2 id="house-form-title">{houseForm.id ? 'Edit chore' : 'Add chore'}</h2>
         <label>Name<input aria-label="Chore name" value={houseForm.name} placeholder="Replace or clean the air filter" onChange={event => { setHouseForm({ ...houseForm, name: event.target.value }); setHouseError(''); }} /></label>
         <label>Room<input aria-label="Room" value={houseForm.room} placeholder="Kitchen" onChange={event => setHouseForm({ ...houseForm, room: event.target.value })} /></label>
-        <label>Every<input aria-label="Every" type="number" min={1} max={120} value={houseForm.every} onChange={event => setHouseForm({ ...houseForm, every: Number(event.target.value) })} /></label>
+        <label>Every<input aria-label="Every" type="number" min={houseEveryRange.min} max={Math.max(houseEveryRange.max, houseForm.every)} value={houseForm.every} onChange={event => setHouseForm({ ...houseForm, every: Number(event.target.value) })} /></label>
         <label>Unit<select aria-label="Unit" value={houseForm.unit} onChange={event => setHouseForm({ ...houseForm, unit: event.target.value as HouseUnit })}>
           <option value="day">Days</option>
           <option value="week">Weeks</option>

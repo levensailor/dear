@@ -54,7 +54,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
-        case .house: "A tile for each chore, with how long is left before it is due. An empty folder starts with household catch-up tasks, including an air filter every 3 months and a refrigerator water filter every 6 months."
+        case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
         case .vault: "Passwords, PINs, keys, tokens, and card or account numbers found in your notes on this device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password."
         }
@@ -96,7 +96,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     var tagline: String {
         switch self {
         case .kanban: "Named boards of lanes and cards that sync on every device."
-        case .house: "A tile for each chore, with how long is left before it is due."
+        case .house: "A small tile for each chore, with a countdown and wheels for how often."
         case .accounts: "A tile for each monthly bill, with the last twelve months drawn on it."
         case .github: "A note for each repository you choose, from a personal access token."
         case .gitlab: "A note for each project on gitlab.com or your own server."
