@@ -1,6 +1,4 @@
-House tiles are smaller, so more chores fit on the screen at once.
-Each tile has a countdown badge in its top right corner showing how long until the chore is due.
-Two wheels on each tile set how often, from 1 to 10 days, weeks, months, or years, and save the moment they stop turning.
-The Done button is now Reset, which records that you did the chore today.
-A new House starts with an everyday upkeep list, from a car oil change and taxes to sweeping the porch.
-This works the same on the Mac, iPhone, and web.
+Dear's project notes now record House as a shared integration on the Mac, iPhone, and web.
+House tiles are described as compact, with a countdown badge, two frequency wheels that save on their own, and Reset.
+Inspiration is described as one shared globe where pasted images become named bubbles and a trash button removes a bubble.
+Lightr's wrap tabs, the Chrome Web Store bookmarks extension, and keyboard image paste are recorded as well.
