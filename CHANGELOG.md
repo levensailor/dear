@@ -2,6 +2,7 @@
 
 ## 2026-12-19
 
+- Remove an Inspiration bubble with the trash button next to Add image on the Mac, iPhone, and web; its picture and links go with it.
 - Paste an image onto the Inspiration globe to make a bubble with it, named in 3 to 15 characters for its topic: by Apple Vision and Apple Intelligence on the Mac and iPhone, and by a vision model for signed-in web users. Add image opens the file picker on the Mac, and bubble photos are stored small enough to fit many on a board.
 - Inspiration offers its plus where you click the globe without spinning it, and adds the bubble at that spot; the fixed plus in the corner is gone, and the + key adds a bubble facing you, on the Mac, iPhone, and web.
 - Inspiration on the Mac, iPhone, and web adds bubbles with a plus. Click a bubble to name it or fill it with a cropped photo, drag it, and click the globe to save. Coming back shows the same globe.

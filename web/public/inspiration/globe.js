@@ -349,11 +349,35 @@
           });
         });
         label.appendChild(file);
-        form.append(input, note, label);
+        const trash = document.createElement('button');
+        trash.type = 'button';
+        trash.className = 'insp-trash';
+        trash.title = 'Remove bubble';
+        trash.setAttribute('aria-label', 'Remove bubble');
+        trash.innerHTML = '<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+        trash.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          removeBubble(id);
+        });
+        const actions = document.createElement('div');
+        actions.className = 'insp-actions';
+        actions.append(label, trash);
+        form.append(input, note, actions);
         form.addEventListener('submit', function (event) { event.preventDefault(); closeEditor(); save(); });
         ui.append(scrim, form);
         editorInput = input;
         input.focus();
+      }
+
+      /** Removes the bubble, its links, and (on save) its picture. */
+      function removeBubble(id) {
+        board.entities = board.entities.filter(function (item) { return item.id !== id; });
+        board.edges = board.edges.filter(function (edge) { return edge.a !== id && edge.b !== id; });
+        if (selected === id) selected = null;
+        closeEditor();
+        rebuild();
+        save();
       }
 
       /** Puts the image on the bubble and returns '' or a reason it could not. */
@@ -570,12 +594,7 @@
         const tag = event.target && event.target.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA') return;
         if (!selected) return;
-        const id = selected;
-        board.entities = board.entities.filter(function (item) { return item.id !== id; });
-        selected = null;
-        closeEditor();
-        rebuild();
-        save();
+        removeBubble(selected);
       }
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', onPointerUp);

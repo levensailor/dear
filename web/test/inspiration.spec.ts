@@ -211,3 +211,31 @@ test('bubble titles keep three to fifteen characters of whole words', async ({ p
   });
   expect(titles).toEqual(['Golden gate', 'Supercalifragil', '', 'Café Noir', '', '', 'Cherry blossoms', 'Desert road']);
 });
+
+test('the trash button next to Add image removes the bubble and its picture', async ({ page }) => {
+  const board = await openGlobe(page);
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 300; canvas.height = 300;
+    canvas.getContext('2d')!.fillRect(0, 0, 300, 300);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await board.click({ position: { x: 8, y: 8 } });
+  await page.keyboard.press('+');
+  await board.getByLabel('Bubble name').fill('gone soon');
+  await board.getByLabel('Bubble image').setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect.poll(async () => Object.keys((await savedBoard(page)).media).length).toBe(1);
+
+  const trash = board.getByRole('button', { name: 'Remove bubble' });
+  const add = (await board.locator('.insp-file').boundingBox())!;
+  const bin = (await trash.boundingBox())!;
+  expect(Math.abs(bin.y + bin.height / 2 - (add.y + add.height / 2))).toBeLessThan(4);
+  expect(bin.x).toBeGreaterThan(add.x + add.width);
+
+  await trash.click();
+  await expect(board.getByLabel('Bubble name')).toHaveCount(0);
+  await expect.poll(async () => {
+    const saved = await savedBoard(page);
+    return { titles: saved.entities.map(entity => entity.title), media: Object.keys(saved.media).length };
+  }).toEqual({ titles: ['a line'], media: 0 });
+});
