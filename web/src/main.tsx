@@ -17,11 +17,13 @@ import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, 
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
-import { gitlabTokenOrigins, hasHostToken, subscribeHostTokens } from './hostTokens.ts';
+import { gitlabTokenOrigins, hasHostToken, normalizeOrigin, subscribeHostTokens } from './hostTokens.ts';
 import { syncHostTokens } from './hostTokenSync.ts';
+import { chosenProjects, editedEntry, emptyEntry, encodeSelectionBook, needsAccount, readRepoSelection, saveRepoSelection, selectionFor, type SelectionBook, type SelectionDraft, type SelectionEntry } from './repoSelection.ts';
+import { RepoChooser } from './RepoChooser.tsx';
 import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
 import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
-import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
+import { hostAccount, listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID, type RemoteProject } from './hostProjects.ts';
 import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { HouseTiles } from './HouseTiles.tsx';
 import { AccountTiles } from './AccountTiles.tsx';
@@ -433,6 +435,10 @@ function App() {
   const cloudLinks = useRef<{ fullName: string; hidden?: boolean; noteId: string }[]>([]);
   const hidingLinks = useRef(new Set<string>());
   const [tokenEpoch, setTokenEpoch] = useState(0);
+  /** Repositories chosen on any device. Undefined until read, so a folder adds nothing it may not have chosen. */
+  const [repoSelection, setRepoSelection] = useState<SelectionBook | undefined>(undefined);
+  const [repoChooser, setRepoChooser] = useState<{ folder: string; host: 'github' | 'gitlab'; origin: string; base?: SelectionEntry; projects?: RemoteProject[]; account: string; error: string; saving: boolean } | null>(null);
+  const takeRepoSelection = (book: SelectionBook) => setRepoSelection(current => current && encodeSelectionBook(current) === encodeSelectionBook(book) ? current : book);
   const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
   const kanbanStore = useMemo(() => new KanbanStore(), []);
@@ -637,6 +643,7 @@ function App() {
       kanbanStore.reset();
       bodies.clear(); localSaves.clear(); missing.clear(); inflight.clear();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
+      setRepoSelection(undefined); setRepoChooser(null);
       setAppearance(defaults); setAppearanceStatus('Changes stay in this tab.');
       setNotes([]); notesRef.current = []; setSelected(''); selectedRef.current = ''; setPicked([]); pickedRef.current = []; anchorRef.current = ''; filterRef.current = 'all'; queryRef.current = ''; visibleIds.current = [];
       setLibrarySettled(false);
@@ -748,6 +755,8 @@ function App() {
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         void syncAppearance();
         void syncHostTokens(database).catch(() => {});
+        const selectionSession = session;
+        void readRepoSelection(database).then(book => { if (!stopped && session === selectionSession) takeRepoSelection(book); }).catch(() => {});
         void syncBridge(database).catch(() => {});
         void syncClipboard(database).catch(() => {});
         if (running || Date.now() < nextFetch) return;
@@ -1879,10 +1888,13 @@ function App() {
   }))] : [];
   const folderShells = activeFolder ? library.filter(note => (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && (note.partial || !note.body)).length : 0;
   useEffect(() => subscribeHostTokens(() => setTokenEpoch(value => value + 1)), []);
+  const folderSelection = repoSelection && activeFolder ? repoSelection.folders[activeFolder] : undefined;
+  const selectionKey = repoSelection ? encodeSelectionBook({ folders: folderSelection && activeFolder ? { [activeFolder]: folderSelection } : {} }) : '';
   useEffect(() => {
     if (demo || !librarySettled || !persist.current || !activeFolder) return;
     if (!github && !gitlab) return;
     const save = persist.current;
+    const selection = repoSelection;
     let stop = false;
     const removeMissing = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>, origin: string) => {
       const folderNotes = notesRef.current.filter(note => note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`));
@@ -1898,9 +1910,14 @@ function App() {
       }
       setStatus(stale.length === 1 ? 'Removed 1 project that is no longer on the host.' : `Removed ${stale.length} projects that are no longer on the host.`);
     };
-    const addProjects = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>, origin = '') => {
+    const addProjects = async (remote: Awaited<ReturnType<typeof listGitLabProjects>>, host: 'github' | 'gitlab', origin = '') => {
+      // Until the shared choice is read, a repository left out on the Mac or iPhone could be added here.
+      if (!selection) return;
+      const entry = selectionFor(selection, activeFolder, host, origin);
+      const account = needsAccount(entry) ? await hostAccount(host, origin) : '';
+      if (stop) return;
       let notes = notesRef.current;
-      for (const project of projectsToAdd(notes, remote, cloudLinks.current)) {
+      for (const project of projectsToAdd(notes, remote, cloudLinks.current, entry, account)) {
         const key = `${project.host}:${project.fullName.toLowerCase()}`;
         if (stop || addingProjects.current.has(key)) continue;
         addingProjects.current.add(key);
@@ -1926,20 +1943,90 @@ function App() {
             if (stop || !hasHostToken('gitlab', origin)) continue;
             const remote = await listGitLabProjects(origin);
             await removeMissing(remote, origin);
-            await addProjects(remote, origin);
+            await addProjects(remote, 'gitlab', origin);
           }
         }
         if (!stop && github && hasHostToken('github')) {
           const remote = await listGitHubRepos();
           await removeMissing(remote, 'https://github.com');
-          await addProjects(remote);
+          await addProjects(remote, 'github');
         }
       } catch (error) {
         if (!stop) setStatus(error instanceof Error ? error.message : 'The repository list did not load.');
       }
     })();
     return () => { stop = true; };
-  }, [demo, librarySettled, github, gitlab, activeFolder, gitlabHosts.join('\0'), tokenEpoch, folderShells]);
+  }, [demo, librarySettled, github, gitlab, activeFolder, gitlabHosts.join('\0'), tokenEpoch, folderShells, selectionKey]);
+  /** The GitLab server this folder's choices belong to: the one already chosen, else the first with a token. */
+  const chooserOrigin = gitlab
+    ? (folderSelection?.host === 'gitlab' && hasHostToken('gitlab', folderSelection.origin) ? normalizeOrigin(folderSelection.origin) : [...gitlabTokenOrigins(), ...gitlabHosts].find(origin => hasHostToken('gitlab', origin)) ?? '')
+    : '';
+  const chooserReady = !demo && !!repoSelection && (gitlab ? !!chooserOrigin : github && hasHostToken('github'));
+  const openRepoChooser = async () => {
+    const database = hostDB.current;
+    if (!activeFolder || !database || !chooserReady) return;
+    const host = gitlab ? 'gitlab' : 'github';
+    const folder = activeFolder;
+    const origin = host === 'gitlab' ? chooserOrigin : '';
+    setRepoChooser({ folder, host, origin, account: '', error: '', saving: false });
+    try {
+      const [book, projects, account] = await Promise.all([
+        readRepoSelection(database),
+        host === 'github' ? listGitHubRepos() : listGitLabProjects(origin),
+        hostAccount(host, origin),
+      ]);
+      takeRepoSelection(book);
+      const base = selectionFor(book, folder, host, origin);
+      setRepoChooser(current => current?.folder === folder ? { ...current, base, projects, account } : current);
+    } catch (error) {
+      setRepoChooser(current => current?.folder === folder ? { ...current, error: error instanceof Error ? error.message : 'The repository list did not load.' } : current);
+    }
+  };
+  /**
+   * Save in the options sheet, as on the Mac: the choice goes to iCloud, a repository left out or hidden by an
+   * option moves its note to the Trash, and one chosen again comes back. New choices get notes from the folder sync.
+   */
+  const saveRepoChooser = async (draft: SelectionDraft) => {
+    const chooser = repoChooser;
+    const database = hostDB.current;
+    const save = persist.current;
+    if (!chooser?.projects || !database || !save) return;
+    setRepoChooser({ ...chooser, saving: true, error: '' });
+    try {
+      const entry = editedEntry(chooser.base, emptyEntry(chooser.host, chooser.origin), draft, chooser.projects, Date.now());
+      const book = await saveRepoSelection(database, chooser.folder, entry);
+      const key = (project: RemoteProject) => project.fullName.toLowerCase();
+      const listed = new Set(chooser.projects.map(key));
+      const before = new Set(chosenProjects(chooser.projects, chooser.base, chooser.account).map(key));
+      const after = new Set(chosenProjects(chooser.projects, book.folders[chooser.folder], chooser.account).map(key));
+      const inFolder = (note: Note) => note.folder === chooser.folder || note.folder.startsWith(`${chooser.folder}/`);
+      const repoNotes = notesRef.current.flatMap(note => {
+        if (note.partial || !note.body) return [];
+        const stamp = repoFromNote(note.title, note.body);
+        const name = stamp.fullName.toLowerCase();
+        if (!listed.has(name) || stamp.host !== chooser.host) return [];
+        if (chooser.host === 'gitlab' && normalizeOrigin(stamp.origin ?? '') !== normalizeOrigin(chooser.origin)) return [];
+        return [{ note, name, title: stamp.name }];
+      });
+      const live = new Set(repoNotes.filter(item => !isTrashed(item.note) && inFolder(item.note)).map(item => item.name));
+      let working = [...notesRef.current];
+      let trashed = 0, restored = 0;
+      for (const { note, name, title } of repoNotes) {
+        let path = '';
+        if (!isTrashed(note) && inFolder(note) && !after.has(name)) { path = trashPath(working, note); trashed++; }
+        else if (isTrashed(note) && after.has(name) && !before.has(name) && !live.has(name)) { path = uniquePath(working, chooser.folder, repoFileBase(title)); live.add(name); restored++; }
+        if (!path) continue;
+        working = working.map(item => item.id === note.id ? { ...item, path } : item);
+        await save({ ...note, path }, note.body);
+      }
+      takeRepoSelection(book);
+      setRepoChooser(null);
+      const moved = [trashed && `${trashed} moved to the Trash`, restored && `${restored} brought back`].filter(Boolean).join(', ');
+      setStatus(moved ? `Saved repository choices. ${moved}.` : 'Saved repository choices.');
+    } catch {
+      setRepoChooser(current => current ? { ...current, saving: false, error: 'Could not save the choices in iCloud. Try again.' } : current);
+    }
+  };
   const noun = skills ? 'skill' : gitlab || dev ? 'project' : github ? 'repo' : 'note';
   const nouns = skills ? 'skills' : gitlab || dev ? 'projects' : github ? 'repos' : 'notes';
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
@@ -2123,6 +2210,7 @@ function App() {
         {(github || gitlab) && <div className="host-tokens">
           {github && <HostTokenForm kind="github" />}
           {gitlab && (gitlabHosts.length ? gitlabHosts : ['https://gitlab.com']).map(origin => <HostTokenForm key={origin} kind="gitlab" origin={origin} />)}
+          {chooserReady && <button type="button" className="btn-ghost repo-chooser-open" onClick={() => void openRepoChooser()}>Choose Repositories and Options…</button>}
         </div>}
       </div>
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
@@ -2343,6 +2431,7 @@ function App() {
         </> : null}
       </div>
     </div>}
+    {repoChooser && <RepoChooser host={repoChooser.host} base={repoChooser.base} projects={repoChooser.projects} account={repoChooser.account} error={repoChooser.error} saving={repoChooser.saving} onCancel={() => setRepoChooser(null)} onSave={draft => void saveRepoChooser(draft)} />}
     {accountForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="account-form-title" onSubmit={event => { void saveAccount(event); }} onKeyDown={event => { if (event.key === 'Escape') setAccountForm(null); }} onClick={event => { if (event.target === event.currentTarget) setAccountForm(null); }}>
       <div className="skill-name-card">
         <h2 id="account-form-title">{accountForm.id ? 'Edit account' : 'Add account'}</h2>
