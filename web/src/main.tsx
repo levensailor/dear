@@ -28,7 +28,7 @@ import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from '.
 import { LightrView } from './LightrView.tsx';
 import { designBody, emptyDesign, isLightrFolder, lightrRoots, readDesign, type Design } from './lightr.ts';
 import { InspirationView } from './InspirationView.tsx';
-import { boardBody as inspirationBody, isInspirationFolder, inspirationRoots } from './inspiration.ts';
+import { boardBody as inspirationBody, inspirationBoards, inspirationNoteID, isInspirationFolder, inspirationRoots, mergeBoards, primaryInspirationNote, readBoard } from './inspiration.ts';
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
@@ -1780,9 +1780,38 @@ function App() {
     show(`folder:${folder}`);
   };
   const inspiration = isInspirationFolder(activeFolder, integrationFolders);
-  const inspirationNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isInspirationFolder(note.folder, integrationFolders)), [library, activeFolder, integrationFolders]);
-  const inspirationNote = inspirationNotes[0];
+  const inspirationTop = inspiration ? activeFolder?.split('/')[0] ?? '' : '';
+  const [inspirationIDs, setInspirationIDs] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!inspirationTop || inspirationIDs[inspirationTop]) return;
+    let live = true;
+    void inspirationNoteID(inspirationTop).then(id => { if (live) setInspirationIDs(current => ({ ...current, [inspirationTop]: id })); });
+    return () => { live = false; };
+  }, [inspirationTop, inspirationIDs]);
+  const inspirationNotes = useMemo(() => inspirationTop ? inspirationBoards(library, inspirationTop) : [], [library, inspirationTop]);
+  const inspirationNote = inspirationTop ? primaryInspirationNote(library, inspirationTop, inspirationIDs[inspirationTop]) : undefined;
   useEffect(() => { if (inspiration) watchRows.current(inspirationNotes.map(note => note.id)); }, [inspiration, inspirationNotes]);
+  const foldingInspiration = useRef('');
+  useEffect(() => {
+    const preferred = inspirationIDs[inspirationTop];
+    if (demo || !librarySettled || !persist.current || !inspirationTop || !preferred || inspirationNotes.length < 2) return;
+    if (inspirationNotes.some(note => note.partial) || foldingInspiration.current === inspirationTop) return;
+    const primary = primaryInspirationNote(inspirationNotes, inspirationTop, preferred);
+    if (!primary) return;
+    const extras = inspirationNotes.filter(note => note.id !== primary.id);
+    foldingInspiration.current = inspirationTop;
+    void (async () => {
+      try {
+        const merged = inspirationBody(mergeBoards(readBoard(primary.body), extras.map(note => readBoard(note.body))));
+        if (merged !== primary.body) await persist.current?.(primary, merged);
+        for (const extra of extras) await persist.current?.({ ...extra, path: trashPath(notesRef.current, extra) }, extra.body);
+      } catch {
+        setStatus('Could not merge the Inspiration boards in iCloud. Try again.');
+      } finally {
+        foldingInspiration.current = '';
+      }
+    })();
+  }, [demo, librarySettled, inspirationTop, inspirationIDs, inspirationNotes]);
   const saveInspiration = async (note: Note, body: string) => {
     if (demo || !persist.current) return;
     try { await persist.current(note, body); } catch { setStatus('Could not save the globe in iCloud. Try again.'); }
@@ -1793,14 +1822,17 @@ function App() {
     try { return await describeImage(db, image, hints); } catch { return ''; }
   };
   const createInspiration = async () => {
-    if (demo || !persist.current || !activeFolder || !isInspirationFolder(activeFolder, integrationFolders)) return;
-    if (library.some(note => !isTrashed(note) && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)))) return;
+    if (demo || !librarySettled || !persist.current || !inspirationTop) return;
+    if (library.some(note => note.partial && !isTrashed(note) && (note.folder === inspirationTop || note.folder.startsWith(`${inspirationTop}/`)))) return;
+    if (inspirationBoards(library, inspirationTop).length) return;
+    const id = inspirationIDs[inspirationTop] ?? await inspirationNoteID(inspirationTop);
+    if (library.some(note => note.id.toUpperCase() === id)) return;
     const text = inspirationBody({ entities: [], edges: [], media: {} });
-    const path = uniquePath(library, activeFolder, noteFileBase('Inspiration'));
-    const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+    const path = uniquePath(library, inspirationTop, noteFileBase('Inspiration'));
+    const note = noteFromFields(id, path, text, Date.now(), false);
     try { await persist.current(note, text); } catch { setStatus('Could not create the globe in iCloud. Try again.'); }
   };
-  useEffect(() => { if (inspiration && !inspirationNote) void createInspiration(); }, [inspiration, inspirationNote?.id, activeFolder]);
+  useEffect(() => { if (inspiration && !inspirationNote) void createInspiration(); }, [inspiration, inspirationNote?.id, inspirationTop, librarySettled, library]);
   const addInspiration = () => {
     const folder = 'Inspiration';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'globe' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });

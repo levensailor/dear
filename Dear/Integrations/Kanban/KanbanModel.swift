@@ -127,8 +127,11 @@ enum Kanban {
 
     // MARK: Board note
 
-    static func noteID(folder: String) -> UUID {
-        let name = "kanban\u{0}\(folder.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    static func noteID(folder: String) -> UUID { noteID(kind: "kanban", folder: folder) }
+
+    /// A version 5 UUID of `kind` and the folder name, matching `namedNoteID` on the web.
+    static func noteID(kind: String, folder: String) -> UUID {
+        let name = "\(kind)\u{0}\(folder.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
         var data = withUnsafeBytes(of: namespace.uuid) { Data($0) }
         data.append(Data(name.utf8))
         var digest = Array(Insecure.SHA1.hash(data: data).prefix(16))
