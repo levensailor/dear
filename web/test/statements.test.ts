@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { accountBody, applyBillHistory, chartValues, parseBillHistory, sparklinePaths } from '../src/library.ts';
+import { accountBody, applyBillHistory, chartValues, lastPayment, parseBillHistory, paymentMonth, paymentSeries, sparklinePaths } from '../src/library.ts';
 import { syncLabel } from '../src/statements.ts';
 
 test('bill history round-trips onto the note and the line breaks at a missing month', () => {
@@ -27,4 +27,24 @@ test('a manual Gmail search says what happened', () => {
   assert.equal(syncLabel({ searched: true, matched: 0, skipped: 2 }), 'No new statement.');
   assert.equal(syncLabel({ searched: true, matched: 1, skipped: 0 }), 'Saved 1 statement.');
   assert.equal(syncLabel({ searched: true, matched: 2, skipped: 0 }), 'Saved 2 statements.');
+});
+
+test('the last payment is the newest Gmail month, labeled by month and year', () => {
+  const body = accountBody({ name: 'Power', provider: 'Duke', account: '', signin: '', autopay: false, bill: '142.18' }, '2026-11:91.75,2026-12:97.30');
+  assert.deepEqual(lastPayment(body), { period: '2026-12', amount: '97.30' });
+  assert.equal(paymentMonth('2026-12'), 'Dec 2026');
+  assert.equal(paymentMonth('2027-01'), 'Jan 2027');
+  assert.equal(lastPayment(accountBody({ name: 'Gym', provider: '', account: '', signin: '', autopay: false, bill: '40.00' }, '')), undefined);
+});
+
+test('the history chart runs month by month and leaves a gap for a missing month', () => {
+  const series = paymentSeries(parseBillHistory('2026-09:104.00,2026-11:91.75,2026-12:97.30'));
+  assert.deepEqual(series, [
+    { period: '2026-09', amount: 104 },
+    { period: '2026-10', amount: null },
+    { period: '2026-11', amount: 91.75 },
+    { period: '2026-12', amount: 97.3 },
+  ]);
+  assert.equal(paymentSeries(parseBillHistory('2023-01:1.00,2026-12:2.00')).length, 36);
+  assert.deepEqual(paymentSeries([]), []);
 });

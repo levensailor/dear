@@ -89,6 +89,37 @@ enum Accounts {
         return String(format: "%.2f", newest.amount)
     }
 
+    /// The newest payment saved from Gmail: its month and amount.
+    static func lastPayment(in body: String) -> (period: String, amount: Double)? {
+        history(in: body).last
+    }
+
+    private static let paymentMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+    /// "2026-12" as "Dec 2026". Statements are saved by month. Matches `paymentMonth` on the web.
+    static func paymentMonth(_ period: String) -> String {
+        let parts = period.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2, (1...12).contains(parts[1]) else { return period }
+        return "\(paymentMonths[parts[1] - 1]) \(parts[0])"
+    }
+
+    /// Every month from the first payment to the newest, at most `limit`; a missing month is a gap, not zero.
+    /// Matches `paymentSeries` on the web.
+    static func paymentSeries(in body: String, limit: Int = 36) -> [(period: String, amount: Double?)] {
+        let points = history(in: body)
+        guard let first = points.first?.period, let last = points.last?.period else { return [] }
+        let start = first.split(separator: "-").compactMap { Int($0) }
+        let end = last.split(separator: "-").compactMap { Int($0) }
+        guard start.count == 2, end.count == 2 else { return [] }
+        let span = min(limit, (end[0] - start[0]) * 12 + (end[1] - start[1]) + 1)
+        let amounts = Dictionary(points.map { ($0.period, $0.amount) }, uniquingKeysWith: { _, latest in latest })
+        return (0..<span).reversed().map { offset in
+            let index = end[0] * 12 + (end[1] - 1) - offset
+            let period = String(format: "%04d-%02d", index / 12, index % 12 + 1)
+            return (period, amounts[period])
+        }
+    }
+
     static func chartValues(in body: String) -> [Double?] {
         let points = Dictionary(history(in: body).map { ($0.period, $0.amount) }, uniquingKeysWith: { _, latest in latest })
         guard let latest = points.keys.max(),
@@ -134,7 +165,7 @@ struct AccountBoard: View {
     @State private var searching = false
     @State private var syncNote = ""
 
-    /// Four across where the board used to fit three. Type scales by the same 3/4.
+    /// Four across where the board used to fit three.
     private var wide: Bool {
         #if os(iOS)
         sizeClass != .compact
@@ -186,7 +217,7 @@ struct AccountBoard: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(notes) { note in
-                    AccountTile(note: note, scale: wide ? 0.75 : 1, onEdit: { editing = note }, onRemove: { store.trash(note.id) })
+                    AccountTile(note: note, onEdit: { editing = note }, onRemove: { store.trash(note.id) })
                 }
                 Button { adding = true } label: {
                 Text("+")
@@ -213,83 +244,106 @@ struct AccountBoard: View {
 private struct AccountTile: View {
     @Environment(\.dearTheme) private var theme
     let note: Note
-    var scale: CGFloat = 1
     let onEdit: () -> Void
     let onRemove: () -> Void
+    @State private var showingHistory = false
 
     var body: some View {
         let body = note.body
         let provider = Accounts.field("provider", in: body)
         let account = Accounts.field("account", in: body)
         let signin = Accounts.field("signin", in: body)
-        let entered = Accounts.enteredBill(in: body)
-        let gmail = Accounts.gmailBill(in: body)
+        let paid = Accounts.lastPayment(in: body)
         let chart = Accounts.chartValues(in: body)
         VStack(alignment: .leading, spacing: 10) {
             Text(note.title)
-                .font(.system(size: 28 * scale, weight: .black))
+                .font(.system(size: 28, weight: .black))
                 .textCase(.uppercase)
                 .tracking(-0.4)
                 .foregroundStyle(theme.textColor)
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, 28)
+                .padding(.trailing, paid == nil ? 28 : 112)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onEdit)
             row("Provider", provider)
             row("Account", account)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Sign in")
-                    .font(.system(size: 10 * scale, weight: .bold, design: .monospaced))
-                    .textCase(.uppercase)
-                    .tracking(0.6)
-                    .foregroundStyle(theme.secondaryColor)
+                label("Sign in")
                 if let url = Accounts.webURL(signin) {
                     Link(destination: url) { Text("Sign in") }
-                        .font(.system(size: 15 * scale, weight: .semibold))
+                        .font(.system(size: 17, weight: .semibold))
                         .buttonStyle(.borderless)
                 } else {
-                    Text("—").font(.system(size: 15 * scale)).foregroundStyle(theme.textColor)
+                    Text("—").font(.system(size: 17)).foregroundStyle(theme.textColor)
                 }
             }
             row("Autopay", Accounts.autopay(in: body) ? "Yes" : "No")
-            row("Entered", entered)
-            row("Gmail", gmail, accent: !gmail.isEmpty)
-            if chart.contains(where: { $0 != nil }) { BillSparkline(values: chart) }
+            row("Last payment", paid.map { String(format: "%.2f", $0.amount) } ?? "", accent: paid != nil)
             Spacer(minLength: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onEdit)
+            if chart.contains(where: { $0 != nil }) {
+                HStack {
+                    Spacer(minLength: 0)
+                    Button { showingHistory = true } label: {
+                        BillSparkline(values: chart)
+                            .frame(width: 132)
+                            .padding(4)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Payment history for \(note.title)")
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
         .paperPlate()
         .overlay(alignment: .topTrailing) {
-            Button(action: onRemove) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13 * scale, weight: .bold))
-                    .foregroundStyle(theme.textColor)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                if let paid {
+                    Text(Accounts.paymentMonth(paid.period))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(theme.textColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(theme.backgroundColor.opacity(0.8)))
+                        .overlay(Capsule().stroke(theme.textColor.opacity(0.15), lineWidth: 1))
+                        .accessibilityLabel("Last payment \(Accounts.paymentMonth(paid.period))")
+                }
+                Button(action: onRemove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(theme.textColor)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(note.title)")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove \(note.title)")
             .padding(8)
         }
+        .sheet(isPresented: $showingHistory) { PaymentHistory(note: note) }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Edit \(note.title)") { onEdit() }
     }
 
-    private func row(_ label: String, _ value: String, accent: Bool = false) -> some View {
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11, weight: .bold, design: .monospaced))
+            .textCase(.uppercase)
+            .tracking(0.6)
+            .foregroundStyle(theme.secondaryColor)
+    }
+
+    private func row(_ name: String, _ value: String, accent: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(label)
-                .font(.system(size: 10 * scale, weight: .bold, design: .monospaced))
-                .textCase(.uppercase)
-                .tracking(0.6)
-                .foregroundStyle(theme.secondaryColor)
+            label(name)
             Text(value.isEmpty ? "—" : value)
-                .font(.system(size: 15 * scale))
+                .font(.system(size: 17, weight: accent ? .bold : .regular))
                 .foregroundStyle(accent ? theme.accentColor : theme.textColor)
                 .lineLimit(2)
         }
@@ -299,9 +353,67 @@ private struct AccountTile: View {
     }
 }
 
+/// Every saved month, the newest first, with a larger chart of the same months. Matches the web history.
+private struct PaymentHistory: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dearTheme) private var theme
+    let note: Note
+
+    private struct Row: Identifiable {
+        let period: String
+        let amount: Double
+        var id: String { period }
+    }
+
+    var body: some View {
+        let series = Accounts.paymentSeries(in: note.body)
+        let rows = Accounts.history(in: note.body).reversed().map { Row(period: $0.period, amount: $0.amount) }
+        let present = series.compactMap { $0.amount }
+        NavigationStack {
+            List {
+                if let first = series.first, let last = series.last, let low = present.min(), let high = present.max() {
+                    Section {
+                        BillSparkline(values: series.map { $0.amount }, height: 180, lineWidth: 2.5,
+                                      label: "\(note.title) payments from \(Accounts.paymentMonth(first.period)) to \(Accounts.paymentMonth(last.period))")
+                            .padding(.vertical, 8)
+                        HStack {
+                            Text(Accounts.paymentMonth(first.period))
+                            Spacer()
+                            Text("Low \(String(format: "%.2f", low)) · High \(String(format: "%.2f", high))")
+                            Spacer()
+                            Text(Accounts.paymentMonth(last.period))
+                        }
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(theme.secondaryColor)
+                    }
+                }
+                Section("Payments found in Gmail, by month") {
+                    ForEach(rows) { row in
+                        HStack {
+                            Text(Accounts.paymentMonth(row.period)).fontWeight(.semibold)
+                            Spacer()
+                            Text(String(format: "%.2f", row.amount)).monospacedDigit()
+                        }
+                    }
+                }
+            }
+            .navigationTitle(note.title)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 520, height: 560)
+        #endif
+    }
+}
+
 private struct BillSparkline: View {
     @Environment(\.dearTheme) private var theme
     let values: [Double?]
+    var height: CGFloat = 28
+    var lineWidth: CGFloat = 1.75
+    var label = "Twelve month bill chart from Gmail"
 
     var body: some View {
         Canvas { context, size in
@@ -327,7 +439,7 @@ private struct BillSparkline: View {
                     path.move(to: run[0])
                     for point in run.dropFirst() { path.addLine(to: point) }
                 }
-                context.stroke(path, with: .color(theme.accentColor), style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                context.stroke(path, with: .color(theme.accentColor), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                 run = []
             }
             for (index, value) in values.enumerated() {
@@ -337,8 +449,8 @@ private struct BillSparkline: View {
             stroke()
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 28)
-        .accessibilityLabel("Twelve month bill chart from Gmail")
+        .frame(height: height)
+        .accessibilityLabel(label)
     }
 }
 

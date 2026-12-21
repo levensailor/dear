@@ -286,6 +286,35 @@ export function gmailBill(body: string): string {
   return parseBillHistory(billHistoryText(body)).at(-1)?.amount ?? '';
 }
 
+/** The newest payment saved from Gmail: its month and amount. */
+export function lastPayment(body: string): BillPoint | undefined {
+  return parseBillHistory(billHistoryText(body)).at(-1);
+}
+
+const paymentMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "2026-12" as "Dec 2026". Statements are saved by month. */
+export function paymentMonth(period: string): string {
+  const [year, month] = period.split('-').map(Number);
+  return `${paymentMonths[month - 1] ?? ''} ${year}`.trim();
+}
+
+/** Every month from the first payment to the newest, at most `limit`; a missing month is a gap, not zero. */
+export function paymentSeries(points: BillPoint[], limit = 36): Array<{ period: string; amount: number | null }> {
+  if (!points.length) return [];
+  const [firstYear, firstMonth] = points[0].period.split('-').map(Number);
+  const [lastYear, lastMonth] = points[points.length - 1].period.split('-').map(Number);
+  const span = Math.min(limit, (lastYear - firstYear) * 12 + (lastMonth - firstMonth) + 1);
+  const amounts = new Map(points.map(point => [point.period, Number(point.amount)]));
+  const series: Array<{ period: string; amount: number | null }> = [];
+  for (let i = span - 1; i >= 0; i--) {
+    const date = new Date(Date.UTC(lastYear, lastMonth - 1 - i, 1));
+    const period = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+    series.push({ period, amount: amounts.get(period) ?? null });
+  }
+  return series;
+}
+
 export function accountLast4(account: string): string {
   const digits = account.replace(/\D/g, '');
   return digits.length >= 4 ? digits.slice(-4) : '';

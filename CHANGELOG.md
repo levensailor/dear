@@ -2,6 +2,7 @@
 
 ## 2026-12-21
 
+- Accounts tiles on the Mac, iPhone, and web use larger type, show the newest Gmail amount as Last payment with its month in a pill at the top right, and open the payment history with a larger chart from the graph; the typed Entered amount leaves the tile, and the add tile matches the other tiles' shape.
 - Add Prompts on the Mac, iPhone, and web: a prompt list, a template editor, and a field for each unique `{{name}}`. Copy fills them in, puts the text on the clipboard, and records it in clipboard history. Prompt notes stay out of All Notes, Prompts is a reserved folder name, and adding the integration turns an existing Prompts folder into it.
 - Inspiration on the Mac, iPhone, and web follows the Dear theme instead of a black stage: the globe sits on the app's pane, its sphere, rim, bubbles, and rings take the theme's page, text, and accent colors, and the bubble card matches the app's paper panes in light and dark.
 

@@ -9,7 +9,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, billHistoryText, byRecent, chartValues, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, enteredBill, folderName, formatModified, githubRoots, gitlabRoots, gmailBill, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, parseBillHistory, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, sparklinePaths, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, seedsWelcome, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -23,6 +23,7 @@ import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, ope
 import { listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID } from './hostProjects.ts';
 import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { HouseTiles } from './HouseTiles.tsx';
+import { AccountTiles } from './AccountTiles.tsx';
 import { SongsView } from './SongsView.tsx';
 import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from './songs.ts';
 import { LightrView } from './LightrView.tsx';
@@ -303,56 +304,6 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
     </button>)}
   </div>, document.body)}
   </div>;
-}
-
-function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync }: {
-  notes: Note[];
-  watch: { current: (ids: string[]) => void };
-  onEdit: (note: Note) => void;
-  onAdd: () => void;
-  onRemove: (note: Note) => void;
-  onSync: () => Promise<string>;
-}) {
-  const [searching, setSearching] = useState(false);
-  const [syncNote, setSyncNote] = useState('');
-  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
-  const ordered = [...notes].sort((a, b) => compareAccounts(a.title, b.title));
-  return <div className="account-grid accounts">
-    <div className="account-sync">
-      <button type="button" disabled={searching} onClick={() => { setSearching(true); void onSync().then(setSyncNote).catch(() => setSyncNote('Gmail could not be searched.')).finally(() => setSearching(false)); }}>{searching ? 'Searching Gmail' : 'Sync Gmail'}</button>
-      {syncNote ? <p>{syncNote}</p> : null}
-    </div>
-    {ordered.map(note => {
-      const fields = accountFields(note.title, note.body);
-      const link = accountSignInURL(fields.signin);
-      const show = (value: string) => value || '—';
-      return <div className="account-tile" key={note.id}>
-        <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
-        <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
-        <div className="account-body">
-          <h3>{note.title}</h3>
-          <dl>
-            <div><dt>Provider</dt><dd>{show(fields.provider)}</dd></div>
-            <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
-            <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
-            <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
-            <div><dt>Entered</dt><dd>{show(enteredBill(note.body))}</dd></div>
-            <div><dt>Gmail</dt><dd className={gmailBill(note.body) ? 'gmail-amount' : undefined}>{show(gmailBill(note.body))}</dd></div>
-          </dl>
-          <BillSparkline body={note.body} />
-        </div>
-      </div>;
-    })}
-    <button type="button" className="account-add" aria-label="Add account" onClick={onAdd}>+</button>
-  </div>;
-}
-
-function BillSparkline({ body }: { body: string }) {
-  const paths = sparklinePaths(chartValues(parseBillHistory(billHistoryText(body))));
-  if (!paths.length) return null;
-  return <svg className="bill-spark" viewBox="0 0 120 28" role="img" aria-label="Twelve month bill chart from Gmail">
-    {paths.map((path, index) => <path key={index} d={path} />)}
-  </svg>;
 }
 
 function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, onAllow }: {

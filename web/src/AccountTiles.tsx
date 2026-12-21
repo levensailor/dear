@@ -1,0 +1,100 @@
+import { useEffect, useState } from 'react';
+import { accountFields, accountSignInURL, billHistoryText, chartValues, compareAccounts, lastPayment, parseBillHistory, paymentMonth, paymentSeries, sparklinePaths, type Note } from './library.ts';
+
+const chart = { width: 560, height: 200, pad: 12 };
+
+function BillSparkline({ body, title, onOpen }: { body: string; title: string; onOpen: () => void }) {
+  const paths = sparklinePaths(chartValues(parseBillHistory(billHistoryText(body))));
+  if (!paths.length) return null;
+  return <button type="button" className="bill-spark-button" aria-label={`Payment history for ${title}`} onClick={onOpen}>
+    <svg className="bill-spark" viewBox="0 0 120 28" aria-hidden="true">
+      {paths.map((path, index) => <path key={index} d={path} />)}
+    </svg>
+  </button>;
+}
+
+/** Every saved month, the newest first, with a larger chart of the same months. */
+function PaymentHistory({ note, onClose }: { note: Note; onClose: () => void }) {
+  const points = parseBillHistory(billHistoryText(note.body));
+  const series = paymentSeries(points);
+  const paths = sparklinePaths(series.map(item => item.amount), chart.width, chart.height);
+  const present = series.filter(item => item.amount != null).map(item => item.amount as number);
+  const low = present.length ? Math.min(...present) : 0;
+  const high = present.length ? Math.max(...present) : 0;
+  useEffect(() => {
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [onClose]);
+  return <div className="skill-name-dialog" role="presentation" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section className="skill-name-card payment-history" role="dialog" aria-modal="true" aria-labelledby="payment-history-title">
+      <h2 id="payment-history-title">{note.title}</h2>
+      <p>Payments found in Gmail, by month.</p>
+      {paths.length > 0 && <figure className="payment-chart">
+        <svg viewBox={`0 0 ${chart.width} ${chart.height}`} role="img" aria-label={`${note.title} payments from ${paymentMonth(series[0].period)} to ${paymentMonth(series[series.length - 1].period)}`}>
+          {paths.map((path, index) => <path key={index} d={path} />)}
+        </svg>
+        <figcaption>
+          <span>{paymentMonth(series[0].period)}</span>
+          <span>Low {low.toFixed(2)} · High {high.toFixed(2)}</span>
+          <span>{paymentMonth(series[series.length - 1].period)}</span>
+        </figcaption>
+      </figure>}
+      <table className="payment-table">
+        <thead><tr><th scope="col">Month</th><th scope="col">Payment</th></tr></thead>
+        <tbody>
+          {[...points].reverse().map(point => <tr key={point.period}><th scope="row">{paymentMonth(point.period)}</th><td>{point.amount}</td></tr>)}
+        </tbody>
+      </table>
+      <div className="skill-name-actions"><button type="button" className="btn-primary-soft" onClick={onClose}>Done</button></div>
+    </section>
+  </div>;
+}
+
+export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync }: {
+  notes: Note[];
+  watch: { current: (ids: string[]) => void };
+  onEdit: (note: Note) => void;
+  onAdd: () => void;
+  onRemove: (note: Note) => void;
+  onSync: () => Promise<string>;
+}) {
+  const [searching, setSearching] = useState(false);
+  const [syncNote, setSyncNote] = useState('');
+  const [history, setHistory] = useState<Note | null>(null);
+  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
+  const ordered = [...notes].sort((a, b) => compareAccounts(a.title, b.title));
+  const shown = history ? notes.find(note => note.id === history.id) ?? history : null;
+  return <div className="account-grid accounts">
+    <div className="account-sync">
+      <button type="button" disabled={searching} onClick={() => { setSearching(true); void onSync().then(setSyncNote).catch(() => setSyncNote('Gmail could not be searched.')).finally(() => setSearching(false)); }}>{searching ? 'Searching Gmail' : 'Sync Gmail'}</button>
+      {syncNote ? <p>{syncNote}</p> : null}
+    </div>
+    {ordered.map(note => {
+      const fields = accountFields(note.title, note.body);
+      const link = accountSignInURL(fields.signin);
+      const paid = lastPayment(note.body);
+      const show = (value: string) => value || '—';
+      return <div className="account-tile" key={note.id}>
+        <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
+        <div className="account-corner">
+          {paid && <span className="account-paid" role="img" aria-label={`Last payment ${paymentMonth(paid.period)}`}>{paymentMonth(paid.period)}</span>}
+          <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
+        </div>
+        <div className="account-body">
+          <h3>{note.title}</h3>
+          <dl>
+            <div><dt>Provider</dt><dd>{show(fields.provider)}</dd></div>
+            <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
+            <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
+            <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
+            <div><dt>Last payment</dt><dd className={paid ? 'gmail-amount' : undefined}>{show(paid?.amount ?? '')}</dd></div>
+          </dl>
+        </div>
+        <BillSparkline body={note.body} title={note.title} onOpen={() => setHistory(note)} />
+      </div>;
+    })}
+    <button type="button" className="account-add" aria-label="Add account" onClick={onAdd}>+</button>
+    {shown && <PaymentHistory note={shown} onClose={() => setHistory(null)} />}
+  </div>;
+}
