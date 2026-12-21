@@ -38,6 +38,8 @@ import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.ts
 import { KanbanStore } from './kanban/store.ts';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
+import { exportFileName, exportHTML } from './exportNote.ts';
+import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts';
 import { describeImage, type ImageHints } from './describe.ts';
 import { demoNotes } from './demo.ts';
 import { appOrigin, marketplaceURL } from './origins.ts';
@@ -1590,11 +1592,38 @@ function App() {
     setDrafts(next);
   };
   const skillFolderName = skillSlug(skillDraft);
-  const download = () => {
+  /** Markdown and HTML download as files; PDF opens the print dialog, whose Save as PDF keeps the note's title. */
+  const download = (kind: 'md' | 'html' | 'pdf') => {
     if (!current || current.partial) return;
-    const url = URL.createObjectURL(new Blob([body], { type: 'text/markdown;charset=utf-8' }));
+    let text = body;
+    const found = findSecrets(body);
+    if (found.length) {
+      const kinds = Array.from(new Set(found.map(hit => secretTitles[hit.kind]))).join(', ');
+      if (!confirm(`This note has ${found.length === 1 ? 'a secret' : `${found.length} secrets`} in it (${kinds}).\n\nOK exports with ${found.length === 1 ? 'it' : 'them'} masked as ${secretMask}. Cancel stops the export.`)) return;
+      text = maskSecrets(body, found.map(hit => hit.value));
+    }
+    const name = current.path.split('/').at(-1) || 'Note.md';
+    if (kind === 'pdf') {
+      const frame = document.createElement('iframe');
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      frame.srcdoc = exportHTML(current.title, text);
+      frame.onload = () => {
+        const page = frame.contentWindow;
+        if (!page) { frame.remove(); return; }
+        page.addEventListener('afterprint', () => frame.remove());
+        page.focus();
+        page.print();
+      };
+      document.body.append(frame);
+      return;
+    }
+    const blob = kind === 'html'
+      ? new Blob([exportHTML(current.title, text)], { type: 'text/html;charset=utf-8' })
+      : new Blob([text], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
-    anchor.href = url; anchor.download = current.path.split('/').at(-1) || 'Note.md';
+    anchor.href = url; anchor.download = exportFileName(name, kind);
     anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1_000);
   };
   useEffect(() => { if (connected) cacheAppearance(appearance); }, [appearance, connected]);
@@ -2202,8 +2231,14 @@ function App() {
                 <button type="button" className="btn-ghost" title={current && isTrashed(current) ? 'Delete forever' : 'Move to Trash'} onClick={() => void removeNotes(current ? [current.id] : [])}>
                   <LibraryIcon name="trash" className="ui-icon" />{current && isTrashed(current) ? 'Delete' : 'Trash'}
                 </button>
-                <button type="button" className="btn-ghost" title="Download Markdown file" onClick={download}>
+                <button type="button" className="btn-ghost" title="Download Markdown file" onClick={() => download('md')} disabled={!!current.partial}>
                   <LibraryIcon name="download" className="ui-icon" />Download .md
+                </button>
+                <button type="button" className="btn-ghost" title="Download a web page that loads nothing from the internet" onClick={() => download('html')} disabled={!!current.partial}>
+                  <LibraryIcon name="download" className="ui-icon" />.html
+                </button>
+                <button type="button" className="btn-ghost" title="Print, or choose Save as PDF" onClick={() => download('pdf')} disabled={!!current.partial}>
+                  <LibraryIcon name="download" className="ui-icon" />PDF
                 </button>
               </div>
             </div>

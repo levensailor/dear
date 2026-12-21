@@ -1906,8 +1906,8 @@ struct EditorPane: View {
                     .help("Copy \(documentNoun)")
             }
             ToolbarItem {
-                Button { shareNote() } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                    .help("Share \(documentNoun)")
+                Menu { shareMenu } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    .help("Share or export \(documentNoun)")
             }
             ToolbarItem {
                 TypingCaret(active: controller.typing)
@@ -2017,9 +2017,11 @@ struct EditorPane: View {
                 Button(copied ? "Copied" : "Copy") { copyNote() }
                     .buttonStyle(.borderless)
                     .help("Copy \(documentNoun)")
-                Button("Share") { shareNote() }
-                    .buttonStyle(.borderless)
-                    .help("Share \(documentNoun)")
+                Menu("Share") { shareMenu }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Share or export \(documentNoun)")
                 Button { store.togglePin(noteID) } label: {
                     Image(systemName: isPinned ? "pin.fill" : "pin")
                 }
@@ -2152,6 +2154,21 @@ struct EditorPane: View {
     private func shareNote() {
         let note = store.note(noteID)
         NoteShare.present(title: note?.title ?? "Note", body: store.currentBody(noteID), noteID: noteID)
+    }
+
+    /// One-time link first, then the note as a file to send, then (Mac) to save.
+    @ViewBuilder private var shareMenu: some View {
+        Button("Share Link and Markdown…") { shareNote() }
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Send as \(format.title)…") { NoteExporter.export(format, to: .share, noteID: noteID, store: store) }
+        }
+        #if os(macOS)
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Export as \(format.title)…") { NoteExporter.export(format, to: .save, noteID: noteID, store: store) }
+        }
+        #endif
     }
 
     /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.

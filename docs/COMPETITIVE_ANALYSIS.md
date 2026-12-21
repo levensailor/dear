@@ -57,7 +57,7 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | Share extension | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Quick capture, menu bar | ✗ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ◐ | ✓ |
 | Spotlight | ✗ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ |
-| Export (PDF, HTML, DOCX, MD) | ✗ | ✓ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ |
+| Export (PDF, HTML, DOCX, MD) | ◐ | ✓ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ |
 | Import from other apps | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
 | Multiple windows, tabs | ✗ | ◐ | ◐ | ✓ | ✓ | ◐ | ✓ | ✓ | ◐ | ✓ | ✓ |
 | Focus, typewriter mode | ✗ | ✓ | ✗ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✗ | ✗ |
@@ -80,7 +80,7 @@ Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in bracket
 | 5 | Wiki links and backlinks | 8 | missing |
 | 5 | Live-styled markdown | 8 | partial |
 | 5 | Import from other apps | 8 | partial |
-| 5 | Export | 8 | missing |
+| 5 | Export | 8 | partial (no DOCX) |
 | 5 | Multiple windows, tabs | 8 | missing |
 | 11 | Code highlighting | 7.5 | partial |
 | 11 | Templates | 7.5 | missing |

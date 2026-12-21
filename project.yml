@@ -25,6 +25,13 @@ targets:
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
       - path: Dear/Model/FrontMatter.swift
+      - path: Dear/Editor/MarkdownHTML.swift
+      - path: Dear/Editor/EditorAttributes.swift
+      - path: Dear/Model/Note.swift
+      - path: Dear/Model/NoteExport.swift
+      - path: shared/export-fixture.md
+        type: file
+        buildPhase: resources
       - path: shared/kanban-fixtures.json
         type: file
         buildPhase: resources

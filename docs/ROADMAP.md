@@ -27,7 +27,7 @@ None of the planned milestones needs a CloudKit schema change.
 Ordered by how many competitors have it and how well it fits the positioning.
 
 1. **Apple platform basics:** share extension, widgets, App Intents (create, append, search, open), Spotlight, Mac menu bar quick capture, multiple windows. Ship Siri app skills as soon as Apple opens them (spring 2027).
-2. **Export:** Markdown, PDF, HTML, print, share sheet. Importers for Evernote (ENEX), Notion, Obsidian and Apple Notes exports.
+2. **Export:** Markdown, PDF, HTML and share sheet shipped on the Mac, iPhone and web; still to do: a Print command and importers for Evernote (ENEX), Notion, Obsidian and Apple Notes exports.
 3. **iOS distribution:** TestFlight, then the App Store.
 4. **Privacy:** end-to-end encrypted sync (`CKRecord.encryptedValues`, needs a Production schema deploy and a migration), locked notes, app lock, a data-flow page in Settings.
 5. **Developer tools:** MCP server and `dear` CLI that redact Vault-detected secrets before an agent sees a note; richer repo notes (README, issues, CI status); open in Terminal, Claude Code or Xcode; code blocks with copy and run.

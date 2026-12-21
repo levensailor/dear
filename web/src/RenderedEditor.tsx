@@ -1,7 +1,8 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import Markdown, { defaultUrlTransform } from 'react-markdown';
+import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { noteURL } from './exportNote.ts';
 import type { Format } from './format.ts';
 import { frontMatterProperties, frontMatterStrip, splitFrontMatter } from './frontMatter.ts';
 import { splitTitleHeading } from './library.ts';
@@ -18,7 +19,6 @@ const annotate = () => (tree: Root) => {
   }
 };
 const safeLink = (href = '') => /^(https?:|mailto:)/i.test(href);
-const noteURL = (value: string) => /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/]+=*$/i.test(value) && value.length <= 1_200_000 ? value : defaultUrlTransform(value);
 
 export function renderHTML(markdown: string): string {
   return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
