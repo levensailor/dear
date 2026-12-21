@@ -60,21 +60,24 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   const toggle = page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ });
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   const rendered = page.getByRole('textbox', { name: 'Rendered note' });
-  await expect(rendered.getByRole('heading', { name: 'Field Notes' })).toBeVisible();
+  // The title heading lives in the Note title field; both editors show the text below it.
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Field Notes');
+  await expect(rendered.getByRole('heading', { name: 'Before the next walk' })).toBeVisible();
   await expect(toggle).toHaveAccessibleName('Show Markdown');
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   // Tick a task and type into the rendered note; the Markdown source follows live.
   const task = rendered.getByRole('checkbox', { name: 'Task' }).nth(1);
   await task.click();
   await expect(task).toBeChecked();
-  await rendered.getByRole('heading', { name: 'Field Notes' }).click();
+  await rendered.getByRole('heading', { name: 'Before the next walk' }).click();
   await page.keyboard.press('End');
   await page.keyboard.type(' today');
-  await expect(rendered.getByRole('heading', { name: 'Field Notes today' })).toBeVisible();
+  await expect(rendered.getByRole('heading', { name: 'Before the next walk today' })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+Shift+p');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   const value = await editor.inputValue();
-  expect(value).toMatch(/^# Field Notes today\n/);
+  expect(value).not.toContain('# Field Notes');
+  expect(value).toContain('## Before the next walk today\n');
   expect(value).toContain('- [x] Mark the footbridge on the map');
   // Untouched blocks keep their exact Markdown, including the wiki link and tag.
   expect(value).toContain('See [[Reading List]] for the book about river birds.\n\n#outside/walks');
@@ -271,8 +274,10 @@ test('renders synced and default unified folder icons and syncs folder icon edit
       whenUserSignsIn: () => new Promise(() => {}),
       whenUserSignsOut: () => new Promise(() => {}),
       privateCloudDatabase: {
-        fetchRecords: async () => ({ records: [appearance] }),
+        fetchRecords: async id => ({ records: [id === 'Dear-Appearance-v1' ? appearance : { recordName: id, serverErrorCode: 'NOT_FOUND' }] }),
         saveRecords: async record => {
+          // Host token, bridge, and clipboard syncs save their own records alongside the appearance.
+          if (record.recordName !== 'Dear-Appearance-v1') return { records: [{ ...record, recordChangeTag: 'other' }] };
           appearance = { ...record, recordChangeTag: 'a2' };
           window.savedAppearance = JSON.parse(record.fields.payload.value);
           return { records: [appearance] };
