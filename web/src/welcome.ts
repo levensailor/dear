@@ -31,6 +31,29 @@ export function isWelcomeNote(note: { id: string; title: string }): boolean {
   return note.id === WELCOME_ID || note.title === 'Welcome to Dear';
 }
 
+const guideMarker = '<!-- device: ';
+
+/** A copy of the device guide, as opposed to a note someone happened to title "Welcome to Dear". */
+export function isWelcomeGuide(note: { id: string; title: string; body: string }): boolean {
+  return note.id === WELCOME_ID || (note.title === 'Welcome to Dear' && note.body.includes(guideMarker));
+}
+
+/**
+ * The guide copies to move to the Trash so one remains. Every client keeps the same one, the fixed id first and
+ * otherwise the lowest id, so two devices cleaning up at once never trash each other's keeper.
+ */
+export function extraWelcomeGuides(liveNotes: readonly { id: string; title: string; body: string; partial?: boolean }[]): string[] {
+  const guides = liveNotes.filter(note => !note.partial && isWelcomeGuide(note));
+  if (guides.length < 2) return [];
+  const keep = guides.find(note => note.id === WELCOME_ID) ?? guides.reduce((low, note) => (note.id < low.id ? note : low));
+  return guides.filter(note => note.id !== keep.id).map(note => note.id);
+}
+
+/** The guide is created only for a library with no notes at all, Trash included: someone signing in for the first time. */
+export function seedsWelcome(allNotes: readonly unknown[]): boolean {
+  return allNotes.length === 0;
+}
+
 /** Shared introduction plus the section for one device. The other devices stay in the file. */
 export function welcomeSlice(markdown: string, device: DeviceID): string {
   const marker = '<!-- device: ';

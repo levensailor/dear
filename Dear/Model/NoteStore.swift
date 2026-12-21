@@ -563,12 +563,31 @@ final class NoteStore {
     private var pendingWelcome = false
     private static let welcomeID = UUID(uuidString: "DEAF0000-0000-4000-8000-000000000001")!
 
+    /// After a fetch from iCloud. The guide is created only when iCloud has no notes at all, Trash included:
+    /// someone signing in for the first time. Extra guide copies move to the Trash.
     func considerWelcome() {
         refreshStockWelcome(in: notes)
+        collapseWelcomeGuides()
         guard pendingWelcome else { return }
         pendingWelcome = false
-        guard !hasWelcome(in: notes) else { return }
+        guard !hasWelcome(in: notes), notes.isEmpty, folders.isEmpty, sync?.knowsRecords != true else { return }
         createWelcome()
+    }
+
+    private static let guideMarker = "<!-- device: "
+
+    /// A copy of the device guide, as opposed to a note someone happened to title "Welcome to Dear".
+    private static func isWelcomeGuide(_ note: Note) -> Bool {
+        note.id == welcomeID || (note.title == "Welcome to Dear" && note.body.contains(guideMarker))
+    }
+
+    /// Keeps one guide. Every device keeps the same one, the fixed id first and otherwise the lowest id,
+    /// so two devices cleaning up at once never trash each other's keeper. Matches `extraWelcomeGuides` on the web.
+    func collapseWelcomeGuides() {
+        let guides = notes.filter { !$0.isTrashed && !isEditing($0.id) && Self.isWelcomeGuide($0) }
+        guard guides.count > 1,
+              let keep = guides.first(where: { $0.id == Self.welcomeID }) ?? guides.min(by: { $0.id.uuidString < $1.id.uuidString }) else { return }
+        for note in guides where note.id != keep.id { trash(note.id) }
     }
 
     func isWelcome(_ id: UUID) -> Bool {

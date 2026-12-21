@@ -189,6 +189,9 @@ final class CloudSync: CKSyncEngineDelegate {
         return Conflict.hash(n.body)
     }
 
+    /// Whether iCloud has sent or accepted any record, so this library is not a first sign-in.
+    var knowsRecords: Bool { !p.systemFields.isEmpty }
+
     func fetch() {
         guard store?.isLoaded == true, fetchTask == nil else { return }
         fetchTask = Task { [weak self] in

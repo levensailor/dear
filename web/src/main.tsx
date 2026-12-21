@@ -12,7 +12,7 @@ import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts'
 import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, billHistoryText, byRecent, chartValues, compareAccounts, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, enteredBill, folderName, formatModified, githubRoots, gitlabRoots, gmailBill, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, parseBillHistory, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, sparklinePaths, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
-import { homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, WELCOME_ID, type HomeBubble } from './welcome.ts';
+import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, seedsWelcome, WELCOME_ID, type HomeBubble } from './welcome.ts';
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
@@ -450,6 +450,7 @@ function App() {
   const [sampleDocs, setSampleDocs] = useState<Note | null>(null);
   const [addIntegration, setAddIntegration] = useState<HomeBubble['id'] | 'list' | null>(null);
   const welcomeSeeded = useRef(false);
+  const welcomeCollapse = useRef('');
   const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') !== '0');
   const [sidebarWidth, setSidebarWidth] = useState(() => readPaneWidths().sidebar);
@@ -684,6 +685,7 @@ function App() {
       setNotes([]); notesRef.current = []; setSelected(''); selectedRef.current = ''; setPicked([]); pickedRef.current = []; anchorRef.current = ''; filterRef.current = 'all'; queryRef.current = ''; visibleIds.current = [];
       setLibrarySettled(false);
       welcomeSeeded.current = false;
+      welcomeCollapse.current = '';
       draftsRef.current = {}; setDrafts({}); draftBase.current = {}; setPage('library'); setFilter('all'); setQuery('');
       setSyncing(false);
       setConnected(false);
@@ -1060,16 +1062,22 @@ function App() {
     return () => { live = false; };
   }, [boardRoots, boardIDs]);
   useEffect(() => {
-    if (demo || !librarySettled || welcomeSeeded.current || !persist.current) return;
-    if (library.some(note => note.partial)) return;
+    if (demo || !librarySettled || !persist.current) return;
     const live = library.filter(note => !isTrashed(note));
+    const extras = extraWelcomeGuides(live);
+    const key = extras.join(',');
+    if (extras.length && welcomeCollapse.current !== key) {
+      welcomeCollapse.current = key;
+      void removeNotes(extras);
+    }
+    if (welcomeSeeded.current || library.some(note => note.partial)) return;
     const existing = live.find(note => isWelcomeNote(note));
     welcomeSeeded.current = true;
     if (existing) {
       if (isStockWelcome(existing.body)) void persist.current(existing, welcomeMarkdown);
       return;
     }
-    if (live.length > 0) return;
+    if (!seedsWelcome(library)) return;
     const note = noteFromFields(WELCOME_ID, 'Welcome to Dear.md', welcomeMarkdown, Date.now(), false);
     void persist.current(note, welcomeMarkdown);
   }, [demo, librarySettled, library]);
