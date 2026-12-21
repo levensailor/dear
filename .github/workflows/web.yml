@@ -29,7 +29,14 @@ jobs:
       - run: npm test
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser -- test/startup.spec.ts test/home.spec.ts test/kanban.spec.ts test/share.spec.ts test/songs.spec.ts test/inspiration.spec.ts test/house.spec.ts test/welcome.spec.ts test/accounts.spec.ts test/repoSelection.spec.ts
-      - run: npm run test:browser -- test/workspace.spec.ts --grep "a new folder takes a typed name and a dragged note"
+      - run: npm run test:browser -- test/workspace.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: web/test-results
+          retention-days: 7
+>>>>>>> origin/main
 
   share-api:
     runs-on: ubuntu-latest
