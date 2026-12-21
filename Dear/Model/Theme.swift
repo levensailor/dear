@@ -219,7 +219,7 @@ final class AppSettings {
     }
 
     var editorAppearance: EditorAppearance {
-        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders, userFolders: userFolders)
+        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders, userFolders: userFolders.filter { !NoteStore.isReservedFolder($0) })
     }
 
     func applyEditorAppearance(_ value: EditorAppearance) {

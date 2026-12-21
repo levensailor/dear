@@ -220,6 +220,11 @@ private struct IntegrationSetup: View {
                 Label("A flat wrap, a lighter preview, background removal, and a six-slot Letter sheet. Designs sync as notes.", systemImage: "flame")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .prompts:
+            Section {
+                Label("A note for each prompt. Opening one lists each {{name}} as a field; Copy fills them in, puts the text on the clipboard, and keeps it in clipboard history.", systemImage: "text.bubble")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .inspiration:
             Section {
                 Label("A plus adds a bubble. Click a bubble to name it or add a photo that fills the circle. Drag it, then click the globe to save its place.", systemImage: "globe")
@@ -289,6 +294,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .lightr:
             Label("No sign-in is required. Wraps stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .prompts:
+            Label("No sign-in is required. Prompts stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .inspiration:
             Label("No sign-in is required. The globe stays in your notes and syncs with your other devices.", systemImage: "checkmark.circle")
@@ -387,7 +395,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .vault:
+        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)

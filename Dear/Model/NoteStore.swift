@@ -57,8 +57,6 @@ final class NoteStore {
               seed: "# Repositories\n\nTo get a note for each GitHub or GitLab repository, add the integration with the + next to Integrations in the sidebar.\n"),
         .init(name: "Work", icon: "briefcase",
               seed: "# Work\n\nWork projects and notes.\n"),
-        .init(name: "Prompts", icon: "message-square",
-              seed: "# Prompts\n\nRepeatable AI skills and prompts. One note per prompt, with the prompt in a fenced code block.\n"),
         .init(name: "Recipes", icon: "utensils", seed: "# Recipes\n\nTag by meal: #dinner #baking\n"),
         .init(name: "House Projects", icon: "hammer", seed: "# House Projects\n\n- [ ] First project\n"),
         .init(name: "Home Maintenance", icon: "bell",
@@ -936,8 +934,13 @@ final class NoteStore {
         let trim = CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines)
         s = s.trimmingCharacters(in: trim)
         if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: trim) }
-        guard !s.isEmpty, s.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|_Trash)(?: \d+)?$"#, options: .regularExpression) == nil else { return nil }
+        guard !s.isEmpty, !isReservedFolder(s) else { return nil }
         return s
+    }
+
+    /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
+    nonisolated static func isReservedFolder(_ name: String) -> Bool {
+        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
     }
 
     private static func sanitize(_ title: String) -> String {

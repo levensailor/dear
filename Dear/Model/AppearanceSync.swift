@@ -35,7 +35,7 @@ struct EditorAppearance: Codable, Equatable {
         lineSpacing = try c.decode(Double.self, forKey: .lineSpacing)
         folderIcons = try c.decodeIfPresent([String: String].self, forKey: .folderIcons) ?? [:]
         integrationFolders = try c.decodeIfPresent([String].self, forKey: .integrationFolders) ?? []
-        userFolders = try c.decodeIfPresent([String].self, forKey: .userFolders) ?? []
+        userFolders = (try c.decodeIfPresent([String].self, forKey: .userFolders) ?? []).filter { !NoteStore.isReservedFolder($0) }
     }
 
     var isValid: Bool {

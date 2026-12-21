@@ -1,5 +1,5 @@
 import { isValidFolderIconID } from './folderIcons.ts';
-import { folderName } from './library.ts';
+import { folderName, isReservedFolder } from './library.ts';
 
 export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', 'heading', 'code', 'codeBackground', 'quote', 'link', 'tag'] as const;
 export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
@@ -62,6 +62,7 @@ export function parseAppearance(payload: string): Appearance {
   if (value.userFolders !== undefined) {
     if (!Array.isArray(value.userFolders) || value.userFolders.length > 200) throw new Error('Invalid folders');
     for (const folder of value.userFolders) {
+      if (typeof folder === 'string' && isReservedFolder(folder)) continue;
       if (typeof folder !== 'string' || folderName(folder) !== folder || userFolders.some(existing => existing.toLowerCase() === folder.toLowerCase())) throw new Error('Invalid folder');
       userFolders.push(folder);
     }

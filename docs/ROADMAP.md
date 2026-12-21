@@ -18,7 +18,7 @@ None of the planned milestones needs a CloudKit schema change.
 ## Planned
 | Version | Theme | Items |
 |---|---|---|
-| v0.7 | Structure | YAML frontmatter; folder templates (Recipes, House Projects); Prompts with one-tap copy and `{{variables}}`; scheduler with recurring tasks, reminders and a Due list (Home Maintenance) |
+| v0.7 | Structure | YAML frontmatter; folder templates (Recipes, House Projects); Prompts with one-tap copy and `{{variables}}` (shipped as the Prompts integration); scheduler with recurring tasks, reminders and a Due list (Home Maintenance) |
 | v0.8 | Storage | Choose where notes live on the Mac |
 | staged | Dear Web | Validate existing notes via Apple CloudKit sign-in; deploy read-only beta on Vercel, then add write sync, attachments, rendered editing, imports, and browser equivalents for integrations and Vault |
 | blocked | Work | Read-only pull of projects and notes from the internal projects site. Needs its API: base URL, auth (token or Vercel bypass header), endpoints, content format |

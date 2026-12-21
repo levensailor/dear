@@ -21,6 +21,7 @@ const roots: [RegExp, string][] = [
   [/^Songs(?: \d+)?$/, 'song'],
   [/^Lightr(?: \d+)?$/, 'lightr'],
   [/^Inspiration(?: \d+)?$/, 'inspiration'],
+  [/^Prompts(?: \d+)?$/, 'prompt'],
 ];
 
 export type CloudValue = { value: string | number | string[] | { recordName: string; zoneID?: { zoneName: string }; action?: string }; type?: string };

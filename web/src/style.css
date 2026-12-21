@@ -3067,6 +3067,7 @@ textarea::placeholder { color: var(--subtle); }
 .main-scroll:has(.kanban),
 .main-scroll:has(.kanban-wait),
 .main-scroll:has(.songs),
+.main-scroll:has(.prompts),
 .main-scroll:has(.lightr),
 .main-scroll:has(.inspiration-board) {
   overflow: hidden;
@@ -3544,6 +3545,75 @@ textarea::placeholder { color: var(--subtle); }
 .songs-actions, .songs-pages { margin-top: 10px; }
 @media (max-width: 1100px) {
   .songs { grid-template-columns: 1fr; }
+}
+
+/* Prompts: the Songs board's three panels. The Mac and iPhone PromptsBoard use the same sizes. */
+.prompts {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr) 320px;
+  grid-template-rows: minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+  flex: 1 1 auto;
+  height: calc(100dvh - 6.5rem);
+  min-height: 0;
+  padding: 16px;
+  box-sizing: border-box;
+}
+.prompts .panel {
+  background: var(--surface-canvas, #fffaf2);
+  border: 1px solid var(--line-strong, #ded2c3);
+  border-radius: 18px;
+  padding: 16px;
+  min-width: 0;
+  min-height: 0;
+}
+.prompts-list { overflow: auto; }
+.prompts-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.prompts-editor, .prompts-fill { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
+.prompts-fill { overflow: auto; }
+.prompts-list-head, .prompts-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.prompts-list-head { margin-bottom: 4px; }
+.prompts-kicker { margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); }
+.prompts h3 { margin: 0 0 12px; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+.prompts-muted { color: var(--text); opacity: 0.72; font-size: 13px; }
+.prompts-hint { margin: 0 0 12px; }
+.prompts-title, .prompts textarea, .prompts-field input {
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line-strong, #ded2c3);
+  border-radius: 12px;
+  font: inherit;
+}
+.prompts-title { font-size: 28px; font-weight: 800; border-width: 0 0 2px; border-radius: 0; padding: 4px 0 8px; margin-bottom: 8px; }
+.prompts textarea { flex: 1 1 auto; height: auto; min-height: 0; resize: none; padding: 12px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.prompts-button, .prompts-row {
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line-strong, #111);
+  border-radius: 999px;
+}
+.prompts-button { padding: 8px 12px; }
+.prompts-button:disabled { opacity: 0.45; cursor: default; }
+.prompts-button.danger { background: #9d1717; color: #fff; border-color: #9d1717; }
+.prompts-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 12px; text-align: left; border-radius: 14px; }
+.prompts-row.selected { outline: 2px solid var(--text); }
+.prompts-row-title { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
+.prompts-count { flex: 0 0 auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--dear-accent, #5B6CFF); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+.prompts-fields { display: grid; gap: 10px; }
+.prompts-field { display: grid; gap: 4px; font-size: 12px; font-weight: 800; }
+.prompts-field input { padding: 8px 10px; font-weight: 500; font-size: 14px; }
+.prompts-preview { flex: 0 1 auto; min-height: 60px; max-height: 40vh; overflow: auto; margin: 14px 0 0; padding: 12px; border: 1px dashed var(--line-strong, #ded2c3); border-radius: 12px; white-space: pre-wrap; word-break: break-word; font: 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
+.prompts-copy { margin-top: 12px; align-self: stretch; background: var(--dear-accent, #5B6CFF); border-color: var(--dear-accent, #5B6CFF); color: #fff; }
+.prompts-actions { margin-top: 10px; }
+@media (max-width: 1100px) {
+  .prompts { grid-template-columns: 1fr; height: auto; }
+  .prompts textarea { min-height: 220px; }
 }
 
 .inspiration-board { flex: 1; min-height: 0; height: calc(100dvh - 6.5rem); background: transparent; }

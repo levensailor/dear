@@ -23,7 +23,11 @@ targets:
       - path: Dear/Integrations/Kanban/KanbanModel.swift
       - path: Dear/Integrations/Kanban/FractionalIndex.swift
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
+      - path: Dear/Integrations/PromptTemplate.swift
       - path: shared/kanban-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-fixtures.json
         type: file
         buildPhase: resources
     settings:

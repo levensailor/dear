@@ -40,6 +40,10 @@ A small tile for each chore, with a countdown badge in the corner. Turn its two 
 
 A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. Songs are notes in a Songs folder, kept in setlist order.
 
+### Prompts
+
+A note for each prompt. Write `{{name}}` where a value goes. Opening a prompt lists each name once as a field. Copy fills them in, puts the text on the clipboard, and keeps it in clipboard history. Adding Prompts turns an existing Prompts folder into the integration.
+
 ### Inspiration
 
 A plus adds a bubble. Click a bubble to name it or add a photo that fills the circle. Drag a bubble, then click the globe to save its place. Leaving and coming back shows the same globe.
@@ -102,6 +106,10 @@ A small tile for each chore, with a countdown badge in the corner. Turn its two 
 
 The same lyrics editor as the Mac, with the iPhone stage view on the page. Page breaks, cues, and chord pills stay with the song. Songs sync through iCloud.
 
+### Prompts
+
+The same prompts as the Mac. Write `{{name}}` where a value goes, fill in the fields, and tap Copy. The filled text goes on the clipboard and into clipboard history.
+
 ### Inspiration
 
 The same globe as the Mac. A plus adds a bubble. Click a bubble to name it or add a photo, drag it, then click the globe to save its place. Coming back shows the same globe.
@@ -163,6 +171,10 @@ Chores are small tiles with a countdown badge in the corner. Turn a tile's two w
 ### Songs
 
 Write a song, page the lyrics, and see an iPhone showing where that page lands. Pink and green cues and chord pills are on the page. The notes sync to the Mac and iPhone.
+
+### Prompts
+
+Add Prompts with Add Integration. Write `{{name}}` where a value goes, fill in the fields, and choose Copy. The filled text goes on the clipboard and into clipboard history, and the prompts sync to the Mac and iPhone.
 
 ### Inspiration
 

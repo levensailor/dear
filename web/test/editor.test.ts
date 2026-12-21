@@ -156,7 +156,8 @@ test('resolves and validates synced folder icons with safe fallbacks', () => {
   assert.deepEqual(parseAppearance(JSON.stringify(withoutIcons)).folderIcons, {});
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, folderIcons: { Bad: 'INVALID ICON!' } })));
   assert.deepEqual(parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Recipes', 'House Projects'] })).userFolders, ['Recipes', 'House Projects']);
-  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Skills'] })));
+  assert.deepEqual(parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Skills', 'Prompts', 'Recipes'] })).userFolders, ['Recipes']);
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Bad/Name'] })));
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, userFolders: ['Recipes', 'recipes'] })));
 });
 

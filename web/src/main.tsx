@@ -27,6 +27,8 @@ import { SongsView } from './SongsView.tsx';
 import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from './songs.ts';
 import { LightrView } from './LightrView.tsx';
 import { designBody, emptyDesign, isLightrFolder, lightrRoots, readDesign, type Design } from './lightr.ts';
+import { PromptsView } from './PromptsView.tsx';
+import { isPromptsFolder, isPromptsRoot, promptBody, untitledPrompt } from './prompts.ts';
 import { InspirationView } from './InspirationView.tsx';
 import { boardBody as inspirationBody, isInspirationFolder, inspirationRoots } from './inspiration.ts';
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
@@ -1417,6 +1419,8 @@ function App() {
     if (id === 'songs') return match(/^Songs(?: \d+)?$/);
     if (id === 'lightr') return match(/^Lightr(?: \d+)?$/);
     if (id === 'inspiration') return match(/^Inspiration(?: \d+)?$/);
+    // A Prompts folder from the old starter set is an ordinary folder until the integration is added.
+    if (id === 'prompts') return integrationFolders.find(isPromptsRoot);
     if (id === 'kanban' || id === 'vault') return undefined;
     return match(/^Accounts(?: \d+)?$/);
   };
@@ -1489,7 +1493,7 @@ function App() {
   const createNote = async (requested?: string) => {
     if (demo || !persist.current || creating.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders) || isSongsFolder(folder, integrationFolders) || isLightrFolder(folder, integrationFolders) || isInspirationFolder(folder, integrationFolders) || isKanbanFolder(folder, library)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders) || isSongsFolder(folder, integrationFolders) || isLightrFolder(folder, integrationFolders) || isInspirationFolder(folder, integrationFolders) || isPromptsFolder(folder, integrationFolders) || isKanbanFolder(folder, library)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -1525,7 +1529,7 @@ function App() {
   const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
   const renameCurrent = async () => {
     const note = notesRef.current.find(item => item.id === selectedRef.current);
-    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders) || isSongsFolder(note.folder, integrationFolders) || isLightrFolder(note.folder, integrationFolders) || isInspirationFolder(note.folder, integrationFolders) || isKanbanFolder(note.folder, library)) return;
+    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders) || isSongsFolder(note.folder, integrationFolders) || isLightrFolder(note.folder, integrationFolders) || isInspirationFolder(note.folder, integrationFolders) || isPromptsFolder(note.folder, integrationFolders) || isKanbanFolder(note.folder, library)) return;
     const name = titleDraft.trim();
     if (!name || name === note.title) return;
     const text = withTitle(draftsRef.current[note.id] ?? note.body, name);
@@ -1787,6 +1791,40 @@ function App() {
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
+  const prompts = isPromptsFolder(activeFolder, integrationFolders);
+  const promptNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isPromptsFolder(note.folder, integrationFolders)), [library, activeFolder, integrationFolders]);
+  useEffect(() => { if (prompts) watchRows.current(promptNotes.map(note => note.id)); }, [prompts, promptNotes]);
+  const savePrompt = async (note: Note, promptTitle: string, template: string) => {
+    if (demo || !persist.current) return;
+    const text = promptBody(promptTitle, template);
+    const path = uniquePath(library.filter(item => item.id !== note.id), note.folder, noteFileBase(promptTitle.trim() || untitledPrompt));
+    setSaving(true);
+    setStatus('Saving prompt...');
+    try {
+      await persist.current({ ...note, path }, text);
+      setStatus('Prompt updated in iCloud');
+    } catch {
+      setStatus('Could not save the prompt in iCloud. Try again.');
+    } finally { setSaving(false); }
+  };
+  const createPrompt = async () => {
+    if (demo || !persist.current || !activeFolder || !isPromptsFolder(activeFolder, integrationFolders)) return;
+    const text = promptBody(untitledPrompt, '');
+    const path = uniquePath(library, activeFolder, noteFileBase(untitledPrompt));
+    const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+    try { await persist.current(note, text); } catch { setStatus('Could not create the prompt in iCloud. Try again.'); }
+  };
+  const copyPrompt = async (text: string) => {
+    try { await navigator.clipboard.writeText(text); } catch { return false; }
+    setClips(rememberClip(text));
+    return true;
+  };
+  const addPrompts = () => {
+    const folder = 'Prompts';
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'message-square' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
   const inspiration = isInspirationFolder(activeFolder, integrationFolders);
   const inspirationNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isInspirationFolder(note.folder, integrationFolders)), [library, activeFolder, integrationFolders]);
   const inspirationNote = inspirationNotes[0];
@@ -1972,7 +2010,7 @@ function App() {
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
-  const listOpen = active && !accounts && !house && !songs && !lightr && !inspiration && !clipboard && !kanban;
+  const listOpen = active && !accounts && !house && !songs && !lightr && !prompts && !inspiration && !clipboard && !kanban;
   const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -2075,7 +2113,7 @@ function App() {
       if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('sidebar', -16); }
       if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('sidebar', 16); }
     }} />
-    <div className="list" hidden={!active || accounts || house || songs || lightr || inspiration || clipboard || kanban} inert={showGate}>
+    <div className="list" hidden={!active || accounts || house || songs || lightr || prompts || inspiration || clipboard || kanban} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -2170,7 +2208,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
@@ -2238,7 +2276,7 @@ function App() {
           {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2><div className="related-list">{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note =>
             <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
         </article>)}
-        {active && !current && !clipboard && !kanban && !songs && !lightr && !inspiration && !house && !accounts && <section className="welcome welcome-empty">
+        {active && !current && !clipboard && !kanban && !songs && !lightr && !prompts && !inspiration && !house && !accounts && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
@@ -2306,6 +2344,7 @@ function App() {
             {addIntegration === 'house' && !integrationFolder('house') && <button type="button" className="btn-primary-soft" onClick={() => void createHouse()} disabled={!persist.current}>Create House</button>}
             {addIntegration === 'songs' && !integrationFolder('songs') && <button type="button" className="btn-primary-soft" onClick={addSongs} disabled={!persist.current}>Add Songs</button>}
             {addIntegration === 'lightr' && !integrationFolder('lightr') && <button type="button" className="btn-primary-soft" onClick={addLightr} disabled={!persist.current}>Add Lightr</button>}
+            {addIntegration === 'prompts' && !integrationFolder('prompts') && <button type="button" className="btn-primary-soft" onClick={addPrompts} disabled={!persist.current}>Add Prompts</button>}
             {addIntegration === 'inspiration' && !integrationFolder('inspiration') && <button type="button" className="btn-primary-soft" onClick={addInspiration} disabled={!persist.current}>Add Inspiration</button>}
             {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
             {(addIntegration === 'github' || addIntegration === 'gitlab') && !integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => addHostIntegration(addIntegration)} disabled={!persist.current}>Add {addIntegration === 'github' ? 'GitHub' : 'GitLab'}</button>}

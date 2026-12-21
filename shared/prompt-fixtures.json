@@ -1,0 +1,32 @@
+{
+  "note": "Prompt templates. The web (web/test/prompts.test.ts) and Swift (DearTests/PromptTemplateTests.swift) parsers must give these results.",
+  "variables": [
+    { "template": "Hello {{name}}", "names": ["name"] },
+    { "template": "{{ topic }} for {{audience}}, then {{topic}} again", "names": ["topic", "audience"] },
+    { "template": "No variables here", "names": [] },
+    { "template": "{{}} and {{   }} and { {x} } stay as written", "names": [] },
+    { "template": "{{first name}} {{last-name}} {{Name}} {{name}}", "names": ["first name", "last-name", "Name", "name"] },
+    { "template": "{{a\nb}} {{ok}}", "names": ["ok"] },
+    { "template": "{{{triple}}}", "names": ["triple"] },
+    { "template": "## {{heading}}\n\n- {{item_1}}\n- {{item_2}}\n- {{item_1}}", "names": ["heading", "item_1", "item_2"] }
+  ],
+  "fills": [
+    { "template": "Write a {{tone}} email to {{ person }} about {{tone}} things.", "values": { "tone": "warm", "person": "Sam" }, "text": "Write a warm email to Sam about warm things." },
+    { "template": "Hi {{name}}, {{missing}} and {{unset}}", "values": { "name": "Ana", "missing": "" }, "text": "Hi Ana, {{missing}} and {{unset}}" },
+    { "template": "Price {{amount}}", "values": { "amount": "$1 \\1 $& {{amount}}" }, "text": "Price $1 \\1 $& {{amount}}" },
+    { "template": "Line one {{a}}\nLine two {{b}}", "values": { "a": "x\ny", "b": "z" }, "text": "Line one x\ny\nLine two z" },
+    { "template": "{{}} {{ }} {{x}}", "values": { "x": "1" }, "text": "{{}} {{ }} 1" }
+  ],
+  "bodies": [
+    { "title": "Email", "template": "Hi {{name}}", "body": "# Email\n\nHi {{name}}" },
+    { "title": "  ", "template": "x", "body": "# Untitled prompt\n\nx" },
+    { "title": "Two\nlines", "template": "a\r\nb", "body": "# Two lines\n\na\nb" }
+  ],
+  "reads": [
+    { "title": "Email", "body": "# Email\n\nHi {{name}}\n", "prompt": { "title": "Email", "template": "Hi {{name}}" } },
+    { "title": "Plain", "body": "Just text {{x}}", "prompt": { "title": "Plain", "template": "Just text {{x}}" } },
+    { "title": "Doc", "body": "# Doc\n\n## Context\n{{c}}", "prompt": { "title": "Doc", "template": "## Context\n{{c}}" } },
+    { "title": "Untitled", "body": "", "prompt": { "title": "Untitled prompt", "template": "" } },
+    { "title": "Seed", "body": "\n\n## Seeded\r\nBody", "prompt": { "title": "Seeded", "template": "Body" } }
+  ]
+}

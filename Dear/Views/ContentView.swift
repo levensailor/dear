@@ -235,6 +235,14 @@ struct ContentView: View {
 
     private var lightrOpen: Bool { lightrFolder != nil }
 
+    /// A Prompts folder is the board only once the integration owns it; the old starter folder stays a plain folder.
+    private var promptsFolder: String? {
+        if case .integration(let id) = sidebar, let config = integrations.config(id), config.kind == .prompts { return config.folder }
+        return nil
+    }
+
+    private var promptsOpen: Bool { promptsFolder != nil }
+
     private var inspirationFolder: String? {
         switch sidebar {
         case .integration(let id):
@@ -275,7 +283,7 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || inspirationOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
         pendingIntegration = kind
@@ -351,6 +359,8 @@ struct ContentView: View {
                 SongsBoard(folder: folder)
             } else if lightrOpen && !accountsUseDetail, let folder = lightrFolder {
                 LightrBoard(folder: folder)
+            } else if promptsOpen && !accountsUseDetail, let folder = promptsFolder {
+                PromptsBoard(folder: folder)
             } else if inspirationOpen && !accountsUseDetail, let folder = inspirationFolder {
                 InspirationBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
@@ -402,6 +412,8 @@ struct ContentView: View {
             SongsBoard(folder: folder)
         } else if let folder = lightrFolder, accountsUseDetail {
             LightrBoard(folder: folder)
+        } else if let folder = promptsFolder, accountsUseDetail {
+            PromptsBoard(folder: folder)
         } else if let folder = inspirationFolder, accountsUseDetail {
             InspirationBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
@@ -574,7 +586,7 @@ struct ContentView: View {
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .songs || config.kind == .lightr || config.kind == .inspiration { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder

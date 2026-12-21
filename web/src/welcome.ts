@@ -72,7 +72,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban' | 'vault'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban' | 'vault'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -82,6 +82,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'songs', label: 'Songs', icon: 'music' },
   { id: 'lightr', label: 'Lightr', icon: 'flame' },
   { id: 'inspiration', label: 'Inspiration', icon: 'globe' },
+  { id: 'prompts', label: 'Prompts', icon: 'message-square' },
   { id: 'skills', label: 'Skills', icon: 'file-text' },
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
   { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
@@ -97,6 +98,7 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   songs: 'A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. The songs are notes, so they sync to the Mac, iPhone, and web.',
   lightr: 'A lighter-wrap studio. Paste art, preview it on a lighter, remove a background, and print a six-slot Letter sheet. Each wrap is a note, so it syncs to the Mac, iPhone, and web.',
   inspiration: 'Click a spot on the globe without spinning it, and a plus appears there to add a bubble. Click a bubble to name it or add a photo that fills the circle. Drag a bubble, then click the globe to save its place. The board is a note, so it returns the same way on the Mac, iPhone, and web.',
+  prompts: 'A note for each prompt. Write {{name}} where a value goes, and opening the prompt lists each name as a field. Copy fills them in, puts the text on the clipboard, and keeps it in clipboard history. The prompts are notes, so they sync to the Mac, iPhone, and web.',
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',

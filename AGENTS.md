@@ -8,7 +8,7 @@ After that push, check GitHub Actions for the commit with `gh`. If a job this ch
 
 ## Learned User Preferences
 
-- Apply shared behavior to macOS, iOS, and web together unless the change is explicitly scoped to one client. Theme, tokens, clipboard, notes, folders, images, multi-select delete, Songs, Lightr, Inspiration, and House are shared. When an existing app is brought in as an integration, match that source app's look and functionality on every client. Songs is the only lyrics integration; the old Lyrics sync with the external lyrics site is retired, and no client mentions it or talks to that site.
+- Apply shared behavior to macOS, iOS, and web together unless the change is explicitly scoped to one client. Theme, tokens, clipboard, notes, folders, images, multi-select delete, Songs, Lightr, Prompts, Inspiration, and House are shared. Prompts parsing (`{{name}}` variables, fill, note body) must match `shared/prompt-fixtures.json` on web and Swift. When an existing app is brought in as an integration, match that source app's look and functionality on every client. Songs is the only lyrics integration; the old Lyrics sync with the external lyrics site is retired, and no client mentions it or talks to that site.
 - Notes open as rendered markdown, with show-source as the alternate. Skills stay raw markdown and have no render toggle.
 - Skills are tiles with a name and icon, not note rows. Names wrap or shrink to stay inside the tile. Icons must stay visible in light and dark mode, and the icon picker shows the glyph rather than the name.
 - Default to `main`. Use a feature branch when asked, and return to `main` after that branch is merged.
