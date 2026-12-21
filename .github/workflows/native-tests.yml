@@ -24,7 +24,7 @@ jobs:
       - run: command -v xcodegen >/dev/null || brew install xcodegen
       - run: scripts/fetch-sparkle.sh
       - run: xcodegen generate
-      - name: Kanban, front matter, and export model tests
+      - name: Native unit tests
         run: |
           xcodebuild -project Dear.xcodeproj -scheme DearTests -destination 'platform=macOS' \
             -derivedDataPath "$RUNNER_TEMP/tests-dd" CODE_SIGNING_ALLOWED=NO test

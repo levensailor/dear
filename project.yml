@@ -30,6 +30,10 @@ targets:
       - path: Dear/Editor/EditorAttributes.swift
       - path: Dear/Model/Note.swift
       - path: Dear/Model/NoteExport.swift
+      - path: Dear/Integrations/SecretScanner.swift
+      - path: Dear/Model/NotePaths.swift
+      - path: Dear/Model/Conflict.swift
+      - path: Dear/Editor/MarkdownFormat.swift
       - path: shared/export-fixture.md
         type: file
         buildPhase: resources
@@ -43,6 +47,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/frontmatter-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/note-fixtures.json
         type: file
         buildPhase: resources
     settings:
