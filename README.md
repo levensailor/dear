@@ -18,7 +18,7 @@ By Jeff Levensailor. Published by Levensailor, LLC. Contact: support@dearnotes.a
 
 **Old links.** `https://dearnotes.app/?share=`, `?add=`, and `?sample=` links redirect to my.dearnotes.app, and `https://dearnotes.app/marketplace` redirects to the marketplace.
 
-- **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account, like Bear). iCloud Drive does not need to be on, and users configure nothing.
+- **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account). iCloud Drive does not need to be on, and users configure nothing.
 - Live markdown styling, `#nested/tags`, real folders, pins, trash, todo list, search.
 - 9 themes + System + custom colors, font, size and spacing (synced via iCloud key-value store).
 - **Export and share a note** as Markdown, HTML, or PDF. Mac: File > Export, or the Share menu above the note (Send as… opens the share menu, Export as… saves a file). iPhone: the Share menu opens the share sheet, which also offers Save to Files. Web: Download .md, .html, and PDF (the print dialog's Save as PDF). Markdown carries attached pictures inside as data URLs; HTML and PDF use the same renderer as the editor and load nothing from the internet. When the Vault's patterns find a password, key, or number in the note, Dear asks first and can mask each one as `••••`.
