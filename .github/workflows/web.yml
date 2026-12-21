@@ -36,8 +36,6 @@ jobs:
           name: playwright-test-results
           path: web/test-results
           retention-days: 7
->>>>>>> origin/main
-
   share-api:
     runs-on: ubuntu-latest
     timeout-minutes: 5
