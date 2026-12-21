@@ -1,17 +1,7 @@
-integration folders should have the ability to sort by: alphabet order, date created, date modified, and last updated (default). 
+Open bugs only. Remove an item once it ships on the Mac, iPhone, and web.
 
-gitlab and github should have the option of choosing repositories to be displayed in the integration folder. an option for only personal projects vs team/group projects. and an option to auto include new projects by default. 
+github and gitlab folders on the web add a note for every repository on the host, ignoring the repositories chosen on the Mac or iPhone and the personal / team and "add new repositories automatically" options. The web has no controls for these options. See `web/src/hostProjects.ts` (`projectsToAdd`), `web/src/main.tsx:1871`. Tracked in LEVE-15.
 
-gitlab and github should have the option to remove projects from the integration folder.
+integration folders on the web can't be sorted (alphabet, date created, date modified, last updated by default), and the web has no default sort direction. See `web/src/main.tsx:1063`, `web/src/library.ts:61`. Tracked in LEVE-16.
 
-when pasting the personal access token, its not very apparent that you are allowed to paste the token in the text field because the default text is not a place holder and the cursor is on the far right. make this more apparent. 
-
-vault should be a default feature, not an integration. 
-
-inside settings, add more options:
-- default sort direction
-- clean up empty notes
-- auto archive notes not read in x months/years (default to 2 years)
-- perform auto note organization on startup 
-
-remove "notes sync through your icloud account (like bear)..."
+vault should be a default feature, not an integration. The 2026-12-18 release made it a marketplace integration instead (`Dear/Integrations/Marketplace.swift`, `shared/integrations.json`). Waiting on the owner's decision in LEVE-5.
