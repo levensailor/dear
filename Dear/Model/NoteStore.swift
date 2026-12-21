@@ -918,7 +918,7 @@ final class NoteStore {
         movedIdentity[note.id] = newPath
     }
 
-    /// Filename follows the first line, like Bear's title. Trash and folder are preserved.
+    /// Filename follows the first line. Trash and folder are preserved.
     private func desiredPath(for note: Note) -> String {
         let current = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
         let base = Self.sanitize(note.title)

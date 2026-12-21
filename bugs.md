@@ -13,5 +13,3 @@ inside settings, add more options:
 - clean up empty notes
 - auto archive notes not read in x months/years (default to 2 years)
 - perform auto note organization on startup 
-
-remove "notes sync through your icloud account (like bear)..."

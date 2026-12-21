@@ -6,7 +6,7 @@ import os
 import Security
 #endif
 
-/// Mirrors the local markdown files into the user's private CloudKit database (like Bear).
+/// Mirrors the local markdown files into the user's private CloudKit database.
 /// It uses whichever iCloud account the device is signed into; iCloud Drive does not need to be on.
 /// One CKRecord per note, in a custom zone. Record name = the note's stable UUID.
 @MainActor

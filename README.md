@@ -18,7 +18,7 @@ By Jeff Levensailor. Published by Levensailor, LLC. Contact: support@dearnotes.a
 
 **Old links.** `https://dearnotes.app/?share=`, `?add=`, and `?sample=` links redirect to my.dearnotes.app, and `https://dearnotes.app/marketplace` redirects to the marketplace.
 
-- **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account, like Bear). iCloud Drive does not need to be on, and users configure nothing.
+- **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account). iCloud Drive does not need to be on, and users configure nothing.
 - Live markdown styling, `#nested/tags`, real folders, pins, trash, todo list, search.
 - 9 themes + System + custom colors, font, size and spacing (synced via iCloud key-value store).
 - Import Bear: in Bear use File > Backup Notes (a `.bear2bk` file), then in Dear's sidebar `+` menu choose Import Bear Backup. Thousands of notes import in one batch, keeping dates, pins, trash and archive (archived notes go to an `Archive` folder). Re-importing never duplicates: each backup note is matched to the existing note with identical text, and only missing attachments are added. Images and files are stored under `_Attachments/<note id>/`, synced as CloudKit assets, and shown as a strip under the note. A folder of Markdown/TextBundle exports also works.
