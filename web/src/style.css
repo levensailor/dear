@@ -2704,6 +2704,22 @@ textarea::placeholder { color: var(--subtle); }
   outline: none;
 }
 
+.front-matter {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.9rem;
+  margin: 0 0 0.9rem;
+  padding: 0 0 0.55rem;
+  border-bottom: 1px dashed var(--line);
+  font-family: var(--editor-font);
+  font-size: 0.82em;
+  color: var(--subtle);
+}
+.front-matter-row { overflow-wrap: anywhere; }
+.front-matter-key { font-weight: 700; color: var(--text); }
+.front-matter-tag { color: var(--accent); }
+
 .markdown-body > :first-child { margin-top: 0; }
 
 .markdown-body h1,

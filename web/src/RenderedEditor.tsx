@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { Format } from './format.ts';
+import { frontMatterProperties, frontMatterStrip, splitFrontMatter } from './frontMatter.ts';
 import { splitTitleHeading } from './library.ts';
 import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages, trackImageEditing } from './pasteImage.ts';
 
@@ -283,5 +284,20 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     },
   }), []);
 
-  return <div ref={doc} className="markdown-body rendered-editor" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Rendered note" spellCheck />;
+  return <>
+    <PropertyStrip body={body} />
+    <div ref={doc} className="markdown-body rendered-editor" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Rendered note" spellCheck />
+  </>;
 });
+
+/** Front matter as one compact line. The block itself rides in the editor's prefix, so it is saved exactly as written. */
+export function PropertyStrip({ body }: { body: string }) {
+  const { head } = splitFrontMatter(body);
+  if (!head) return null;
+  const { tags, rows } = frontMatterStrip(frontMatterProperties(head));
+  if (!tags.length && !rows.length) return null;
+  return <div className="front-matter" aria-label="Front matter">
+    {rows.map((row, index) => <span key={`${row.key}-${index}`} className="front-matter-row"><span className="front-matter-key">{row.key}</span> {row.text}</span>)}
+    {tags.map(tag => <span key={tag} className="front-matter-tag">#{tag}</span>)}
+  </div>;
+}

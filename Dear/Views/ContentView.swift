@@ -2093,12 +2093,12 @@ struct EditorPane: View {
     private func sourceEditor(style: EditorStyle) -> some View {
         let id = noteID
         let full = store.currentBody(id)
-        let split = showsTitleField ? Note.titleHeadingSplit(full) : (prefix: "", rest: full)
+        let hidesHeading = showsTitleField
         let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-        return MarkdownEditor(noteID: id, text: split.rest, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+        return MarkdownEditor(noteID: id, text: hidesHeading ? FrontMatter.sourceText(full) : full, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
                               onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
                               images: images, onAttach: attach, onChange: { edited in
-                                  changed(split.prefix.isEmpty ? edited : split.prefix + edited)
+                                  changed(hidesHeading ? FrontMatter.fromSourceText(full, edited) : edited)
                               })
     }
 

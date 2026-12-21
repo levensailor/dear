@@ -8,8 +8,9 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
+import { fromSourceText, sourceText } from './frontMatter.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, splitTitleHeading, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, seedsWelcome, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -1243,7 +1244,7 @@ function App() {
     const span = expandImageSpan(field.value, start, end);
     if (span.start === start && span.end === end) return;
     event.preventDefault();
-    editDraft(field.value.slice(0, span.start) + field.value.slice(span.end));
+    editSource(field.value.slice(0, span.start) + field.value.slice(span.end));
     const caret = span.start;
     requestAnimationFrame(() => { field.selectionStart = caret; field.selectionEnd = caret; });
   };
@@ -1257,7 +1258,7 @@ function App() {
     if (span.start === from && span.end === to) return;
     event.preventDefault();
     openImageMenu(event.clientX, event.clientY, getComputedStyle(field), () => {
-      editDraft(field.value.slice(0, span.start) + field.value.slice(span.end));
+      editSource(field.value.slice(0, span.start) + field.value.slice(span.end));
     });
   };
   const pasteImages = (data: DataTransfer | null, event: { preventDefault(): void; currentTarget: HTMLTextAreaElement }) => {
@@ -1269,7 +1270,7 @@ function App() {
     const end = field.selectionEnd ?? start;
     const currentBody = field.value;
     void markdownForImageFiles(files).then(markdown => {
-      if (markdown) editDraft(currentBody.slice(0, start) + markdown + currentBody.slice(end));
+      if (markdown) editSource(currentBody.slice(0, start) + markdown + currentBody.slice(end));
     });
   };
   const editDraft = (value: string) => {
@@ -1339,7 +1340,7 @@ function App() {
     const input = editor.current;
     if (!input) return;
     const edit = formatMarkdown(input.value, input.selectionStart, input.selectionEnd, action);
-    editDraft(edit.text);
+    editSource(edit.text);
     requestAnimationFrame(() => { if (editor.current === input) { input.focus(); input.setSelectionRange(edit.start, edit.end); } });
   };
   formatShortcut.current = format;
@@ -1915,6 +1916,8 @@ function App() {
   const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
   const openRepo = !!current && (isGithubFolder(current.folder, integrationFolders) || isGitlabFolder(current.folder, integrationFolders));
   const openDev = !!current && isDevFolder(current.folder, integrationFolders);
+  const rawSource = openSkill || openRepo || openDev || accounts || house;
+  const editSource = (value: string) => editDraft(rawSource ? value : fromSourceText(body, value));
   const devProject = openDev && current ? devProjectName(current.title, current.body) : '';
   const repoStamp = openRepo && current ? repoFromNote(current.title, current.body) : undefined;
   skillEditor.current = openSkill || openRepo || openDev;
@@ -2216,7 +2219,7 @@ function App() {
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
                 ? <RenderedEditor ref={renderedEditor} body={body} onChange={editDraft} />
-                : <textarea ref={editor} aria-label="Markdown source" value={(openSkill || openRepo || openDev || accounts || house ? { prefix: '', rest: body } : splitTitleHeading(body)).rest} spellCheck={false} placeholder="Start writing..." onChange={event => { const split = openSkill || openRepo || openDev || accounts || house ? { prefix: '', rest: body } : splitTitleHeading(body); editDraft(split.prefix + event.target.value); }} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
+                : <textarea ref={editor} aria-label="Markdown source" value={rawSource ? body : sourceText(body)} spellCheck={false} placeholder="Start writing..." onChange={event => editSource(event.target.value)} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
           </div>
           {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
             const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));
