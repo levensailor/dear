@@ -1,7 +1,7 @@
 import Foundation
 
 struct Note: Identifiable, Equatable, Hashable {
-    static let trashFolder = "_Trash"
+    static let trashFolder = NotePaths.trashFolder
 
     let id: UUID
     /// Path relative to the notes root, e.g. "Recipes/Pasta.md".
@@ -33,7 +33,7 @@ struct Note: Identifiable, Equatable, Hashable {
         let dir = ns.deletingLastPathComponent
         return dir == "." ? "" : dir
     }
-    var isTrashed: Bool { path.hasPrefix(Note.trashFolder + "/") }
+    var isTrashed: Bool { NotePaths.isTrashed(path) }
 
     private static let fenceRE = try! NSRegularExpression(pattern: "```[\\s\\S]*?(```|$)|`[^`\\n]*`")
     private static let headingRE = try! NSRegularExpression(pattern: "^#{1,6}[ \\t]+.*$", options: [.anchorsMatchLines])
