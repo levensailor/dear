@@ -38,8 +38,18 @@ export function emptyBoard(): InspirationBoard {
   return { entities: [], edges: [], media: {} };
 }
 
+export const BOARD_LIMIT = 900_000;
+
 export function boardBody(board: InspirationBoard): string {
   return `# Inspiration\n\n${marker}${JSON.stringify({ version: 1, ...board })} -->\n`;
+}
+
+export function boardByteLength(board: InspirationBoard): number {
+  return new TextEncoder().encode(boardBody(board)).length;
+}
+
+export function fitsBoardBudget(board: InspirationBoard, limit = BOARD_LIMIT): boolean {
+  return boardByteLength(board) <= limit;
 }
 
 export function readBoard(body: string): InspirationBoard {

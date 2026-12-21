@@ -1,5 +1,4 @@
-Inspiration now matches the rest of Dear instead of sitting on a black background.
-The globe floats on the app's frosted pane, tinted with your theme's colors and accent.
-Bubbles, their names, the plus, and the bubble card follow your theme in light and dark.
-Changing the theme updates the globe right away.
-This works the same on the Mac, iPhone, and web.
+Inspiration bubble photos are now resized to 128×128 JPEGs so boards hold 20 or more photos well within iCloud's 1 MB record limit.
+Before saving a new photo, the globe checks the serialized board against a 900 KB budget and compresses the image further if needed.
+If a board is full, the globe refuses the new photo with a clear notice on macOS, iOS, and web instead of silently failing to sync.
+Added unit tests covering the 128×128 photo size and 900 KB board budget check.
