@@ -37,6 +37,8 @@ import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanban
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
+import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
+import { SortMenu } from './SortMenu.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { exportFileName, exportHTML } from './exportNote.ts';
 import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts';
@@ -56,6 +58,7 @@ const cloudAvailable = !!apiToken && (environment !== 'production' || location.o
 const sampleStart = new URLSearchParams(location.search).get('sample') === '1';
 const boardRemovalMessage = 'The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back.';
 const sessionJar = (() => { try { return sessionStorage; } catch { return undefined; } })();
+const localJar = (() => { try { return localStorage; } catch { return undefined; } })();
 /** An integration picked in the marketplace, opened once this tab is signed in. */
 const marketplaceAdd = takeAddRequest(location.search, sessionJar);
 if (new URLSearchParams(location.search).has('add')) {
@@ -409,6 +412,14 @@ function App() {
   const welcomeCollapse = useRef('');
   const [picked, setPicked] = useState<string[]>([]);
   const [rendered, setRendered] = useState(() => localStorage.getItem('dear.renderMarkdown') !== '0');
+  const [sortDirection, setSortDirection] = useState<SortDirection>(() => readSortDirection(localJar));
+  const [folderSorts, setFolderSorts] = useState<Record<string, FolderSort>>(() => readFolderSorts(localJar));
+  const changeSortDirection = (direction: SortDirection) => { saveSortDirection(localJar, direction); setSortDirection(direction); };
+  const changeFolderSort = (folder: string, choice: FolderSort) => setFolderSorts(current => {
+    const next = { ...current, [folder]: choice };
+    saveFolderSorts(localJar, next);
+    return next;
+  });
   const [sidebarWidth, setSidebarWidth] = useState(() => readPaneWidths().sidebar);
   const [listWidth, setListWidth] = useState(() => readPaneWidths().list);
   const renderedEditor = useRef<RenderedHandle>(null);
@@ -431,6 +442,7 @@ function App() {
   const hostDB = useRef<PrivateDatabase | undefined>(undefined);
   const addingProjects = useRef(new Set<string>());
   const cloudLinks = useRef<{ fullName: string; hidden?: boolean; noteId: string }[]>([]);
+  const linkDates = useRef<ReadonlyMap<string, LinkDates>>(new Map());
   const hidingLinks = useRef(new Set<string>());
   const [tokenEpoch, setTokenEpoch] = useState(0);
   const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
@@ -533,6 +545,7 @@ function App() {
       }
       const list = [...overlayNotes(zoneSnap, bodies.values(), localSaves.values()).values()];
       cloudLinks.current = [...(zoneSnap.links?.values() ?? [])];
+      linkDates.current = new Map([...(zoneSnap.links?.values() ?? [])].map(link => [link.noteId.toUpperCase(), { created: link.created, updated: link.updated }] as const));
       for (const link of cloudLinks.current) {
         if (!link.hidden || hidingLinks.current.has(link.noteId)) continue;
         const note = list.find(item => item.id.toUpperCase() === link.noteId.toUpperCase());
@@ -1063,7 +1076,19 @@ function App() {
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library]);
-  const visible = useMemo(() => library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, integrationFolders) && !isBoardListing(note)))).sort(byRecent), [library, filter, query, integrationFolders]);
+  /** The integration folder whose list is showing, keyed by its top folder. Tile and board views order themselves. */
+  const sortFolder = useMemo(() => {
+    const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    const top = folder.split('/')[0];
+    if (!top || !integrationFolders.includes(top)) return undefined;
+    const tiled = [isAccountsFolder, isHouseFolder, isSongsFolder, isLightrFolder, isPromptsFolder, isInspirationFolder].some(test => test(folder, integrationFolders)) || isKanbanFolder(folder, library);
+    return tiled ? undefined : top;
+  }, [filter, integrationFolders, library]);
+  const folderSort = sortFolder ? folderSorts[sortFolder] ?? defaultFolderSort : undefined;
+  const visible = useMemo(() => {
+    const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, integrationFolders) && !isBoardListing(note))));
+    return folderSort ? sortIntegrationNotes(list, folderSort, sortDirection, linkDates.current) : list.sort(sortByDirection(sortDirection));
+  }, [library, filter, query, integrationFolders, folderSort, sortDirection]);
   const folders = useMemo(() => {
     const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
       const parts = folder ? folder.split('/') : [];
@@ -2110,6 +2135,7 @@ function App() {
             {picked.length > 0 && <button type="button" className="btn-ghost btn-icon-label" onClick={() => deleteShortcut.current()}>
               <LibraryIcon name="trash" className="ui-icon" />{selectionDeleteLabel}
             </button>}
+            {sortFolder && folderSort && <SortMenu value={folderSort} direction={sortDirection} change={choice => changeFolderSort(sortFolder, choice)} />}
             {!demo && <>
               {!github && !gitlab && !dev && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
@@ -2157,7 +2183,7 @@ function App() {
           {demo ? 'Sample library · draft edits stay in this tab' : status}
         </small>
         <div className="topbar-end">
-          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} statements={bridge} statementStatus={statementStatus} saveStatements={next => {
+          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} sortDirection={sortDirection} changeSortDirection={changeSortDirection} statements={bridge} statementStatus={statementStatus} saveStatements={next => {
             const url = normalizeBridge(next.url);
             const token = next.token.trim();
             if (next.url.trim() && !url) { setStatementStatus('The bridge address must be https.'); return; }
