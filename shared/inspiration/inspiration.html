@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Inspiration</title>
   <link rel="stylesheet" href="inspiration.css">
-  <style>html, body, #stage { height: 100%; margin: 0; background: #07080c; }</style>
+  <style>html, body, #stage { height: 100%; margin: 0; background: transparent; }</style>
 </head>
 <body>
   <div id="stage"></div>
@@ -47,6 +47,14 @@
       handle = window.DearInspiration.mount(stage, { board: board, onChange: post, describe: describe });
     }
     window.DearInspirationHost = {
+      /** The app's theme colors, as the same CSS variables the web app sets. The globe follows them. */
+      theme: function (colors) {
+        const root = document.documentElement.style;
+        root.setProperty('--dear-background', colors.background);
+        root.setProperty('--dear-text', colors.text);
+        root.setProperty('--dear-accent', colors.accent);
+        root.colorScheme = colors.dark ? 'dark' : 'light';
+      },
       load: function (board) {
         if (!handle) mount(board);
         else handle.load(board);

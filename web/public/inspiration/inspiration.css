@@ -1,31 +1,40 @@
-.insp-stage { position: relative; height: 100%; min-height: 420px; overflow: hidden; background: #07080c; color: #e8edf5; cursor: pointer; user-select: none; touch-action: none; }
+.insp-stage {
+  --insp-page: var(--dear-background, #FBFAF7);
+  --insp-ink: var(--dear-text, #2A2826);
+  --insp-accent: var(--dear-accent, #5B6CFF);
+  --insp-muted: color-mix(in srgb, var(--insp-ink) 58%, transparent);
+  --insp-edge: color-mix(in srgb, var(--insp-ink) 16%, transparent);
+  --insp-danger: color-mix(in srgb, #d0342c 82%, var(--insp-ink));
+  position: relative; height: 100%; min-height: 420px; overflow: hidden; background: transparent; color: var(--insp-ink); cursor: pointer; user-select: none; touch-action: none;
+}
 .insp-stage.grabbing, .insp-stage.grabbing * { cursor: grabbing !important; }
 .insp-globe, .insp-globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
-.insp-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 42%, rgba(0,0,0,.42) 100%); }
-.insp-word { position: absolute; top: 18px; left: 20px; z-index: 3; margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .16em; color: rgba(238,242,248,.78); pointer-events: none; }
-.insp-hint { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 3; margin: 0; text-align: center; font-size: 13px; letter-spacing: .12em; color: rgba(232,236,244,.42); pointer-events: none; }
+.insp-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, color-mix(in srgb, var(--insp-ink) 5%, transparent) 100%); }
+.insp-word { position: absolute; top: 18px; left: 20px; z-index: 3; margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .16em; color: var(--insp-muted); pointer-events: none; }
+.insp-hint { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 3; margin: 0; text-align: center; font-size: 13px; letter-spacing: .12em; color: var(--insp-muted); pointer-events: none; }
 .insp-labels { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
-.insp-copy { position: absolute; top: 0; left: 0; width: 168px; text-align: center; text-shadow: 0 1px 8px rgba(0,0,0,.9); }
-.insp-kind { display: block; margin-bottom: 3px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: rgba(236,240,246,.62); }
-.insp-title { display: block; font-size: 13px; line-height: 1.35; color: #f4f7fb; }
+.insp-copy { position: absolute; top: 0; left: 0; width: 168px; text-align: center; text-shadow: 0 0 2px var(--insp-page), 0 0 8px var(--insp-page); }
+.insp-kind { display: block; margin-bottom: 3px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--insp-muted); }
+.insp-title { display: block; font-size: 13px; font-weight: 600; line-height: 1.35; color: var(--insp-ink); }
 .insp-media { width: 148px; pointer-events: auto; }
-.insp-media.video { height: 84px; border-radius: 8px; background: #000; }
+.insp-media.video { height: 84px; border-radius: 8px; background: var(--insp-ink); }
 .insp-ui { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
-.insp-stage .insp-add { position: absolute; left: 0; top: 0; z-index: 6; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0 0 2px; border: 1px solid rgba(255,255,255,.34); border-radius: 50%; background: rgba(10,12,16,.86); color: #f7f9fc; font-size: 26px; font-weight: 300; line-height: 1; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.45); }
+.insp-stage .insp-add { position: absolute; left: 0; top: 0; z-index: 6; display: grid; place-items: center; width: 40px; height: 40px; min-height: 0; padding: 0 0 2px; border: 1px solid var(--insp-edge); border-radius: 50%; background: var(--insp-page); color: var(--insp-ink); font-size: 26px; font-weight: 300; line-height: 1; cursor: pointer; box-shadow: 0 6px 18px rgba(40, 24, 72, .16); }
 .insp-stage .insp-add[hidden] { display: none; }
-.insp-scrim { position: absolute; inset: 0; background: rgba(5,6,10,.28); pointer-events: auto; }
-.insp-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(260px, calc(100% - 32px)); padding: 16px; border-radius: 18px; background: rgba(10,12,16,.92); border: 1px solid rgba(255,255,255,.12); pointer-events: auto; }
-.insp-card-kind { margin: 0; font-size: 13px; letter-spacing: .14em; }
-.insp-quiet { margin: 10px 0 0; font-size: 12px; color: rgba(232,236,244,.62); }
-.insp-card input[type="text"], .insp-card input:not([type]) { display: block; width: 100%; margin-top: 12px; padding: 8px 0; border: 0; border-bottom: 1px solid rgba(255,255,255,.22); background: transparent; color: inherit; outline: none; }
+.insp-scrim { position: absolute; inset: 0; background: color-mix(in srgb, var(--insp-ink) 8%, transparent); pointer-events: auto; }
+.insp-card { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(260px, calc(100% - 32px)); padding: 16px; border-radius: 18px; background: color-mix(in srgb, var(--insp-page) 94%, transparent); border: 1px solid var(--insp-edge); box-shadow: 0 16px 40px rgba(40, 24, 72, .16); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); color: var(--insp-ink); pointer-events: auto; }
+.insp-card-kind { margin: 0; font-size: 13px; letter-spacing: .14em; color: var(--insp-muted); }
+.insp-quiet { margin: 10px 0 0; font-size: 12px; color: var(--insp-muted); }
+.insp-card input[type="text"], .insp-card input:not([type]) { display: block; width: 100%; margin-top: 12px; padding: 8px 0; border: 0; border-bottom: 1px solid color-mix(in srgb, var(--insp-ink) 22%, transparent); background: transparent; color: inherit; outline: none; }
+.insp-card input:focus { border-bottom-color: var(--insp-accent); }
 .insp-swatches { display: flex; gap: 8px; margin-top: 14px; }
-.insp-swatch { width: 16px; height: 16px; padding: 0; border: 1px solid rgba(255,255,255,.2); border-radius: 50%; }
-.insp-swatch.on { box-shadow: 0 0 0 2px #07080c, 0 0 0 3px #f7f9fc; }
-.insp-file { display: inline-flex; margin-top: 14px; padding: 6px 14px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; font-size: 12px; letter-spacing: .08em; color: rgba(232,236,244,.86); cursor: pointer; }
-.insp-file:hover { border-color: rgba(255,255,255,.5); color: #f7f9fc; }
+.insp-swatch { width: 16px; height: 16px; padding: 0; border: 1px solid var(--insp-edge); border-radius: 50%; }
+.insp-swatch.on { box-shadow: 0 0 0 2px var(--insp-page), 0 0 0 3px var(--insp-accent); }
+.insp-file { display: inline-flex; margin-top: 14px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--insp-ink) 24%, transparent); border-radius: 999px; font-size: 12px; letter-spacing: .08em; color: var(--insp-ink); cursor: pointer; }
+.insp-file:hover { border-color: var(--insp-accent); color: var(--insp-accent); }
 .insp-file input { display: none; }
 .insp-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .insp-actions .insp-file { margin-top: 0; }
-.insp-stage .insp-trash { display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid rgba(255,255,255,.24); border-radius: 50%; background: transparent; color: rgba(232,236,244,.86); cursor: pointer; }
-.insp-stage .insp-trash:hover { border-color: rgba(255,120,120,.7); color: #ff9a9a; }
-.insp-place { display: inline-flex; margin-top: 14px; padding: 6px 14px; border: 1px solid rgba(255,255,255,.24); border-radius: 999px; background: transparent; color: inherit; letter-spacing: .08em; font-size: 12px; }
+.insp-stage .insp-trash { display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid color-mix(in srgb, var(--insp-ink) 24%, transparent); border-radius: 50%; background: transparent; color: var(--insp-ink); cursor: pointer; }
+.insp-stage .insp-trash:hover { border-color: var(--insp-danger); color: var(--insp-danger); }
+.insp-place { display: inline-flex; margin-top: 14px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--insp-ink) 24%, transparent); border-radius: 999px; background: transparent; color: inherit; letter-spacing: .08em; font-size: 12px; }

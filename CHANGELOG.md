@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-21
+
+- Inspiration on the Mac, iPhone, and web follows the Dear theme instead of a black stage: the globe sits on the app's pane, its sphere, rim, bubbles, and rings take the theme's page, text, and accent colors, and the bubble card matches the app's paper panes in light and dark.
+
 ## 2026-12-20
 
 - House tiles on the Mac, iPhone, and web put Reset, the countdown badge, and the close button along the top, so the chore name spans the tile; the name's font shrinks as needed so the whole name always shows.

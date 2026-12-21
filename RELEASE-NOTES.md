@@ -1,4 +1,5 @@
-House tiles now put Reset, the countdown badge, and the close button in a row along the top.
-The chore name gets the full width of the tile underneath them.
-Short names show large, and longer names get a smaller font so every word stays visible.
+Inspiration now matches the rest of Dear instead of sitting on a black background.
+The globe floats on the app's frosted pane, tinted with your theme's colors and accent.
+Bubbles, their names, the plus, and the bubble card follow your theme in light and dark.
+Changing the theme updates the globe right away.
 This works the same on the Mac, iPhone, and web.

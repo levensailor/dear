@@ -1,7 +1,10 @@
 /* Inspiration globe. Classic script. Expects THREE. Mount with DearInspiration.mount. */
 (function () {
   const R = 2.15, DISC = 0.22, LIFT = 0.045, PHI = 0.06;
-  const CLICK = 5, BUBBLE = '#8ea2d4', LINE = '#d5dce8', HOT = '#f7f9fc';
+  const CLICK = 5;
+  // The globe takes its colors from the Dear theme: the page, its text, and the accent.
+  const THEME_VARS = { page: ['--dear-background', '#FBFAF7'], ink: ['--dear-text', '#2A2826'], accent: ['--dear-accent', '#5B6CFF'] };
+  const THEME_CHECK = 30;
   // Bubble photos are stored inside the board note, and a CloudKit record holds at most 1 MB.
   const PHOTO = 256, LOOK = 512, PHOTO_LIMIT = 120000, TITLE_MAX = 15, TITLE_MIN = 3;
   const GENERIC = /^(image|img|photo|picture|pic|screenshot|screen shot|clipboard|pasted|untitled|download|file|unnamed|blob)\b/i;
@@ -20,6 +23,40 @@
   function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
   function facing(c, cam) { const n = norm(c), d = norm(sub(cam, c)); return n[0] * d[0] + n[1] * d[1] + n[2] * d[2] > 0.08; }
   function uid() { return crypto.randomUUID(); }
+
+  /** `rgb(...)` or `color(srgb ...)` from getComputedStyle as 0-1 channels. */
+  function channels(text) {
+    const values = (String(text).match(/-?[\d.]+/g) || []).map(Number);
+    if (values.length < 3) return null;
+    const unit = /^color\(/.test(text) ? 1 : 255;
+    return [values[0] / unit, values[1] / unit, values[2] / unit];
+  }
+  function mixed(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function luminance(c) { return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+
+  /** Reads the theme colors through a hidden probe, so CSS variables resolve the same way the page sees them. */
+  function readTheme(host) {
+    const probe = document.createElement('span');
+    probe.style.display = 'none';
+    host.appendChild(probe);
+    const out = {};
+    Object.keys(THEME_VARS).forEach(function (key) {
+      const pair = THEME_VARS[key];
+      probe.style.color = 'var(' + pair[0] + ', ' + pair[1] + ')';
+      out[key] = channels(getComputedStyle(probe).color) || [0.5, 0.5, 0.5];
+    });
+    probe.remove();
+    const dark = luminance(out.page) < 0.45;
+    return {
+      key: JSON.stringify(out),
+      sphere: mixed(out.page, out.ink, dark ? 0.1 : 0.05),
+      shade: mixed(out.page, out.ink, dark ? 0.02 : 0.16),
+      rim: mixed(out.page, out.accent, dark ? 0.7 : 0.55),
+      bubble: mixed(out.page, out.accent, dark ? 0.6 : 0.42),
+      line: mixed(out.page, out.ink, 0.4),
+      hot: out.accent,
+    };
+  }
 
   /** A JPEG no larger than `size`. `square` crops to fill; the bubble's circle hides the corners. */
   async function fitImage(blob, size, square) {
@@ -175,17 +212,19 @@
       add.hidden = true;
       host.append(canvasHost, vignette, labels, word, hint, ui, add);
 
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
-      renderer.setClearColor('#07080c');
+      renderer.setClearColor(0x000000, 0);
+      let palette = readTheme(host);
+      const tint = function (rgb) { return new THREE.Color(rgb[0], rgb[1], rgb[2]); };
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       canvasHost.appendChild(renderer.domElement);
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 50);
       const material = new THREE.ShaderMaterial({
-        uniforms: { uBase: { value: new THREE.Color('#0c0e14') }, uRim: { value: new THREE.Color('#9aadc8') } },
+        uniforms: { uBase: { value: tint(palette.sphere) }, uShade: { value: tint(palette.shade) }, uRim: { value: tint(palette.rim) } },
         vertexShader: 'varying vec3 vNormal; varying vec3 vWorld; void main(){ vec4 world = modelMatrix * vec4(position,1.0); vWorld = world.xyz; vNormal = normalize(mat3(modelMatrix)*normal); gl_Position = projectionMatrix * viewMatrix * world; }',
-        fragmentShader: 'uniform vec3 uBase; uniform vec3 uRim; varying vec3 vNormal; varying vec3 vWorld; void main(){ vec3 normal = normalize(vNormal); vec3 viewDir = normalize(cameraPosition - vWorld); float fres = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.15); float body = pow(max(dot(normal, normalize(vec3(-0.25, 0.75, 0.35))), 0.0), 1.6); vec3 color = uBase + vec3(0.035, 0.04, 0.055) * body; color = mix(color, uRim, fres * 0.78); gl_FragColor = vec4(color, 1.0); }',
+        fragmentShader: 'uniform vec3 uBase; uniform vec3 uShade; uniform vec3 uRim; varying vec3 vNormal; varying vec3 vWorld; void main(){ vec3 normal = normalize(vNormal); vec3 viewDir = normalize(cameraPosition - vWorld); float fres = pow(1.0 - max(dot(normal, viewDir), 0.0), 2.15); float body = pow(max(dot(normal, normalize(vec3(-0.25, 0.75, 0.35))), 0.0), 1.2); vec3 color = mix(uShade, uBase, 0.35 + 0.65 * body); color = mix(color, uRim, fres * 0.78); gl_FragColor = vec4(color, 1.0); }',
       });
       const globe = new THREE.Mesh(new THREE.SphereGeometry(R, 96, 96), material);
       globe.userData.pick = 'sphere';
@@ -252,11 +291,11 @@
           group.position.set(c[0], c[1], c[2]);
           group.userData.id = item.id;
           const photo = picture(item);
-          const disc = new THREE.Mesh(new THREE.CircleGeometry(DISC, 64), new THREE.MeshBasicMaterial({ color: photo ? '#ffffff' : BUBBLE, map: photo ? textureFor(photo) : null, toneMapped: false, depthTest: false }));
+          const disc = new THREE.Mesh(new THREE.CircleGeometry(DISC, 64), new THREE.MeshBasicMaterial({ color: photo ? '#ffffff' : tint(palette.bubble), map: photo ? textureFor(photo) : null, toneMapped: false, depthTest: false }));
           disc.userData.pick = 'body';
           disc.userData.id = item.id;
           disc.renderOrder = 2;
-          const ring = new THREE.Mesh(new THREE.RingGeometry(DISC, DISC + 0.018, 64), new THREE.MeshBasicMaterial({ color: selected === item.id ? HOT : LINE, transparent: true, opacity: selected === item.id ? 0.9 : 0.34, depthWrite: false, depthTest: false, toneMapped: false }));
+          const ring = new THREE.Mesh(new THREE.RingGeometry(DISC, DISC + 0.018, 64), new THREE.MeshBasicMaterial({ color: tint(selected === item.id ? palette.hot : palette.line), transparent: true, opacity: selected === item.id ? 0.9 : 0.45, depthWrite: false, depthTest: false, toneMapped: false }));
           ring.renderOrder = 3;
           const bill = new THREE.Group();
           bill.add(disc, ring);
@@ -601,8 +640,21 @@
       window.addEventListener('keydown', onKeyDown);
       window.addEventListener('paste', onPaste);
 
+      let frames = 0;
+      /** Follows a theme or light and dark change without a reload. */
+      function followTheme() {
+        const next = readTheme(host);
+        if (next.key === palette.key) return;
+        palette = next;
+        material.uniforms.uBase.value = tint(palette.sphere);
+        material.uniforms.uShade.value = tint(palette.shade);
+        material.uniforms.uRim.value = tint(palette.rim);
+        rebuild();
+      }
+
       function frame() {
         if (stopped) return;
+        if (++frames % THEME_CHECK === 0) followTheme();
         if (!gesture || gesture.type !== 'sphere') {
           yaw += vy; pitch = clamp(pitch + vp, -1.2, 1.2);
           vy *= 0.92; vp *= 0.92;
@@ -621,8 +673,8 @@
           group.visible = facing(c, cam);
           group.userData.bill.quaternion.copy(camera.quaternion);
           const ring = group.userData.ring.material;
-          ring.color.set(selected === item.id ? HOT : LINE);
-          ring.opacity = selected === item.id ? 0.9 : 0.34;
+          ring.color.copy(tint(selected === item.id ? palette.hot : palette.line));
+          ring.opacity = selected === item.id ? 0.9 : 0.45;
         });
         renderer.render(scene, camera);
         if (!dragging) drawLabels();

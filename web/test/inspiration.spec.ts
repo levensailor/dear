@@ -239,3 +239,28 @@ test('the trash button next to Add image removes the bubble and its picture', as
     return { titles: saved.entities.map(entity => entity.title), media: Object.keys(saved.media).length };
   }).toEqual({ titles: ['a line'], media: 0 });
 });
+
+test('the globe sits on the app pane in the theme colors, not a black stage', async ({ page }) => {
+  const board = await openGlobe(page);
+  const look = await board.evaluate(node => {
+    const stage = node.querySelector('.insp-stage') ?? node;
+    const canvas = node.querySelector('canvas')!;
+    const shell = getComputedStyle(document.querySelector('.shell')!);
+    const probe = document.createElement('span');
+    document.querySelector('.shell')!.appendChild(probe);
+    probe.style.color = shell.getPropertyValue('--dear-text');
+    const ink = getComputedStyle(probe).color;
+    probe.remove();
+    return { board: getComputedStyle(node).backgroundColor, stage: getComputedStyle(stage).backgroundColor, canvas: getComputedStyle(canvas).backgroundColor, ink, word: getComputedStyle(node.querySelector('.insp-word')!).color };
+  });
+  expect(look.board).toBe('rgba(0, 0, 0, 0)');
+  expect(look.stage).toBe('rgba(0, 0, 0, 0)');
+  expect(look.canvas).toBe('rgba(0, 0, 0, 0)');
+  await board.click({ position: { x: 8, y: 8 } });
+  await page.keyboard.press('+');
+  const card = await board.locator('.insp-card').evaluate(node => ({ color: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor }));
+  expect(card.color).toBe(look.ink);
+  const lightness = (card.background.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const max = card.background.startsWith('color(') ? 1 : 255;
+  expect(lightness.every(value => value / max > 0.8)).toBe(true);
+});

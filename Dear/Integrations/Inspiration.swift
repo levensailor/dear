@@ -34,6 +34,7 @@ enum Inspiration {
 
 struct InspirationBoard: View {
     @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
     @State private var relay = InspirationRelay()
     let folder: String
 
@@ -42,12 +43,12 @@ struct InspirationBoard: View {
     }
 
     var body: some View {
-        InspirationWeb(json: Inspiration.boardJSON(note?.body ?? Inspiration.emptyBody), relay: relay) { json in
+        InspirationWeb(json: Inspiration.boardJSON(note?.body ?? Inspiration.emptyBody), theme: theme, relay: relay) { json in
             guard let note else { return }
             let next = Inspiration.body(json: json)
             if next != note.body { store.replaceBody(note.id, with: next) }
         }
-        .background(Color(red: 0.027, green: 0.031, blue: 0.047))
+        .background(theme.backgroundColor)
         #if os(iOS)
         .overlay(alignment: .topTrailing) {
             // The system Paste button reads the pasteboard without the "Allow Paste" prompt.
@@ -58,7 +59,7 @@ struct InspirationBoard: View {
             }
             .labelStyle(.iconOnly)
             .buttonBorderShape(.capsule)
-            .tint(Color.white.opacity(0.18))
+            .tint(theme.accentColor)
             .padding(12)
         }
         #endif
@@ -84,6 +85,7 @@ private final class InspirationRelay {
 #if os(macOS)
 private struct InspirationWeb: NSViewRepresentable {
     var json: String
+    var theme: Theme
     var relay: InspirationRelay
     var onSave: (String) -> Void
 
@@ -98,6 +100,7 @@ private struct InspirationWeb: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.onSave = onSave
+        context.coordinator.apply(theme, in: view)
         context.coordinator.show(json, in: view)
     }
 
@@ -108,6 +111,7 @@ private struct InspirationWeb: NSViewRepresentable {
 #else
 private struct InspirationWeb: UIViewRepresentable {
     var json: String
+    var theme: Theme
     var relay: InspirationRelay
     var onSave: (String) -> Void
 
@@ -122,6 +126,7 @@ private struct InspirationWeb: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.onSave = onSave
+        context.coordinator.apply(theme, in: view)
         context.coordinator.show(json, in: view)
     }
 
@@ -139,6 +144,8 @@ private final class InspirationBridge: NSObject, WKScriptMessageHandler, WKNavig
     private var loaded = false
     private var pending = ""
     private var shown = ""
+    private var theme: Theme?
+    private var themed = ""
     #if os(macOS)
     private var pasteMonitor: Any?
     #endif
@@ -181,9 +188,22 @@ private final class InspirationBridge: NSObject, WKScriptMessageHandler, WKNavig
         view.evaluateJavaScript(script, completionHandler: nil)
     }
 
+    /// Gives the page the theme's page, text, and accent colors; the globe and its card follow them.
+    func apply(_ theme: Theme, in view: WKWebView) {
+        self.theme = theme
+        let css = { (hex: String) in hex.hasPrefix("#") ? hex : "#" + hex }
+        let colors: [String: Any] = ["background": css(theme.background), "text": css(theme.text), "accent": css(theme.accent), "dark": theme.isDark]
+        guard loaded, let data = try? JSONSerialization.data(withJSONObject: colors, options: [.sortedKeys]),
+              let json = String(data: data, encoding: .utf8), json != themed else { return }
+        themed = json
+        view.evaluateJavaScript("window.DearInspirationHost && window.DearInspirationHost.theme(\(json)); void 0", completionHandler: nil)
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         loaded = true
         shown = ""
+        themed = ""
+        if let theme { apply(theme, in: webView) }
         show(pending, in: webView)
     }
 
