@@ -30,6 +30,12 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser -- test/startup.spec.ts test/home.spec.ts test/kanban.spec.ts test/share.spec.ts test/songs.spec.ts test/inspiration.spec.ts test/house.spec.ts test/welcome.spec.ts test/accounts.spec.ts
       - run: npm run test:browser -- test/workspace.spec.ts --retries=2 --reporter=list
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-test-results
+          path: web/test-results
+          retention-days: 7
 
   share-api:
     runs-on: ubuntu-latest
