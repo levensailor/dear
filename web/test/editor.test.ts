@@ -4,6 +4,7 @@ import test from 'node:test';
 import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
+import { fromSourceText, noteTitle, sourceText, underHeading } from '../src/frontMatter.ts';
 import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFileBase, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, splitTitleHeading, starterAccounts, uniquePath, withSkillIcon, withTitle } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
 
@@ -22,6 +23,20 @@ test('a title replaces the first line and becomes the file name', () => {
   assert.equal(split.prefix, '\n# Top10movies\n');
   assert.equal(splitTitleHeading('Eyes Wide Shut\n').prefix, '');
   assert.equal(splitTitleHeading('# Only\n').prefix + splitTitleHeading('# Only\n').rest, '# Only\n');
+});
+
+test('typing under a heading-only title with no trailing newline keeps the title', () => {
+  const body = '# Heading only';
+  assert.equal(sourceText(body), '');
+  let typed = body;
+  for (const key of 'Body text') typed = fromSourceText(typed, sourceText(typed) + key);
+  assert.equal(typed, '# Heading only\nBody text');
+  assert.equal(noteTitle(typed), 'Heading only');
+  assert.equal(sourceText(typed), 'Body text');
+  assert.equal(fromSourceText(body, ''), body);
+  assert.equal(fromSourceText('---\ntags: [a]\n---\n# Heading only', '---\ntags: [a]\n---\nB'), '---\ntags: [a]\n---\n# Heading only\nB');
+  assert.equal(underHeading('# Title\n', 'Text'), '# Title\nText');
+  assert.equal(underHeading('', 'Text'), 'Text');
 });
 
 test('matches native source format actions and preserves unselected Markdown', () => {

@@ -200,18 +200,19 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await expect(page.locator('header > small[role=status]')).toContainText("A notes app you'll fawn over");
 });
 
-// LEVE-17: with no newline after the heading, each keystroke joins the title line.
-test.fixme('typing under a heading-only title keeps the title', async ({ page }) => {
+// LEVE-17: with no newline after the heading, each keystroke used to join the title line.
+test('typing under a heading-only title keeps the title', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
     const note = { recordName: 'H', recordType: 'Note', recordChangeTag: 't1', fields: {
       path: { value: 'Heading only.md' }, body: { value: '# Heading only' }, modified: { value: 1000 } } };
+    window.saves = [];
     const container = {
       setUpAuth: async () => ({ user: { recordName: 'fixture' } }),
       whenUserSignsIn: () => new Promise(() => {}),
       whenUserSignsOut: () => new Promise(() => {}),
       privateCloudDatabase: {
         fetchRecords: async id => ({ records: [id === 'H' ? note : { recordName: id, serverErrorCode: 'NOT_FOUND' }] }),
-        saveRecords: async record => ({ records: [{ ...record, recordChangeTag: 't2' }] }),
+        saveRecords: async record => { window.saves.push(record); return { records: [{ ...record, recordChangeTag: 't2' }] }; },
         fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: [note] }] }),
       },
     };
@@ -223,7 +224,10 @@ test.fixme('typing under a heading-only title keeps the title', async ({ page })
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   await editor.pressSequentially('Body text');
   await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Heading only');
-  await expect(editor).toHaveValue(/Body text/);
+  await expect(editor).toHaveValue('Body text');
+  await expect(page.locator('.document-tools small')).toHaveText('Saved');
+  const saved = await page.evaluate(() => (window as unknown as { saves: { recordName: string; fields: { body?: { value: string } } }[] }).saves.filter(save => save.recordName === 'H').at(-1)?.fields.body?.value);
+  expect(saved).toBe('# Heading only\nBody text');
 });
 
 test('large note list preserves full title, excerpt, and date rows without shrinking', async ({ page }) => {

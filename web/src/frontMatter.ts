@@ -159,10 +159,15 @@ export function sourceText(body: string): string {
   return parts.front + parts.rest;
 }
 
+/** Text below a title heading. A heading that ends the note has no newline, and text must not join its line. */
+export function underHeading(heading: string, rest: string): string {
+  return heading && rest && !heading.endsWith('\n') ? `${heading}\n${rest}` : heading + rest;
+}
+
 /** The note after a source view edit: the title heading goes back under whatever front matter the edit left. */
 export function fromSourceText(body: string, edited: string): string {
   const { heading } = titleParts(body);
   if (!heading) return edited;
   const split = splitFrontMatter(edited);
-  return split.head + heading + split.rest;
+  return split.head + underHeading(heading, split.rest);
 }

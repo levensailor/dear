@@ -4,7 +4,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { noteURL } from './exportNote.ts';
 import type { Format } from './format.ts';
-import { frontMatterProperties, frontMatterStrip, splitFrontMatter } from './frontMatter.ts';
+import { frontMatterProperties, frontMatterStrip, splitFrontMatter, underHeading } from './frontMatter.ts';
 import { splitTitleHeading } from './library.ts';
 import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages, trackImageEditing } from './pasteImage.ts';
 
@@ -158,7 +158,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
 
   const source = () => {
     const s = state.current;
-    return s.prefix + flow(kids(doc.current!), s.originals) + s.trailing;
+    return underHeading(s.prefix, flow(kids(doc.current!), s.originals) + s.trailing);
   };
   const commit = () => {
     const s = state.current;
