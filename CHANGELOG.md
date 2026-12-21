@@ -2,6 +2,7 @@
 
 ## 2026-12-21
 
+- Choose GitHub and GitLab repositories and options on the web: Choose Repositories and Options… in a GitHub or GitLab folder offers All, Personal, or Team and group, Include forks, Include archived, Add new repositories automatically, and a checkbox per repository. The choice syncs through iCloud with the Mac and iPhone, and the web adds notes only for the repositories chosen on any device.
 - Sort integration folders on the web like on the Mac and iPhone: a Sort menu by Last Updated (default), Date Modified, Date Created, or Title, oldest or newest first (A to Z or Z to A for titles), with pinned notes on top. Appearance has a Default sort (Newest first or Oldest first) that sets the date order and flips the other lists, which keep pinned notes first. The folder choices and default are kept in this browser.
 - Export a note as Markdown, HTML, or PDF on the Mac (File > Export and the Share menu), iPhone (the share sheet), and web (Download .md, .html, and PDF). Markdown carries attached pictures as data URLs, HTML and PDF use the editor's renderer and load nothing from the network, and secrets the Vault would find are masked as •••• after a warning.
 - Accounts tiles on the Mac, iPhone, and web use larger type, show the newest Gmail amount as Last payment with its month in a pill at the top right, and open the payment history with a larger chart from the graph; the typed Entered amount leaves the tile, and the add tile matches the other tiles' shape.

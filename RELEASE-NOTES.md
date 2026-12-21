@@ -1,7 +1,6 @@
-Notes can start with YAML front matter, a block of properties between two `---` lines.
-Dear keeps that block exactly as you wrote it when you edit, rename, or sync a note.
-Rendered view shows the properties as one compact line under the title, with tags highlighted.
-Show Markdown shows the block as raw text, so you can edit it directly.
-A front matter title names the note when no heading starts it, and a note title still shows only once.
-Front matter tags appear with the note's other tags in the sidebar.
-This works the same on the Mac, iPhone, and web.
+The repositories you choose for GitHub and GitLab now sync through iCloud with your iPhone and the web app.
+The web app adds notes only for the repositories you chose, so a GitHub or GitLab folder there matches your Mac.
+The web app has Choose Repositories and Options…, with the same options as the Mac and iPhone.
+Personal or team repositories, forks, archived repositories, and adding new repositories automatically all carry over.
+The most recent choice wins, whichever device you made it on.
+Repositories you remove on the Mac still move to the Trash and stay out of the folder everywhere.
