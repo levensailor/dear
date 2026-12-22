@@ -1,6 +1,6 @@
-Import Notes in the sidebar + menu now brings in Obsidian vaults, Notion exports, Evernote notebooks, and any Markdown files or ZIPs.
-Notion page IDs drop off file and folder names, and links between Notion pages become wiki links.
-Pictures embedded in Obsidian, Notion, and Evernote notes come along as attachments.
-Evernote tags become hashtags, checklists become to-dos, and each notebook becomes a folder.
-A note without a heading takes its file name as the title, and notes already in Dear are skipped.
-The web app can import too, from a new button next to Folders.
+Quick Capture opens a blank note from the iPhone Lock Screen, Control Center, or Action button, and from Control-Cmd-N on the Mac.
+Captured notes save to an Inbox folder, and Apple Intelligence names them when it is turned on.
+Shortcuts and Siri can now capture a note, append to a note, search notes, and open a note on the Mac and iPhone.
+AI agents such as Claude Code and Cursor can read and search your notes on this Mac through Dear's built-in MCP server, which you turn on in Settings.
+Agents never see passwords, keys, or codes that Dear detects, and they can edit notes only after you allow it.
+Every agent edit is saved in Version History, and an edit based on an older copy of a note is refused.
