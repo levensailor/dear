@@ -12,3 +12,5 @@ That release plans Shortcuts, Spotlight and Siri actions, a share sheet that fil
 The release after it plans read-only agent access through MCP and a dear command, with detected secrets always hidden.
 The competitive analysis now reflects features Dear already ships, including wiki links, version history, Kanban, and the web app.
 A new changelog watch records December changes from Bear, Obsidian, Craft, NotePlan, Drafts, Notion, and Apple Notes, with a recommendation for each.
+Unused code left over from the old Gmail bill label was removed from the Mac, iPhone, and web apps.
+An unused panel style and an unused folder icon helper were also removed.
