@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22
+
+- Import notes from other apps on the Mac, iPhone, and web: Obsidian vaults (folder or ZIP), Notion Markdown & CSV exports (including Part ZIPs), Evernote `.enex` notebooks, Apple Notes and Lex Markdown, and any `.md`, `.markdown`, or `.txt` files. Notion page IDs drop off names, links between pages become `[[wiki links]]`, embedded pictures come along, Evernote tags, checklists, and notebooks map to hashtags, to-dos, and folders, and re-importing skips notes already in Dear. The text rules are shared between Swift and the web through `shared/import-fixtures.json`.
+- Add a Switch page at dearnotes.app/switch with export steps for Obsidian, Notion, Evernote, Apple Notes, and Markdown apps, and a button that opens the web import after sign-in (`?import=1`).
+
 ## 2026-12-21
 
 - Accounts tiles on the Mac, iPhone, and web use larger type, show the newest Gmail amount as Last payment with its month in a pill at the top right, and open the payment history with a larger chart from the graph; the typed Entered amount leaves the tile, and the add tile matches the other tiles' shape.

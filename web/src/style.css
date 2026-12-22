@@ -375,6 +375,24 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 .nav-add .library-icon { width: 0.8rem; height: 0.8rem; }
 
+.nav-actions { display: inline-flex; align-items: center; gap: 0.15rem; }
+
+.import-progress {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 50%;
+  z-index: 31;
+  margin: 0;
+  padding: 0.55rem 0.9rem;
+  transform: translateX(-50%);
+  border: 1px solid var(--dear-text);
+  background: var(--surface-canvas);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  letter-spacing: 0.04em;
+}
+
 .folder-create { margin: 0 0.35rem 0.45rem; }
 
 .folder-create input {
