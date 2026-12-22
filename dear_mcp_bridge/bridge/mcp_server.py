@@ -6,7 +6,6 @@ you control. Leave it unset on Vercel.
 from __future__ import annotations
 
 import contextvars
-import hmac
 import os
 from urllib.parse import urlsplit
 
@@ -45,7 +44,7 @@ def principal_from_header(authorization: str) -> oauth.Principal | None:
     if scheme.lower() != "bearer" or not token:
         return None
     configured = dev_bearer()
-    if len(configured) >= 32 and hmac.compare_digest(token, configured):
+    if len(configured) >= 32 and oauth.same_secret(token, configured):
         return oauth.Principal(store.OWNER, {"bills:read", "bills:write"}, oauth.issuer())
     return oauth.principal_for_access_token(token)
 

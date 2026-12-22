@@ -1,0 +1,84 @@
+{
+  "merges": [
+    {
+      "name": "a newer choice in iCloud replaces this device's",
+      "local": { "host": "github", "origin": "", "repos": { "1": { "on": true, "modified": 0 } } },
+      "remote": { "host": "github", "origin": "", "repos": { "1": { "on": false, "modified": 5000 } } },
+      "merged": { "host": "github", "origin": "", "repos": { "1": { "on": false, "modified": 5000 } } }
+    },
+    {
+      "name": "a later choice on this device is kept",
+      "local": { "host": "github", "origin": "", "repos": { "1": { "on": false, "modified": 9000 } } },
+      "remote": { "host": "github", "origin": "", "repos": { "1": { "on": true, "modified": 5000 } } },
+      "merged": { "host": "github", "origin": "", "repos": { "1": { "on": false, "modified": 9000 } } }
+    },
+    {
+      "name": "a tie keeps the copy already in iCloud",
+      "local": { "host": "github", "origin": "", "autoInclude": { "value": true, "modified": 0 }, "repos": {} },
+      "remote": { "host": "github", "origin": "", "autoInclude": { "value": false, "modified": 0 }, "repos": {} },
+      "merged": { "host": "github", "origin": "", "autoInclude": { "value": false, "modified": 0 }, "repos": {} }
+    },
+    {
+      "name": "an option or repository missing on one side comes from the other",
+      "local": { "host": "github", "origin": "", "repos": { "2": { "on": true, "modified": 7000 } } },
+      "remote": {
+        "host": "github", "origin": "",
+        "ownership": { "value": "personal", "modified": 10 },
+        "includeForks": { "value": false, "modified": 10 },
+        "includeArchived": { "value": false, "modified": 10 },
+        "autoInclude": { "value": false, "modified": 10 },
+        "repos": { "1": { "on": true, "modified": 10 } }
+      },
+      "merged": {
+        "host": "github", "origin": "",
+        "ownership": { "value": "personal", "modified": 10 },
+        "includeForks": { "value": false, "modified": 10 },
+        "includeArchived": { "value": false, "modified": 10 },
+        "autoInclude": { "value": false, "modified": 10 },
+        "repos": { "1": { "on": true, "modified": 10 }, "2": { "on": true, "modified": 7000 } }
+      }
+    },
+    {
+      "name": "each option keeps its own newest value",
+      "local": {
+        "host": "gitlab", "origin": "https://gitlab.example.com",
+        "ownership": { "value": "team", "modified": 300 },
+        "autoInclude": { "value": true, "modified": 100 },
+        "repos": {}
+      },
+      "remote": {
+        "host": "gitlab", "origin": "https://gitlab.com",
+        "ownership": { "value": "all", "modified": 200 },
+        "autoInclude": { "value": false, "modified": 200 },
+        "repos": {}
+      },
+      "merged": {
+        "host": "gitlab", "origin": "https://gitlab.example.com",
+        "ownership": { "value": "team", "modified": 300 },
+        "autoInclude": { "value": false, "modified": 200 },
+        "repos": {}
+      }
+    },
+    {
+      "name": "no entry on this device takes the iCloud entry",
+      "local": null,
+      "remote": { "host": "github", "origin": "", "autoInclude": { "value": false, "modified": 4 }, "repos": { "3": { "on": true, "modified": 4 } } },
+      "merged": { "host": "github", "origin": "", "autoInclude": { "value": false, "modified": 4 }, "repos": { "3": { "on": true, "modified": 4 } } }
+    },
+    {
+      "name": "no entry in iCloud publishes this device's",
+      "local": { "host": "github", "origin": "", "autoInclude": { "value": false, "modified": 0 }, "repos": { "3": { "on": true, "modified": 0 } } },
+      "remote": null,
+      "merged": { "host": "github", "origin": "", "autoInclude": { "value": false, "modified": 0 }, "repos": { "3": { "on": true, "modified": 0 } } }
+    }
+  ],
+  "payloads": [
+    { "valid": true, "payload": "{\"folders\":{\"GitHub\":{\"host\":\"github\",\"origin\":\"\",\"ownership\":{\"value\":\"personal\",\"modified\":1},\"includeForks\":{\"value\":true,\"modified\":0},\"includeArchived\":{\"value\":false,\"modified\":2},\"autoInclude\":{\"value\":false,\"modified\":3},\"repos\":{\"12\":{\"on\":true,\"modified\":4},\"13\":{\"on\":false,\"modified\":0}}},\"GitLab\":{\"host\":\"gitlab\",\"origin\":\"https://gitlab.com\",\"repos\":{}}}}" },
+    { "valid": false, "payload": "{\"folders\":{\"GitHub\":{\"host\":\"github\",\"origin\":\"\",\"repos\":{\"abc\":{\"on\":true,\"modified\":1}}}}}" },
+    { "valid": false, "payload": "{\"folders\":{\"GitHub\":{\"host\":\"github\",\"origin\":\"\",\"ownership\":{\"value\":\"everyone\",\"modified\":1},\"repos\":{}}}}" },
+    { "valid": false, "payload": "{\"folders\":{\"GitLab\":{\"host\":\"gitlab\",\"origin\":\"http://gitlab.com\",\"repos\":{}}}}" },
+    { "valid": false, "payload": "{\"folders\":{\"GitHub\":{\"host\":\"github\",\"origin\":\"\",\"repos\":{\"1\":{\"on\":true,\"modified\":-1}}}}}" },
+    { "valid": false, "payload": "{\"folders\":{\"GitHub\":{\"host\":\"bitbucket\",\"origin\":\"\",\"repos\":{}}}}" },
+    { "valid": false, "payload": "{\"folders\":{\"_Trash/GitHub\":{\"host\":\"github\",\"origin\":\"\",\"repos\":{}}}}" }
+  ]
+}

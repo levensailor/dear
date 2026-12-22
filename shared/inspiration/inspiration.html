@@ -22,7 +22,7 @@
     }
     function post(board) {
       const inspiration = handler('inspiration');
-      if (inspiration) inspiration.postMessage(JSON.stringify(board));
+      if (inspiration) inspiration.postMessage(JSON.stringify(Object.assign({ version: 1 }, board)));
     }
     /** The app names the image on this device and answers through DearInspirationHost.described. */
     function describe(image, hints) {
