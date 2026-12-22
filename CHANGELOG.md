@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22
+
+- Add `dear://v1` links on the Mac and iPhone (`open`, `search`, `create`, `append`, and `card`) on a shared action layer that writes through `NoteStore`. Write links need a per-device token from Settings > Links (Copy and Regenerate), kept in this device's Keychain and never synced. The Mac writes a titles-only `~/Library/Application Support/Dear/index.json` without the Trash for launchers, the web opens `?open=<id>`, and Settings can keep local, opt-in counts of link use.
+
 ## 2026-12-21
 
 - Choose GitHub and GitLab repositories and options on the web: Choose Repositories and Options… in a GitHub or GitLab folder offers All, Personal, or Team and group, Include forks, Include archived, Add new repositories automatically, and a checkbox per repository. The choice syncs through iCloud with the Mac and iPhone, and the web adds notes only for the repositories chosen on any device.
