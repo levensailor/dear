@@ -54,6 +54,38 @@ enum SecretScanner {
         (re("\\b(AIza[0-9A-Za-z_\\-]{35})"), .apiKey),
         (re("\\b(eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,})"), .apiKey),
         (re("\\b[a-zA-Z][a-zA-Z0-9+.\\-]*://[^\\s:/@]+:([^\\s@/]+)@"), .password),
+    ] + gitleaks
+
+    /// Prefixed token formats from the gitleaks rule catalog (MIT, Copyright (c) 2019 Zachary Rice),
+    /// limited to rules a token's own prefix identifies. Group 1 is the value.
+    private static let gitleaks: [(NSRegularExpression, SecretKind)] = [
+        (re("\\b(sk_prod_[A-Za-z0-9]{10,99})"), .apiKey),
+        (re("\\b(rk_prod_[A-Za-z0-9]{10,99})"), .apiKey),
+        (re("\\b(xoxe(?:-[0-9]{10,13}){3}-[A-Za-z0-9-]{28,34})"), .apiKey),
+        (re("\\b(xapp-\\d-[A-Za-z0-9]+-\\d+-[A-Za-z0-9]+)"), .apiKey),
+        (re("((?:https?://)?hooks\\.slack\\.com/(?:services|workflows|triggers)/[A-Za-z0-9+/]{43,56})"), .apiKey),
+        (re("\\b(glptt-[0-9a-f]{40})"), .apiKey),
+        (re("\\b(GR1348941[A-Za-z0-9_\\-]{20})"), .apiKey),
+        (re("\\b(SG\\.[A-Za-z0-9=_\\-.]{66})"), .apiKey),
+        (re("\\b(npm_[A-Za-z0-9]{36})\\b"), .apiKey),
+        (re("\\b(pypi-AgEIcHlwaS5vcmc[A-Za-z0-9_\\-]{50,1000})"), .apiKey),
+        (re("\\b(do[opr]_v1_[a-f0-9]{64})\\b"), .apiKey),
+        (re("\\b(shp(?:at|ss)_[a-fA-F0-9]{32})\\b"), .apiKey),
+        (re("\\b(hf_[A-Za-z]{34})\\b"), .apiKey),
+        (re("\\b([A-Za-z0-9]{14}\\.atlasv1\\.[A-Za-z0-9\\-_=]{60,70})"), .apiKey),
+        (re("\\b(dp\\.pt\\.[A-Za-z0-9]{43})"), .apiKey),
+        (re("\\b(lin_api_[A-Za-z0-9]{40})\\b"), .apiKey),
+        (re("\\b(PMAK-[a-fA-F0-9]{24}-[a-fA-F0-9]{34})\\b"), .apiKey),
+        (re("\\b(dapi[a-f0-9]{32}(?:-\\d)?)\\b"), .apiKey),
+        (re("\\b(HRKU-AA[0-9A-Za-z_\\-]{58})"), .apiKey),
+        (re("\\b(ATATT3[A-Za-z0-9_\\-=]{186})"), .apiKey),
+        (re("\\b(ntn_[0-9]{11}[A-Za-z0-9]{35})\\b"), .apiKey),
+        (re("\\b(ops_eyJ[A-Za-z0-9+/]{250,}={0,3})"), .apiKey),
+        (re("\\b(glsa_[A-Za-z0-9]{32}_[A-Fa-f0-9]{8})\\b"), .apiKey),
+        (re("\\b(pul-[a-f0-9]{40})\\b"), .apiKey),
+        (re("\\b(pscale_pw_[A-Za-z0-9_=.\\-]{32,64})"), .password),
+        (re("\\b(pplx-[A-Za-z0-9]{48})\\b"), .apiKey),
+        (re("\\b(AGE-SECRET-KEY-1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{58})\\b"), .privateKey),
     ]
 
     /// A value after a telling word. Group 1 is the value.
@@ -94,7 +126,8 @@ enum SecretScanner {
 
     private static func plausible(_ v: String, _ kind: SecretKind) -> Bool {
         if stopwords.contains(v.lowercased()) { return false }
-        if v.hasPrefix("http") || v.hasPrefix("[") || v.hasPrefix("(") || v.hasPrefix("#") { return false }
+        if v.hasPrefix("[") || v.hasPrefix("(") || v.hasPrefix("#") { return false }
+        if v.hasPrefix("http") && !v.contains("hooks.slack.com/") { return false }
         switch kind {
         case .pin, .account, .card: return v.count >= 3
         default: return v.count >= 4
