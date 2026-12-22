@@ -55,7 +55,6 @@ import { demoNotes } from './demo.ts';
 import { appOrigin, marketplaceURL } from './origins.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
-import { Analytics } from '@vercel/analytics/react';
 import 'skullet/styles.css';
 import './style.css';
 
@@ -2846,7 +2845,6 @@ function App() {
         </div>
       </div>
     </form>}
-    <Analytics />
   </div>;
 }
 
