@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22
+
+- Vault on the Mac and iPhone recognizes about a hundred key and token formats adapted from the gitleaks rules (MIT), from GitLab, Slack, Anthropic, and OpenAI keys to Vercel tokens and age keys. Each rule runs only when its prefix appears in a note, inline images are skipped, and a key matched by several patterns is listed once.
+
+## 2026-12-22
+
+- Vault on the Mac and iPhone recognizes about a hundred key and token formats adapted from the gitleaks rules (MIT), from GitLab, Slack, Anthropic, and OpenAI keys to Vercel tokens and age keys. Each rule runs only when its prefix appears in a note, inline images are skipped, and a key matched by several patterns is listed once.
+
 ## 2026-12-21
 
 - Accounts tiles on the Mac, iPhone, and web use larger type, show the newest Gmail amount as Last payment with its month in a pill at the top right, and open the payment history with a larger chart from the graph; the typed Entered amount leaves the tile, and the add tile matches the other tiles' shape.
