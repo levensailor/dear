@@ -1,9 +1,9 @@
+import { conflictCopyBody, noteFrontMatterTags, noteTitle, retitled, splitFrontMatter, titleParts } from './frontMatter.ts';
+
 export type Note = { id: string; path: string; body: string; modified: number; pinned: boolean; title: string; folder: string; tags: string[]; links: string[]; changeTag?: string; partial?: boolean; kind?: string; repoHost?: string; repoFullName?: string; snippet?: string };
 
 export const titleKey = (value: string) => value.trim().normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
 export const wikiPattern = () => /\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/g;
-
-const frontMatter = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
 /** File name for a note title. A slash in the title is not a folder. */
 export function noteFileBase(title: string): string {
@@ -11,40 +11,24 @@ export function noteFileBase(title: string): string {
   return cleaned || 'Untitled';
 }
 
-/** The leading heading, including its trailing newline, and the text below it. The title field shows the heading. */
+/** Front matter and the leading heading, including its trailing newline, then the text below. The title field shows the heading. */
 export function splitTitleHeading(body: string): { prefix: string; rest: string } {
-  const normalized = body.replace(/\r\n/g, '\n');
-  const lines = normalized.split('\n');
-  let index = 0;
-  while (index < lines.length && lines[index].trim() === '') index += 1;
-  if (index >= lines.length || !/^ {0,3}#{1,6}[ \t]+/.test(lines[index])) return { prefix: '', rest: body };
-  let prefix = lines.slice(0, index + 1).join('\n');
-  if (index + 1 < lines.length || normalized.endsWith('\n')) prefix += '\n';
-  return { prefix, rest: lines.slice(index + 1).join('\n') };
+  const parts = titleParts(body);
+  return { prefix: parts.front + parts.heading, rest: parts.rest };
 }
 
-/** Puts `title` on the first line. A heading keeps its level. An empty note becomes a heading. */
+/** Puts `title` where the note's title comes from. A heading keeps its level. An empty note becomes a heading. */
 export function withTitle(body: string, title: string): string {
-  const name = title.replace(/[\r\n]+/g, ' ').trim();
-  if (!name) return body;
-  const head = body.match(frontMatter)?.[0] ?? '';
-  const lines = body.slice(head.length).split('\n');
-  const index = lines.findIndex(line => line.trim());
-  if (index < 0) return `${head}# ${name}\n`;
-  const trimmed = lines[index].trim();
-  const hashes = /^(#{1,6})(?=[ \t])/.exec(trimmed);
-  lines[index] = hashes ? `${hashes[1]} ${name}` : name;
-  return head + lines.join('\n');
+  return retitled(body, title);
 }
 
 export function noteFromFields(id: string, path: string, body: string, modified: number, pinned: boolean, changeTag?: string): Note {
-  const titled = body.replace(frontMatter, '');
-  const title = titled.split(/\r?\n/).find(line => line.trim())?.trim().replace(/^#+\s*/, '') || 'Untitled';
-  const prose = body.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/g, ' ').replace(/^#{1,6}[ \t]+.*$/gm, ' ');
+  const title = noteTitle(body);
+  const prose = splitFrontMatter(body).rest.replace(/```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`\n]*`/g, ' ').replace(/^#{1,6}[ \t]+.*$/gm, ' ');
   return {
     id, path, body, modified, pinned, title, ...(changeTag ? { changeTag } : {}),
     folder: path.split('/').slice(0, -1).join('/'),
-    tags: [...new Set([...prose.matchAll(/(?:^|\s)#(\p{L}[\p{L}\p{N}_/-]*)/gu)].map(match => match[1]))].sort(),
+    tags: [...new Set([...[...prose.matchAll(/(?:^|\s)#(\p{L}[\p{L}\p{N}_/-]*)/gu)].map(match => match[1]), ...noteFrontMatterTags(body)])].sort(),
     links: [...new Set([...prose.matchAll(wikiPattern())].map(match => titleKey(match[1])))],
   };
 }
@@ -91,13 +75,9 @@ export function uniquePath(notes: Note[], folder: string, base = 'Untitled'): st
   return candidate;
 }
 
-// Same as native Conflict.copyBody: the first non-blank line gets " (conflict copy)".
+// Same as native Conflict.copyBody: the title gets " (conflict copy)", and the front matter stays a fence.
 export function conflictCopy(body: string): string {
-  const lines = body.split('\n');
-  const i = lines.findIndex(line => line.trim());
-  if (i < 0) return '# Untitled (conflict copy)\n';
-  lines[i] = `${lines[i].trim()} (conflict copy)`;
-  return lines.join('\n');
+  return conflictCopyBody(body);
 }
 
 // Plain prose preview for the note list, stripped of Markdown syntax noise.
@@ -105,7 +85,7 @@ export function conflictCopy(body: string): string {
 export function noteExcerpt(body: string): string {
   const lines: string[] = [];
   let droppedTitle = false;
-  let i = 0;
+  let i = splitFrontMatter(body).head.length;
   while (i < body.length && lines.length < 12) {
     let end = body.indexOf('\n', i);
     if (end < 0) end = body.length;
@@ -279,11 +259,6 @@ export function billHistoryText(body: string): string {
 /** The amount typed on the account. Gmail history does not replace it. */
 export function enteredBill(body: string): string {
   return frontField(body, 'bill') ?? '';
-}
-
-/** The newest statement month saved from Gmail. */
-export function gmailBill(body: string): string {
-  return parseBillHistory(billHistoryText(body)).at(-1)?.amount ?? '';
 }
 
 /** The newest payment saved from Gmail: its month and amount. */

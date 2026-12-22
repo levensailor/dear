@@ -918,7 +918,7 @@ final class NoteStore {
         movedIdentity[note.id] = newPath
     }
 
-    /// Filename follows the first line, like Bear's title. Trash and folder are preserved.
+    /// Filename follows the first line. Trash and folder are preserved.
     private func desiredPath(for note: Note) -> String {
         let current = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
         let base = Self.sanitize(note.title)
@@ -929,26 +929,12 @@ final class NoteStore {
     }
 
     /// A folder the user typed. Slashes become dashes. Integration names are refused.
-    nonisolated static func folderName(_ name: String) -> String? {
-        var s = name.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
-        let trim = CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines)
-        s = s.trimmingCharacters(in: trim)
-        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: trim) }
-        guard !s.isEmpty, !isReservedFolder(s) else { return nil }
-        return s
-    }
+    nonisolated static func folderName(_ name: String) -> String? { NotePaths.folderName(name) }
 
     /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
-    nonisolated static func isReservedFolder(_ name: String) -> Bool {
-        ImportFormats.isReservedFolder(name)
-    }
+    nonisolated static func isReservedFolder(_ name: String) -> Bool { NotePaths.isReservedFolder(name) }
 
-    private static func sanitize(_ title: String) -> String {
-        var s = title.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
-        s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
-        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces) }
-        return s.isEmpty ? "Untitled" : s
-    }
+    private static func sanitize(_ title: String) -> String { NotePaths.fileBase(title) }
 
     /// O(1) per candidate using the maintained path set (was O(n) per call).
     private func uniquePath(folder: String, base: String, excluding: UUID?) -> String {

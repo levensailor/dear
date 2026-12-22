@@ -44,6 +44,7 @@ struct DearApp: App {
                     while !Task.isCancelled {
                         await appearanceSync.refresh(settings)
                         await HostTokenSync.refresh(integrations)
+                        await RepoSelectionSync.refresh(integrations)
                         await Statements.refresh()
                         await clipboard.refreshCloud()
                         try? await Task.sleep(for: .seconds(5))
@@ -120,6 +121,16 @@ struct DearApp: App {
                 Button("Quick Open…") { store.quickOpenTick += 1 }.keyboardShortcut("o", modifiers: .command)
             }
             #if os(macOS)
+            CommandGroup(replacing: .importExport) {
+                Menu("Export") {
+                    ForEach(NoteExport.Format.allCases) { format in
+                        Button("\(format.title)…") {
+                            if let id = store.editorNoteID { NoteExporter.export(format, to: .save, noteID: id, store: store) }
+                        }
+                    }
+                }
+                .disabled(store.editorNoteID == nil)
+            }
             CommandGroup(after: .sidebar) {
                 if !sourceOnly { RenderMarkdownToggle() }
             }

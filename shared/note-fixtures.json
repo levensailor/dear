@@ -1,0 +1,73 @@
+{
+  "note": "Note path and naming rules. The web (web/test/notes.test.ts) and Swift (DearTests/NoteRulesTests.swift) must give these results.",
+  "reservedFolders": [
+    { "name": "Skills", "reserved": true },
+    { "name": "GitHub", "reserved": true },
+    { "name": "GitLab", "reserved": true },
+    { "name": "Dev", "reserved": true },
+    { "name": "Accounts", "reserved": true },
+    { "name": "Bookmarks", "reserved": true },
+    { "name": "House", "reserved": true },
+    { "name": "Songs", "reserved": true },
+    { "name": "Lightr", "reserved": true },
+    { "name": "Inspiration", "reserved": true },
+    { "name": "Prompts", "reserved": true },
+    { "name": "_Trash", "reserved": true },
+    { "name": "GitHub 2", "reserved": true },
+    { "name": "House 2", "reserved": true },
+    { "name": "Bookmarks 2", "reserved": true },
+    { "name": "Dev 10", "reserved": true },
+    { "name": "skills", "reserved": false },
+    { "name": "My Skills", "reserved": false },
+    { "name": "Skills2", "reserved": false },
+    { "name": "Skills 2a", "reserved": false },
+    { "name": "Developer", "reserved": false },
+    { "name": "Recipes", "reserved": false },
+    { "name": "_Trash/Old", "reserved": false }
+  ],
+  "folderNames": [
+    { "input": "  Recipes  ", "name": "Recipes" },
+    { "input": "Work/Today", "name": "Work-Today" },
+    { "input": "a:b?c*d", "name": "a-b-c-d" },
+    { "input": "a\\b", "name": "a-b" },
+    { "input": "q\"x\"<y>|z", "name": "q-x--y--z" },
+    { "input": "..Hidden..", "name": "Hidden" },
+    { "input": "Skills/", "name": "Skills-" },
+    { "input": "Skills", "name": null },
+    { "input": "GitHub 2", "name": null },
+    { "input": "House", "name": null },
+    { "input": "House 2", "name": null },
+    { "input": "Inspiration", "name": null },
+    { "input": "Bookmarks", "name": null },
+    { "input": "Bookmarks 2", "name": null },
+    { "input": " Prompts ", "name": null },
+    { "input": "_Trash", "name": null },
+    { "input": "   ", "name": null },
+    { "input": "...", "name": null }
+  ],
+  "fileNames": [
+    { "title": "Grocery list", "base": "Grocery list" },
+    { "title": "Mortgage/Rent", "base": "Mortgage-Rent" },
+    { "title": "a:b?c*d", "base": "a-b-c-d" },
+    { "title": "..Hidden..", "base": "Hidden" },
+    { "title": "   ", "base": "Untitled" },
+    { "title": "", "base": "Untitled" },
+    { "title": "...", "base": "Untitled" }
+  ],
+  "trashPaths": [
+    { "path": "_Trash/Pasta.md", "trashed": true },
+    { "path": "_Trash/Recipes/Pasta.md", "trashed": true },
+    { "path": "Recipes/_Trash/Pasta.md", "trashed": false },
+    { "path": "_Trashy/Pasta.md", "trashed": false },
+    { "path": "_Trash.md", "trashed": false },
+    { "path": "_trash/Pasta.md", "trashed": false },
+    { "path": "Pasta.md", "trashed": false }
+  ],
+  "conflictCopies": [
+    { "body": "# Pasta\n\nBoil water", "copy": "# Pasta (conflict copy)\n\nBoil water" },
+    { "body": "Plain title\nbody", "copy": "Plain title (conflict copy)\nbody" },
+    { "body": "\n\n  Indented  \nrest", "copy": "\n\nIndented (conflict copy)\nrest" },
+    { "body": "", "copy": "# Untitled (conflict copy)\n" },
+    { "body": "   \n\t\n", "copy": "# Untitled (conflict copy)\n" }
+  ]
+}
