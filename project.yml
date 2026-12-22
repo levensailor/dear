@@ -25,6 +25,7 @@ targets:
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
       - path: Dear/Integrations/BillSchedule.swift
+      - path: Dear/Model/ImportFormats.swift
       - path: Dear/Actions/DearLink.swift
       - path: Dear/Actions/TitlesIndex.swift
       - path: Dear/Integrations/RepoSelection.swift
@@ -47,6 +48,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/bill-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/import-fixtures.json
         type: file
         buildPhase: resources
       - path: shared/repo-selection-fixtures.json

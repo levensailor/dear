@@ -37,6 +37,16 @@ test('the marketplace lists every shared integration with the right action', asy
   await expect(page.getByRole('link', { name: 'Privacy Policy' }).first()).toHaveAttribute('href', /^https:\/\/dearnotes\.app\/privacy$/);
 });
 
+test('the switch page explains each export and opens the web import', async ({ page }) => {
+  await page.goto('/switch');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bring every note with you');
+  for (const app of ['Obsidian', 'Notion', 'Evernote', 'Apple Notes']) await expect(page.locator('#sources')).toContainText(app);
+  await expect(page.getByRole('link', { name: 'Import on the web' }).first()).toHaveAttribute('href', `${config.appURL}/?import=1`);
+  await expect(page.locator('main')).not.toContainText('Bear');
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Switching from Obsidian, Notion, or Evernote?' })).toHaveAttribute('href', '/switch');
+});
+
 for (const [path, title, mustSay] of [
   ['/privacy', 'Privacy Policy', ['CloudKit', 'encrypted at rest', 'not end-to-end encrypted']],
   ['/terms', 'Terms of Use', ['Governing law', String(config.governingLaw)]],
@@ -58,7 +68,7 @@ for (const [path, title, mustSay] of [
 
 test('every internal link on every page resolves', async ({ page, request }) => {
   const seen = new Set<string>();
-  const queue = ['/', '/marketplace', '/privacy', '/terms', '/data-retention'];
+  const queue = ['/', '/switch', '/marketplace', '/privacy', '/terms', '/data-retention'];
   while (queue.length) {
     const path = queue.shift()!;
     if (seen.has(path)) continue;

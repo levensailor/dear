@@ -1344,9 +1344,9 @@ final class NoteStore {
         return r
     }
 
-    // MARK: Import (Bear .bear2bk backup, Markdown/TextBundle folders)
+    // MARK: Import (Bear backups, Markdown folders and ZIPs from Obsidian, Notion, and others, Evernote .enex)
 
-    /// Imports a .bear2bk backup file or a folder of Markdown/TextBundle notes, in one batch.
+    /// Imports a folder, a ZIP or .bear2bk archive, a Markdown file, or an Evernote export, in one batch.
     func importFrom(_ source: URL) async throws -> ImportResult {
         importing = true
         defer { importing = false; reload() }
@@ -1355,7 +1355,7 @@ final class NoteStore {
         let isDir = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         // Read and parse off the main thread (Note parsing included).
         let parsed: (items: [ImportItem], notes: [Note], result: ImportResult) = try await Task.detached(priority: .userInitiated) {
-            let r = isDir ? BearImport.readFolder(source) : try BearImport.readBackup(source)
+            let r = isDir ? BearImport.readFolder(source) : try BearImport.readFile(source)
             let parsedNotes = r.items.map { Note(path: "", body: $0.body, modified: $0.modified) }
             return (r.items, parsedNotes, r.result)
         }.value
