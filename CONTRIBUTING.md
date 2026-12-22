@@ -20,7 +20,8 @@ Use one branch per change, named for what it does, such as `feature/kanban-due-d
 - The web app is `web/` (`npm ci`, `npm test`, `npm run test:browser`).
 - The marketing site and marketplace are `site/` (`npm ci`, `npm run check`, `npm run build`, `npm run test:browser`).
 - Shared data the clients read, such as `shared/integrations.json` and `shared/welcome.md`, keeps the Mac, iPhone, and web in step. Change behavior on all three unless the change is meant for one client.
-- Add or update tests for what you change.
+- Add or update tests for what you change. Native unit tests are the `DearTests` scheme; keep tested logic in plain Swift files and list them under `DearTests` in `project.yml`. Rules the web also implements share fixtures in `shared/*-fixtures.json`.
+- After changing the rendered editor (`EditorAttributes`, `MarkdownHTML`, `RenderedEditing`), run `tools/check-rendered-editing.swift` by hand as its header describes. It needs a real window, so Native checks does not run it.
 - Do not commit secrets, `.env` files, signing keys, or CloudKit server-to-server keys.
 
 ## 3. Open a pull request

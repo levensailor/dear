@@ -299,7 +299,7 @@ enum RenderedPage {
         <html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(MarkdownHTML.assetScheme): data:; style-src 'unsafe-inline'">
         <style>\(css(style))</style></head>
-        <body><article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-title-prefix="\(MarkdownHTML.attr(body.titlePrefix))" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
+        <body>\(MarkdownHTML.propertyStrip(text))<article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-title-prefix="\(MarkdownHTML.attr(body.titlePrefix))" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
         """
     }
 
@@ -347,6 +347,9 @@ enum RenderedPage {
         li:has(> input:checked) { color: var(--secondary); } li:has(> input:checked) > span { text-decoration: line-through; }
         .tag { color: var(--tag); } del { color: var(--secondary); }
         hr { border: 0; border-top: 1px solid var(--secondary); opacity: .5; margin: 1.4em 0; }
+        .front-matter { max-width: 46em; display: flex; flex-wrap: wrap; gap: .3em .9em; margin: 0 0 .9em; padding-bottom: .55em;
+               border-bottom: 1px dashed color-mix(in srgb, var(--secondary) 45%, transparent); font-size: .82em; color: var(--secondary); user-select: text; }
+        .front-matter-row { overflow-wrap: anywhere; } .front-matter-key { font-weight: 700; color: var(--text); } .front-matter-tag { color: var(--tag); }
         ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
         """
     }
