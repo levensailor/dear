@@ -46,6 +46,9 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: shared/demo-library
+        type: folder
+        buildPhase: resources
       - path: shared/export-fixture.md
         type: file
         buildPhase: resources
