@@ -4,6 +4,10 @@ import WebKit
 // From the repository root:
 // swiftc Dear/Editor/{EditorAttributes,MarkdownHTML,RenderedEditing}.swift tools/check-rendered-editing.swift -o /tmp/dear-rendered-check
 // /tmp/dear-rendered-check
+//
+// Not part of Native checks: it needs a logged-in GUI session and keyboard focus for a real window, so on the
+// shared dear-mac runner it would steal focus from whoever is at the desk and fail when no one is logged in.
+// Run it by hand after changing EditorAttributes, MarkdownHTML, or RenderedEditing.
 
 @MainActor final class Harness: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
     private let world = WKContentWorld.world(name: "DearRenderedEditor")
