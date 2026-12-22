@@ -3,3 +3,6 @@ Naming a pasted Inspiration image on the web can no longer reuse a sign-in ticke
 The bill service now refuses a password or token with accented characters instead of failing with a server error.
 The web app can now read why the bill service turned down a request for the bills list.
 Changes that only touch the bill service no longer start a Mac app release.
+The roadmap now makes capture without opening Dear the next release on the Mac and iPhone.
+That release plans Shortcuts, Spotlight and Siri actions, a share sheet that files each capture in an Inbox folder, and a Lock Screen capture button.
+The release after it plans read-only agent access through MCP and a dear command, with detected secrets always hidden.
