@@ -3,8 +3,9 @@
 ## 2026-12-22
 
 - Quick Capture on the iPhone Lock Screen, Control Center, and Action button, a Lock Screen widget, and Control-Cmd-N on the Mac: a blank note that saves to Inbox, named by Apple Intelligence when it's on and by its first line otherwise.
-- App Intents on the Mac and iPhone for Shortcuts and Siri: Capture Note (no need to open Dear, so it also works from the share sheet through a shortcut), Append to Note, Search Notes, Open Note, and Quick Capture, plus `dear://capture` and `dear://note/<id>` links.
+- App Intents on the Mac and iPhone for Shortcuts and Siri: Capture Note (no need to open Dear, so it also works from the share sheet through a shortcut), Append to Note, Search Notes, Open Note, and Quick Capture, plus a `dear://v1/capture` link that opens the capture sheet.
 - A built-in MCP server on the Mac for AI agents such as Claude Code and Cursor, at 127.0.0.1 with a Keychain token: search, list folders, read notes and sections, and, when allowed in Settings, create, append, replace a section, or replace one passage. Detected secrets are redacted, edits must name the version they read, and every edit is kept in Version History.
+- Add `dear://v1` links on the Mac and iPhone (`open`, `search`, `create`, `append`, and `card`) on a shared action layer that writes through `NoteStore`. Write links need a per-device token from Settings > Links (Copy and Regenerate), kept in this device's Keychain and never synced. The Mac writes a titles-only `~/Library/Application Support/Dear/index.json` without the Trash for launchers, the web opens `?open=<id>`, and Settings can keep local, opt-in counts of link use.
 
 ## 2026-12-21
 

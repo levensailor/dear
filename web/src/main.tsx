@@ -36,9 +36,11 @@ import { isPromptsFolder, isPromptsRoot, promptBody, untitledPrompt } from './pr
 import { InspirationView } from './InspirationView.tsx';
 import { boardBody as inspirationBody, inspirationBoards, inspirationNoteID, isInspirationFolder, inspirationRoots, mergeBoards, primaryInspirationNote, readBoard } from './inspiration.ts';
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
+import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
+import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts';
 import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
 import { SortMenu } from './SortMenu.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -67,6 +69,13 @@ const marketplaceAdd = takeAddRequest(location.search, sessionJar);
 if (new URLSearchParams(location.search).has('add')) {
   const url = new URL(location.href);
   url.searchParams.delete('add');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
+/** A note from `?open=<id>`, opened once this tab is signed in and the note has loaded. */
+const linkedNote = takeOpenRequest(location.search, sessionJar);
+if (new URLSearchParams(location.search).has('open')) {
+  const url = new URL(location.href);
+  url.searchParams.delete('open');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 const signInTagline = "A notes app you'll fawn over";
@@ -353,15 +362,83 @@ function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, 
 function SharePage({ token }: { token: string }) {
   const [state, setState] = useState<'waiting' | 'loading' | 'used' | 'expired' | 'missing' | 'unavailable' | 'ready'>('waiting');
   const [note, setNote] = useState<{ title: string; body: string } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [copiedAll, setCopiedAll] = useState(false);
+  const [copiedSecret, setCopiedSecret] = useState('');
+  const [revealed, setRevealed] = useState<Record<string, boolean>>({});
+
+  const segments = useMemo(() => (note ? splitSecretSegments(note.body) : []), [note]);
+  const secretIDs = useMemo(() => segments.filter(s => s.kind === 'secret').map(s => s.id), [segments]);
+  const allRevealed = secretIDs.length > 0 && secretIDs.every(id => revealed[id]);
+
+  useEffect(() => {
+    if (state !== 'ready' || saved) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [state, saved]);
+
   const open = async () => {
     setState('loading');
     const result = await openShare(token);
     if (typeof result === 'string') setState(result);
     else { setNote(result); setState('ready'); }
   };
+
+  const copyAll = async () => {
+    if (!note) return;
+    try {
+      await navigator.clipboard.writeText(note.body);
+      setSaved(true);
+      setCopiedAll(true);
+      window.setTimeout(() => setCopiedAll(false), 1800);
+    } catch { /* ignore clipboard denial */ }
+  };
+
+  const downloadNote = () => {
+    if (!note) return;
+    const blob = new Blob([note.body], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = shareFilename(note.title);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setSaved(true);
+  };
+
+  const toggleSecret = (id: string) => {
+    setRevealed(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  const toggleAllSecrets = () => {
+    const next = !allRevealed;
+    setRevealed(Object.fromEntries(secretIDs.map(id => [id, next])));
+  };
+
+  const copySecret = async (id: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedSecret(id);
+      window.setTimeout(() => setCopiedSecret(cur => (cur === id ? '' : cur)), 1500);
+    } catch { /* ignore clipboard denial */ }
+  };
+
   return <main className="shell">
     <article className="document">
-      <div className="document-header"><h1>{note?.title ?? 'Shared note'}</h1></div>
+      <div className="document-header share-header">
+        <h1>{note?.title ?? 'Shared note'}</h1>
+        {state === 'ready' && note && <div className="share-actions">
+          {secretIDs.length > 0 && <button type="button" className="btn-ghost" onClick={toggleAllSecrets}>{allRevealed ? 'Mask all' : 'Reveal all'}</button>}
+          <button type="button" className="btn-ghost" onClick={() => void copyAll()}>{copiedAll ? 'Copied' : 'Copy'}</button>
+          <button type="button" className="btn-primary-soft" onClick={downloadNote}>Download .md</button>
+        </div>}
+      </div>
       {state === 'waiting' && <div className="share-gate">
         <p className="note-loading">Someone shared a note with you. It opens once, and the link stops working after that.</p>
         <button type="button" className="btn-primary-soft" onClick={() => void open()}>Open note</button>
@@ -370,7 +447,32 @@ function SharePage({ token }: { token: string }) {
       {(state === 'used' || state === 'missing') && <p className="note-loading">This link was already opened, or it does not exist.</p>}
       {state === 'expired' && <p className="note-loading">This link expired.</p>}
       {state === 'unavailable' && <p className="note-loading">Shared notes are unavailable right now. Try the link again later.</p>}
-      {state === 'ready' && <pre className="share-body">{note?.body}</pre>}
+      {state === 'ready' && <pre className="share-body">{segments.map((seg, i) => {
+        if (seg.kind === 'text') return <span key={i}>{seg.text}</span>;
+        const isRevealed = !!revealed[seg.id];
+        return <span key={seg.id} className="share-secret-wrap">
+          <span
+            className={isRevealed ? 'share-secret share-secret-revealed' : 'share-secret share-secret-masked'}
+            role="button"
+            tabIndex={0}
+            aria-pressed={isRevealed}
+            title={isRevealed ? 'Click to mask' : 'Click to reveal'}
+            onClick={() => toggleSecret(seg.id)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                toggleSecret(seg.id);
+              }
+            }}
+          >{seg.text}</span>
+          <button
+            type="button"
+            className="share-secret-copy"
+            aria-label={copiedSecret === seg.id ? 'Copied secret' : 'Copy secret'}
+            onClick={() => void copySecret(seg.id, seg.text)}
+          >{copiedSecret === seg.id ? 'Copied' : 'Copy'}</button>
+        </span>;
+      })}</pre>}
     </article>
   </main>;
 }
@@ -1123,6 +1225,16 @@ function App() {
     if (!event.shiftKey) open(id);
   };
   const open = (id: string) => { selectedRef.current = id; setSelected(id); setPage('note'); wakeBodies.current(); };
+  const pendingOpen = useRef(linkedNote);
+  useEffect(() => {
+    if (!connected || !pendingOpen.current) return;
+    const id = findLinkedNote(library.map(note => note.id), pendingOpen.current);
+    // A cached library can miss a new note; wait for the full load before giving up.
+    if (!id && !librarySettled) return;
+    pendingOpen.current = undefined;
+    clearOpenRequest(sessionJar);
+    if (id) open(id);
+  }, [connected, librarySettled, library]);
   const removeNotes = async (ids: string[]) => {
     const unique = [...new Set(ids)].filter(Boolean);
     const targets = unique.flatMap(id => {

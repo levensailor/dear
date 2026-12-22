@@ -297,13 +297,9 @@ struct AgentServerSettings: View {
             .font(.caption).foregroundStyle(.secondary)
     }
 
-    /// Marked concealed and transient, so clipboard managers, including Dear's own history, skip the token.
+    /// The config holds the token, so it skips clipboard history, Dear's included.
     private func copy(_ text: String, _ note: String) {
-        let board = NSPasteboard.general
-        board.clearContents()
-        board.setString(text, forType: .string)
-        board.setString("", forType: NSPasteboard.PasteboardType(ClipboardStore.concealedType))
-        board.setString("", forType: NSPasteboard.PasteboardType(ClipboardStore.transientType))
+        ClipboardStore.copySecret(text)
         copied = note
     }
 }

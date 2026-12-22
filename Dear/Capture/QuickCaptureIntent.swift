@@ -1,16 +1,17 @@
 import AppIntents
 import Foundation
 
-/// Something outside the window asked the app to do: a control, a widget, a Shortcut, or a dear:// link.
+/// Something outside the window asked the app to do: a control, a widget, a Shortcut, or a capture link.
 /// Compiled into the widget extension too, where it only names the request; the app acts on it.
+/// Other `dear://v1` routes belong to `DearLink`.
 enum AppRequest: Equatable {
     case capture
     case open(UUID)
 
     static let scheme = "dear"
-    static let captureHost = "capture"
-    static let noteHost = "note"
-    static let captureURL = URL(string: "\(scheme)://\(captureHost)")!
+    static let version = "v1"
+    static let captureRoute = "capture"
+    static let captureURL = URL(string: "\(scheme)://\(version)/\(captureRoute)")!
     static let notification = Notification.Name("DearAppRequest")
 
     @MainActor private static var pending: AppRequest?
@@ -26,19 +27,13 @@ enum AppRequest: Equatable {
         return pending
     }
 
-    /// dear://capture and dear://note/<id>.
+    /// Takes `dear://v1/capture`. Any other link is left for `DearLink`.
     @MainActor @discardableResult
     static func handle(_ url: URL) -> Bool {
-        guard url.scheme?.lowercased() == scheme else { return false }
-        switch url.host?.lowercased() {
-        case captureHost:
-            send(.capture)
-        case noteHost:
-            guard let id = UUID(uuidString: url.lastPathComponent) else { return false }
-            send(.open(id))
-        default:
-            return false
-        }
+        guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == version,
+              url.path.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() == captureRoute
+        else { return false }
+        send(.capture)
         return true
     }
 }

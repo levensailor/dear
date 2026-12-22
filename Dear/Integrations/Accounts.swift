@@ -83,12 +83,6 @@ enum Accounts {
         field("bill", in: body)
     }
 
-    /// The newest statement month saved from Gmail.
-    static func gmailBill(in body: String) -> String {
-        guard let newest = history(in: body).last else { return "" }
-        return String(format: "%.2f", newest.amount)
-    }
-
     /// The newest payment saved from Gmail: its month and amount.
     static func lastPayment(in body: String) -> (period: String, amount: Double)? {
         history(in: body).last
