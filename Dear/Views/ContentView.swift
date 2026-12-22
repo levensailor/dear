@@ -1519,7 +1519,7 @@ struct NoteListView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(items) { n in
-                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? integrations.links[n.id]?.externalID ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), onOpen: { choose(n.id, in: items) }, onIcon: { icon in
+                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? integrations.links[n.id]?.externalID ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), review: SkillCheck.review(store.currentBody(n.id)).count, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
                         store.flush(n.id)
                         store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
                     })
@@ -1730,6 +1730,7 @@ struct SkillTile: View {
     let title: String
     let selected: Bool
     let mark: SkillsSync.Mark?
+    var review = 0
     let onOpen: () -> Void
     let onIcon: (String) -> Void
     @State private var choosingIcon = false
@@ -1791,8 +1792,96 @@ struct SkillTile: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.textColor.opacity(selected ? 0.28 : 0.1), lineWidth: 1))
                 .shadow(color: .black.opacity(0.08), radius: selected ? 10 : 6, y: 3)
         }
+        .overlay(alignment: .topTrailing) {
+            if review > 0 { SkillReviewBadge(count: review).padding(7).allowsHitTesting(false) }
+        }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Amber on near-black so the badge reads the same in light and dark themes.
+struct SkillReviewBadge: View {
+    static let fill = Color(hex: "F5B400")
+    static let ink = Color(hex: "1A1A1A")
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text("!").font(.system(size: 10, weight: .black, design: .monospaced))
+            Text("\(count)").font(.system(size: 10, weight: .heavy, design: .monospaced))
+        }
+        .foregroundStyle(Self.ink)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(Capsule().fill(Self.fill).overlay(Capsule().strokeBorder(Self.ink, lineWidth: 1)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SkillCheck.linesToReview(count))
+        .help(SkillCheck.linesToReview(count))
+    }
+}
+
+/// Lines in SKILL.md that match `shared/skill-checks.json`. It only lists them; the skill is never blocked or changed.
+struct SkillReviewPanel: View {
+    @Environment(\.dearTheme) private var theme
+    let lines: [SkillCheck.ReviewLine]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                if !lines.isEmpty {
+                    Text("!")
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundStyle(SkillReviewBadge.ink)
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(SkillReviewBadge.fill).overlay(Circle().strokeBorder(SkillReviewBadge.ink, lineWidth: 1)))
+                        .accessibilityHidden(true)
+                }
+                Text(lines.isEmpty ? "No lines to review" : SkillCheck.linesToReview(lines.count))
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .textCase(.uppercase)
+                    .foregroundStyle(theme.textColor)
+            }
+            if lines.count > 4 {
+                ScrollView { rows }.frame(height: 190)
+            } else if !lines.isEmpty {
+                rows
+            }
+            Text("Dear checks only SKILL.md, on this device. Scripts inside the skill folder are not synced and are not checked.")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(theme.secondaryColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.backgroundColor)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.15)).frame(height: 1) }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(lines) { row in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("Line \(row.line)")
+                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(theme.textColor)
+                        .frame(minWidth: 56, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.reasons.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(theme.secondaryColor)
+                        Text(row.text.count > 240 ? String(row.text.prefix(240)) + "…" : row.text)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(theme.textColor)
+                            .lineLimit(2)
+                            .textSelection(.enabled)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1908,6 +1997,7 @@ struct EditorPane: View {
             macEditorBar
             #endif
             if showsTitleField { titleField }
+            if isSkillDocument { SkillReviewPanel(lines: SkillCheck.review(store.currentBody(id))) }
             #if os(macOS)
             editor(style: style)
                 .overlay(alignment: .topLeading) {
