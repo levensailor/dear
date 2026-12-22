@@ -5,4 +5,4 @@ AI agents such as Claude Code and Cursor can read and search your notes through 
 After you copy a prompt, Dear offers to save the answer you copy next under that prompt's Results, and each prompt field can fill itself from a recent copy.
 Send Selection adds selected lines as cards on a board, and Accounts tiles have a Paid button and a countdown to the next bill that a new Gmail statement restarts.
 Skills point out SKILL.md lines worth a second look, such as downloads piped into a shell, hidden steps, or reads of SSH keys and the Keychain, with a badge and a reason for each line, checked only on your device and never blocking the skill.
-The Vault recognizes about thirty more kinds of keys and tokens on the Mac and iPhone, including Slack, SendGrid, npm, PyPI, Shopify, Hugging Face, and age keys, all checked on your device, and the web's Lightr 3D lighter uses a current 3D engine.
+The Vault, MCP server, and note export recognize about thirty more kinds of keys and tokens on the Mac and iPhone, including Slack, SendGrid, npm, PyPI, Shopify, Hugging Face, and age keys, all checked on your device, and the web's Lightr 3D lighter uses a current 3D engine.
