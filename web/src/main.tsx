@@ -42,7 +42,6 @@ import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrati
 import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts';
 import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
 import { SortMenu } from './SortMenu.tsx';
->>>>>>> origin/main
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
 import { exportFileName, exportHTML } from './exportNote.ts';
 import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts';
