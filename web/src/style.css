@@ -3053,10 +3053,11 @@ textarea::placeholder { color: var(--subtle); }
 }
 
 .markdown-body pre {
+  position: relative;
   overflow: auto;
   background: var(--dear-codeBackground);
   color: var(--dear-code);
-  padding: 0.9rem 1.05rem;
+  padding: 2.1rem 1.05rem 0.9rem;
   border: 1px solid var(--dear-text);
   border-radius: 0;
   margin: 1rem 0;
@@ -3065,6 +3066,65 @@ textarea::placeholder { color: var(--subtle); }
 .markdown-body pre code {
   padding: 0;
   background: transparent;
+  color: var(--dear-text);
+}
+
+.code-toolbar {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.45rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  user-select: none;
+}
+
+.code-lang-select,
+.code-copy-btn {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.2;
+  padding: 0.18rem 0.45rem;
+  border: 1px solid color-mix(in srgb, var(--dear-text) 24%, transparent);
+  background: var(--dear-background);
+  color: var(--dear-text);
+  cursor: pointer;
+}
+
+.code-copy-btn:hover,
+.code-lang-select:hover {
+  border-color: var(--dear-text);
+}
+
+.dear-tok-keyword { color: var(--dear-tok-keyword, var(--dear-accent)); font-weight: 600; }
+.dear-tok-string { color: var(--dear-tok-string, var(--dear-tag)); }
+.dear-tok-number { color: var(--dear-tok-number, var(--dear-link)); }
+.dear-tok-comment { color: var(--dear-tok-comment, var(--dear-secondary)); font-style: italic; }
+.dear-tok-title { color: var(--dear-tok-title, var(--dear-code)); }
+.dear-tok-type { color: var(--dear-tok-type, var(--dear-heading)); }
+.dear-tok-attribute { color: var(--dear-tok-attribute, var(--dear-quote)); }
+.dear-tok-meta { color: var(--dear-tok-meta, var(--dear-text)); }
+
+.rendered-editor-wrap { position: relative; }
+.code-paste-toast {
+  position: sticky;
+  bottom: 0.75rem;
+  margin-top: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  background: var(--dear-text);
+  color: var(--dear-background);
+  font-size: 12px;
+}
+.code-paste-toast button {
+  background: transparent;
+  color: inherit;
+  border: 1px solid color-mix(in srgb, var(--dear-background) 45%, transparent);
+  padding: 0.15rem 0.45rem;
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .markdown-body hr {
