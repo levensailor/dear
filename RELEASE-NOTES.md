@@ -5,4 +5,4 @@ AI agents such as Claude Code and Cursor can read and search your notes through 
 After you copy a prompt, Dear offers to save the answer you copy next under that prompt's Results, and each prompt field can fill itself from a recent copy.
 Send Selection adds selected lines as cards on a board, and Accounts tiles have a Paid button and a countdown to the next bill that a new Gmail statement restarts.
 Skills now point out SKILL.md lines worth a second look, such as downloads piped into a shell, decoded base64 or downloaded files that get run, throwaway hosts, raw IP addresses, hidden steps, disabled safety checks, and reads of SSH keys, the Keychain, browser profiles, or crypto wallets.
-A skill with any of these shows a small badge that lists each line and its reason, and the check runs only on your device, covers only SKILL.md, and never blocks or changes the skill.
+A skill with any of these shows a small badge, opening it lists each line and its reason, and the check runs only on your device, covers only SKILL.md, and never blocks or changes the skill.
