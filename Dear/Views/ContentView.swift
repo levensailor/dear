@@ -76,8 +76,8 @@ struct ContentView: View {
     @State private var query = ""       // search text after the user pauses typing
     @State private var showSettings = false
     @State private var showImport = false
-    @State private var showAddIntegration = false
-    @State private var pendingIntegration: IntegrationKind?
+    /// The kind rides with the presentation, so the sheet never opens on the picker after a tile chose one.
+    @State private var addIntegration: AddIntegrationRequest?
     @State private var showQuickOpen = false
     @State private var showCapture = false
     @State private var quickOpenQuery = ""
@@ -166,8 +166,8 @@ struct ContentView: View {
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
             Button("OK") {}
         } message: { Text(importMessage ?? "") }
-        .sheet(isPresented: $showAddIntegration, onDismiss: { pendingIntegration = nil }) {
-            ThemedRoot { AddIntegrationSheet(initial: pendingIntegration) }.environment(store).environment(settings).environment(integrations)
+        .sheet(item: $addIntegration) { request in
+            ThemedRoot { AddIntegrationSheet(initial: request.kind) }.environment(store).environment(settings).environment(integrations)
         }
         // Dismissal goes through the buttons only, so closing the alert can't race the choice.
         .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from Chrome?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
@@ -309,8 +309,12 @@ struct ContentView: View {
     private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
-        pendingIntegration = kind
-        showAddIntegration = true
+        addIntegration = AddIntegrationRequest(kind: kind)
+    }
+
+    /// The sidebar's Add Integration button opens the sheet on its picker.
+    private var showAddIntegration: Binding<Bool> {
+        Binding(get: { addIntegration != nil }, set: { addIntegration = $0 ? AddIntegrationRequest(kind: nil) : nil })
     }
 
     /// A board on a wide iPhone or iPad hides the note list column.
@@ -345,7 +349,7 @@ struct ContentView: View {
     @ViewBuilder private var columns: some View {
         #if os(macOS)
         HStack(spacing: 10) {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                 .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                 .frame(maxHeight: .infinity)
                 .paperCard(dark: theme.isDark)
@@ -371,7 +375,7 @@ struct ContentView: View {
         .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
         #else
         NavigationSplitView(columnVisibility: splitColumns) {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
         } content: {
             if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
@@ -460,7 +464,7 @@ struct ContentView: View {
                 onCreate: newNote,
                 onAddIntegration: { sidebar = .marketplace },
                 onDocs: openWelcome,
-                onKind: { pendingIntegration = $0; showAddIntegration = true }
+                onKind: addFromMarketplace
             )
         }
     }
