@@ -119,7 +119,10 @@ struct ContentView: View {
         .task { await uiBench() }
         .task { await demoOpen() }
         #endif
-        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, UTType(filenameExtension: "bear2bk") ?? .data]) { result in
+        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText,
+                                                                      UTType(filenameExtension: "md") ?? .plainText,
+                                                                      UTType(filenameExtension: "enex") ?? .xml,
+                                                                      UTType(filenameExtension: "bear2bk") ?? .data]) { result in
             guard case .success(let url) = result else { return }
             Task {
                 do {
@@ -931,7 +934,7 @@ struct SidebarView: View {
                     Button("New Folder…") { askNewFolder = true }
                     Button("Add Starter Folders") { store.addStarterFolders() }
                     Divider()
-                    Button("Import Bear Backup (.bear2bk) or Folder…") { showImport = true }
+                    Button("Import Notes (Obsidian, Notion, Evernote, Bear, Markdown)…") { showImport = true }
                     if store.counts.trash > 0 { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
                 } label: { Image(systemName: "plus.circle") }
                 .menuStyle(.borderlessButton).fixedSize()

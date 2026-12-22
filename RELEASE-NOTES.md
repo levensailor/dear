@@ -1,7 +1,6 @@
-Dear now opens dear://v1 links on the Mac and iPhone, so launchers like Raycast can open, search, and create notes.
-Links can also add text to a note and add a card to a Kanban board, and those changes sync like any other edit.
-Links that change notes need this device's write token, which you can copy or regenerate in Settings under Links.
-The write token stays on this device, and copying it never adds it to Dear's synced clipboard history.
-The Mac keeps a titles-only index in Application Support so launchers can search your notes without seeing their text.
-You can turn on private counts of link use in Settings; they never leave the device.
-The web app now opens a note from a my.dearnotes.app link with ?open= and the note's id.
+Import Notes in the sidebar + menu now brings in Obsidian vaults, Notion exports, Evernote notebooks, and any Markdown files or ZIPs.
+Notion page IDs drop off file and folder names, and links between Notion pages become wiki links.
+Pictures embedded in Obsidian, Notion, and Evernote notes come along as attachments.
+Evernote tags become hashtags, checklists become to-dos, and each notebook becomes a folder.
+A note without a heading takes its file name as the title, and notes already in Dear are skipped.
+The web app can import too, from a new button next to Folders.

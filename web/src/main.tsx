@@ -10,6 +10,7 @@ import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { fromSourceText, sourceText } from './frontMatter.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
+import { collectImport } from './importer.ts';
 import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
@@ -69,6 +70,13 @@ const marketplaceAdd = takeAddRequest(location.search, sessionJar);
 if (new URLSearchParams(location.search).has('add')) {
   const url = new URL(location.href);
   url.searchParams.delete('add');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
+/** The site's switch page links to `?import=1`, which opens the import dialog once this tab is signed in. */
+const importStart = new URLSearchParams(location.search).has('import');
+if (importStart) {
+  const url = new URL(location.href);
+  url.searchParams.delete('import');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 /** A note from `?open=<id>`, opened once this tab is signed in and the note has loaded. */
@@ -540,7 +548,7 @@ function App() {
   const search = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
   const refresh = useRef<() => void>(() => {});
-  const persist = useRef<((note: Note, body: string) => Promise<Note | undefined>) | undefined>(undefined);
+  const persist = useRef<((note: Note, body: string, modified?: number) => Promise<Note | undefined>) | undefined>(undefined);
   const bridgeDB = useRef<PrivateDatabase | undefined>(undefined);
   const [bridge, setBridge] = useState<BridgeSettings>(() => bridgeSettings());
   const [statementStatus, setStatementStatus] = useState('');
@@ -566,6 +574,16 @@ function App() {
     setAddIntegration(pendingAdd.current);
     pendingAdd.current = undefined;
     clearAddRequest(sessionJar);
+  }, [connected]);
+  const [importAsk, setImportAsk] = useState(false);
+  const [importing, setImporting] = useState('');
+  const importFiles = useRef<HTMLInputElement>(null);
+  const importFolderInput = useRef<HTMLInputElement>(null);
+  const pendingImport = useRef(importStart);
+  useEffect(() => {
+    if (!connected || !pendingImport.current) return;
+    pendingImport.current = false;
+    setImportAsk(true);
   }, [connected]);
   /** Saves a lane change to a board note. A newer board on the server gets the same change applied again. */
   const saveBoardChange = async (note: Note, change: BoardChange) => {
@@ -962,10 +980,10 @@ function App() {
       };
       refresh.current = () => { void update(); };
       bridgeDB.current = database;
-      persist.current = async (note, body) => {
+      persist.current = async (note, body, modified) => {
         if (!session) throw new Error('Not signed in');
         const generation = epoch;
-        const saved = await saveNote(database, note, body);
+        const saved = await saveNote(database, note, body, modified);
         await saveNoteCompanions(database, saved, body);
         if (stopped || generation !== epoch) return;
         localSaves.set(saved.id, saved);
@@ -1625,6 +1643,46 @@ function App() {
       requestAnimationFrame(() => (editor.current ?? renderedEditor.current)?.focus());
     } catch { setStatus(skills ? 'Could not create the skill in iCloud. Try again.' : 'Could not create the note in iCloud. Try again.'); }
     finally { creating.current = false; setSaving(false); }
+  };
+  const runImport = async (list: FileList | null) => {
+    const save = persist.current;
+    if (demo || !save || importing || !list?.length) return;
+    setImportAsk(false);
+    setImporting('Reading files...');
+    try {
+      const summary = await collectImport([...list].map(file => ({
+        path: file.webkitRelativePath || file.name,
+        modified: file.lastModified,
+        read: async () => new Uint8Array(await file.arrayBuffer()),
+      })));
+      const known = new Set(notesRef.current.filter(note => !note.partial).map(note => note.body));
+      const taken = [...notesRef.current];
+      let added = 0, same = 0, failed = 0;
+      for (const [index, item] of summary.notes.entries()) {
+        if (known.has(item.body)) { same++; continue; }
+        setImporting(`Importing ${index + 1} of ${summary.notes.length}...`);
+        const draft = noteFromFields('', '', item.body, item.modified, false);
+        const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(taken, item.folder, noteFileBase(draft.title)), item.body, item.modified, false);
+        try {
+          await save(note, item.body, item.modified);
+          taken.push(note);
+          known.add(item.body);
+          added++;
+        } catch { failed++; }
+      }
+      const parts = [`Imported ${added} ${added === 1 ? 'note' : 'notes'}`];
+      if (same) parts.push(`${same} already in Dear`);
+      if (failed) parts.push(`${failed} could not be saved`);
+      if (summary.left) parts.push(`${summary.left} large pictures or attachments left out (import on the Mac or iPhone to keep them)`);
+      setStatus(`${parts.join('. ')}.`);
+      if (added) show('all');
+    } catch (error) {
+      setStatus(error instanceof Error && error.message ? error.message : 'Could not read those files.');
+    } finally {
+      setImporting('');
+      if (importFiles.current) importFiles.current.value = '';
+      if (importFolderInput.current) importFolderInput.current.value = '';
+    }
   };
   const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
   const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
@@ -2335,9 +2393,14 @@ function App() {
         } }]} />}
         <div className="nav-heading">
           <h2>Folders</h2>
-          <button type="button" className="nav-add" aria-label="New folder" onClick={() => { setFolderDraft(''); setNamingFolder(true); }}>
-            <LibraryIcon name="plus" />
-          </button>
+          <span className="nav-actions">
+            {!demo && <button type="button" className="nav-add" aria-label="Import notes" title="Import notes from Obsidian, Notion, Evernote, or Markdown" disabled={!!importing} onClick={() => setImportAsk(true)}>
+              <LibraryIcon name="download" />
+            </button>}
+            <button type="button" className="nav-add" aria-label="New folder" onClick={() => { setFolderDraft(''); setNamingFolder(true); }}>
+              <LibraryIcon name="plus" />
+            </button>
+          </span>
         </div>
         {namingFolder && <form className="folder-create" onSubmit={event => { event.preventDefault(); addFolder(folderDraft); }}>
           <input ref={folderInput} aria-label="Folder name" value={folderDraft} placeholder="Folder name" autoFocus onChange={event => setFolderDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setNamingFolder(false); setFolderDraft(''); } }} />
@@ -2651,6 +2714,21 @@ function App() {
         </div>
       </div>
     </form>}
+    <input ref={importFiles} type="file" hidden multiple accept=".zip,.md,.markdown,.txt,.enex" onChange={event => void runImport(event.currentTarget.files)} />
+    <input ref={element => { element?.setAttribute('webkitdirectory', ''); importFolderInput.current = element; }} type="file" hidden onChange={event => void runImport(event.currentTarget.files)} />
+    {importing && <p className="import-progress" role="status">{importing}</p>}
+    {importAsk && <div className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title" onKeyDown={event => { if (event.key === 'Escape') setImportAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setImportAsk(false); }}>
+      <div className="skill-name-card">
+        <h2 id="import-title">Import notes</h2>
+        <p>Choose an export from Notion or Lex (.zip), Evernote (.enex), or Markdown files. Choose a folder for an Obsidian vault or a Markdown export.</p>
+        <p>Pictures come along inside each note. Folders keep their names, and notes already in Dear are skipped.</p>
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setImportAsk(false)}>Cancel</button>
+          <button type="button" className="btn-ghost" onClick={() => importFolderInput.current?.click()}>Choose folder</button>
+          <button type="button" className="btn-primary-soft" autoFocus onClick={() => importFiles.current?.click()}>Choose files</button>
+        </div>
+      </div>
+    </div>}
     {skillAsk && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-name-title" onSubmit={event => { event.preventDefault(); void createNote(skillDraft); }} onKeyDown={event => { if (event.key === 'Escape') setSkillAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setSkillAsk(false); }}>
       <div className="skill-name-card">
         <h2 id="skill-name-title">Name this skill</h2>

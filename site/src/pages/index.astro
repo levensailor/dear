@@ -13,6 +13,7 @@ import CallToAction from '~/components/widgets/CallToAction.astro';
 import StructuredData from '~/components/common/StructuredData.astro';
 
 import { DEAR, SITE, I18N } from 'astrowind:config';
+import { getPermalink } from '~/utils/permalinks';
 import appIcon from '~/assets/brand/app-icon.png';
 import { integrations, iconSVG, platformLabels, platforms } from '~/data/dear';
 
@@ -97,7 +98,7 @@ const features = [
   },
   {
     title: 'Bring your notes',
-    description: 'Import a backup on the Mac. Dates, pins, archived notes, and attachments come along, and importing again never makes duplicates.',
+    description: 'Import from Obsidian, Notion, Evernote, Apple Notes, or any Markdown app, on the Mac, iPhone, or the web. Folders, pictures, links, and dates come along, and importing again never makes duplicates.',
     icon: 'tabler:file-import',
   },
   {
@@ -116,7 +117,7 @@ const core = [
   { label: 'One-time share links', values: [true, true, true] },
   { label: 'Works with no connection', values: [true, true, false] },
   { label: 'Vault for passwords and keys', values: [true, true, false] },
-  { label: 'Import a backup', values: [true, false, false] },
+  { label: 'Import from Obsidian, Notion, Evernote, and Markdown', values: [true, true, true] },
   { label: 'Updates', values: ['Built in', 'Through the App Store', 'Always current'] },
 ];
 
@@ -178,6 +179,10 @@ const faqs = [
       'Only what the integration needs. GitHub and GitLab are called from your device with your own token. Kanban, House, and Accounts are notes in your iCloud like any other. The optional statement search in Accounts uses a bill service you connect in Settings.',
   },
   {
+    title: 'Can I bring my notes from another app?',
+    description: `Yes. ${DEAR.productName} imports Obsidian vaults, Notion and Markdown ZIP exports, Evernote .enex files, and Markdown from Apple Notes, on every client. The import runs on your device and saves straight to your iCloud. See <a href="${getPermalink('/switch')}">how to switch</a>.`,
+  },
+  {
     title: 'Where do I report a bug?',
     description: `Email <a href="mailto:${DEAR.contactEmail}">${DEAR.contactEmail}</a> or open an issue on <a href="${DEAR.sourceURL}/issues">GitHub</a>.`,
   },
@@ -199,6 +204,9 @@ const faqs = [
     columns={2}
     items={features}
   />
+  <div class="-mt-6 mb-16 text-center">
+    <a class="btn-primary" href={getPermalink('/switch')}>Switching from Obsidian, Notion, or Evernote?</a>
+  </div>
 
   <SyncDiagram />
 
