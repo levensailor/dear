@@ -261,11 +261,6 @@ export function enteredBill(body: string): string {
   return frontField(body, 'bill') ?? '';
 }
 
-/** The newest statement month saved from Gmail. */
-export function gmailBill(body: string): string {
-  return parseBillHistory(billHistoryText(body)).at(-1)?.amount ?? '';
-}
-
 /** The newest payment saved from Gmail: its month and amount. */
 export function lastPayment(body: string): BillPoint | undefined {
   return parseBillHistory(billHistoryText(body)).at(-1);
