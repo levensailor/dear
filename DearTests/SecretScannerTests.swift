@@ -299,7 +299,11 @@ final class SecretScannerTests: XCTestCase {
         for (name, note) in [("prose", prose), ("image", image)] {
             let before = time { _ = LegacySecretScanner.scan(note) }
             let after = time { _ = SecretScanner.scan(note) }
-            print(String(format: "SecretScanner 1 MB %@ note: before %.0f ms, after %.0f ms", name, before, after))
+            var ran: [SecretRule] = []
+            let keywords = time { ran = SecretScanner.candidates(note) }
+            let rules = time { for r in ran { _ = SecretScanner.matches(r, in: note) } }
+            print(String(format: "SecretScanner 1 MB %@ note: before %.0f ms, after %.0f ms (keyword pass %.0f ms; %ld of %ld rules ran in %.0f ms: %@)",
+                         name, before, after, keywords, ran.count, SecretScanner.tokens.count, rules, ran.map(\.id).joined(separator: ",")))
             XCTAssertLessThan(after, max(before * 3, 500), "\(name) scan got much slower")
         }
     }

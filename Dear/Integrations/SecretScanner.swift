@@ -258,26 +258,35 @@ enum SecretScanner {
         return index
     }()
 
-    @inline(__always) private static func lower(_ b: UInt8) -> UInt8 { b >= 65 && b <= 90 ? b + 32 : b }
+    private static let keywordPairs: [Bool] = keywordIndex.map { !$0.isEmpty }
 
-    /// The token rules whose keywords appear in the text (ASCII case-insensitive), in table order.
+    /// The token rules whose keywords appear in the text (case-insensitive), in table order.
     static func candidates(_ text: String) -> [SecretRule] {
         var wanted = [Bool](repeating: false, count: tokens.count)
         var left = tokens.count
         let index = keywordIndex
-        var bytes = Array(text.utf8)
-        for i in bytes.indices { bytes[i] = lower(bytes[i]) }
-        bytes.withUnsafeBufferPointer { b in
+        func find(_ b: UnsafeBufferPointer<UInt8>) {
             guard b.count >= 2 else { return }
-            for i in 0..<(b.count - 1) where left > 0 {
-                let list = index[Int(b[i]) << 8 | Int(b[i + 1])]
-                if list.isEmpty { continue }
-                for (k, rule) in list where !wanted[rule] && i + k.count <= b.count {
-                    var j = 2
-                    while j < k.count && b[i + j] == k[j] { j += 1 }
-                    if j == k.count { wanted[rule] = true; left -= 1 }
+            keywordPairs.withUnsafeBufferPointer { pairs in
+                var i = 0
+                let end = b.count - 1
+                while i < end && left > 0 {
+                    let key = Int(b[i]) << 8 | Int(b[i + 1])
+                    if pairs[key] {
+                        for (k, rule) in index[key] where !wanted[rule] && i + k.count <= b.count {
+                            var j = 2
+                            while j < k.count && b[i + j] == k[j] { j += 1 }
+                            if j == k.count { wanted[rule] = true; left -= 1 }
+                        }
+                    }
+                    i += 1
                 }
             }
+        }
+        var lowered = text.lowercased()
+        if lowered.utf8.withContiguousStorageIfAvailable(find) == nil {
+            lowered.makeContiguousUTF8()
+            _ = lowered.utf8.withContiguousStorageIfAvailable(find)
         }
         return tokens.indices.filter { wanted[$0] }.map { tokens[$0] }
     }
