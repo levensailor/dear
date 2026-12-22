@@ -106,7 +106,7 @@ enum MarkdownHighlighter {
         let full = NSRange(location: 0, length: ns.length)
         let target: NSRange = range.map { r in
             let clamped = NSRange(location: min(r.location, ns.length), length: min(r.length, ns.length - min(r.location, ns.length)))
-            return expandToTables(ns, ns.lineRange(for: clamped))
+            return expandToCodeBlocks(str, expandToTables(ns, ns.lineRange(for: clamped)))
         } ?? full
         guard target.length > 0 || target.location == 0 else { return }
 
@@ -235,7 +235,63 @@ enum MarkdownHighlighter {
             }
         }
         alignTables(in: target, storage: storage, str: str, ns: ns, dim: dim)
+        if CodeTokenizer.isEnabled {
+            highlightCodeBlocks(in: target, storage: storage, str: str, theme: t, mono: mono)
+        }
         storage.endEditing()
+    }
+
+    /// Expands an edit range to include any enclosing fenced code block so syntax tokens stay consistent.
+    private static func expandToCodeBlocks(_ str: String, _ range: NSRange) -> NSRange {
+        guard range.length > 0 else { return range }
+        var out = range
+        for block in CodeBlocks.parse(str) {
+            if NSIntersectionRange(block.blockRange, out).length > 0 {
+                out = NSUnionRange(out, block.blockRange)
+            }
+        }
+        return out
+    }
+
+    private static func highlightCodeBlocks(in target: NSRange, storage: NSTextStorage, str: String, theme: Theme, mono: PlatformFont) {
+        let blocks = CodeBlocks.parse(str)
+        guard !blocks.isEmpty else { return }
+        let palette = CodeThemePalette.roleHexColors(for: CodeThemePalette.ThemeColors(
+            isDark: theme.isDark,
+            text: theme.text,
+            secondary: theme.secondary,
+            accent: theme.accent,
+            heading: theme.heading,
+            code: theme.code,
+            codeBackground: theme.codeBackground,
+            quote: theme.quote,
+            link: theme.link,
+            tag: theme.tag
+        ))
+        var roleColors: [CodeRole: PlatformColor] = [:]
+        for (role, hex) in palette { roleColors[role] = PlatformColor(hex: hex) }
+        let boldMono = mono.adding(bold: true)
+        let italicMono = mono.adding(italic: true)
+
+        for block in blocks {
+            guard !block.language.isEmpty,
+                  block.contentRange.length > 0,
+                  NSIntersectionRange(block.contentRange, target).length > 0 else { continue }
+            let tokens = CodeTokenizer.shared.tokenize(code: block.content, language: block.language)
+            for token in tokens {
+                let loc = block.contentRange.location + token.range.location
+                guard loc >= 0, loc + token.range.length <= storage.length else { continue }
+                let absRange = NSRange(location: loc, length: token.range.length)
+                if let color = roleColors[token.role] {
+                    storage.addAttribute(.foregroundColor, value: color, range: absRange)
+                }
+                if token.role == .keyword {
+                    storage.addAttribute(.font, value: boldMono, range: absRange)
+                } else if token.role == .comment {
+                    storage.addAttribute(.font, value: italicMono, range: absRange)
+                }
+            }
+        }
     }
 
     // MARK: Tables

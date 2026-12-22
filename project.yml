@@ -24,10 +24,26 @@ targets:
       - path: Dear/Integrations/Kanban/FractionalIndex.swift
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
+      - path: Dear/Editor/CodeBlocks.swift
+      - path: Dear/Editor/CodeDetect.swift
+      - path: Dear/Editor/CodeTokenizer.swift
+      - path: Dear/Editor/CodeThemeColors.swift
       - path: shared/kanban-fixtures.json
         type: file
         buildPhase: resources
       - path: shared/prompt-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/code-languages.json
+        type: file
+        buildPhase: resources
+      - path: shared/code-roles.json
+        type: file
+        buildPhase: resources
+      - path: shared/code-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/code/highlight.min.js
         type: file
         buildPhase: resources
     settings:
@@ -49,6 +65,15 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/house-chores.json
+        type: file
+        buildPhase: resources
+      - path: shared/code-languages.json
+        type: file
+        buildPhase: resources
+      - path: shared/code-roles.json
+        type: file
+        buildPhase: resources
+      - path: shared/code/highlight.min.js
         type: file
         buildPhase: resources
       - path: shared/inspiration

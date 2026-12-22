@@ -1,0 +1,128 @@
+{
+  "aliases": [
+    { "input": "js", "expected": "javascript" },
+    { "input": "TSX", "expected": "typescript" },
+    { "input": "sh", "expected": "bash" },
+    { "input": "zsh", "expected": "bash" },
+    { "input": "py", "expected": "python" },
+    { "input": "rs", "expected": "rust" },
+    { "input": "yml", "expected": "yaml" },
+    { "input": "html", "expected": "xml" },
+    { "input": "c++", "expected": "cpp" },
+    { "input": "c#", "expected": "csharp" },
+    { "input": "golang", "expected": "go" },
+    { "input": "objc", "expected": "objectivec" },
+    { "input": "toml", "expected": "ini" },
+    { "input": "md", "expected": "markdown" },
+    { "input": "txt", "expected": "plaintext" },
+    { "input": "unknownlang", "expected": "unknownlang" },
+    { "input": "", "expected": "" }
+  ],
+  "blocks": [
+    {
+      "name": "basic backtick fence",
+      "markdown": "Intro\n```swift\nlet x = 1\n```\nOutro",
+      "expectedCount": 1,
+      "expectedLanguage": "swift",
+      "expectedCopy": "let x = 1"
+    },
+    {
+      "name": "tilde fence with alias",
+      "markdown": "~~~py\ndef hi():\n    return 42\n~~~",
+      "expectedCount": 1,
+      "expectedLanguage": "python",
+      "expectedCopy": "def hi():\n    return 42"
+    },
+    {
+      "name": "longer fence with nested backticks",
+      "markdown": "````markdown\n```js\nconsole.log(1)\n```\n````",
+      "expectedCount": 1,
+      "expectedLanguage": "markdown",
+      "expectedCopy": "```js\nconsole.log(1)\n```"
+    },
+    {
+      "name": "indented fence strips common indent on copy",
+      "markdown": "  ```bash\n  echo hi\n    echo nested\n  ```",
+      "expectedCount": 1,
+      "expectedLanguage": "bash",
+      "expectedCopy": "echo hi\n  echo nested"
+    },
+    {
+      "name": "info string with extra words",
+      "markdown": "```ts file=app.ts\nexport const n = 1;\n```",
+      "expectedCount": 1,
+      "expectedLanguage": "typescript",
+      "expectedCopy": "export const n = 1;"
+    },
+    {
+      "name": "unclosed fence extends to end",
+      "markdown": "```json\n{\"ok\": true}",
+      "expectedCount": 1,
+      "expectedLanguage": "json",
+      "expectedCopy": "{\"ok\": true}"
+    }
+  ],
+  "detect": {
+    "prose": [
+      "Meeting notes from Tuesday:\nWe need to follow up with Sarah about the Q3 budget and timeline.",
+      "Grocery list:\n- Apples\n- Bananas\n- Oat milk\n- Sourdough bread",
+      "Dear is a CloudKit-synced markdown notes app for macOS, iOS, and the web.",
+      "Remember to call the dentist tomorrow at 2:30 PM before the flight.",
+      "In this chapter, we discuss the history of typography and why serif fonts remain popular in print.",
+      "Quick update: the release went out smoothly and no regressions were reported.",
+      "https://example.com/docs/getting-started",
+      "Hello world"
+    ],
+    "code": [
+      {
+        "text": "#!/usr/bin/env bash\nset -euo pipefail\nfor f in *.txt; do\n  echo \"$f\"\ndone",
+        "expected": "bash"
+      },
+      {
+        "text": "#!/usr/bin/env python3\ndef fib(n):\n    if n <= 1:\n        return n\n    return fib(n - 1) + fib(n - 2)",
+        "expected": "python"
+      },
+      {
+        "text": "import SwiftUI\n\nstruct ContentView: View {\n    var body: some View {\n        Text(\"Hello\")\n    }\n}",
+        "expected": "swift"
+      },
+      {
+        "text": "{\n  \"name\": \"dear-web\",\n  \"version\": \"1.0.0\",\n  \"private\": true\n}",
+        "expected": "json"
+      },
+      {
+        "text": "SELECT u.id, u.email\nFROM users u\nWHERE u.active = true\nORDER BY u.created_at DESC;",
+        "expected": "sql"
+      },
+      {
+        "text": "export function add(a: number, b: number): number {\n  return a + b;\n}",
+        "expected": "typescript"
+      },
+      {
+        "text": "package main\n\nimport \"fmt\"\n\nfunc main() {\n\tfmt.Println(\"hello\")\n}",
+        "expected": "go"
+      },
+      {
+        "text": "fn main() {\n    let nums = vec![1, 2, 3];\n    println!(\"{:?}\", nums);\n}",
+        "expected": "rust"
+      }
+    ]
+  },
+  "tokenize": [
+    {
+      "language": "swift",
+      "code": "let count = 42 // answer\nfunc greet(_ name: String) -> String { return \"Hi\" }",
+      "requiredRoles": ["keyword", "number", "comment", "title", "string"]
+    },
+    {
+      "language": "bash",
+      "code": "#!/bin/bash\n# deploy\nif [ -f \"$FILE\" ]; then\n  echo \"ready\"\nfi",
+      "requiredRoles": ["comment", "keyword", "string"]
+    },
+    {
+      "language": "json",
+      "code": "{\"enabled\": true, \"count\": 3}",
+      "requiredRoles": ["attribute", "number"]
+    }
+  ]
+}
