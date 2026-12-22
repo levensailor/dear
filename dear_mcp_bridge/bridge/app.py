@@ -58,7 +58,7 @@ def _bearer_ok(presented: str, token: str) -> bool:
     expected = "Bearer " + token
     if len(presented) != len(expected):
         return False
-    return hmac.compare_digest(presented, expected)
+    return oauth.same_secret(presented, expected)
 
 
 def _read_ok(request: Request) -> bool:
@@ -236,14 +236,15 @@ async def bills(request: Request) -> JSONResponse:
     token = read_token()
     if len(token) < 32:
         return _json(503, {"error": "read feed is not configured"})
+    origin = request.headers.get("origin", "")
     presented = request.headers.get("authorization", "")
-    if not hmac.compare_digest(presented, "Bearer " + token):
-        return _json(401, {"error": "unauthorized"})
+    if not oauth.same_secret(presented, "Bearer " + token):
+        return _json(401, {"error": "unauthorized"}, _cors(origin))
     period = request.query_params.get("period")
     try:
-        return _json(200, store.get_bills(period, user_id=store.OWNER), _cors(request.headers.get("origin", "")))
+        return _json(200, store.get_bills(period, user_id=store.OWNER), _cors(origin))
     except ValueError as error:
-        return _json(400, {"error": str(error)})
+        return _json(400, {"error": str(error)}, _cors(origin))
 
 
 def _start_signature(exp: str) -> str:
@@ -260,7 +261,7 @@ def _start_ok(exp: str, sig: str) -> bool:
     now = int(time.time())
     if when < now - 30 or when > now + 660:
         return False
-    return hmac.compare_digest(_start_signature(exp), sig)
+    return oauth.same_secret(_start_signature(exp), sig)
 
 
 def _page(title: str, message: str, status: int = 200) -> HTMLResponse:
