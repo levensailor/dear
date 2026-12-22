@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22
+
+- Vault on the Mac and iPhone recognizes about thirty more prefixed key and token formats, adapted from the MIT-licensed gitleaks rule catalog with no runtime dependency; the pattern scanner moves to its own file with unit tests.
+- The web app upgrades `three` from 0.160 to 0.188 for the Lightr 3D lighter.
+
 ## 2026-12-21
 
 - Accounts tiles on the Mac, iPhone, and web use larger type, show the newest Gmail amount as Last payment with its month in a pill at the top right, and open the payment history with a larger chart from the graph; the typed Entered amount leaves the tile, and the add tile matches the other tiles' shape.
