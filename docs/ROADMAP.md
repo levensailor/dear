@@ -14,6 +14,7 @@ None of the planned milestones needs a CloudKit schema change.
 | v0.4 | Integration tokens kept in this device's Keychain (never iCloud Keychain or backups) and synced through the private CloudKit record (`Dear-Host-Tokens-v1`); version history with restore; conflict copies instead of last-writer-wins |
 | v0.5 | Clickable tasks and links; Quick Open (Cmd-O); `[[wiki links]]` with autocomplete and backlinks; aligned tables |
 | v0.6 | Paste or drop pictures and files into a note, pictures shown inline under their line; Mac preview (Shift-Cmd-P) that never loads from the web |
+| Dec 2026 | Capture without finding Dear: Quick Capture on the iPhone Lock Screen, Control Center, and Action button, and Control-Cmd-N on the Mac; App Intents for Shortcuts and Siri (capture, append, search, open); Apple Intelligence titles for captures. A built-in MCP server on the Mac (read, search, and opt-in partial edits) that hides Vault-detected secrets and rejects stale edits |
 
 ## Planned
 | Version | Theme | Items |
@@ -26,11 +27,11 @@ None of the planned milestones needs a CloudKit schema change.
 ## Later
 Ordered by how many competitors have it and how well it fits the positioning.
 
-1. **Apple platform basics:** share extension, widgets, App Intents (create, append, search, open), Spotlight, Mac menu bar quick capture, multiple windows. Ship Siri app skills as soon as Apple opens them (spring 2027).
+1. **Apple platform basics:** share extension, home screen widgets, Spotlight on App Entities, Mac menu bar quick capture and Mac Control Center controls (both need a Mac extension and a second provisioning profile), multiple windows. Ship Siri app skills as soon as Apple opens them (spring 2027).
 2. **Export:** Markdown, PDF, HTML and share sheet shipped on the Mac, iPhone and web; still to do: a Print command and importers for Evernote (ENEX), Notion, Obsidian and Apple Notes exports.
 3. **iOS distribution:** TestFlight, then the App Store.
 4. **Privacy:** end-to-end encrypted sync (`CKRecord.encryptedValues`, needs a Production schema deploy and a migration), locked notes, app lock, a data-flow page in Settings.
-5. **Developer tools:** MCP server and `dear` CLI that redact Vault-detected secrets before an agent sees a note; richer repo notes (README, issues, CI status); open in Terminal, Claude Code or Xcode; code blocks with copy and run.
+5. **Developer tools:** a `dear` CLI over the MCP server; richer repo notes (README, issues, CI status); open in Terminal, Claude Code or Xcode; code blocks with copy and run.
 6. **Private AI:** on-device semantic search and "ask your notes", summaries, tag suggestions, related notes, duplicate detection.
 7. **Note health:** a view of stale, duplicate, empty, untagged and broken-link notes, reversible actions with a log, a weekly resurfacing digest.
 8. **If asked for:** Mermaid and LaTeX, Safari web clipper, drawing, audio with transcripts, OCR search, publishing and share links, shared notes.

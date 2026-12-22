@@ -89,6 +89,9 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             #if os(macOS)
+            Section("AI agents (MCP)") {
+                AgentServerSettings()
+            }
             Section("Updates") {
                 if updater.isAvailable {
                     @Bindable var updater = updater

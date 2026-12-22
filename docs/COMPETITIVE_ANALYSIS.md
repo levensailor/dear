@@ -49,13 +49,13 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | End-to-end encryption | ✗ | ◐ | ◐ | ✓ | ✗ | ◐ | ◐ | ◐ | ✗ | ✗ | ✗ |
 | Note locking | ✗ | ✓ | ✓ | ✗ | ◐ | ✗ | ✗ | ✗ | ✓ | ✗ | ◐ |
 | Plugins, API | ◐ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✗ | ✗ | ✓ | ◐ |
-| MCP server, CLI | ✗ | ✓ | ✗ | ◐ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
+| MCP server, CLI | ◐ | ✓ | ✗ | ◐ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
 | Built-in AI | ◐ | ◐ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✓ |
 | Semantic search | ✗ | ✗ | ◐ | ✗ | ◐ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
-| Shortcuts, App Intents | ✗ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ | ◐ | ◐ |
-| Widgets | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ✓ | ✓ |
+| Shortcuts, App Intents | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ | ◐ | ◐ |
+| Widgets | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ✓ | ✓ |
 | Share extension | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Quick capture, menu bar | ✗ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ◐ | ✓ |
+| Quick capture, menu bar | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ◐ | ✓ |
 | Spotlight | ✗ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ |
 | Export (PDF, HTML, DOCX, MD) | ◐ | ✓ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ |
 | Import from other apps | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
@@ -72,11 +72,11 @@ Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in bracket
 
 | Rank | Feature | Score | Dear |
 |---|---|---|---|
-| 1 | Share extension | 10 | missing |
+| 1 | Share extension | 10 | missing (Capture Note works from the share sheet through Shortcuts) |
 | 2 | Tables | 9 | shipped |
 | 3 | Attachments, images, PDF | 8.5 | partial |
-| 3 | Widgets | 8.5 | missing |
-| 5 | Shortcuts, App Intents | 8 | missing |
+| 3 | Widgets | 8.5 | partial (iPhone Lock Screen and Control Center capture) |
+| 5 | Shortcuts, App Intents | 8 | shipped |
 | 5 | Wiki links and backlinks | 8 | shipped |
 | 5 | Live-styled markdown | 8 | partial |
 | 5 | Import from other apps | 8 | partial |
@@ -84,11 +84,11 @@ Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in bracket
 | 5 | Multiple windows, tabs | 8 | missing |
 | 11 | Code highlighting | 7.5 | partial |
 | 11 | Templates | 7.5 | partial (Prompts) |
-| 11 | Quick capture | 7.5 | missing |
+| 11 | Quick capture | 7.5 | shipped (no Mac menu bar yet) |
 | 11 | Web clipper | 7.5 | missing |
 | 11 | Publishing, share links | 7.5 | partial (one-time links) |
 
-Just below: version history (shipped), word count (shipped) and Spotlight (missing) (7); built-in AI, MCP server or CLI (missing), web app (shipped), themes and tasks with due dates (6.5).
+Just below: version history (shipped), word count (shipped) and Spotlight (missing) (7); built-in AI (partial), MCP server (shipped on the Mac, no CLI), web app (shipped), themes and tasks with due dates (6.5).
 
 The 2025-2026 trend: Bear, NotePlan, Craft, Drafts and Notion shipped MCP servers or CLIs; Bear, NotePlan, Drafts and Apple Notes added Siri AI and App Intents for iOS 27; Craft and Drafts adopted Apple's on-device models; Bear, Craft and Obsidian added Mermaid; Obsidian, Craft and NotePlan added kanban. In the fourth quarter of 2026 the trend moved from "has an MCP server" to "MCP and CLI built into the app" (Drafts 56, NotePlan 3.22) with cheaper partial edits (Craft MCP v3), and from "has a share extension" to capture that never opens the app (Obsidian Lock Screen and Control Center capture, Craft Quick Entry, NotePlan Mac share extension and widgets).
 

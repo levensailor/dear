@@ -78,6 +78,7 @@ struct ContentView: View {
     @State private var showAddIntegration = false
     @State private var pendingIntegration: IntegrationKind?
     @State private var showQuickOpen = false
+    @State private var showCapture = false
     @State private var importMessage: String?
     @State private var namingSkill = false
     @State private var namingNote = false
@@ -93,6 +94,20 @@ struct ContentView: View {
         .sheet(isPresented: $showQuickOpen) {
             ThemedRoot { QuickOpenView(open: open, create: createNamed) }.environment(store).environment(settings)
         }
+        .sheet(isPresented: $showCapture) {
+            ThemedRoot {
+                QuickCaptureSheet { text in
+                    showCapture = false
+                    Task {
+                        if let note = try? await NoteCommands.shared.capture(text) { open(note.id) }
+                    }
+                } cancel: { showCapture = false }
+            }
+            .environment(settings)
+        }
+        .onOpenURL { _ = AppRequest.handle($0) }
+        .onReceive(NotificationCenter.default.publisher(for: AppRequest.notification)) { _ in takeAppRequest() }
+        .onAppear { takeAppRequest() }
         .sheet(isPresented: $namingSkill) {
             ThemedRoot {
                 SkillNameSheet(taken: skillSlugs) { slug in
@@ -533,6 +548,22 @@ struct ContentView: View {
             else { sidebar = .all }
         }
         selection = [id]
+    }
+
+    /// A control, widget, Shortcut, or dear:// link asked for the capture sheet or a note.
+    private func takeAppRequest() {
+        switch AppRequest.take() {
+        case .capture:
+            showQuickOpen = false
+            showCapture = true
+        case .open(let id):
+            Task {
+                while !store.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
+                open(id)
+            }
+        case nil:
+            break
+        }
     }
 
     /// Quick Open's "create": a note with this title in the current folder.

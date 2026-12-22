@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22
+
+- Quick Capture on the iPhone Lock Screen, Control Center, and Action button, a Lock Screen widget, and Control-Cmd-N on the Mac: a blank note that saves to Inbox, named by Apple Intelligence when it's on and by its first line otherwise.
+- App Intents on the Mac and iPhone for Shortcuts and Siri: Capture Note (no need to open Dear, so it also works from the share sheet through a shortcut), Append to Note, Search Notes, Open Note, and Quick Capture, plus `dear://capture` and `dear://note/<id>` links.
+- A built-in MCP server on the Mac for AI agents such as Claude Code and Cursor, at 127.0.0.1 with a Keychain token: search, list folders, read notes and sections, and, when allowed in Settings, create, append, replace a section, or replace one passage. Detected secrets are redacted, edits must name the version they read, and every edit is kept in Version History.
+
 ## 2026-12-21
 
 - Choose GitHub and GitLab repositories and options on the web: Choose Repositories and Options… in a GitHub or GitLab folder offers All, Personal, or Team and group, Include forks, Include archived, Add new repositories automatically, and a checkbox per repository. The choice syncs through iCloud with the Mac and iPhone, and the web adds notes only for the repositories chosen on any device.

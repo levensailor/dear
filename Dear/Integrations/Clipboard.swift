@@ -19,6 +19,9 @@ struct ClipboardEntry: Identifiable, Codable, Equatable {
 @Observable
 final class ClipboardStore {
     static let limit = 40
+    /// nspasteboard.org markers: password managers flag secrets as concealed, and apps flag throwaway copies as transient.
+    nonisolated static let concealedType = "org.nspasteboard.ConcealedType"
+    nonisolated static let transientType = "org.nspasteboard.TransientType"
     private static let allowedKey = "DearClipboardRemember"
     private static let imageCap = 1_500_000
     private static let textCap = 50_000
@@ -203,6 +206,8 @@ final class ClipboardStore {
         let board = NSPasteboard.general
         guard board.changeCount != lastChange else { return }
         lastChange = board.changeCount
+        let types = Set((board.types ?? []).map(\.rawValue))
+        guard !types.contains(Self.concealedType), !types.contains(Self.transientType) else { return }
         let text = board.string(forType: .string) ?? ""
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             add(text: text, image: nil)
