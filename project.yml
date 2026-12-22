@@ -25,6 +25,8 @@ targets:
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
       - path: Dear/Model/ImportFormats.swift
+      - path: Dear/Actions/DearLink.swift
+      - path: Dear/Actions/TitlesIndex.swift
       - path: Dear/Integrations/RepoSelection.swift
       - path: Dear/Model/FrontMatter.swift
       - path: Dear/Editor/MarkdownHTML.swift

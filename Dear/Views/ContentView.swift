@@ -78,6 +78,7 @@ struct ContentView: View {
     @State private var showAddIntegration = false
     @State private var pendingIntegration: IntegrationKind?
     @State private var showQuickOpen = false
+    @State private var quickOpenQuery = ""
     @State private var importMessage: String?
     @State private var namingSkill = false
     @State private var namingNote = false
@@ -89,10 +90,11 @@ struct ContentView: View {
         columns
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
-        .onChange(of: store.quickOpenTick) { _, _ in showQuickOpen = true }
+        .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
         .sheet(isPresented: $showQuickOpen) {
-            ThemedRoot { QuickOpenView(open: open, create: createNamed) }.environment(store).environment(settings)
+            ThemedRoot { QuickOpenView(open: open, create: createNamed, initialQuery: quickOpenQuery) }.environment(store).environment(settings)
         }
+        .modifier(DearLinkReceiver(store: store, route: followLink))
         .sheet(isPresented: $namingSkill) {
             ThemedRoot {
                 SkillNameSheet(taken: skillSlugs) { slug in
@@ -536,6 +538,23 @@ struct ContentView: View {
             else { sidebar = .all }
         }
         selection = [id]
+    }
+
+    /// Shows what a `dear://` link did: the note, Quick Open with the query, or the board.
+    private func followLink(_ outcome: DearActions.Outcome) {
+        switch outcome {
+        case .openNote(let id):
+            open(id)
+        case .search(let query):
+            quickOpenQuery = query
+            showQuickOpen = true
+        case .openBoard(let folder):
+            if let config = integrations.configs.first(where: { $0.kind == .kanban && $0.folder == folder }) {
+                sidebar = .integration(config.id)
+            } else {
+                sidebar = .folder(folder)
+            }
+        }
     }
 
     /// Quick Open's "create": a note with this title in the current folder.

@@ -41,6 +41,7 @@ import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
+import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts';
 import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
 import { SortMenu } from './SortMenu.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
@@ -76,6 +77,13 @@ const importStart = new URLSearchParams(location.search).has('import');
 if (importStart) {
   const url = new URL(location.href);
   url.searchParams.delete('import');
+  history.replaceState(history.state, '', url.pathname + url.search + url.hash);
+}
+/** A note from `?open=<id>`, opened once this tab is signed in and the note has loaded. */
+const linkedNote = takeOpenRequest(location.search, sessionJar);
+if (new URLSearchParams(location.search).has('open')) {
+  const url = new URL(location.href);
+  url.searchParams.delete('open');
   history.replaceState(history.state, '', url.pathname + url.search + url.hash);
 }
 const signInTagline = "A notes app you'll fawn over";
@@ -1235,6 +1243,16 @@ function App() {
     if (!event.shiftKey) open(id);
   };
   const open = (id: string) => { selectedRef.current = id; setSelected(id); setPage('note'); wakeBodies.current(); };
+  const pendingOpen = useRef(linkedNote);
+  useEffect(() => {
+    if (!connected || !pendingOpen.current) return;
+    const id = findLinkedNote(library.map(note => note.id), pendingOpen.current);
+    // A cached library can miss a new note; wait for the full load before giving up.
+    if (!id && !librarySettled) return;
+    pendingOpen.current = undefined;
+    clearOpenRequest(sessionJar);
+    if (id) open(id);
+  }, [connected, librarySettled, library]);
   const removeNotes = async (ids: string[]) => {
     const unique = [...new Set(ids)].filter(Boolean);
     const targets = unique.flatMap(id => {
