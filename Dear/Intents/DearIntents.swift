@@ -13,7 +13,6 @@ enum DearIntentError: Error, CustomLocalizedStringResourceConvertible {
     case loading
     case missing
     case busy
-    case empty
     case action(String)
 
     var localizedStringResource: LocalizedStringResource {
@@ -22,7 +21,6 @@ enum DearIntentError: Error, CustomLocalizedStringResourceConvertible {
         case .loading: "Dear is still opening your library. Try again in a moment."
         case .missing: "That note is no longer in Dear."
         case .busy: "That note is being edited. Try again once typing stops."
-        case .empty: "There is nothing to add."
         }
     }
 }
@@ -36,7 +34,7 @@ struct LibraryItem: Sendable {
 
 @MainActor
 enum IntentLibrary {
-    enum Kind: Sendable { case note, chore, prompt }
+    enum Kind: Sendable { case chore, prompt }
 
     private static let suggestions = 20
 
@@ -59,7 +57,6 @@ enum IntentLibrary {
             guard !note.isTrashed, wanted?.contains(note.id) ?? true else { return false }
             guard key.isEmpty || NoteStore.matchScore(note.titleKey, key) != nil else { return false }
             switch kind {
-            case .note: return !Kanban.looksLikeBoard(note.body)
             case .chore: return House.isHouseTree(note.folder) && House.chore(title: note.title, body: note.body) != nil
             case .prompt: return PromptTemplate.isTree(note.folder)
             }
@@ -89,32 +86,6 @@ enum IntentLibrary {
 }
 
 // MARK: Entities
-
-struct NoteEntity: AppEntity {
-    static var typeDisplayRepresentation: TypeDisplayRepresentation { "Note" }
-    static var defaultQuery: NoteQuery { NoteQuery() }
-    let id: UUID
-    let title: String
-    let folder: String
-
-    init(_ item: LibraryItem) { id = item.id; title = item.title; folder = item.folder }
-
-    var displayRepresentation: DisplayRepresentation {
-        folder.isEmpty ? DisplayRepresentation(title: "\(title)") : DisplayRepresentation(title: "\(title)", subtitle: "\(folder)")
-    }
-}
-
-struct NoteQuery: EntityStringQuery {
-    func entities(for identifiers: [UUID]) async throws -> [NoteEntity] {
-        try await IntentLibrary.items(.note, ids: identifiers).map(NoteEntity.init)
-    }
-    func entities(matching string: String) async throws -> [NoteEntity] {
-        try await IntentLibrary.items(.note, matching: string).map(NoteEntity.init)
-    }
-    func suggestedEntities() async throws -> [NoteEntity] {
-        try await IntentLibrary.items(.note).map(NoteEntity.init)
-    }
-}
 
 struct ChoreEntity: AppEntity {
     static var typeDisplayRepresentation: TypeDisplayRepresentation { "Chore" }
@@ -188,49 +159,6 @@ struct BoardQuery: EntityStringQuery {
 }
 
 // MARK: Intents
-
-struct OpenNoteIntent: AppIntent {
-    static var title: LocalizedStringResource { "Open Note" }
-    static var description: IntentDescription { IntentDescription("Opens a note in Dear.") }
-    static var openAppWhenRun: Bool { true }
-
-    @Parameter(title: "Note")
-    var note: NoteEntity
-
-    @MainActor
-    func perform() async throws -> some IntentResult {
-        let store = try await IntentLibrary.ready()
-        guard store.note(note.id) != nil else { throw DearIntentError.missing }
-        store.openRequest = note.id
-        return .result()
-    }
-}
-
-struct AppendToNoteIntent: AppIntent {
-    static var title: LocalizedStringResource { "Append to Note" }
-    static var description: IntentDescription { IntentDescription("Adds text to the end of a note.") }
-
-    @Parameter(title: "Text")
-    var text: String
-
-    @Parameter(title: "Note")
-    var note: NoteEntity
-
-    static var parameterSummary: some ParameterSummary {
-        Summary("Append \(\.$text) to \(\.$note)")
-    }
-
-    @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
-        let store = try await IntentLibrary.ready()
-        let added = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !added.isEmpty else { throw DearIntentError.empty }
-        switch DearActions(store: store).append(added, to: note.id) {
-        case .success: return .result(dialog: "Added to \(note.title).")
-        case .failure(let failure): throw DearIntentError.action(failure.message)
-        }
-    }
-}
 
 struct ResetChoreIntent: AppIntent {
     static var title: LocalizedStringResource { "Reset Chore" }
@@ -311,40 +239,5 @@ struct CopyPromptIntent: AppIntent {
         clipboard.copy(ClipboardEntry(id: UUID(), text: text, image: nil, date: Date()))
         clipboard.promptCopy = PromptCopy(note: note.id, names: names, values: filled, text: text, date: Date())
         return .result(value: text, dialog: "Copied \(read.title).")
-    }
-}
-
-struct DearShortcuts: AppShortcutsProvider {
-    static var appShortcuts: [AppShortcut] {
-        AppShortcut(
-            intent: ResetChoreIntent(),
-            phrases: ["Reset \(\.$chore) in \(.applicationName)", "Reset a chore in \(.applicationName)"],
-            shortTitle: "Reset Chore",
-            systemImageName: "checkmark.circle"
-        )
-        AppShortcut(
-            intent: AddCardToBoardIntent(),
-            phrases: ["Add a card to \(\.$board) in \(.applicationName)", "Add a card in \(.applicationName)"],
-            shortTitle: "Add Card",
-            systemImageName: "rectangle.stack.badge.plus"
-        )
-        AppShortcut(
-            intent: CopyPromptIntent(),
-            phrases: ["Copy \(\.$prompt) from \(.applicationName)", "Copy a prompt from \(.applicationName)"],
-            shortTitle: "Copy Prompt",
-            systemImageName: "doc.on.clipboard"
-        )
-        AppShortcut(
-            intent: AppendToNoteIntent(),
-            phrases: ["Append to \(\.$note) in \(.applicationName)", "Append to a note in \(.applicationName)"],
-            shortTitle: "Append to Note",
-            systemImageName: "text.append"
-        )
-        AppShortcut(
-            intent: OpenNoteIntent(),
-            phrases: ["Open \(\.$note) in \(.applicationName)", "Open a note in \(.applicationName)"],
-            shortTitle: "Open Note",
-            systemImageName: "note.text"
-        )
     }
 }

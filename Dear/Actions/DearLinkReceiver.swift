@@ -9,7 +9,7 @@ struct DearLinkReceiver: ViewModifier {
     func body(content: Content) -> some View {
         content
             .onOpenURL { url in
-                guard url.scheme?.lowercased() == DearLink.scheme else { return }
+                guard url.scheme?.lowercased() == DearLink.scheme, !AppRequest.handle(url) else { return }
                 Task { @MainActor in
                     switch await DearLinkHandler.handle(url, store: store) {
                     case .success(let outcome): route(outcome)

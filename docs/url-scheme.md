@@ -23,6 +23,7 @@ The parser and the token check live in `Dear/Actions/DearLink.swift`. The action
 | `dear://v1/create` | `title`, `text`, `folder` (all optional, but `title` or `text` must have content) | Yes | Creates a note. The title becomes the `# heading`, then the text. `folder` is a path such as `Work/Inbox`; empty means the top of the library. |
 | `dear://v1/append` | `id`, `text` | Yes | Adds `text` on its own line at the end of the note, keeping any unsaved typing. |
 | `dear://v1/card` | `board`, `title`, `lane` (optional) | Yes | Adds a card at the bottom of a lane. `board` is the board's note id, its name, or its folder. `lane` is a lane name or id; empty means the first lane. Names ignore case and accents. |
+| `dear://v1/capture` | none | No | Opens the Quick Capture sheet, which saves to `Inbox`. The iPhone Lock Screen widget uses it. |
 
 Dear opens the note, Quick Open, or the board after a route succeeds.
 

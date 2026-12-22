@@ -79,6 +79,7 @@ struct ContentView: View {
     @State private var showAddIntegration = false
     @State private var pendingIntegration: IntegrationKind?
     @State private var showQuickOpen = false
+    @State private var showCapture = false
     @State private var quickOpenQuery = ""
     @State private var importMessage: String?
     @State private var namingSkill = false
@@ -92,16 +93,26 @@ struct ContentView: View {
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
         .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
-        .onChange(of: store.openRequest) { _, _ in openRequested() }
-        .onChange(of: store.isLoaded) { _, _ in openRequested() }
-        .onAppear(perform: openRequested)
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
-            if let id = SpotlightIndex.noteID(activity) { store.openRequest = id }
+            if let id = SpotlightIndex.noteID(activity) { AppRequest.send(.open(id)) }
         }
         .sheet(isPresented: $showQuickOpen) {
             ThemedRoot { QuickOpenView(open: open, create: createNamed, initialQuery: quickOpenQuery) }.environment(store).environment(settings)
         }
+        .sheet(isPresented: $showCapture) {
+            ThemedRoot {
+                QuickCaptureSheet { text in
+                    showCapture = false
+                    Task {
+                        if let note = try? await NoteCommands.shared.capture(text) { open(note.id) }
+                    }
+                } cancel: { showCapture = false }
+            }
+            .environment(settings)
+        }
         .modifier(DearLinkReceiver(store: store, route: followLink))
+        .onReceive(NotificationCenter.default.publisher(for: AppRequest.notification)) { _ in takeAppRequest() }
+        .onAppear { takeAppRequest() }
         .sheet(isPresented: $namingSkill) {
             ThemedRoot {
                 SkillNameSheet(taken: skillSlugs) { slug in
@@ -547,11 +558,20 @@ struct ContentView: View {
         selection = [id]
     }
 
-    /// Opens the note Siri, Shortcuts, or Spotlight asked for, once the library has it.
-    private func openRequested() {
-        guard let id = store.openRequest, store.note(id) != nil else { return }
-        store.openRequest = nil
-        open(id)
+    /// A control, widget, Shortcut, Spotlight result, or Quick Capture link asked for the capture sheet or a note.
+    private func takeAppRequest() {
+        switch AppRequest.take() {
+        case .capture:
+            showQuickOpen = false
+            showCapture = true
+        case .open(let id):
+            Task {
+                while !store.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
+                open(id)
+            }
+        case nil:
+            break
+        }
     }
 
     /// Shows what a `dear://` link did: the note, Quick Open with the query, or the board.

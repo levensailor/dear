@@ -78,8 +78,6 @@ final class NoteStore {
     /// The note open in the editor. A skill ignores the render-markdown command.
     var editorNoteID: UUID?
     var quickOpenTick = 0
-    /// A note Siri, Shortcuts, or Spotlight asked to open. The window opens it and clears this.
-    var openRequest: UUID?
     /// Notes that link to a title, by `WikiLink.key` (outside the Trash).
     private(set) var backlinks: [String: [UUID]] = [:]
     /// Derived: all notes, pinned first then newest. Rebuilt once per batch of changes.

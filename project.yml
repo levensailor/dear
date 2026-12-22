@@ -38,6 +38,9 @@ targets:
       - path: Dear/Model/NotePaths.swift
       - path: Dear/Model/Conflict.swift
       - path: Dear/Editor/MarkdownFormat.swift
+      - path: Dear/Agents/NoteEdits.swift
+      - path: Dear/Agents/NoteActions.swift
+      - path: Dear/Agents/MCPTools.swift
       - path: shared/export-fixture.md
         type: file
         buildPhase: resources
@@ -98,6 +101,10 @@ targets:
         embed: true
         codeSign: false
         destinationFilters: [macOS]
+      # Control Center, Lock Screen, and Action button capture. iPhone only, so the Mac DMG signs one bundle.
+      - target: DearWidgets
+        embed: true
+        destinationFilters: [iOS]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.levensailor.dear
@@ -120,3 +127,20 @@ targets:
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "$(inherited) @executable_path/../Frameworks"
         "CODE_SIGN_ENTITLEMENTS[sdk=macosx*]": Dear/Resources/Dear-macOS.entitlements
         "CODE_SIGN_ENTITLEMENTS[sdk=iphone*]": Dear/Resources/Dear-iOS.entitlements
+  DearWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: DearWidgets
+        excludes:
+          - Info.plist
+      # The control's intent runs in the app, so both targets compile it.
+      - path: Dear/Capture/QuickCaptureIntent.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.levensailor.dear.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: DearWidgets/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Dear
+        SKIP_INSTALL: YES

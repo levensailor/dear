@@ -96,6 +96,9 @@ struct SettingsView: View {
             }
             linksSection
             #if os(macOS)
+            Section("AI agents (MCP)") {
+                AgentServerSettings()
+            }
             Section("Updates") {
                 if updater.isAvailable {
                     @Bindable var updater = updater
