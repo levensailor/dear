@@ -140,7 +140,7 @@ const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 
  * The first read skips note bodies but must bring links, cards, and statements whole: the sync token it ends on only
  * returns later changes, so a companion left out here would never arrive. desiredKeys applies to every record type.
  */
-const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'board', 'lane', 'rank', 'text', 'rev', 'account', 'period', 'amount', 'source'];
+const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'account', 'period', 'amount', 'source'];
 const shellKeys = [...noteShellKeys, ...companionKeys.filter(key => !noteShellKeys.includes(key))];
 const shellRecordTypes = noteRecordTypes.filter(type => type !== 'Attachment');
 
