@@ -31,6 +31,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         wv.registerForDraggedTypes([.fileURL, .png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")])
         wv.onAttach = { [weak c] items in c?.deliver(items) }
         wv.onPasteImage = { [weak c] in c?.acceptGeneralPasteboard() ?? false }
+        wv.onSendMenu = { [weak c] in c?.sendMenuItem() }
         wv.navigationDelegate = c
         wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
         c.webView = wv
@@ -119,6 +120,15 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
 
         func insertAttachments(_ parts: [String]) {
             edit("insertHTML", MarkdownHTML.fragment(parts.joined(separator: "\n\n")) + "<p><br></p>")
+        }
+
+        /// Reads the page's selected text when a lane is chosen.
+        func sendMenuItem() -> NSMenuItem? {
+            parent.controller.sendMenuItem { [weak self] done in
+                self?.webView?.callAsyncJavaScript("return String(window.getSelection() ?? '')", arguments: [:], in: nil, in: Self.world) { result in
+                    if case .success(let value) = result, let text = value as? String, !text.isEmpty { done(text) }
+                }
+            }
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -225,8 +235,18 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
 final class DearRenderedWebView: WKWebView {
     var onAttach: (([AttachmentSource]) -> Void)?
     var onPasteImage: (() -> Bool)?
+    var onSendMenu: (() -> NSMenuItem?)?
 
     private func pasteImage() -> Bool { onPasteImage?() ?? false }
+
+    /// WebKit offers Copy only when text is selected, so that is when a selection can go to a board.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        let copies = menu.items.contains { $0.identifier?.rawValue == "WKMenuItemIdentifierCopy" || $0.action == #selector(NSText.copy(_:)) }
+        guard copies, let item = onSendMenu?() else { return }
+        menu.insertItem(.separator(), at: 0)
+        menu.insertItem(item, at: 0)
+    }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         DearTextView.attachments(from: sender.draggingPasteboard) == nil ? super.draggingEntered(sender) : .copy
@@ -299,7 +319,7 @@ enum RenderedPage {
         <html><head><meta charset="utf-8">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src \(MarkdownHTML.assetScheme): data:; style-src 'unsafe-inline'">
         <style>\(css(style))</style></head>
-        <body><article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-title-prefix="\(MarkdownHTML.attr(body.titlePrefix))" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
+        <body>\(MarkdownHTML.propertyStrip(text))<article id="doc" aria-label="Markdown document" role="textbox" aria-multiline="true" contenteditable="true" data-generation="\(generation)" data-title-prefix="\(MarkdownHTML.attr(body.titlePrefix))" data-trailing="\(MarkdownHTML.attr(body.trailing))">\(body.html)</article></body></html>
         """
     }
 
@@ -347,6 +367,9 @@ enum RenderedPage {
         li:has(> input:checked) { color: var(--secondary); } li:has(> input:checked) > span { text-decoration: line-through; }
         .tag { color: var(--tag); } del { color: var(--secondary); }
         hr { border: 0; border-top: 1px solid var(--secondary); opacity: .5; margin: 1.4em 0; }
+        .front-matter { max-width: 46em; display: flex; flex-wrap: wrap; gap: .3em .9em; margin: 0 0 .9em; padding-bottom: .55em;
+               border-bottom: 1px dashed color-mix(in srgb, var(--secondary) 45%, transparent); font-size: .82em; color: var(--secondary); user-select: text; }
+        .front-matter-row { overflow-wrap: anywhere; } .front-matter-key { font-weight: 700; color: var(--text); } .front-matter-tag { color: var(--tag); }
         ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
         """
     }

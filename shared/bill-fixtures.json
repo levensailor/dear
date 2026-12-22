@@ -1,0 +1,29 @@
+{
+  "note": "Bill due dates on Accounts tiles. The web (web/test/bills.test.ts) and Swift (DearTests/BillScheduleTests.swift) must give these results.",
+  "schedules": [
+    { "paid": "2026-11-05", "every": "1", "unit": "month", "schedule": { "paid": "2026-11-05", "every": 1, "unit": "month" } },
+    { "paid": "2026-11-05", "every": null, "unit": null, "schedule": { "paid": "2026-11-05", "every": 1, "unit": "month" } },
+    { "paid": "2026-02-30", "every": "1", "unit": "month", "schedule": null },
+    { "paid": null, "every": "2", "unit": "week", "schedule": null },
+    { "paid": "2026-1-05", "every": "2", "unit": "week", "schedule": null },
+    { "paid": "2026-01-31", "every": "0", "unit": "fortnight", "schedule": { "paid": "2026-01-31", "every": 1, "unit": "month" } },
+    { "paid": "2026-03-01", "every": "2", "unit": "week", "schedule": { "paid": "2026-03-01", "every": 2, "unit": "week" } },
+    { "paid": "2026-03-01", "every": "1.5", "unit": "year", "schedule": { "paid": "2026-03-01", "every": 1, "unit": "year" } }
+  ],
+  "status": [
+    { "paid": "2026-11-05", "every": 1, "unit": "month", "today": "2026-11-30", "days": 5 },
+    { "paid": "2026-01-31", "every": 1, "unit": "month", "today": "2026-02-28", "days": 0 },
+    { "paid": "2026-10-01", "every": 1, "unit": "month", "today": "2026-11-15", "days": -14 },
+    { "paid": "2026-12-01", "every": 3, "unit": "month", "today": "2026-12-22", "days": 69 },
+    { "paid": "2026-03-01", "every": 2, "unit": "week", "today": "2026-03-10", "days": 5 },
+    { "paid": "2024-02-29", "every": 1, "unit": "year", "today": "2025-02-27", "days": 1 },
+    { "paid": "2026-12-30", "every": 3, "unit": "day", "today": "2026-12-31", "days": 2 }
+  ],
+  "resets": [
+    { "paid": "2026-11-05", "before": "2026-11", "after": "2026-12", "resets": true },
+    { "paid": "2026-12-02", "before": "2026-11", "after": "2026-12", "resets": false },
+    { "paid": "2026-11-05", "before": "2026-12", "after": "2026-12", "resets": false },
+    { "paid": "2026-11-05", "before": "", "after": "2026-12", "resets": true },
+    { "paid": null, "before": "2026-11", "after": "2026-12", "resets": false }
+  ]
+}

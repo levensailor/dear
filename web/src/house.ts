@@ -130,7 +130,7 @@ export function houseEvery(every: number, unit: HouseUnit): string {
   return `Every ${every} ${unit}s`;
 }
 
-function frontField(body: string, key: string): string | undefined {
+export function frontField(body: string, key: string): string | undefined {
   const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   const line = block?.[1].match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'));
   const value = line?.[1].trim().replace(/^['"]|['"]$/g, '');
@@ -138,7 +138,7 @@ function frontField(body: string, key: string): string | undefined {
   return value;
 }
 
-function validDate(value: string): boolean {
+export function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [year, month, day] = value.split('-').map(Number);
   if (month < 1 || month > 12 || day < 1) return false;

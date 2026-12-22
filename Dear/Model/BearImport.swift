@@ -1,5 +1,6 @@
 import Foundation
 import Compression
+import CryptoKit
 
 struct ImportAttachment {
     let name: String
@@ -36,29 +37,39 @@ enum ImportError: LocalizedError {
 
 /// Minimal zip reader (store + deflate, no zip64). A .bear2bk backup is a zip of .textbundle folders.
 struct ZipReader {
-    struct Entry { let name: String; let method: Int; let compSize: Int; let size: Int; let offset: Int }
+    struct Entry { let name: String; let method: Int; let compSize: Int; let size: Int; let offset: Int; let modified: Date? }
     let data: Data
     let entries: [Entry]
 
     private static func u16(_ d: Data, _ o: Int) -> Int { Int(d[d.startIndex + o]) | Int(d[d.startIndex + o + 1]) << 8 }
     private static func u32(_ d: Data, _ o: Int) -> Int { u16(d, o) | u16(d, o + 2) << 16 }
 
+    /// A DOS date and time, in local time as ZIP tools write them.
+    private static func dosDate(_ date: Int, _ time: Int) -> Date? {
+        guard date != 0 else { return nil }
+        return Calendar.current.date(from: DateComponents(year: 1980 + (date >> 9), month: (date >> 5) & 15, day: date & 31,
+                                                          hour: time >> 11, minute: (time >> 5) & 63, second: (time & 31) * 2))
+    }
+
     init(url: URL) throws {
-        let d = try Data(contentsOf: url, options: .alwaysMapped)
+        try self.init(data: Data(contentsOf: url, options: .alwaysMapped))
+    }
+
+    init(data d: Data) throws {
         data = d
         guard d.count > 22 else { throw ImportError.notAZip }
         var eocd = -1
         var i = d.count - 22
         let stop = max(0, d.count - 22 - 65535)
         while i >= stop {
-            if d[i] == 0x50, d[i + 1] == 0x4b, d[i + 2] == 0x05, d[i + 3] == 0x06 { eocd = i; break }
+            if d[d.startIndex + i] == 0x50, d[d.startIndex + i + 1] == 0x4b, d[d.startIndex + i + 2] == 0x05, d[d.startIndex + i + 3] == 0x06 { eocd = i; break }
             i -= 1
         }
         guard eocd >= 0 else { throw ImportError.notAZip }
         let count = Self.u16(d, eocd + 10)
         let cdOffset = Self.u32(d, eocd + 16)
         if count == 0xFFFF || cdOffset == 0xFFFF_FFFF {
-            throw ImportError.unsupported("This backup is larger than 4 GB (zip64), which isn't supported yet. Export to Markdown folders from Bear instead.")
+            throw ImportError.unsupported("This archive is larger than 4 GB (zip64), which isn't supported yet. Unzip it and choose the folder instead.")
         }
         var out: [Entry] = []
         out.reserveCapacity(count)
@@ -66,11 +77,13 @@ struct ZipReader {
         for _ in 0..<count {
             guard p + 46 <= d.count, Self.u32(d, p) == 0x02014b50 else { throw ImportError.notAZip }
             let method = Self.u16(d, p + 10)
+            let modified = Self.dosDate(Self.u16(d, p + 14), Self.u16(d, p + 12))
             let comp = Self.u32(d, p + 20), size = Self.u32(d, p + 24)
             let nameLen = Self.u16(d, p + 28), extraLen = Self.u16(d, p + 30), commentLen = Self.u16(d, p + 32)
             let local = Self.u32(d, p + 42)
+            guard p + 46 + nameLen <= d.count else { throw ImportError.notAZip }
             let name = String(decoding: d.subdata(in: (d.startIndex + p + 46)..<(d.startIndex + p + 46 + nameLen)), as: UTF8.self)
-            out.append(Entry(name: name, method: method, compSize: comp, size: size, offset: local))
+            out.append(Entry(name: name, method: method, compSize: comp, size: size, offset: local, modified: modified))
             p += 46 + nameLen + extraLen + commentLen
         }
         entries = out
@@ -102,6 +115,9 @@ struct ZipReader {
 enum BearImport {
     struct Meta { var modified: Date?; var pinned = false; var trashed = false; var archived = false; var locked = false }
 
+    /// A note or attachment found in a folder or archive. `path` uses "/" and is relative to what was chosen.
+    struct SourceFile { let path: String; let modified: Date?; let read: () -> Data? }
+
     static func meta(from json: Data?) -> Meta {
         var m = Meta()
         guard let json, let root = try? JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -115,13 +131,31 @@ enum BearImport {
         return m
     }
 
-    /// Reads a .bear2bk (zip of .textbundle folders) without extracting it to disk.
-    static func readBackup(_ url: URL) throws -> (items: [ImportItem], result: ImportResult) {
+    /// A chosen file: a Markdown note, an Evernote export, or an archive.
+    static func readFile(_ url: URL) throws -> (items: [ImportItem], result: ImportResult) {
+        guard ["md", "markdown", "txt", "enex"].contains(url.pathExtension.lowercased()) else { return try readArchive(url) }
+        var result = ImportResult()
+        let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        let items = convert([SourceFile(path: url.lastPathComponent, modified: date, read: { try? Data(contentsOf: url) })], &result)
+        return (items, result)
+    }
+
+    /// Reads a .bear2bk backup or a ZIP export (Notion, Obsidian, Lex, Mem, Evernote) without extracting it to disk.
+    static func readArchive(_ url: URL) throws -> (items: [ImportItem], result: ImportResult) {
         let zip = try ZipReader(url: url)
+        var result = ImportResult()
+        var items = readBundles(zip, &result)
+        var files: [SourceFile] = []
+        collect(zip, prefix: "", nested: false, into: &files)
+        items += convert(files, &result)
+        items.sort { $0.modified < $1.modified }
+        return (items, result)
+    }
+
+    private static func readBundles(_ zip: ZipReader, _ result: inout ImportResult) -> [ImportItem] {
         var texts: [String: ZipReader.Entry] = [:]
         var infos: [String: ZipReader.Entry] = [:]
         var assets: [String: [ZipReader.Entry]] = [:]
-        var result = ImportResult()
         for e in zip.entries {
             guard let r = e.name.range(of: ".textbundle/") else { continue }
             let key = String(e.name[..<r.lowerBound])
@@ -143,26 +177,48 @@ enum BearImport {
             }
             items.append(ImportItem(body: body, modified: m.modified ?? Date(), pinned: m.pinned, trashed: m.trashed, archived: m.archived, attachments: atts))
         }
-        items.sort { $0.modified < $1.modified }
-        return (items, result)
+        return items
     }
 
-    /// Reads a folder of .md/.markdown/.txt files and .textbundle folders (Bear's Markdown or TextBundle export).
+    /// Every file in the archive outside Bear's bundles. Notion splits big exports into Part ZIPs inside the download.
+    private static func collect(_ zip: ZipReader, prefix: String, nested: Bool, into files: inout [SourceFile]) {
+        for e in zip.entries where !e.name.hasSuffix("/") && !e.name.contains(".textbundle/") {
+            let path = prefix.isEmpty ? e.name : "\(prefix)/\(e.name)"
+            if ImportFormats.skipPath(path) { continue }
+            if !nested, e.name.lowercased().hasSuffix(".zip") {
+                if let data = zip.read(e), let inner = try? ZipReader(data: data) {
+                    collect(inner, prefix: (path as NSString).deletingLastPathComponent, nested: true, into: &files)
+                }
+                continue
+            }
+            files.append(SourceFile(path: path, modified: e.modified, read: { zip.read(e) }))
+        }
+    }
+
+    /// Reads a folder: Markdown notes (Obsidian vaults, Notion and Bear exports), .textbundle folders, and Evernote .enex files.
     static func readFolder(_ source: URL) -> (items: [ImportItem], result: ImportResult) {
         let fm = FileManager.default
         var items: [ImportItem] = []
+        var files: [SourceFile] = []
         var result = ImportResult()
         guard let en = fm.enumerator(at: source, includingPropertiesForKeys: [.isDirectoryKey, .contentModificationDateKey], options: [.skipsHiddenFiles]) else { return (items, result) }
         let srcPath = source.standardizedFileURL.path
+        func relative(_ url: URL) -> String {
+            let full = url.standardizedFileURL.path
+            return full.count > srcPath.count ? String(full.dropFirst(srcPath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : url.lastPathComponent
+        }
         for case let url as URL in en {
             let isDir = (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            var textURL: URL?
-            var m = Meta()
-            var atts: [ImportAttachment] = []
+            let rel = relative(url)
+            if ImportFormats.skipPath(rel) { if isDir { en.skipDescendants() }; continue }
             if isDir, url.pathExtension == "textbundle" {
-                textURL = ["text.md", "text.markdown", "text.txt"].map { url.appendingPathComponent($0) }.first { fm.fileExists(atPath: $0.path) }
-                m = meta(from: try? Data(contentsOf: url.appendingPathComponent("info.json")))
+                en.skipDescendants()
+                guard let textURL = ["text.md", "text.markdown", "text.txt"].map({ url.appendingPathComponent($0) }).first(where: { fm.fileExists(atPath: $0.path) }),
+                      let body = try? String(contentsOf: textURL, encoding: .utf8) else { continue }
+                let m = meta(from: try? Data(contentsOf: url.appendingPathComponent("info.json")))
+                if m.locked { result.locked += 1; continue }
                 let assetDir = url.appendingPathComponent("assets")
+                var atts: [ImportAttachment] = []
                 if let a = try? fm.contentsOfDirectory(atPath: assetDir.path) {
                     result.attachments += a.count
                     atts = a.filter { !$0.hasPrefix(".") }.map { n in
@@ -170,17 +226,94 @@ enum BearImport {
                         return ImportAttachment(name: n, read: { try? Data(contentsOf: f) })
                     }
                 }
-                en.skipDescendants()
-            } else if !isDir, ["md", "markdown", "txt"].contains(url.pathExtension.lowercased()) {
-                textURL = url
+                let date = m.modified ?? (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
+                items.append(ImportItem(body: body, modified: date, pinned: m.pinned, trashed: m.trashed, archived: m.archived,
+                                        folder: ImportFormats.importFolder(rel), attachments: atts))
+                continue
             }
-            guard let textURL, let body = try? String(contentsOf: textURL, encoding: .utf8) else { continue }
-            if m.locked { result.locked += 1; continue }
-            let parent = url.deletingLastPathComponent().standardizedFileURL.path
-            let rel = parent.count > srcPath.count ? String(parent.dropFirst(srcPath.count)).trimmingCharacters(in: CharacterSet(charactersIn: "/")) : ""
-            let date = m.modified ?? (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? Date()
-            items.append(ImportItem(body: body, modified: date, pinned: m.pinned, trashed: m.trashed, archived: m.archived, folder: rel, attachments: atts))
+            if isDir { continue }
+            let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            files.append(SourceFile(path: rel, modified: date, read: { try? Data(contentsOf: url) }))
         }
+        items += convert(files, &result)
         return (items, result)
+    }
+
+    private static let noteExtensions: Set<String> = ["md", "markdown", "txt"]
+
+    private static func ext(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
+
+    private static func md5(_ data: Data) -> String { Insecure.MD5.hash(data: data).map { String(format: "%02x", $0) }.joined() }
+
+    /// Markdown that shows an attachment, written the way NoteStore writes pasted files.
+    private static func assetLink(_ alt: String, _ name: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "()")
+        let path = "assets/" + (name.addingPercentEncoding(withAllowedCharacters: allowed) ?? name)
+        let image = ["png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "bmp"].contains(ext(name))
+        let label = (alt.isEmpty && !image ? name : alt).replacingOccurrences(of: "[", with: "(").replacingOccurrences(of: "]", with: ")")
+        return image ? "![\(label)](\(path))" : "[\(label)](\(path))"
+    }
+
+    /// Markdown notes and Evernote exports. Pictures and files they embed become the note's attachments.
+    static func convert(_ files: [SourceFile], _ result: inout ImportResult) -> [ImportItem] {
+        let sorted = files.sorted { $0.path < $1.path }
+        let others = sorted.filter { !noteExtensions.contains(ext($0.path)) && ext($0.path) != "enex" }
+        let paths = others.map(\.path)
+        var byPath: [String: SourceFile] = [:]
+        for f in others { byPath[f.path] = f }
+        var items: [ImportItem] = []
+        for file in sorted {
+            if noteExtensions.contains(ext(file.path)) {
+                guard let data = file.read() else { continue }
+                let text = String(decoding: data, as: UTF8.self)
+                if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+                let dir = (file.path as NSString).deletingLastPathComponent
+                var atts: [ImportAttachment] = []
+                var names: [String: String] = [:]
+                let body = ImportFormats.rewriteEmbeds(ImportFormats.noteLinks(text)) { alt, target in
+                    guard let path = ImportFormats.resolveAttachment(target, dir: dir, files: paths), let source = byPath[path] else { return nil }
+                    if let known = names[path] { return assetLink(alt, known) }
+                    let name = NoteStore.uniqueName((path as NSString).lastPathComponent, taken: Set(names.values.map { $0.lowercased() }))
+                    names[path] = name
+                    atts.append(ImportAttachment(name: name, read: source.read))
+                    return assetLink(alt, name)
+                }
+                result.attachments += atts.count
+                let name = ImportFormats.cleanName((file.path as NSString).lastPathComponent)
+                items.append(ImportItem(body: ImportFormats.titled(name, body), modified: file.modified ?? Date(),
+                                        folder: ImportFormats.importFolder(file.path), attachments: atts))
+            } else if ext(file.path) == "enex" {
+                guard let data = file.read() else { continue }
+                let folder = ImportFormats.importFolder((file.path as NSString).deletingPathExtension + "/note")
+                for note in ImportFormats.parseEnex(String(decoding: data, as: UTF8.self)) {
+                    var resources: [String: (resource: ImportFormats.EnexResource, data: Data)] = [:]
+                    for r in note.resources {
+                        if let d = Data(base64Encoded: r.data, options: .ignoreUnknownCharacters) { resources[md5(d)] = (r, d) }
+                    }
+                    var atts: [ImportAttachment] = []
+                    var names: [String: String] = [:]
+                    let markdown = ImportFormats.enmlToMarkdown(note.content) { hash, _ in
+                        let key = hash.lowercased()
+                        guard let hit = resources[key] else { return "" }
+                        if let known = names[key] { return assetLink("", known) }
+                        let subtype = hit.resource.mime.split(separator: "/").last.map(String.init) ?? "bin"
+                        let wanted = hit.resource.name.isEmpty ? "\(key).\(subtype == "jpeg" ? "jpg" : subtype)" : hit.resource.name
+                        let name = NoteStore.uniqueName(wanted, taken: Set(names.values.map { $0.lowercased() }))
+                        names[key] = name
+                        let bytes = hit.data
+                        atts.append(ImportAttachment(name: name, read: { bytes }))
+                        return assetLink("", name)
+                    }
+                    result.attachments += atts.count
+                    let tags = ImportFormats.tagLine(note.tags)
+                    let text = tags.isEmpty ? markdown : "\(markdown)\(markdown.isEmpty ? "" : "\n")\(tags)\n"
+                    items.append(ImportItem(body: ImportFormats.titled(note.title.isEmpty ? "Untitled" : note.title, text),
+                                            modified: note.updated ?? note.created ?? file.modified ?? Date(),
+                                            folder: folder, attachments: atts))
+                }
+            }
+        }
+        return items
     }
 }

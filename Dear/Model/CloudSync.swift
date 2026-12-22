@@ -6,7 +6,7 @@ import os
 import Security
 #endif
 
-/// Mirrors the local markdown files into the user's private CloudKit database (like Bear).
+/// Mirrors the local markdown files into the user's private CloudKit database.
 /// It uses whichever iCloud account the device is signed into; iCloud Drive does not need to be on.
 /// One CKRecord per note, in a custom zone. Record name = the note's stable UUID.
 @MainActor
@@ -401,7 +401,7 @@ final class CloudSync: CKSyncEngineDelegate {
         let repoHost = note.body.contains("\"host\":\"gitlab\"") ? "gitlab" : "github"
         rec["host"] = (cloudKind == "repo" ? repoHost : cloudKind) as CKRecordValue
         rec["kind"] = (cloudKind == "repo" ? repoHost : cloudKind) as CKRecordValue
-        rec["hidden"] = ((pending?.0.hidden == true || note.path.hasPrefix("_Trash/")) ? 1 : 0) as CKRecordValue
+        rec["hidden"] = ((pending?.0.hidden == true || NotePaths.isTrashed(note.path)) ? 1 : 0) as CKRecordValue
         if let detail = pending?.0.detail { rec["detail"] = detail as CKRecordValue }
         if let created = pending?.0.created { rec["created"] = created as CKRecordValue }
         if let updated = pending?.0.updated { rec["updated"] = updated as CKRecordValue }
@@ -476,7 +476,7 @@ final class CloudSync: CKSyncEngineDelegate {
         guard let ref = rec["note"] as? CKRecord.Reference,
               let id = UUID(uuidString: ref.recordID.recordName),
               let note = store?.note(id), ((rec["hidden"] as? Int) ?? 0) != 0,
-              !note.path.hasPrefix("_Trash/") else { return }
+              !NotePaths.isTrashed(note.path) else { return }
         store?.trash(id)
     }
 
@@ -743,7 +743,7 @@ enum CloudSchema {
         rec["folder"] = note.folder as CKRecordValue
         rec["kind"] = kind(path: note.path, body: note.body) as CKRecordValue
         rec["tags"] = note.tags as CKRecordValue
-        rec["trashed"] = (note.path.hasPrefix("_Trash/") ? 1 : 0) as CKRecordValue
+        rec["trashed"] = (NotePaths.isTrashed(note.path) ? 1 : 0) as CKRecordValue
         rec["snippet"] = snippet(note.body) as CKRecordValue
         let full = RepoSources.repoPath(note.body)
         if full.contains("/") {

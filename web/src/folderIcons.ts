@@ -328,7 +328,3 @@ export function resolveFolderIconID(folder: string, overrides?: Record<string, s
 export function folderIconSpec(iconID: string): FolderIconSpec {
   return iconByID.get(iconID) ?? iconByID.get(fallbackFolderIconID)!;
 }
-
-export function folderIconPaths(iconID: string): readonly string[] {
-  return folderIconSpec(iconID).paths;
-}
