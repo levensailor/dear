@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UniformTypeIdentifiers
 import ImageIO
@@ -78,6 +79,8 @@ struct ContentView: View {
     @State private var showAddIntegration = false
     @State private var pendingIntegration: IntegrationKind?
     @State private var showQuickOpen = false
+    @State private var showCapture = false
+    @State private var quickOpenQuery = ""
     @State private var importMessage: String?
     @State private var namingSkill = false
     @State private var namingNote = false
@@ -89,10 +92,27 @@ struct ContentView: View {
         columns
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
-        .onChange(of: store.quickOpenTick) { _, _ in showQuickOpen = true }
-        .sheet(isPresented: $showQuickOpen) {
-            ThemedRoot { QuickOpenView(open: open, create: createNamed) }.environment(store).environment(settings)
+        .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = SpotlightIndex.noteID(activity) { AppRequest.send(.open(id)) }
         }
+        .sheet(isPresented: $showQuickOpen) {
+            ThemedRoot { QuickOpenView(open: open, create: createNamed, initialQuery: quickOpenQuery) }.environment(store).environment(settings)
+        }
+        .sheet(isPresented: $showCapture) {
+            ThemedRoot {
+                QuickCaptureSheet { text in
+                    showCapture = false
+                    Task {
+                        if let note = try? await NoteCommands.shared.capture(text) { open(note.id) }
+                    }
+                } cancel: { showCapture = false }
+            }
+            .environment(settings)
+        }
+        .modifier(DearLinkReceiver(store: store, route: followLink))
+        .onReceive(NotificationCenter.default.publisher(for: AppRequest.notification)) { _ in takeAppRequest() }
+        .onAppear { takeAppRequest() }
         .sheet(isPresented: $namingSkill) {
             ThemedRoot {
                 SkillNameSheet(taken: skillSlugs) { slug in
@@ -117,7 +137,10 @@ struct ContentView: View {
         .task { await uiBench() }
         .task { await demoOpen() }
         #endif
-        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, UTType(filenameExtension: "bear2bk") ?? .data]) { result in
+        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText,
+                                                                      UTType(filenameExtension: "md") ?? .plainText,
+                                                                      UTType(filenameExtension: "enex") ?? .xml,
+                                                                      UTType(filenameExtension: "bear2bk") ?? .data]) { result in
             guard case .success(let url) = result else { return }
             Task {
                 do {
@@ -535,6 +558,39 @@ struct ContentView: View {
         selection = [id]
     }
 
+    /// A control, widget, Shortcut, Spotlight result, or Quick Capture link asked for the capture sheet or a note.
+    private func takeAppRequest() {
+        switch AppRequest.take() {
+        case .capture:
+            showQuickOpen = false
+            showCapture = true
+        case .open(let id):
+            Task {
+                while !store.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
+                open(id)
+            }
+        case nil:
+            break
+        }
+    }
+
+    /// Shows what a `dear://` link did: the note, Quick Open with the query, or the board.
+    private func followLink(_ outcome: DearActions.Outcome) {
+        switch outcome {
+        case .openNote(let id):
+            open(id)
+        case .search(let query):
+            quickOpenQuery = query
+            showQuickOpen = true
+        case .openBoard(let folder):
+            if let config = integrations.configs.first(where: { $0.kind == .kanban && $0.folder == folder }) {
+                sidebar = .integration(config.id)
+            } else {
+                sidebar = .folder(folder)
+            }
+        }
+    }
+
     /// Quick Open's "create": a note with this title in the current folder.
     private func createNamed(_ title: String) {
         var folder = ""
@@ -912,7 +968,7 @@ struct SidebarView: View {
                     Button("New Folder…") { askNewFolder = true }
                     Button("Add Starter Folders") { store.addStarterFolders() }
                     Divider()
-                    Button("Import Bear Backup (.bear2bk) or Folder…") { showImport = true }
+                    Button("Import Notes (Obsidian, Notion, Evernote, Bear, Markdown)…") { showImport = true }
                     if store.counts.trash > 0 { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
                 } label: { Image(systemName: "plus.circle") }
                 .menuStyle(.borderlessButton).fixedSize()
@@ -1834,6 +1890,7 @@ struct EditorPane: View {
     @State private var controller = EditorController()
     @State private var showHistory = false
     @State private var attachError: String?
+    @State private var sentMessage: String?
     @State private var copied = false
     @State private var welcomeSource = false
     @State private var titleDraft = ""
@@ -1906,8 +1963,8 @@ struct EditorPane: View {
                     .help("Copy \(documentNoun)")
             }
             ToolbarItem {
-                Button { shareNote() } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                    .help("Share \(documentNoun)")
+                Menu { shareMenu } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    .help("Share or export \(documentNoun)")
             }
             ToolbarItem {
                 TypingCaret(active: controller.typing)
@@ -1931,10 +1988,30 @@ struct EditorPane: View {
             }
         }
         #endif
+        .overlay(alignment: .bottom) {
+            if let sentMessage {
+                Text(sentMessage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.backgroundColor)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(theme.textColor, in: Capsule())
+                    .padding(.bottom, 72)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
         .onAppear {
             stats.update(store.currentBody(id), delay: .zero)
             store.markOpened(id)
             store.editorNoteID = id
+            let notes = store
+            controller.selectionTargets = { Kanban.targets(store: notes) }
+            controller.sendSelection = { text, target in
+                guard let current = notes.editorNoteID, let note = notes.note(current) else { return }
+                let count = Kanban.send(text, from: note.title, to: target, store: notes)
+                showSent(count == 0 ? "Nothing to send" : "\(count) \(count == 1 ? "card" : "cards") sent to \(target.label)")
+            }
         }
         .onChange(of: noteID) { previous, next in
             store.snapshot(previous)
@@ -2017,9 +2094,11 @@ struct EditorPane: View {
                 Button(copied ? "Copied" : "Copy") { copyNote() }
                     .buttonStyle(.borderless)
                     .help("Copy \(documentNoun)")
-                Button("Share") { shareNote() }
-                    .buttonStyle(.borderless)
-                    .help("Share \(documentNoun)")
+                Menu("Share") { shareMenu }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Share or export \(documentNoun)")
                 Button { store.togglePin(noteID) } label: {
                     Image(systemName: isPinned ? "pin.fill" : "pin")
                 }
@@ -2093,13 +2172,21 @@ struct EditorPane: View {
     private func sourceEditor(style: EditorStyle) -> some View {
         let id = noteID
         let full = store.currentBody(id)
-        let split = showsTitleField ? Note.titleHeadingSplit(full) : (prefix: "", rest: full)
+        let hidesHeading = showsTitleField
         let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-        return MarkdownEditor(noteID: id, text: split.rest, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+        return MarkdownEditor(noteID: id, text: hidesHeading ? FrontMatter.sourceText(full) : full, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
                               onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
                               images: images, onAttach: attach, onChange: { edited in
-                                  changed(split.prefix.isEmpty ? edited : split.prefix + edited)
+                                  changed(hidesHeading ? FrontMatter.fromSourceText(full, edited) : edited)
                               })
+    }
+
+    private func showSent(_ message: String) {
+        withAnimation { sentMessage = message }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            withAnimation { if sentMessage == message { sentMessage = nil } }
+        }
     }
 
     private func changed(_ text: String) {
@@ -2152,6 +2239,21 @@ struct EditorPane: View {
     private func shareNote() {
         let note = store.note(noteID)
         NoteShare.present(title: note?.title ?? "Note", body: store.currentBody(noteID), noteID: noteID)
+    }
+
+    /// One-time link first, then the note as a file to send, then (Mac) to save.
+    @ViewBuilder private var shareMenu: some View {
+        Button("Share Link and Markdown…") { shareNote() }
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Send as \(format.title)…") { NoteExporter.export(format, to: .share, noteID: noteID, store: store) }
+        }
+        #if os(macOS)
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Export as \(format.title)…") { NoteExporter.export(format, to: .save, noteID: noteID, store: store) }
+        }
+        #endif
     }
 
     /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.

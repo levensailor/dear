@@ -1,9 +1,11 @@
 import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import Markdown, { defaultUrlTransform } from 'react-markdown';
+import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { canonicalLanguage, codeLanguages, detectCodeLanguage, highlightToHTML, isCodeHighlightEnabled, isLikelyCode, languageDisplayName, wrapInFence } from './code.ts';
+import { noteURL } from './exportNote.ts';
 import type { Format } from './format.ts';
+import { frontMatterProperties, frontMatterStrip, splitFrontMatter, underHeading } from './frontMatter.ts';
 import { splitTitleHeading } from './library.ts';
 import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages, trackImageEditing } from './pasteImage.ts';
 
@@ -18,7 +20,6 @@ const annotate = () => (tree: Root) => {
   }
 };
 const safeLink = (href = '') => /^(https?:|mailto:)/i.test(href);
-const noteURL = (value: string) => /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/]+=*$/i.test(value) && value.length <= 1_200_000 ? value : defaultUrlTransform(value);
 
 export function renderHTML(markdown: string): string {
   return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
@@ -182,7 +183,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
 
   const source = () => {
     const s = state.current;
-    return s.prefix + flow(kids(doc.current!), s.originals) + s.trailing;
+    return underHeading(s.prefix, flow(kids(doc.current!), s.originals) + s.trailing);
   };
   const commit = () => {
     const s = state.current;
@@ -355,6 +356,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
 
   return (
     <div className="rendered-editor-wrap">
+      <PropertyStrip body={body} />
       <div ref={doc} className="markdown-body rendered-editor" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Rendered note" spellCheck />
       {pastePrompt && (
         <div className="code-paste-toast" role="status" aria-live="polite">
@@ -366,3 +368,15 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     </div>
   );
 });
+
+/** Front matter as one compact line. The block itself rides in the editor's prefix, so it is saved exactly as written. */
+export function PropertyStrip({ body }: { body: string }) {
+  const { head } = splitFrontMatter(body);
+  if (!head) return null;
+  const { tags, rows } = frontMatterStrip(frontMatterProperties(head));
+  if (!tags.length && !rows.length) return null;
+  return <div className="front-matter" aria-label="Front matter">
+    {rows.map((row, index) => <span key={`${row.key}-${index}`} className="front-matter-row"><span className="front-matter-key">{row.key}</span> {row.text}</span>)}
+    {tags.map(tag => <span key={tag} className="front-matter-tag">#{tag}</span>)}
+  </div>;
+}

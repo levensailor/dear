@@ -58,12 +58,13 @@ A missing Production `Attachment` type is remembered for 15 minutes and uploads 
 
 ### DearAppearance
 
-Private default zone. One string field, `payload`, holds JSON. Four record names share this type.
+Private default zone. One string field, `payload`, holds JSON. Five record names share this type.
 
 | Record name | JSON | Cap |
 |---|---|---|
 | `Dear-Appearance-v1` | `themeID`, `customThemes`, `fontName`, `fontSize`, `lineSpacing`, `folderIcons`, `integrationFolders`, `userFolders` | 64,000 UTF-16 units |
 | `Dear-Host-Tokens-v1` | `github` and `gitlab` slots of `{ token, modified }` | 16,000 UTF-16 units |
+| `Dear-Repo-Selection-v1` | `{ folders: { <integration folder>: { host, origin, ownership?, includeForks?, includeArchived?, autoInclude?, repos } } }`. Each option is `{ value, modified }` and each repository ID maps to `{ on, modified }`. The later `modified` wins; a tie keeps the iCloud copy. A missing option uses the default, and a missing repository follows `autoInclude`. | 500,000 UTF-16 units, 30 folders, 5,000 repositories per folder |
 | `Dear-Clipboard-v1` | `{ items: [{ id, text, at, image? }], removed, cleared }` for the last 40 copies. `image` is a data URL. | About 700 KB |
 | `Dear-Bill-Bridge-v1` | `url`, `token`, and `enabled` slots of `{ value, modified }` | The bridge read token. The Gmail refresh token stays on the bill service. |
 
@@ -87,7 +88,7 @@ Opening the link writes `used` back to `1`. This is not a `CKShare`.
 | Data | Where | Why it matters |
 |---|---|---|
 | `ExternalLink` | `integrations.json` on the device | Which note is which GitHub, GitLab, or Dev item. Other devices cannot see it, so a repository note can be created twice. |
-| Integration `known` and `selected` | Same file | Which repos are chosen. Unchoosing a repo trashes the note on that device. |
+| Integration `known` and `selected` | Same file | The working copy of which repos are chosen. `Dear-Repo-Selection-v1` is the copy the iPhone and web read. Unchoosing a repo trashes the note. |
 | Dev and Bookmarks folder grant | Security-scoped bookmark | The grant cannot move to another Mac. |
 | Keychain copy of tokens | Keychain | The private CloudKit payload is the copy other clients read. |
 | `sync-state.json` | Application Support | Sync cursor, record system fields, and body hashes. |

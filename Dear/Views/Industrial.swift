@@ -55,23 +55,7 @@ struct PlateHeader: View {
     }
 }
 
-struct IndustrialPlate: ViewModifier {
-    @Environment(\.dearTheme) private var theme
-    var selected: Bool = false
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        content
-            .background(theme.backgroundColor.opacity(theme.isDark ? 0.88 : 0.92), in: shape)
-            .overlay(shape.strokeBorder(selected ? theme.accentColor.opacity(0.7) : theme.textColor.opacity(0.12), lineWidth: 1))
-    }
-}
-
 extension View {
-    func industrialPlate(selected: Bool = false) -> some View {
-        modifier(IndustrialPlate(selected: selected))
-    }
-
     /// Rounded paper card. The shadow stays on the plate so it does not reprint the title.
     func paperPlate() -> some View {
         modifier(PaperPlate())

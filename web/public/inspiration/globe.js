@@ -6,7 +6,7 @@
   const THEME_VARS = { page: ['--dear-background', '#FBFAF7'], ink: ['--dear-text', '#2A2826'], accent: ['--dear-accent', '#5B6CFF'] };
   const THEME_CHECK = 30;
   // Bubble photos are stored inside the board note, and a CloudKit record holds at most 1 MB.
-  const PHOTO = 256, LOOK = 512, PHOTO_LIMIT = 120000, TITLE_MAX = 15, TITLE_MIN = 3;
+  const PHOTO = 128, LOOK = 512, PHOTO_LIMIT = 45000, BOARD_LIMIT = 900000, TITLE_MAX = 15, TITLE_MIN = 3;
   const GENERIC = /^(image|img|photo|picture|pic|screenshot|screen shot|clipboard|pasted|untitled|download|file|unnamed|blob)\b/i;
 
   function clamp(n, a, b) { return Math.min(b, Math.max(a, n)); }
@@ -59,7 +59,7 @@
   }
 
   /** A JPEG no larger than `size`. `square` crops to fill; the bubble's circle hides the corners. */
-  async function fitImage(blob, size, square) {
+  async function fitImage(blob, size, square, quality) {
     if (!blob || (blob.type && !blob.type.startsWith('image/'))) return null;
     let bitmap;
     try { bitmap = await createImageBitmap(blob); } catch (e) { return null; }
@@ -74,7 +74,23 @@
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, (canvas.width - w) / 2, (canvas.height - h) / 2, w, h);
     bitmap.close();
-    return await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', 0.82); });
+    return await new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', typeof quality === 'number' ? quality : 0.82); });
+  }
+
+  /** Serialized UTF-8 byte length of the board note, matching `boardBody` / `Inspiration.body`. */
+  function boardByteLength(board) {
+    const payload = '# Inspiration\n\n<!-- dear-inspiration ' + JSON.stringify({
+      version: 1,
+      entities: board.entities || [],
+      edges: board.edges || [],
+      media: board.media || {},
+      view: board.view,
+    }) + ' -->\n';
+    return new TextEncoder().encode(payload).length;
+  }
+
+  function fitsBoardBudget(board, limit) {
+    return boardByteLength(board) <= (typeof limit === 'number' ? limit : BOARD_LIMIT);
   }
 
   /** Up to 15 characters of whole words, or '' when fewer than 3 are left. */
@@ -200,6 +216,17 @@
       const hint = document.createElement('p');
       hint.className = 'insp-hint';
       hint.textContent = 'Choose a spot on the globe, or paste an image, to add a bubble.';
+      const notice = document.createElement('p');
+      notice.className = 'insp-notice';
+      notice.hidden = true;
+      let noticeTimer = 0;
+      function showNotice(message) {
+        if (!message) return;
+        notice.textContent = message;
+        notice.hidden = false;
+        clearTimeout(noticeTimer);
+        noticeTimer = setTimeout(function () { notice.hidden = true; }, 4500);
+      }
       const labels = document.createElement('div');
       labels.className = 'insp-labels';
       const ui = document.createElement('div');
@@ -210,7 +237,7 @@
       add.setAttribute('aria-label', 'Add bubble');
       add.textContent = '+';
       add.hidden = true;
-      host.append(canvasHost, vignette, labels, word, hint, ui, add);
+      host.append(canvasHost, vignette, labels, word, hint, notice, ui, add);
 
       const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
       renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
@@ -419,14 +446,42 @@
         save();
       }
 
+      /** Projects the board with `imageId` -> `dataUrl` on `item`, pruning any unreferenced media. */
+      function projectedBoard(item, imageId, dataUrl) {
+        const entities = board.entities.map(function (entry) {
+          return entry.id === item.id ? Object.assign({}, entry, { imageId: imageId }) : entry;
+        });
+        const used = new Set(entities.map(function (entry) { return entry.imageId; }).filter(Boolean));
+        const media = {};
+        Object.keys(board.media).forEach(function (key) { if (used.has(key)) media[key] = board.media[key]; });
+        media[imageId] = dataUrl;
+        return { entities: entities, edges: board.edges, media: media, view: { yaw: yaw, pitch: pitch } };
+      }
+
       /** Puts the image on the bubble and returns '' or a reason it could not. */
       async function applyImage(id, blob) {
-        const fitted = await fitImage(blob, PHOTO, true);
-        const item = entity(id);
-        if (!fitted || !item) return 'That file is not an image.';
-        if (fitted.size > PHOTO_LIMIT) return 'That image is too large.';
+        const attempts = [[PHOTO, 0.82], [PHOTO, 0.6], [PHOTO, 0.4], [96, 0.5]];
+        let item = entity(id);
+        if (!item) return 'That file is not an image.';
         const imageId = uid();
-        board.media[imageId] = await readData(fitted);
+        let accepted = '';
+        let tooLarge = false;
+        for (let i = 0; i < attempts.length; i++) {
+          const fitted = await fitImage(blob, attempts[i][0], true, attempts[i][1]);
+          item = entity(id);
+          if (!fitted || !item) return 'That file is not an image.';
+          if (fitted.size > PHOTO_LIMIT) { tooLarge = true; continue; }
+          const dataUrl = await readData(fitted);
+          if (fitsBoardBudget(projectedBoard(item, imageId, dataUrl))) {
+            accepted = dataUrl;
+            break;
+          }
+          tooLarge = false;
+        }
+        if (!accepted) {
+          return tooLarge ? 'That image is too large.' : 'Board is full (1 MB iCloud limit). Remove a photo to add another.';
+        }
+        board.media[imageId] = accepted;
         item.imageId = imageId;
         rebuild();
         save();
@@ -477,6 +532,7 @@
             rebuild();
             save();
           }
+          showNotice(error);
           return null;
         }
         const item = entity(id);
@@ -701,6 +757,7 @@
         paste: pasteImage,
         destroy: function () {
           stopped = true;
+          clearTimeout(noticeTimer);
           window.removeEventListener('pointermove', onPointerMove);
           window.removeEventListener('pointerup', onPointerUp);
           window.removeEventListener('keydown', onKeyDown);
@@ -710,6 +767,10 @@
         },
       };
     },
+    PHOTO: PHOTO,
+    BOARD_LIMIT: BOARD_LIMIT,
+    boardByteLength: boardByteLength,
+    fitsBoardBudget: fitsBoardBudget,
     title: bubbleTitle,
     hintTitle: hintTitle,
     htmlHints: function (html) { return htmlHints(html).hints; },

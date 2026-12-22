@@ -1,6 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { songBody } from '../src/songs.ts';
 
+// The shell is transparent glass; the active theme shows in the color variables it sets.
+function themeBackground(page: Page) {
+  return page.locator('.shell').evaluate(shell => getComputedStyle(shell).getPropertyValue('--dear-background').trim().toLowerCase());
+}
+
 test('a new folder takes a typed name and a dragged note', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/?sample=1');
@@ -52,25 +57,27 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/?sample=1');
-  await expect(page.locator('.brand img')).toBeVisible();
   const toggle = page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ });
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   const rendered = page.getByRole('textbox', { name: 'Rendered note' });
-  await expect(rendered.getByRole('heading', { name: 'Field Notes' })).toBeVisible();
+  // The title heading lives in the Note title field; both editors show the text below it.
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Field Notes');
+  await expect(rendered.getByRole('heading', { name: 'Before the next walk' })).toBeVisible();
   await expect(toggle).toHaveAccessibleName('Show Markdown');
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   // Tick a task and type into the rendered note; the Markdown source follows live.
   const task = rendered.getByRole('checkbox', { name: 'Task' }).nth(1);
   await task.click();
   await expect(task).toBeChecked();
-  await rendered.getByRole('heading', { name: 'Field Notes' }).click();
+  await rendered.getByRole('heading', { name: 'Before the next walk' }).click();
   await page.keyboard.press('End');
   await page.keyboard.type(' today');
-  await expect(rendered.getByRole('heading', { name: 'Field Notes today' })).toBeVisible();
+  await expect(rendered.getByRole('heading', { name: 'Before the next walk today' })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+Shift+p');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   const value = await editor.inputValue();
-  expect(value).toMatch(/^# Field Notes today\n/);
+  expect(value).not.toContain('# Field Notes');
+  expect(value).toContain('## Before the next walk today\n');
   expect(value).toContain('- [x] Mark the footbridge on the map');
   // Untouched blocks keep their exact Markdown, including the wiki link and tag.
   expect(value).toContain('See [[Reading List]] for the book about river birds.\n\n#outside/walks');
@@ -90,6 +97,8 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await toggle.click();
   await expect(editor).toHaveValue('# In this tab only\n\n![remote](https://example.com/tracker.png)\n\n<button>raw</button>\n\nword');
   await page.getByRole('button', { name: 'Library', exact: true }).click();
+  // On a phone the sidebar, and the deer with it, only shows on the library page.
+  await expect(page.locator('.brand img')).toBeVisible();
   const navigation = page.getByRole('navigation', { name: 'Note collections' });
   for (const label of ['All notes', 'Pinned', 'To do', 'Trash', 'Personal', 'books']) {
     await expect(navigation.getByRole('button', { name: label, exact: true }).locator('svg')).toBeVisible();
@@ -137,11 +146,11 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
     let version = 1;
     const changed = new Set();
     const notes = { OLD: { recordName: 'OLD', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'Archive/Older.md' }, body: { value: '# Older private note' }, modified: { value: 1000 } } } };
+      path: { value: 'Archive/Older.md' }, body: { value: '# Older private note\\n' }, modified: { value: 1000 } } } };
     window.saves = [];
     // Simulates the Mac or iPhone saving a newer version of a note.
     window.remoteEdit = (id, body) => {
-      notes[id] = { ...notes[id], recordChangeTag: 't' + (++version), fields: { ...notes[id].fields, body: { value: body } } };
+      notes[id] = { ...notes[id], recordChangeTag: 't' + (++version), fields: { ...notes[id].fields, body: { value: body }, modified: { value: Date.now() } } };
       changed.add(id);
     };
     let appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'first', fields: { payload: { value:
@@ -153,17 +162,18 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await page.getByRole('button', { name: 'Show Markdown', exact: true }).click();
   const editor = page.getByRole('textbox', { name: 'Markdown source' });
   const saves = () => page.evaluate(() => (window as unknown as { saves: { recordName: string; fields: { path: { value: string }; body: { value: string } } }[] }).saves);
-  // Opens straight into the editor and saves itself, no Edit or Save step.
-  await editor.fill('# Older private note\n\nEdited on the web');
+  // Opens straight into the editor and saves itself, no Edit or Save step. The title heading lives in the Note title field.
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Older private note');
+  await editor.fill('\nEdited on the web');
   await expect(page.locator('.document-tools small')).toHaveText('Saved');
-  expect((await saves()).at(-1)!.fields.body.value).toContain('Edited on the web');
+  expect((await saves()).at(-1)!.fields.body.value).toBe('# Older private note\n\nEdited on the web');
   // Another device's edit appears in the open note.
   await page.evaluate(() => (window as unknown as { remoteEdit(id: string, body: string): void }).remoteEdit('OLD', '# Older private note\n\nFrom the iPhone'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await expect(editor).toHaveValue(/From the iPhone/);
   // Both devices edit at once: this tab's text wins and the other version becomes a conflict copy.
   await page.evaluate(() => (window as unknown as { remoteEdit(id: string, body: string): void }).remoteEdit('OLD', '# Older private note\n\nFrom the Mac'));
-  await editor.fill('# Older private note\n\nTyped on the web');
+  await editor.fill('\nTyped on the web');
   await expect(page.locator('.document-tools small')).toHaveText('Saved');
   const all = await saves();
   expect(all.find(save => save.fields.path.value === 'Archive/Older private note (conflict copy).md')!.fields.body.value).toBe('# Older private note (conflict copy)\n\nFrom the Mac');
@@ -184,10 +194,40 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('nord');
   await page.getByLabel('Theme', { exact: true }).selectOption('forest');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toContainText('Appearance synced with iCloud');
-  await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(27, 36, 30)');
+  await expect.poll(() => themeBackground(page)).toBe('#1b241e');
   await page.getByRole('button', { name: 'Fixture sign out' }).click();
   await expect(page.getByText('Older private note')).toHaveCount(0);
   await expect(page.locator('header > small[role=status]')).toContainText("A notes app you'll fawn over");
+});
+
+// LEVE-17: with no newline after the heading, each keystroke used to join the title line.
+test('typing under a heading-only title keeps the title', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const note = { recordName: 'H', recordType: 'Note', recordChangeTag: 't1', fields: {
+      path: { value: 'Heading only.md' }, body: { value: '# Heading only' }, modified: { value: 1000 } } };
+    window.saves = [];
+    const container = {
+      setUpAuth: async () => ({ user: { recordName: 'fixture' } }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async id => ({ records: [id === 'H' ? note : { recordName: id, serverErrorCode: 'NOT_FOUND' }] }),
+        saveRecords: async record => { window.saves.push(record); return { records: [{ ...record, recordChangeTag: 't2' }] }; },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: [note] }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Heading only/ }).click();
+  await page.getByRole('button', { name: 'Show Markdown', exact: true }).click();
+  const editor = page.getByRole('textbox', { name: 'Markdown source' });
+  await editor.pressSequentially('Body text');
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Heading only');
+  await expect(editor).toHaveValue('Body text');
+  await expect(page.locator('.document-tools small')).toHaveText('Saved');
+  const saved = await page.evaluate(() => (window as unknown as { saves: { recordName: string; fields: { body?: { value: string } } }[] }).saves.filter(save => save.recordName === 'H').at(-1)?.fields.body?.value);
+  expect(saved).toBe('# Heading only\nBody text');
 });
 
 test('large note list preserves full title, excerpt, and date rows without shrinking', async ({ page }) => {
@@ -238,8 +278,10 @@ test('renders synced and default unified folder icons and syncs folder icon edit
       whenUserSignsIn: () => new Promise(() => {}),
       whenUserSignsOut: () => new Promise(() => {}),
       privateCloudDatabase: {
-        fetchRecords: async () => ({ records: [appearance] }),
+        fetchRecords: async id => ({ records: [id === 'Dear-Appearance-v1' ? appearance : { recordName: id, serverErrorCode: 'NOT_FOUND' }] }),
         saveRecords: async record => {
+          // Host token, bridge, and clipboard syncs save their own records alongside the appearance.
+          if (record.recordName !== 'Dear-Appearance-v1') return { records: [{ ...record, recordChangeTag: 'other' }] };
           appearance = { ...record, recordChangeTag: 'a2' };
           window.savedAppearance = JSON.parse(record.fields.payload.value);
           return { records: [appearance] };
@@ -259,7 +301,7 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   await expect(nav.getByRole('button', { name: 'My Songs', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'music');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
   await page.getByLabel('Theme', { exact: true }).selectOption('nord');
-  await expect(page.locator('.shell')).toHaveCSS('background-color', 'rgb(216, 222, 233)');
+  await expect.poll(() => themeBackground(page)).toBe('#2e3440');
   await expect.poll(() => page.evaluate(() => (window as unknown as { savedAppearance?: { themeID: string } }).savedAppearance?.themeID)).toBe('nord');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
   const saved = await page.evaluate(() => (window as unknown as { savedAppearance: { themeID: string; folderIcons: Record<string, string> } }).savedAppearance);
@@ -924,7 +966,8 @@ test('lightr opens the wrap studio and the print sheet', async ({ page }) => {
 });
 
 test('inspiration opens the globe and keeps the board in the note', async ({ page }) => {
-  const body = '# Inspiration\n\n<!-- dear-inspiration {"version":1,"entities":[{"id":"a","kind":"text","theta":0.4,"phi":1.2,"scale":1,"title":"a line"}],"edges":[],"media":{}} -->\n';
+  // Labels only draw on the side facing the camera, which starts level on +z; the bubble sits off center so the click below lands on the globe.
+  const body = '# Inspiration\n\n<!-- dear-inspiration {"version":1,"entities":[{"id":"a","kind":"text","theta":1.07,"phi":1.27,"scale":1,"title":"a line"}],"edges":[],"media":{}} -->\n';
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
     const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
       JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: { Inspiration: 'globe' }, integrationFolders: ['Inspiration'] }) } } };

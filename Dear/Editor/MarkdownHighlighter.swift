@@ -104,10 +104,12 @@ enum MarkdownHighlighter {
         let str = storage.string
         let ns = str as NSString
         let full = NSRange(location: 0, length: ns.length)
-        let target: NSRange = range.map { r in
+        let frontEnd = FrontMatter.headLength(ns)
+        var target: NSRange = range.map { r in
             let clamped = NSRange(location: min(r.location, ns.length), length: min(r.length, ns.length - min(r.location, ns.length)))
             return expandToCodeBlocks(str, expandToTables(ns, ns.lineRange(for: clamped)))
         } ?? full
+        if target.location < frontEnd { target = NSUnionRange(target, NSRange(location: 0, length: frontEnd)) }
         guard target.length > 0 || target.location == 0 else { return }
 
         storage.beginEditing()
@@ -116,6 +118,10 @@ enum MarkdownHighlighter {
         var inFence = target.location == 0 ? false : fenceLines(in: ns, before: target.location) % 2 == 1
         ns.enumerateSubstrings(in: target, options: [.byLines, .substringNotRequired]) { _, line, _, _ in
             guard line.length > 0 else { return }
+            if line.location < frontEnd {
+                storage.addAttributes([.font: mono, .foregroundColor: dim], range: line)
+                return
+            }
             let s = ns.substring(with: line)
             let u = s.utf8
             let firstNonSpace: UInt8 = u.first { $0 != 32 && $0 != 9 } ?? 0
