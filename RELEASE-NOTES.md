@@ -1,6 +1,7 @@
-Accounts tiles use larger type so each detail is easier to read.
-The newest amount found in Gmail is now labeled Last payment, and a pill at the top right shows its month.
-Click the small graph at the bottom right of a tile to see every payment by month with a larger chart.
-The typed Entered amount no longer shows on the tile.
-The add account tile now has the same shape as the other tiles.
-The Welcome to Dear guide is created only once, for a brand new library, and extra copies move to the Trash.
+Dear now opens dear://v1 links on the Mac and iPhone, so launchers like Raycast can open, search, and create notes.
+Links can also add text to a note and add a card to a Kanban board, and those changes sync like any other edit.
+Links that change notes need this device's write token, which you can copy or regenerate in Settings under Links.
+The write token stays on this device, and copying it never adds it to Dear's synced clipboard history.
+The Mac keeps a titles-only index in Application Support so launchers can search your notes without seeing their text.
+You can turn on private counts of link use in Settings; they never leave the device.
+The web app now opens a note from a my.dearnotes.app link with ?open= and the note's id.

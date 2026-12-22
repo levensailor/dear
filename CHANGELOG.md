@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22
+
+- Add `dear://v1` links on the Mac and iPhone (`open`, `search`, `create`, `append`, and `card`) on a shared action layer that writes through `NoteStore`. Write links need a per-device token from Settings > Links (Copy and Regenerate), kept in this device's Keychain and never synced. The Mac writes a titles-only `~/Library/Application Support/Dear/index.json` without the Trash for launchers, the web opens `?open=<id>`, and Settings can keep local, opt-in counts of link use.
+
 ## 2026-12-21
 
 - Accounts tiles on the Mac, iPhone, and web use larger type, show the newest Gmail amount as Last payment with its month in a pill at the top right, and open the payment history with a larger chart from the graph; the typed Entered amount leaves the tile, and the add tile matches the other tiles' shape.
