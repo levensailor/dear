@@ -1,0 +1,32 @@
+import Foundation
+
+/// Path and name rules shared by the note store and sync. The web mirrors these in `web/src/library.ts`.
+enum NotePaths {
+    static let trashFolder = "_Trash"
+
+    /// A note under the Trash folder. Only the top-level `_Trash/` counts.
+    static func isTrashed(_ path: String) -> Bool { path.hasPrefix(trashFolder + "/") }
+
+    /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
+    static func isReservedFolder(_ name: String) -> Bool {
+        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
+    }
+
+    /// A folder the user typed. Slashes become dashes. Integration names are refused.
+    static func folderName(_ name: String) -> String? {
+        var s = name.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
+        let trim = CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines)
+        s = s.trimmingCharacters(in: trim)
+        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: trim) }
+        guard !s.isEmpty, !isReservedFolder(s) else { return nil }
+        return s
+    }
+
+    /// The file name, without extension, for a note title.
+    static func fileBase(_ title: String) -> String {
+        var s = title.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
+        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces) }
+        return s.isEmpty ? "Untitled" : s
+    }
+}

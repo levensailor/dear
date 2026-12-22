@@ -12,6 +12,8 @@
 .insp-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, color-mix(in srgb, var(--insp-ink) 5%, transparent) 100%); }
 .insp-word { position: absolute; top: 18px; left: 20px; z-index: 3; margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .16em; color: var(--insp-muted); pointer-events: none; }
 .insp-hint { position: absolute; left: 0; right: 0; bottom: 18px; z-index: 3; margin: 0; text-align: center; font-size: 13px; letter-spacing: .12em; color: var(--insp-muted); pointer-events: none; }
+.insp-notice { position: absolute; left: 16px; right: 16px; bottom: 18px; z-index: 7; margin: 0 auto; width: fit-content; max-width: calc(100% - 32px); padding: 8px 14px; border-radius: 999px; background: color-mix(in srgb, var(--insp-page) 94%, transparent); border: 1px solid var(--insp-edge); box-shadow: 0 8px 24px rgba(40, 24, 72, .16); text-align: center; font-size: 12px; color: var(--insp-danger); pointer-events: none; }
+.insp-notice[hidden] { display: none; }
 .insp-labels { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; }
 .insp-copy { position: absolute; top: 0; left: 0; width: 168px; text-align: center; text-shadow: 0 0 2px var(--insp-page), 0 0 8px var(--insp-page); }
 .insp-kind { display: block; margin-bottom: 3px; font-size: 10px; letter-spacing: .16em; text-transform: uppercase; color: var(--insp-muted); }

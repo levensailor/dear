@@ -1,0 +1,107 @@
+{
+  "notes": [
+    {
+      "name": "no front matter",
+      "body": "# Groceries\n\nMilk\n",
+      "head": "",
+      "properties": [],
+      "title": "Groceries",
+      "tags": [],
+      "heading": "# Groceries\n",
+      "renamed": { "to": "Shopping", "body": "# Shopping\n\nMilk\n" },
+      "conflictCopy": "# Groceries (conflict copy)\n\nMilk\n"
+    },
+    {
+      "name": "scalars, an inline list, and a heading title",
+      "body": "---\ntitle: Ignored while a heading leads\ntags: [recipes, \"#dinner\"]\ncreated: 2026-12-21\n---\n# Pasta\n\nBoil water.\n",
+      "head": "---\ntitle: Ignored while a heading leads\ntags: [recipes, \"#dinner\"]\ncreated: 2026-12-21\n---\n",
+      "properties": [
+        { "key": "title", "value": "Ignored while a heading leads" },
+        { "key": "tags", "value": ["recipes", "#dinner"] },
+        { "key": "created", "value": "2026-12-21" }
+      ],
+      "title": "Pasta",
+      "tags": ["recipes", "dinner"],
+      "heading": "# Pasta\n",
+      "renamed": { "to": "Noodles", "body": "---\ntitle: Ignored while a heading leads\ntags: [recipes, \"#dinner\"]\ncreated: 2026-12-21\n---\n# Noodles\n\nBoil water.\n" },
+      "conflictCopy": "---\ntitle: Ignored while a heading leads\ntags: [recipes, \"#dinner\"]\ncreated: 2026-12-21\n---\n# Pasta (conflict copy)\n\nBoil water.\n"
+    },
+    {
+      "name": "front matter title when no heading leads",
+      "body": "---\ntitle: 'Trip: Day 1'\ntags:\n  - travel\n  - japan\n---\nWe landed early.\n",
+      "head": "---\ntitle: 'Trip: Day 1'\ntags:\n  - travel\n  - japan\n---\n",
+      "properties": [
+        { "key": "title", "value": "Trip: Day 1" },
+        { "key": "tags", "value": ["travel", "japan"] }
+      ],
+      "title": "Trip: Day 1",
+      "tags": ["travel", "japan"],
+      "heading": "",
+      "renamed": { "to": "Trip: Day 2", "body": "---\ntitle: \"Trip: Day 2\"\ntags:\n  - travel\n  - japan\n---\nWe landed early.\n" },
+      "conflictCopy": "---\ntitle: \"Trip: Day 1 (conflict copy)\"\ntags:\n  - travel\n  - japan\n---\nWe landed early.\n"
+    },
+    {
+      "name": "comments, block lists at column zero, folded text, and nested maps",
+      "body": "---\n# a comment\naliases:\n- one\n- two\nsummary: >\n  first line\n  second line\nauthor:\n  name: Jeff\n  site: dear\nempty:\n---\n\nBody line\n",
+      "head": "---\n# a comment\naliases:\n- one\n- two\nsummary: >\n  first line\n  second line\nauthor:\n  name: Jeff\n  site: dear\nempty:\n---\n",
+      "properties": [
+        { "key": "aliases", "value": ["one", "two"] },
+        { "key": "summary", "value": "first line second line" },
+        { "key": "author", "value": "name: Jeff, site: dear" },
+        { "key": "empty", "value": "" }
+      ],
+      "title": "Body line",
+      "tags": [],
+      "heading": "",
+      "renamed": { "to": "Renamed", "body": "---\n# a comment\naliases:\n- one\n- two\nsummary: >\n  first line\n  second line\nauthor:\n  name: Jeff\n  site: dear\nempty:\n---\n\nRenamed\n" },
+      "conflictCopy": "---\n# a comment\naliases:\n- one\n- two\nsummary: >\n  first line\n  second line\nauthor:\n  name: Jeff\n  site: dear\nempty:\n---\n\nBody line (conflict copy)\n"
+    },
+    {
+      "name": "comma tags, a trailing comment, and only front matter",
+      "body": "---\ntitle: Inbox # where things land\ntags: work, ideas, not a tag!\n---",
+      "head": "---\ntitle: Inbox # where things land\ntags: work, ideas, not a tag!\n---",
+      "properties": [
+        { "key": "title", "value": "Inbox" },
+        { "key": "tags", "value": "work, ideas, not a tag!" }
+      ],
+      "title": "Inbox",
+      "tags": ["work", "ideas"],
+      "heading": "",
+      "renamed": { "to": "true", "body": "---\ntitle: \"true\"\ntags: work, ideas, not a tag!\n---" },
+      "conflictCopy": "---\ntitle: Inbox (conflict copy)\ntags: work, ideas, not a tag!\n---"
+    },
+    {
+      "name": "empty front matter and CRLF line endings",
+      "body": "---\r\n---\r\n## Notes\r\nText\r\n",
+      "head": "---\r\n---\r\n",
+      "properties": [],
+      "title": "Notes",
+      "tags": [],
+      "heading": "## Notes\r\n",
+      "renamed": { "to": "Log", "body": "---\r\n---\r\n## Log\r\nText\r\n" },
+      "conflictCopy": "---\r\n---\r\n## Notes (conflict copy)\r\nText\r\n"
+    },
+    {
+      "name": "a rule that is not front matter",
+      "body": "---\n\nJust a rule above\n",
+      "head": "",
+      "properties": [],
+      "title": "---",
+      "tags": [],
+      "heading": "",
+      "renamed": { "to": "Kept", "body": "Kept\n\nJust a rule above\n" },
+      "conflictCopy": "--- (conflict copy)\n\nJust a rule above\n"
+    },
+    {
+      "name": "front matter must start the note",
+      "body": "\n---\ntitle: Late\n---\nText\n",
+      "head": "",
+      "properties": [],
+      "title": "---",
+      "tags": [],
+      "heading": "",
+      "renamed": { "to": "Early", "body": "\nEarly\ntitle: Late\n---\nText\n" },
+      "conflictCopy": "\n--- (conflict copy)\ntitle: Late\n---\nText\n"
+    }
+  ]
+}

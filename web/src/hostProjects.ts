@@ -2,7 +2,8 @@
 // app shows the same repositories here.
 
 import { isTrashed, repoFromNote, type Note } from './library.ts';
-import { repoRequestHeaders } from './hostTokens.ts';
+import { normalizeOrigin, repoRequestHeaders } from './hostTokens.ts';
+import { chosenProjects, type SelectionEntry } from './repoSelection.ts';
 
 export type RemoteProject = {
   id: string;
@@ -22,6 +23,12 @@ export type RemoteProject = {
   mergeRequests: number;
   pipeline: string;
   created: string;
+  /** GitHub owner login or GitLab namespace path, for telling personal repositories apart. */
+  owner?: string;
+  /** GitHub `User` or `Organization`, GitLab `user` or `group`, lowercased. */
+  ownerKind?: string;
+  fork?: boolean;
+  archived?: boolean;
 };
 
 function asNumber(value: unknown): number {
@@ -96,6 +103,10 @@ export function parseGitLabProject(value: unknown): RemoteProject | undefined {
     mergeRequests: 0,
     pipeline: '',
     created: createdStamp(row.created_at),
+    owner: asText(namespace.path),
+    ownerKind: asText(namespace.kind).toLowerCase(),
+    fork: !!row.forked_from_project && typeof row.forked_from_project === 'object',
+    archived: row.archived === true,
   };
 }
 
@@ -107,6 +118,7 @@ export function parseGitHubRepo(value: unknown): RemoteProject | undefined {
   const url = asText(row.html_url);
   if (!id || !name || !url) return;
   const visibility = asText(row.visibility) || (row.private === true ? 'private' : 'public');
+  const owner = row.owner && typeof row.owner === 'object' ? row.owner as Record<string, unknown> : {};
   return {
     id: String(id),
     name,
@@ -125,6 +137,10 @@ export function parseGitHubRepo(value: unknown): RemoteProject | undefined {
     mergeRequests: 0,
     pipeline: '',
     created: '',
+    owner: asText(owner.login),
+    ownerKind: asText(owner.type).toLowerCase(),
+    fork: row.fork === true,
+    archived: row.archived === true,
   };
 }
 
@@ -186,8 +202,21 @@ export async function listGitHubRepos(): Promise<RemoteProject[]> {
   return repos;
 }
 
-/** Projects that do not already have a note, including one in the Trash. A shell with the same title waits for its body. */
-export function projectsToAdd(notes: readonly Note[], projects: readonly RemoteProject[], links: readonly { fullName: string }[] = []): RemoteProject[] {
+/** The signed-in GitHub login or GitLab username, or empty when the host does not say. */
+export async function hostAccount(host: 'github' | 'gitlab', origin = ''): Promise<string> {
+  const url = host === 'github' ? 'https://api.github.com/user' : `${normalizeOrigin(origin)}/api/v4/user`;
+  try {
+    const { body } = await readJSON(url);
+    if (!body || typeof body !== 'object') return '';
+    return asText(host === 'github' ? (body as { login?: unknown }).login : (body as { username?: unknown }).username);
+  } catch { return ''; }
+}
+
+/**
+ * Chosen projects that do not already have a note, including one in the Trash. A shell with the same title
+ * waits for its body. Without a shared choice every project counts as chosen, as on a new Mac integration.
+ */
+export function projectsToAdd(notes: readonly Note[], projects: readonly RemoteProject[], links: readonly { fullName: string }[] = [], selection?: SelectionEntry, account = ''): RemoteProject[] {
   const known = new Set<string>();
   const pending = new Set<string>();
   for (const link of links) if (link.fullName.includes('/')) known.add(link.fullName.toLowerCase());
@@ -198,7 +227,7 @@ export function projectsToAdd(notes: readonly Note[], projects: readonly RemoteP
       if (fullName) known.add(fullName.toLowerCase());
     } else pending.add(note.title.toLowerCase());
   }
-  return projects.filter(project => !known.has(project.fullName.toLowerCase()) && !pending.has(project.name.toLowerCase()));
+  return chosenProjects(projects, selection, account).filter(project => !known.has(project.fullName.toLowerCase()) && !pending.has(project.name.toLowerCase()));
 }
 
 /** Notes whose project is missing from a completed host list. An empty list removes nothing. */
