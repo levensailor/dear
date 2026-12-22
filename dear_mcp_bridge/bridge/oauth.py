@@ -153,11 +153,16 @@ def authenticate_client(client_id: str, secret: str | None) -> dict[str, Any]:
     return row
 
 
+def same_secret(presented: str, expected: str) -> bool:
+    """Constant-time compare. `compare_digest` raises on non-ASCII `str`, so compare UTF-8 bytes."""
+    return hmac.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
+
+
 def password_matches(presented: str) -> bool:
     expected = owner_secret()
     if len(expected) < 16 or not presented:
         return False
-    return hmac.compare_digest(presented, expected)
+    return same_secret(presented, expected)
 
 
 def issue_code(*, client_id: str, redirect_uri: str, scope: str, resource: str, challenge: str) -> str:
