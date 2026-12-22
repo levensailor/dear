@@ -10,3 +10,5 @@ Changes that only touch the bill service no longer start a Mac app release.
 The roadmap now makes capture without opening Dear the next release on the Mac and iPhone.
 That release plans Shortcuts, Spotlight and Siri actions, a share sheet that files each capture in an Inbox folder, and a Lock Screen capture button.
 The release after it plans read-only agent access through MCP and a dear command, with detected secrets always hidden.
+The competitive analysis now reflects features Dear already ships, including wiki links, version history, Kanban, and the web app.
+A new changelog watch records December changes from Bear, Obsidian, Craft, NotePlan, Drafts, Notion, and Apple Notes, with a recommendation for each.
