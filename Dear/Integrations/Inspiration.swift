@@ -30,6 +30,75 @@ enum Inspiration {
     static func body(json: String) -> String {
         "# Inspiration\n\n<!-- dear-inspiration \(json) -->\n"
     }
+
+    /// The same CloudKit note id on every client for one Inspiration folder, matching `inspirationNoteID` on the web.
+    static func noteID(folder: String) -> UUID {
+        Kanban.noteID(kind: "inspiration", folder: folder.split(separator: "/").first.map(String.init) ?? folder)
+    }
+
+    static func isBoard(_ body: String) -> Bool {
+        body.split(separator: "\n").contains { $0.hasPrefix("<!-- dear-inspiration ") && $0.hasSuffix(" -->") }
+    }
+
+    @MainActor
+    static func boards(in folder: String, store: NoteStore) -> [Note] {
+        let top = folder.split(separator: "/").first.map(String.init) ?? folder
+        return store.notes.filter { note in
+            !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/")) && isBoard(store.currentBody(note.id))
+        }
+    }
+
+    /// The board a folder shows: its stable id when present, else the lowest id, so the web, Mac, and iPhone agree.
+    @MainActor
+    static func primary(in folder: String, store: NoteStore) -> Note? {
+        let boards = Self.boards(in: folder, store: store)
+        let id = Kanban.primaryBoardID(boards.map(\.id.uuidString), preferred: noteID(folder: folder).uuidString)
+        return boards.first { $0.id.uuidString == id }
+    }
+
+    /// Bubbles, links, and photos of extra board notes join the primary board, matching `mergeBoards` on the web.
+    static func merge(_ primary: String, _ extras: [String]) -> String? {
+        func object(_ json: String) -> [String: Any]? {
+            (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any]
+        }
+        guard var board = object(primary) else { return nil }
+        var entities = board["entities"] as? [[String: Any]] ?? []
+        var edges = board["edges"] as? [[String: Any]] ?? []
+        var media = board["media"] as? [String: Any] ?? [:]
+        var seen = Set(entities.compactMap { $0["id"] as? String })
+        var linked = Set(edges.compactMap { $0["id"] as? String })
+        for extra in extras.compactMap(object) {
+            for item in extra["entities"] as? [[String: Any]] ?? [] {
+                guard let id = item["id"] as? String, seen.insert(id).inserted else { continue }
+                entities.append(item)
+            }
+            for edge in extra["edges"] as? [[String: Any]] ?? [] {
+                guard let id = edge["id"] as? String, linked.insert(id).inserted else { continue }
+                edges.append(edge)
+            }
+            for (key, value) in extra["media"] as? [String: Any] ?? [:] where media[key] == nil { media[key] = value }
+        }
+        let used = Set(entities.compactMap { $0["imageId"] as? String })
+        media = media.filter { used.contains($0.key) }
+        board["version"] = 1
+        board["entities"] = entities
+        board["edges"] = edges
+        board["media"] = media
+        guard let data = try? JSONSerialization.data(withJSONObject: board, options: [.withoutEscapingSlashes]) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// A folder keeps one board. Extra board notes (made by two clients at once, or a conflict copy) fold into the primary and go to the Trash.
+    @MainActor
+    static func fold(in folder: String, store: NoteStore) {
+        let boards = Self.boards(in: folder, store: store)
+        guard boards.count > 1, let primary = Self.primary(in: folder, store: store) else { return }
+        let extras = boards.filter { $0.id != primary.id }
+        guard let json = merge(boardJSON(store.currentBody(primary.id)), extras.map { boardJSON(store.currentBody($0.id)) }) else { return }
+        let next = body(json: json)
+        if next != store.currentBody(primary.id) { store.replaceBody(primary.id, with: next) }
+        for extra in extras { store.trash(extra.id) }
+    }
 }
 
 struct InspirationBoard: View {
@@ -39,7 +108,11 @@ struct InspirationBoard: View {
     let folder: String
 
     private var note: Note? {
-        store.ordered.first { !$0.isTrashed && $0.folder == folder }
+        Inspiration.primary(in: folder, store: store)
+    }
+
+    private var boardIDs: [UUID] {
+        Inspiration.boards(in: folder, store: store).map(\.id)
     }
 
     var body: some View {
@@ -64,9 +137,13 @@ struct InspirationBoard: View {
         }
         #endif
         .task(id: folder) {
+            // A random id: this can run before iCloud has delivered the board, and a stable id would then overwrite it.
             if note == nil {
                 store.createNamed(in: folder, body: Inspiration.emptyBody, name: "Inspiration")
             }
+        }
+        .onChange(of: boardIDs, initial: true) { _, ids in
+            if ids.count > 1 { Inspiration.fold(in: folder, store: store) }
         }
     }
 }

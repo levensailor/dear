@@ -11,14 +11,14 @@ None of the planned milestones needs a CloudKit schema change.
 | v0.2 | Attachments sync, formatting toolbar, speed work |
 | v0.3 | Integrations: GitHub, GitLab, Dev folders (VS Code), Lyrics two-way sync (since replaced by Songs); Vault; Sparkle auto update |
 | v0.3.2 | Integration sorting, choosing repositories, Vault in Library, auto organize (empty notes, archive unread) |
-| v0.4 | Integration tokens kept on this device only (Keychain, never iCloud Keychain or backups); version history with restore; conflict copies instead of last-writer-wins |
+| v0.4 | Integration tokens kept in this device's Keychain (never iCloud Keychain or backups) and synced through the private CloudKit record (`Dear-Host-Tokens-v1`); version history with restore; conflict copies instead of last-writer-wins |
 | v0.5 | Clickable tasks and links; Quick Open (Cmd-O); `[[wiki links]]` with autocomplete and backlinks; aligned tables |
 | v0.6 | Paste or drop pictures and files into a note, pictures shown inline under their line; Mac preview (Shift-Cmd-P) that never loads from the web |
 
 ## Planned
 | Version | Theme | Items |
 |---|---|---|
-| v0.7 | Structure | YAML frontmatter; folder templates (Recipes, House Projects); Prompts with one-tap copy and `{{variables}}` (shipped as the Prompts integration); scheduler with recurring tasks, reminders and a Due list (Home Maintenance) |
+| v0.7 | Structure | YAML frontmatter (shipped: parsed on every client, kept byte for byte, property strip in rendered view); folder templates (Recipes, House Projects); Prompts with one-tap copy and `{{variables}}` (shipped as the Prompts integration); scheduler with recurring tasks, reminders and a Due list (Home Maintenance) |
 | v0.8 | Storage | Choose where notes live on the Mac |
 | staged | Dear Web | Validate existing notes via Apple CloudKit sign-in; deploy read-only beta on Vercel, then add write sync, attachments, rendered editing, imports, and browser equivalents for integrations and Vault |
 | blocked | Work | Read-only pull of projects and notes from the internal projects site. Needs its API: base URL, auth (token or Vercel bypass header), endpoints, content format |
@@ -27,7 +27,7 @@ None of the planned milestones needs a CloudKit schema change.
 Ordered by how many competitors have it and how well it fits the positioning.
 
 1. **Apple platform basics:** share extension, widgets, App Intents (create, append, search, open), Spotlight, Mac menu bar quick capture, multiple windows. Ship Siri app skills as soon as Apple opens them (spring 2027).
-2. **Export:** Markdown, PDF, HTML, print, share sheet. Importers for Evernote (ENEX), Notion, Obsidian and Apple Notes exports.
+2. **Export:** Markdown, PDF, HTML and share sheet shipped on the Mac, iPhone and web; still to do: a Print command and importers for Evernote (ENEX), Notion, Obsidian and Apple Notes exports.
 3. **iOS distribution:** TestFlight, then the App Store.
 4. **Privacy:** end-to-end encrypted sync (`CKRecord.encryptedValues`, needs a Production schema deploy and a migration), locked notes, app lock, a data-flow page in Settings.
 5. **Developer tools:** MCP server and `dear` CLI that redact Vault-detected secrets before an agent sees a note; richer repo notes (README, issues, CI status); open in Terminal, Claude Code or Xcode; code blocks with copy and run.

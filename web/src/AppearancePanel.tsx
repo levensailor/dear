@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
+import { sortDirections, type SortDirection } from './integrationSort.ts';
 import type { BridgeSettings } from './statements.ts';
 
-export function AppearancePanel({ value, theme, status, activeFolder, change, statements, statementStatus, saveStatements, connectStatements }: {
+export function AppearancePanel({ value, theme, status, activeFolder, change, sortDirection, changeSortDirection, statements, statementStatus, saveStatements, connectStatements }: {
   value: Appearance; theme: Theme; status: string; activeFolder?: string; change: (value: Appearance) => void;
+  sortDirection: SortDirection; changeSortDirection: (value: SortDirection) => void;
   statements: BridgeSettings; statementStatus: string; saveStatements: (value: BridgeSettings) => void; connectStatements: (value: BridgeSettings) => void;
 }) {
   const details = useRef<HTMLDetailsElement>(null);
@@ -74,6 +76,12 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, st
             <input type="range" min="0" max="14" value={value.lineSpacing} onChange={event => update({ lineSpacing: event.target.valueAsNumber })} />
             <output className="num">{value.lineSpacing}</output>
           </span>
+        </label>
+        <label>
+          <span>Default sort</span>
+          <select aria-label="Default sort" value={sortDirection} onChange={event => changeSortDirection(event.target.value as SortDirection)}>
+            {sortDirections.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
+          </select>
         </label>
         {activeFolder && <div className="folder-icon-field">
           <span>Folder icon</span>

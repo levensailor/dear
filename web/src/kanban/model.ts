@@ -66,7 +66,12 @@ function uuidBytes(id: string): Uint8Array {
 
 /** The same CloudKit note id on every client for one board name. */
 export async function boardNoteID(name: string): Promise<string> {
-  const key = `kanban\0${name.trim().toLowerCase()}`;
+  return namedNoteID('kanban', name);
+}
+
+/** A version 5 UUID of `kind` and the folder name, matching `Kanban.noteID(kind:folder:)` on the Mac and iPhone. */
+export async function namedNoteID(kind: string, name: string): Promise<string> {
+  const key = `${kind}\0${name.trim().toLowerCase()}`;
   const encoded = new TextEncoder().encode(key);
   const payload = new Uint8Array(16 + encoded.length);
   payload.set(uuidBytes(boardNamespace));
