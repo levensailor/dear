@@ -125,6 +125,29 @@ final class ClipboardStore {
         add(text: item.text, image: item.image)
     }
 
+    #if os(macOS)
+    /// The nspasteboard.org markers password managers set. Clipboard histories, this one included, skip these copies.
+    private static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+    private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    #endif
+    private static var secretChange: Int?
+
+    /// Copies a secret, such as the link write token, without adding it to the history that syncs to iCloud.
+    /// On iPhone the copy stays off Universal Clipboard and expires after a few minutes.
+    static func copySecret(_ text: String) {
+        #if os(macOS)
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(text, forType: .string)
+        board.setData(Data(), forType: concealedType)
+        board.setData(Data(), forType: transientType)
+        #else
+        let board = UIPasteboard.general
+        board.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        #endif
+        secretChange = board.changeCount
+    }
+
     func remove(_ id: UUID) {
         guard items.contains(where: { $0.id == id }) else { return }
         items.removeAll { $0.id == id }
@@ -232,6 +255,8 @@ final class ClipboardStore {
         let board = NSPasteboard.general
         guard board.changeCount != lastChange else { return }
         lastChange = board.changeCount
+        guard board.changeCount != Self.secretChange else { return }
+        if let types = board.types, types.contains(Self.concealedType) || types.contains(Self.transientType) { return }
         let text = board.string(forType: .string) ?? ""
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             add(text: text, image: nil)
@@ -243,6 +268,7 @@ final class ClipboardStore {
         let board = UIPasteboard.general
         guard board.changeCount != lastChange else { return }
         lastChange = board.changeCount
+        guard board.changeCount != Self.secretChange else { return }
         let text = board.string ?? ""
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             add(text: text, image: nil)

@@ -9,6 +9,12 @@ struct SettingsView: View {
     @State private var bridgeToken = ""
     @State private var findStatements = false
     @State private var statementNote = ""
+    @State private var writeToken = ""
+    @State private var showToken = false
+    @State private var tokenNote = ""
+    @State private var confirmRegenerate = false
+    @State private var linkCounts: [String: Int] = [:]
+    @AppStorage(DearLinkStats.enabledKey) private var countLinks = false
     @Environment(\.openURL) private var openURL
     #if os(macOS)
     @Environment(Updater.self) private var updater
@@ -88,6 +94,7 @@ struct SettingsView: View {
                 Text("Dear matches each tile’s provider, and the last four digits of the account number when you set one. A month is saved only when the message has one amount. The Gmail sign-in stays on the bill service.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            linksSection
             #if os(macOS)
             Section("Updates") {
                 if updater.isAvailable {
@@ -109,12 +116,75 @@ struct SettingsView: View {
             bridgeURL = Statements.url
             bridgeToken = Statements.token
             findStatements = Statements.enabled
+            writeToken = DearWriteTokenStore.current()
+            linkCounts = DearLinkStats.counts()
         }
         .navigationTitle("Settings")
         #if os(macOS)
         .frame(width: 520, height: 720)
         #endif
     }
+
+    /// The `dear://v1` write token and the local link counters.
+    @ViewBuilder private var linksSection: some View {
+        Section("Links") {
+            LabeledContent("Write token") {
+                Text(showToken ? writeToken : String(repeating: "•", count: 12) + String(writeToken.suffix(4)))
+                    .font(.system(.caption, design: .monospaced))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.enabled)
+            }
+            HStack {
+                Button("Copy") {
+                    ClipboardStore.copySecret(writeToken)
+                    tokenNote = "Copied. Paste it into the launcher's Dear token setting."
+                }
+                Button(showToken ? "Hide" : "Show") { showToken.toggle() }
+                Button("Regenerate", role: .destructive) { confirmRegenerate = true }
+            }
+            .confirmationDialog("Regenerate the write token?", isPresented: $confirmRegenerate) {
+                Button("Regenerate", role: .destructive) {
+                    writeToken = DearWriteTokenStore.regenerate()
+                    tokenNote = "New token made. Paste it into each launcher again."
+                }
+            } message: {
+                Text("Launchers that have the old token can't change notes until you paste the new one.")
+            }
+            if !tokenNote.isEmpty { Text(tokenNote).font(.caption).foregroundStyle(.secondary) }
+            Text("Launchers such as Raycast use dear://v1 links. Opening and searching notes needs nothing; creating notes, adding text, and adding Kanban cards need this token. It stays on this device and is not synced to iCloud.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Count link use on this device", isOn: $countLinks)
+            if countLinks {
+                Text(DearLinkStats.names.map { "\($0) \(linkCounts[$0] ?? 0)" }.joined(separator: " · "))
+                    .font(.system(.caption, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Button("Reset Counts") {
+                    DearLinkStats.reset()
+                    linkCounts = [:]
+                }
+            }
+            #if os(macOS)
+            titlesIndexStatus
+            #endif
+        }
+    }
+
+    #if os(macOS)
+    @ViewBuilder private var titlesIndexStatus: some View {
+        LabeledContent("Launcher index") {
+            Text(TitlesIndexWriter.fileURL.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+        }
+        if !store.titlesIndex.problem.isEmpty {
+            Text(store.titlesIndex.problem).font(.caption).foregroundStyle(.secondary)
+            Button("Allow Application Support…") {
+                if BookmarksAccess.request() { store.titlesIndex.rewrite(store.titlesIndexSources()) }
+            }
+        }
+        Text("Titles, folders, and kinds of the notes outside the Trash, so a launcher can search without opening Dear. Note text is never written there.")
+            .font(.caption).foregroundStyle(.secondary)
+    }
+    #endif
 
     static func duration(_ months: Int) -> String {
         if months % 12 == 0 { let y = months / 12; return y == 1 ? "1 year" : "\(y) years" }

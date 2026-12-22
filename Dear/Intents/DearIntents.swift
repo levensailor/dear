@@ -14,15 +14,15 @@ enum DearIntentError: Error, CustomLocalizedStringResourceConvertible {
     case missing
     case busy
     case empty
-    case noLane
+    case action(String)
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
+        case .action(let message): "\(message)"
         case .loading: "Dear is still opening your library. Try again in a moment."
         case .missing: "That note is no longer in Dear."
         case .busy: "That note is being edited. Try again once typing stops."
         case .empty: "There is nothing to add."
-        case .noLane: "That board has no lanes yet."
         }
     }
 }
@@ -223,13 +223,12 @@ struct AppendToNoteIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let store = try await IntentLibrary.ready()
-        guard let current = store.note(note.id), !current.isTrashed else { throw DearIntentError.missing }
         let added = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !added.isEmpty else { throw DearIntentError.empty }
-        store.flush(current.id)
-        let body = store.currentBody(current.id)
-        try IntentLibrary.replace(current.id, in: store, with: (body.isEmpty || body.hasSuffix("\n") ? body : body + "\n") + added + "\n")
-        return .result(dialog: "Added to \(current.title).")
+        switch DearActions(store: store).append(added, to: note.id) {
+        case .success: return .result(dialog: "Added to \(note.title).")
+        case .failure(let failure): throw DearIntentError.action(failure.message)
+        }
     }
 }
 
@@ -272,13 +271,10 @@ struct AddCardToBoardIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let store = try await IntentLibrary.ready()
-        guard store.note(board.id) != nil, let doc = Kanban.parse(store.currentBody(board.id)) else { throw DearIntentError.missing }
-        guard let lane = Kanban.sortedLanes(doc).first else { throw DearIntentError.noLane }
-        let after = Kanban.place(doc, store.kanban.cards(board: board.id))[lane.id]?.last?.rank
-        let made = Kanban.selectionCards(board: board.id.uuidString, lane: lane.id, after: after, titles: [card], text: "", now: Kanban.now())
-        guard let first = made.first else { throw DearIntentError.empty }
-        store.kanban.change(first)
-        return .result(dialog: "Added \(first.title) to \(board.title) / \(lane.name).")
+        switch DearActions(store: store).addCard(board: board.id.uuidString, lane: "", title: card) {
+        case .success(let made): return .result(dialog: "Added \(made.card.title) to \(made.folder).")
+        case .failure(let failure): throw DearIntentError.action(failure.message)
+        }
     }
 }
 

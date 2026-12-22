@@ -126,6 +126,8 @@ final class NoteStore {
     }
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
+    /// Titles for launchers, in the real Application Support folder.
+    let titlesIndex = TitlesIndexWriter()
     #endif
 
     // MARK: Startup
@@ -708,7 +710,21 @@ final class NoteStore {
         if c != counts { counts = c }
         titleIndex = titles
         if links != backlinks { backlinks = links }
+        #if os(macOS)
+        if isLoaded && Self.demoLibrary == nil { titlesIndex.schedule(titlesIndexSources()) }
+        #endif
     }
+
+    #if os(macOS)
+    /// A snapshot for the titles index. Kinds are worked out off the main thread.
+    func titlesIndexSources() -> @Sendable () -> [TitlesIndex.Source] {
+        let snapshot = notes
+        return {
+            snapshot.map { TitlesIndex.Source(id: $0.id, path: $0.path, title: $0.title, folder: $0.folder,
+                                              kind: CloudSchema.kind(path: $0.path, body: $0.body), modified: $0.modified) }
+        }
+    }
+    #endif
 
     // MARK: Wiki links and quick open
 
@@ -849,6 +865,16 @@ final class NoteStore {
         drafts[id] = body
         flush(id)
         externalRevision[id, default: 0] += 1
+    }
+
+    /// Adds text on its own line at the end of a note, keeping any unsaved typing, and reloads the open editor.
+    @discardableResult
+    func appendText(_ id: UUID, _ text: String) -> Bool {
+        guard position[id] != nil else { return false }
+        drafts[id] = DearLink.appending(text, to: currentBody(id))
+        flush(id)
+        externalRevision[id, default: 0] += 1
+        return true
     }
 
     func flush(_ id: UUID) {

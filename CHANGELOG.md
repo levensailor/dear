@@ -7,6 +7,7 @@
 - Fill from Clipboard on the Mac, iPhone, and web: each prompt field has a menu of the five most recent copies, and a field named like email, URL or link, error, or code fills itself from the newest copy that fits.
 - Send Selection to Board on the Mac, iPhone, and web: selected lines in a note become cards at the end of a chosen board lane, without list, task, quote, or heading marks, each linking back with `From [[Note Title]]`.
 - Bill countdown on Accounts tiles on the Mac, iPhone, and web: Paid starts a countdown badge like House chores, two wheels set how often the bill comes, and a Gmail statement for a newer month restarts it.
+- Add `dear://v1` links on the Mac and iPhone (`open`, `search`, `create`, `append`, and `card`) on a shared action layer that writes through `NoteStore`. Write links need a per-device token from Settings > Links (Copy and Regenerate), kept in this device's Keychain and never synced. The Mac writes a titles-only `~/Library/Application Support/Dear/index.json` without the Trash for launchers, the web opens `?open=<id>`, and Settings can keep local, opt-in counts of link use.
 
 ## 2026-12-21
 
