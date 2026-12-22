@@ -1,0 +1,19 @@
+{
+  "skills": {
+    "apple-cktool": {
+      "commit": "87fb63bbae5dea2392fb0d9eefcdd3322e11eeb3",
+      "computedHash": "788dec353b7acad3e0f9cfe64b604ae782a5e7c293ca237c068074f10b5c4e94",
+      "skillPath": "apple-cktool/SKILL.md",
+      "source": "bastos/skills",
+      "sourceType": "github"
+    },
+    "apple-cktool-js": {
+      "commit": "87fb63bbae5dea2392fb0d9eefcdd3322e11eeb3",
+      "computedHash": "f57f602d9da8100ddba942d469df24dd519ffe639cbe5fa8fd6d757025807765",
+      "skillPath": "apple-cktool-js/SKILL.md",
+      "source": "bastos/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
