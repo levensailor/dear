@@ -27,6 +27,43 @@
     { "title": "Plain", "body": "Just text {{x}}", "prompt": { "title": "Plain", "template": "Just text {{x}}" } },
     { "title": "Doc", "body": "# Doc\n\n## Context\n{{c}}", "prompt": { "title": "Doc", "template": "## Context\n{{c}}" } },
     { "title": "Untitled", "body": "", "prompt": { "title": "Untitled prompt", "template": "" } },
-    { "title": "Seed", "body": "\n\n## Seeded\r\nBody", "prompt": { "title": "Seeded", "template": "Body" } }
+    { "title": "Seed", "body": "\n\n## Seeded\r\nBody", "prompt": { "title": "Seeded", "template": "Body" } },
+    { "title": "Email", "body": "# Email\n\nHi {{name}}\n\n## Results\n\n### 2026-12-22 08:50\n\nHello Sam", "prompt": { "title": "Email", "template": "Hi {{name}}" } },
+    { "title": "Doc", "body": "# Doc\n\n## Results\n\nkept", "prompt": { "title": "Doc", "template": "" } }
+  ],
+  "results": [
+    { "body": "# Email\n\nHi {{name}}\n\n## Results\n\n### 2026-12-22 08:50\n\n- **name**: Sam\n\nHello Sam\n", "results": "### 2026-12-22 08:50\n\n- **name**: Sam\n\nHello Sam" },
+    { "body": "# Email\n\nHi {{name}}", "results": "" },
+    { "body": "# Doc\r\n\r\n##   Results  \r\n\r\nkept", "results": "kept" },
+    { "body": "# Doc\n\n### Results\n\nnot a results heading", "results": "" }
+  ],
+  "resultBodies": [
+    { "title": "Email", "template": "Hi {{name}}\n\n", "results": "### a\r\n\r\nb\n", "body": "# Email\n\nHi {{name}}\n\n## Results\n\n### a\n\nb" },
+    { "title": "Email", "template": "Hi {{name}}", "results": "  \n", "body": "# Email\n\nHi {{name}}" },
+    { "title": "Doc", "template": "", "results": "kept", "body": "# Doc\n\n## Results\n\nkept" }
+  ],
+  "resultEntries": [
+    { "previous": "", "stamp": "2026-12-22 08:50", "values": [["tone", "warm"], ["person", "Sam\n  Lee"], ["empty", " "]], "text": "  Dear Sam,\r\nThanks.  ", "results": "### 2026-12-22 08:50\n\n- **tone**: warm\n- **person**: Sam Lee\n\nDear Sam,\nThanks." },
+    { "previous": "### old\n\nfirst\n", "stamp": "2026-12-23 09:00", "values": [], "text": "Second answer", "results": "### 2026-12-23 09:00\n\nSecond answer\n\n### old\n\nfirst" }
+  ],
+  "resultCandidates": [
+    { "copied": "Short prompt", "at": 1000, "clips": [{ "text": "This answer is long enough to count as a result because it runs well past eighty characters.", "at": 61000 }], "text": "This answer is long enough to count as a result because it runs well past eighty characters." },
+    { "copied": "Short prompt", "at": 1000, "clips": [{ "text": "Too short to be an answer.", "at": 5000 }], "text": null },
+    { "copied": "Short prompt", "at": 1000, "clips": [{ "text": "This answer is long enough to count as a result because it runs well past eighty characters.", "at": 601001 }], "text": null },
+    { "copied": "Short prompt", "at": 1000, "clips": [{ "text": "This answer is long enough to count as a result because it runs well past eighty characters.", "at": 500 }], "text": null },
+    { "copied": "The copied prompt itself is long enough to pass the length rule, so it must be skipped here.", "at": 1000, "clips": [{ "text": "The copied prompt itself is long enough to pass the length rule, so it must be skipped here.", "at": 2000 }], "text": null },
+    { "copied": "Short prompt", "at": 1000, "clips": [{ "text": "Newest long answer, copied last, which still sits inside the ten minute window after the prompt.", "at": 9000 }, { "text": "Older long answer, copied first, which also sits inside the ten minute window after the prompt.", "at": 4000 }], "text": "Newest long answer, copied last, which still sits inside the ten minute window after the prompt." }
+  ],
+  "clipMatches": [
+    { "name": "email", "clips": ["hello there", "sam@example.com", "ana@example.org"], "text": "sam@example.com" },
+    { "name": "Customer E-mail", "clips": ["not an email @ all", " ana@example.org "], "text": "ana@example.org" },
+    { "name": "url", "clips": ["see https://example.com here", "https://dearnotes.app/docs?a=1"], "text": "https://dearnotes.app/docs?a=1" },
+    { "name": "page_link", "clips": ["http://example.com"], "text": "http://example.com" },
+    { "name": "error", "clips": ["all good", "TypeError: x is undefined\n    at main.js:3"], "text": "TypeError: x is undefined\n    at main.js:3" },
+    { "name": "stack trace", "clips": ["Traceback (most recent call last):\n  File \"a.py\""], "text": "Traceback (most recent call last):\n  File \"a.py\"" },
+    { "name": "code", "clips": ["one line {x}", "const a = 1;\nconst b = 2;"], "text": "const a = 1;\nconst b = 2;" },
+    { "name": "snippet", "clips": ["def run():\n    return 1"], "text": "def run():\n    return 1" },
+    { "name": "topic", "clips": ["sam@example.com", "https://example.com"], "text": null },
+    { "name": "email", "clips": ["", "nobody"], "text": null }
   ]
 }

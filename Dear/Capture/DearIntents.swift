@@ -140,5 +140,17 @@ struct DearShortcuts: AppShortcutsProvider {
         AppShortcut(intent: OpenNoteIntent(),
                     phrases: ["Open a note in \(.applicationName)"],
                     shortTitle: "Open Note", systemImageName: "doc.text")
+        AppShortcut(intent: AppendToNoteIntent(),
+                    phrases: ["Append to \(\.$note) in \(.applicationName)", "Append to a note in \(.applicationName)"],
+                    shortTitle: "Append to Note", systemImageName: "text.append")
+        AppShortcut(intent: ResetChoreIntent(),
+                    phrases: ["Reset \(\.$chore) in \(.applicationName)", "Reset a chore in \(.applicationName)"],
+                    shortTitle: "Reset Chore", systemImageName: "checkmark.circle")
+        AppShortcut(intent: AddCardToBoardIntent(),
+                    phrases: ["Add a card to \(\.$board) in \(.applicationName)", "Add a card in \(.applicationName)"],
+                    shortTitle: "Add Card", systemImageName: "rectangle.stack.badge.plus")
+        AppShortcut(intent: CopyPromptIntent(),
+                    phrases: ["Copy \(\.$prompt) from \(.applicationName)", "Copy a prompt from \(.applicationName)"],
+                    shortTitle: "Copy Prompt", systemImageName: "doc.on.clipboard")
     }
 }

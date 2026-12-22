@@ -26,7 +26,7 @@ struct DearApp: App {
     @State private var settings = AppSettings()
     @State private var appearanceSync = AppearanceSync()
     @State private var integrations: IntegrationStore
-    @State private var clipboard = ClipboardStore()
+    @State private var clipboard = DearRuntime.clipboard
     #if os(macOS)
     @State private var updater = Updater()
     #endif
@@ -34,7 +34,7 @@ struct DearApp: App {
 
     /// App Intents can run before any window opens, so the stores they use exist from launch.
     init() {
-        let store = NoteStore()
+        let store = DearRuntime.store
         let integrations = IntegrationStore()
         _store = State(initialValue: store)
         _integrations = State(initialValue: integrations)

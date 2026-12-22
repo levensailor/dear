@@ -333,5 +333,20 @@
       "input": "<!-- -->",
       "json": "\"<!-- -->\""
     }
+  ],
+  "selections": [
+    { "text": "- Buy milk\n- [ ] Call Sam\n* [x] Done thing\n\n1. First\n2) Second", "titles": ["Buy milk", "Call Sam", "Done thing", "First", "Second"] },
+    { "text": "## Heading\r\n> quoted line\r\n> > nested\r\n---\r\n* * *\r\nplain  text  ", "titles": ["Heading", "quoted line", "nested", "plain  text"] },
+    { "text": "   \n\t\n", "titles": [] },
+    { "text": "keep --> arrows\n+ plus item\n#hashtag stays", "titles": ["keep  arrows", "plus item", "#hashtag stays"] }
+  ],
+  "sourceLinks": [
+    { "title": "Weekly plan", "text": "From [[Weekly plan]]" },
+    { "title": "  [[Odd]] | name ", "text": "From [[Odd  name]]" },
+    { "title": "", "text": "From [[Untitled]]" }
+  ],
+  "selectionRanks": [
+    { "after": "a0", "titles": ["One", "Two", "Three"], "ranks": ["a1", "a2", "a3"] },
+    { "after": null, "titles": ["One", "Two"], "ranks": ["a0", "a1"] }
   ]
 }

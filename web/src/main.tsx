@@ -27,16 +27,17 @@ import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, ope
 import { hostAccount, listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID, type RemoteProject } from './hostProjects.ts';
 import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { HouseTiles } from './HouseTiles.tsx';
+import { billDefaults, billSchedule, withBillSchedule, type BillSchedule } from './bills.ts';
 import { AccountTiles } from './AccountTiles.tsx';
 import { SongsView } from './SongsView.tsx';
 import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from './songs.ts';
 import { LightrView } from './LightrView.tsx';
 import { designBody, emptyDesign, isLightrFolder, lightrRoots, readDesign, type Design } from './lightr.ts';
-import { PromptsView } from './PromptsView.tsx';
-import { isPromptsFolder, isPromptsRoot, promptBody, untitledPrompt } from './prompts.ts';
+import { PromptsView, type PromptCopy } from './PromptsView.tsx';
+import { addPromptResult, isPromptsFolder, isPromptsRoot, promptBody, promptResults, readPrompt, resultStamp, untitledPrompt } from './prompts.ts';
 import { InspirationView } from './InspirationView.tsx';
 import { boardBody as inspirationBody, inspirationBoards, inspirationNoteID, isInspirationFolder, inspirationRoots, mergeBoards, primaryInspirationNote, readBoard } from './inspiration.ts';
-import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, primaryBoardID, rehomeCards, type BoardDoc } from './kanban/model.ts';
+import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, placeCards, primaryBoardID, rehomeCards, selectionCards, selectionTitles, sortedLanes, sourceLink, type BoardDoc, type Lane } from './kanban/model.ts';
 import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
@@ -485,6 +486,9 @@ function SharePage({ token }: { token: string }) {
   </main>;
 }
 
+/** One lane of one board that selected lines can become cards in. */
+type SendTarget = { folder: string; board: string; doc: BoardDoc; lane: Lane };
+
 function App() {
   const [demo, setDemo] = useState(sampleStart);
   const [gone, setGone] = useState<string[]>([]);
@@ -515,6 +519,7 @@ function App() {
   const [kanbanName, setKanbanName] = useState('');
   const [kanbanError, setKanbanError] = useState('');
   const [clips, setClips] = useState<Clip[]>(() => loadClips());
+  const [promptCopy, setPromptCopy] = useState<PromptCopy | null>(null);
   const [clipCopied, setClipCopied] = useState('');
   const [clipPermission, setClipPermission] = useState<'granted' | 'prompt' | 'denied' | 'unknown'>('unknown');
   const [accountError, setAccountError] = useState('');
@@ -568,6 +573,7 @@ function App() {
   /** Each board folder's fixed note id, so this tab shows the same board note as the Mac and iPhone. */
   const [boardIDs, setBoardIDs] = useState<Record<string, string>>({});
   const [boardMenu, setBoardMenu] = useState<{ folder: string; x: number; y: number } | null>(null);
+  const [sendMenu, setSendMenu] = useState<{ x: number; y: number; text: string; targets: SendTarget[] } | null>(null);
   const pendingAdd = useRef<IntegrationID | undefined>(marketplaceAdd);
   useEffect(() => {
     if (!connected || !pendingAdd.current) return;
@@ -1415,6 +1421,28 @@ function App() {
     const caret = span.start;
     requestAnimationFrame(() => { field.selectionStart = caret; field.selectionEnd = caret; });
   };
+  /** Every lane of every board, for sending selected lines as cards. */
+  const sendTargets = (): SendTarget[] => boardRoots.flatMap(folder => {
+    const note = boardNoteIn(library, folder, boardIDs[folder]);
+    const doc = note && !note.partial ? parseBoard(note.body) : undefined;
+    return note && doc ? sortedLanes(doc).map(lane => ({ folder, board: note.id.toUpperCase(), doc, lane })) : [];
+  });
+  const sendToBoard = (text: string, target: SendTarget) => {
+    if (!current) return;
+    const titles = selectionTitles(text);
+    if (!titles.length) { setStatus('Nothing to send'); return; }
+    const after = placeCards(target.doc, kanbanStore.cards(target.board)).get(target.lane.id)?.at(-1)?.rank ?? null;
+    for (const card of selectionCards(target.board, target.lane.id, after, titles, sourceLink(current.title), Date.now())) kanbanStore.change(card);
+    setStatus(`${titles.length} ${titles.length === 1 ? 'card' : 'cards'} sent to ${target.folder} / ${target.lane.name}`);
+  };
+  /** Right-clicking selected text offers Copy and a Send to item for each board lane. */
+  const onSelectionMenu = (event: ReactMouseEvent<HTMLElement>, text: string) => {
+    if (event.defaultPrevented || !text.trim() || !current || current.partial) return;
+    const targets = sendTargets();
+    if (!targets.length) return;
+    event.preventDefault();
+    setSendMenu({ x: event.clientX, y: event.clientY, text, targets });
+  };
   const onSourceMenu = (event: ReactMouseEvent<HTMLTextAreaElement>) => {
     const field = event.currentTarget;
     const start = field.selectionStart ?? 0;
@@ -1422,7 +1450,10 @@ function App() {
     const from = start === end ? Math.max(0, start - 1) : start;
     const to = start === end ? Math.min(field.value.length, start + 1) : end;
     const span = expandImageSpan(field.value, from, to);
-    if (span.start === from && span.end === to) return;
+    if (span.start === from && span.end === to) {
+      if (start !== end) onSelectionMenu(event, field.value.slice(start, end));
+      return;
+    }
     event.preventDefault();
     openImageMenu(event.clientX, event.clientY, getComputedStyle(field), () => {
       editSource(field.value.slice(0, span.start) + field.value.slice(span.end));
@@ -1723,7 +1754,7 @@ function App() {
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     if (!isAccountsFolder(folder, integrationFolders)) return;
     const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
-    const text = accountBody({ ...draft, name }, existing ? billHistoryText(existing.body) : '');
+    const text = accountBody({ ...draft, name }, existing ? billHistoryText(existing.body) : '', existing ? billSchedule(existing.body) : undefined);
     const path = uniquePath(library.filter(note => note.id !== existing?.id), folder, accountFileBase(name));
     const note = existing
       ? { ...existing, path }
@@ -1788,6 +1819,21 @@ function App() {
   };
   const resetHouse = (note: Note) => saveHouseChange(note, { done: todayISO() });
   const saveHouseFrequency = (note: Note, every: number, unit: HouseUnit) => saveHouseChange(note, { every, unit });
+  const saveBillSchedule = async (note: Note, change: (schedule: BillSchedule | undefined) => BillSchedule) => {
+    if (demo || !persist.current || note.partial) return;
+    const text = draftsRef.current[note.id] ?? note.body;
+    const next = withBillSchedule(text, change(billSchedule(text)));
+    if (next === text) return;
+    setSaving(true);
+    try {
+      await persist.current(note, next);
+      setStatus('Account updated in iCloud');
+    } catch {
+      setStatus('Could not save the account in iCloud. Try again.');
+    } finally { setSaving(false); }
+  };
+  const markBillPaid = (note: Note) => saveBillSchedule(note, schedule => ({ ...(schedule ?? billDefaults), paid: todayISO() }));
+  const saveBillFrequency = (note: Note, every: number, unit: HouseUnit) => saveBillSchedule(note, schedule => ({ paid: schedule?.paid ?? todayISO(), every, unit }));
   const chooseSkillIcon = (note: Note, iconID: string) => {
     if (note.partial) return;
     const text = draftsRef.current[note.id] ?? note.body;
@@ -1982,7 +2028,7 @@ function App() {
   useEffect(() => { if (prompts) watchRows.current(promptNotes.map(note => note.id)); }, [prompts, promptNotes]);
   const savePrompt = async (note: Note, promptTitle: string, template: string) => {
     if (demo || !persist.current) return;
-    const text = promptBody(promptTitle, template);
+    const text = promptBody(promptTitle, template, promptResults(note.body));
     const path = uniquePath(library.filter(item => item.id !== note.id), note.folder, noteFileBase(promptTitle.trim() || untitledPrompt));
     setSaving(true);
     setStatus('Saving prompt...');
@@ -2000,11 +2046,46 @@ function App() {
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
     try { await persist.current(note, text); } catch { setStatus('Could not create the prompt in iCloud. Try again.'); }
   };
-  const copyPrompt = async (text: string) => {
+  const copyPrompt = async (text: string, copy: PromptCopy) => {
     try { await navigator.clipboard.writeText(text); } catch { return false; }
-    setClips(rememberClip(text));
+    setClips(rememberClip(text, copy.at));
+    setPromptCopy(copy);
     return true;
   };
+  const savePromptResult = async (copy: PromptCopy, result: string) => {
+    setPromptCopy(null);
+    const note = notesRef.current.find(item => item.id === copy.noteId);
+    if (demo || !persist.current || !note || note.partial) return;
+    const prompt = readPrompt(note);
+    const results = addPromptResult(promptResults(note.body), resultStamp(new Date()), copy.names.map(name => [name, copy.values[name] ?? ''] as const), result);
+    try {
+      await persist.current(note, promptBody(prompt.title, prompt.template, results));
+      setStatus('Result saved under the prompt');
+    } catch {
+      setStatus('Could not save the result in iCloud. Try again.');
+    }
+  };
+  const pastePromptResult = async () => {
+    try {
+      const snap = await readClipboard();
+      if (snap.text.trim()) setClips(rememberClip(snap.text));
+    } catch {
+      setStatus('The browser did not allow reading the clipboard.');
+    }
+  };
+  useEffect(() => {
+    if (!promptCopy) return;
+    const pull = async () => {
+      if (document.visibilityState !== 'visible' || await clipboardPermission() !== 'granted') return;
+      try {
+        const snap = await readClipboard();
+        if (snap.text.trim()) setClips(rememberClip(snap.text));
+      } catch { /* the next focus tries again */ }
+    };
+    window.addEventListener('focus', pull);
+    document.addEventListener('visibilitychange', pull);
+    return () => { window.removeEventListener('focus', pull); document.removeEventListener('visibilitychange', pull); };
+  }, [promptCopy]);
   const addPrompts = () => {
     const folder = 'Prompts';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'message-square' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
@@ -2513,7 +2594,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
@@ -2565,7 +2646,11 @@ function App() {
               </div>
             </div>
           </div>
-          <div className="editor-surface">
+          <div className="editor-surface" onContextMenu={rendered && !openSkill && !openRepo && !openDev ? event => onSelectionMenu(event, window.getSelection()?.toString() ?? '') : undefined}>
+            {sendMenu && <KanbanMenu x={sendMenu.x} y={sendMenu.y} onClose={() => setSendMenu(null)} items={[
+              { label: 'Copy', run: () => { void navigator.clipboard.writeText(sendMenu.text).then(() => setClips(rememberClip(sendMenu.text))).catch(() => setStatus('Could not copy')); } },
+              ...sendMenu.targets.map(target => ({ label: `Send to ${target.folder} / ${target.lane.name}`, run: () => sendToBoard(sendMenu.text, target) })),
+            ]} />}
             {current.partial
               ? <p className="note-loading">Loading {openRepo ? 'repository' : openSkill ? 'skill' : 'note'}…</p>
               : openRepo && repoStamp

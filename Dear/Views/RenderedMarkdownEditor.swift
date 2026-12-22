@@ -31,6 +31,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         wv.registerForDraggedTypes([.fileURL, .png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")])
         wv.onAttach = { [weak c] items in c?.deliver(items) }
         wv.onPasteImage = { [weak c] in c?.acceptGeneralPasteboard() ?? false }
+        wv.onSendMenu = { [weak c] in c?.sendMenuItem() }
         wv.navigationDelegate = c
         wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
         c.webView = wv
@@ -119,6 +120,15 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
 
         func insertAttachments(_ parts: [String]) {
             edit("insertHTML", MarkdownHTML.fragment(parts.joined(separator: "\n\n")) + "<p><br></p>")
+        }
+
+        /// Reads the page's selected text when a lane is chosen.
+        func sendMenuItem() -> NSMenuItem? {
+            parent.controller.sendMenuItem { [weak self] done in
+                self?.webView?.callAsyncJavaScript("return String(window.getSelection() ?? '')", arguments: [:], in: nil, in: Self.world) { result in
+                    if case .success(let value) = result, let text = value as? String, !text.isEmpty { done(text) }
+                }
+            }
         }
 
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -225,8 +235,18 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
 final class DearRenderedWebView: WKWebView {
     var onAttach: (([AttachmentSource]) -> Void)?
     var onPasteImage: (() -> Bool)?
+    var onSendMenu: (() -> NSMenuItem?)?
 
     private func pasteImage() -> Bool { onPasteImage?() ?? false }
+
+    /// WebKit offers Copy only when text is selected, so that is when a selection can go to a board.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        let copies = menu.items.contains { $0.identifier?.rawValue == "WKMenuItemIdentifierCopy" || $0.action == #selector(NSText.copy(_:)) }
+        guard copies, let item = onSendMenu?() else { return }
+        menu.insertItem(.separator(), at: 0)
+        menu.insertItem(item, at: 0)
+    }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         DearTextView.attachments(from: sender.draggingPasteboard) == nil ? super.draggingEntered(sender) : .copy

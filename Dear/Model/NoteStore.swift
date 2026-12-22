@@ -673,7 +673,10 @@ final class NoteStore {
         keyed.sort { $0.pin != $1.pin ? $0.pin : $0.note.modified > $1.note.modified }
         let newOrdered = keyed.map(\.note)
         if abs(newOrdered.count - ordered.count) > 50 { listGeneration += 1 }
-        if newOrdered != ordered { ordered = newOrdered }
+        if newOrdered != ordered {
+            ordered = newOrdered
+            SpotlightIndex.update(newOrdered)
+        }
 
         var c = SidebarCounts()
         var tagCounts: [String: Int] = [:]

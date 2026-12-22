@@ -41,8 +41,9 @@ enum Accounts {
         }
     }
 
-    static func body(title: String, provider: String = "", account: String = "", signin: String = "", autopay: Bool = false, bill: String = "", history: String = "") -> String {
-        let months = history.isEmpty ? "" : "\nbill_history: \(quote(history))"
+    static func body(title: String, provider: String = "", account: String = "", signin: String = "", autopay: Bool = false, bill: String = "", history: String = "", schedule: BillSchedule? = nil) -> String {
+        let months = (history.isEmpty ? "" : "\nbill_history: \(quote(history))")
+            + (schedule.map { "\n" + $0.lines.joined(separator: "\n") } ?? "")
         return """
         ---
         provider: \(quote(provider))
@@ -128,11 +129,25 @@ enum Accounts {
         }
     }
 
+    static func schedule(in body: String) -> BillSchedule? {
+        BillSchedule.parse(paid: SkillsSync.field("paid", in: body), every: SkillsSync.field("every", in: body), unit: SkillsSync.field("unit", in: body))
+    }
+
+    @MainActor
+    static func withSchedule(_ body: String, _ schedule: BillSchedule) -> String {
+        let text = SkillsSync.withField(body, "paid", quote(schedule.paid))
+        return SkillsSync.withField(SkillsSync.withField(text, "every", "\(schedule.every)"), "unit", schedule.unit.rawValue)
+    }
+
+    /// A statement for a newer month restarts the account's due-date countdown from today, as Reset does on a chore.
     @MainActor
     static func withHistory(_ body: String, _ line: String, newest: String) -> String {
         let period = line.split(separator: ",").last?.split(separator: ":").first.map(String.init) ?? ""
         guard historyPoint(period, newest) else { return body }
-        return SkillsSync.withField(body, "bill_history", quote(line))
+        let text = SkillsSync.withField(body, "bill_history", quote(line))
+        guard let schedule = schedule(in: body),
+              BillSchedule.resets(schedule, before: history(in: body).last?.period ?? "", after: period) else { return text }
+        return withSchedule(text, BillSchedule(paid: BillSchedule.today(), every: schedule.every, unit: schedule.unit))
     }
 
     /// A quoted scalar. Quotes and slashes in the value are dropped so the reader can strip one pair of quotes.
@@ -211,7 +226,13 @@ struct AccountBoard: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(notes) { note in
-                    AccountTile(note: note, onEdit: { editing = note }, onRemove: { store.trash(note.id) })
+                    AccountTile(
+                        note: note,
+                        onEdit: { editing = note },
+                        onRemove: { store.trash(note.id) },
+                        onPaid: { updateSchedule(note.id) { $0.paid = BillSchedule.today() } },
+                        onFrequency: { every, unit in updateSchedule(note.id) { $0.every = every; $0.unit = unit } }
+                    )
                 }
                 Button { adding = true } label: {
                 Text("+")
@@ -233,6 +254,16 @@ struct AccountBoard: View {
             await Statements.syncTiles(notes, store: store)
         }
     }
+
+    /// Rewrites the schedule from the note as it is now, so Paid and a wheel turn do not undo each other.
+    private func updateSchedule(_ id: Note.ID, _ change: (inout BillSchedule) -> Void) {
+        guard let note = store.ordered.first(where: { $0.id == id }) else { return }
+        var schedule = Accounts.schedule(in: note.body)
+            ?? BillSchedule(paid: BillSchedule.today(), every: BillSchedule.defaultEvery, unit: BillSchedule.defaultUnit)
+        change(&schedule)
+        let text = Accounts.withSchedule(note.body, schedule)
+        if text != note.body { store.replaceBody(note.id, with: text) }
+    }
 }
 
 private struct AccountTile: View {
@@ -240,7 +271,24 @@ private struct AccountTile: View {
     let note: Note
     let onEdit: () -> Void
     let onRemove: () -> Void
+    let onPaid: () -> Void
+    let onFrequency: (Int, BillSchedule.Unit) -> Void
     @State private var showingHistory = false
+    @State private var every: Int
+    @State private var unit: BillSchedule.Unit
+
+    init(note: Note, onEdit: @escaping () -> Void, onRemove: @escaping () -> Void, onPaid: @escaping () -> Void, onFrequency: @escaping (Int, BillSchedule.Unit) -> Void) {
+        self.note = note
+        self.onEdit = onEdit
+        self.onRemove = onRemove
+        self.onPaid = onPaid
+        self.onFrequency = onFrequency
+        let schedule = Accounts.schedule(in: note.body)
+        _every = State(initialValue: schedule?.every ?? BillSchedule.defaultEvery)
+        _unit = State(initialValue: schedule?.unit ?? BillSchedule.defaultUnit)
+    }
+
+    private var schedule: BillSchedule? { Accounts.schedule(in: note.body) }
 
     var body: some View {
         let body = note.body
@@ -258,7 +306,7 @@ private struct AccountTile: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, paid == nil ? 28 : 112)
+                .padding(.trailing, (paid == nil ? 28 : 112) + (schedule == nil ? 0 : 64))
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onEdit)
             row("Provider", provider)
@@ -279,9 +327,26 @@ private struct AccountTile: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onEdit)
-            if chart.contains(where: { $0 != nil }) {
-                HStack {
-                    Spacer(minLength: 0)
+            HStack(alignment: .bottom) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Button("Paid", action: onPaid)
+                        .font(.system(size: 12, weight: .semibold))
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .accessibilityLabel("Mark \(note.title) paid")
+                    if schedule != nil {
+                        HStack(spacing: 6) {
+                            HouseWheel(label: "How many for \(note.title)", values: House.everyChoices(every), selection: $every) { "\($0)" }
+                                .frame(width: 38)
+                            HouseWheel(label: "Days, weeks, months, or years for \(note.title)", values: BillSchedule.Unit.allCases, selection: $unit) {
+                                House.Unit(rawValue: $0.rawValue)?.title ?? $0.rawValue
+                            }
+                            .frame(width: 78)
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+                if chart.contains(where: { $0 != nil }) {
                     Button { showingHistory = true } label: {
                         BillSparkline(values: chart)
                             .frame(width: 132)
@@ -298,6 +363,18 @@ private struct AccountTile: View {
         .paperPlate()
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 6) {
+                if let schedule, let days = schedule.days(from: BillSchedule.today()) {
+                    let due = days <= 0
+                    let label = House.label(days: days, unit: House.Unit(rawValue: schedule.unit.rawValue) ?? .month)
+                    Text(House.badge(days: days))
+                        .font(.system(size: 10.5, weight: .bold, design: .monospaced))
+                        .foregroundStyle(due ? theme.backgroundColor : theme.textColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(due ? theme.accentColor : theme.backgroundColor.opacity(0.8)))
+                        .overlay(Capsule().stroke(due ? theme.accentColor : theme.textColor.opacity(0.15), lineWidth: 1))
+                        .accessibilityLabel("\(note.title) bill \(label.lowercased())")
+                }
                 if let paid {
                     Text(Accounts.paymentMonth(paid.period))
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
@@ -321,6 +398,18 @@ private struct AccountTile: View {
             .padding(8)
         }
         .sheet(isPresented: $showingHistory) { PaymentHistory(note: note) }
+        .onChange(of: schedule) { _, value in
+            guard let value else { return }
+            if every != value.every { every = value.every }
+            if unit != value.unit { unit = value.unit }
+        }
+        .task(id: "\(every)-\(unit.rawValue)") {
+            // The wheels change as they scroll; save once they rest.
+            guard let schedule, schedule.every != every || schedule.unit != unit else { return }
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            onFrequency(every, unit)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Edit \(note.title)") { onEdit() }
     }
@@ -500,7 +589,8 @@ private struct AccountSheet: View {
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         let history = Accounts.field("bill_history", in: note?.body ?? "")
-        let text = Accounts.body(title: title, provider: provider, account: account, signin: signin, autopay: autopay, bill: bill, history: history)
+        let schedule = note.flatMap { Accounts.schedule(in: $0.body) }
+        let text = Accounts.body(title: title, provider: provider, account: account, signin: signin, autopay: autopay, bill: bill, history: history, schedule: schedule)
         if let note {
             store.replaceBody(note.id, with: text)
         } else {

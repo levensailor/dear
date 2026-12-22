@@ -1,4 +1,6 @@
+import { billResets, billSchedule, billScheduleLines, withBillSchedule, type BillSchedule } from './bills.ts';
 import { conflictCopyBody, noteFrontMatterTags, noteTitle, retitled, splitFrontMatter, titleParts } from './frontMatter.ts';
+import { todayISO } from './house.ts';
 
 export type Note = { id: string; path: string; body: string; modified: number; pinned: boolean; title: string; folder: string; tags: string[]; links: string[]; changeTag?: string; partial?: boolean; kind?: string; repoHost?: string; repoFullName?: string; snippet?: string };
 
@@ -228,9 +230,10 @@ function quoteField(value: string): string {
   return `"${clean}"`;
 }
 
-export function accountBody(fields: AccountFields, history = ''): string {
+export function accountBody(fields: AccountFields, history = '', schedule?: BillSchedule): string {
   const months = history ? `\nbill_history: ${quoteField(history)}` : '';
-  return `---\nprovider: ${quoteField(fields.provider)}\naccount: ${quoteField(fields.account)}\nsignin: ${quoteField(fields.signin)}\nautopay: ${fields.autopay ? 'yes' : 'no'}\nbill: ${quoteField(fields.bill)}${months}\n---\n\n# ${fields.name.trim()}\n`;
+  const due = schedule ? `\n${billScheduleLines(schedule).join('\n')}` : '';
+  return `---\nprovider: ${quoteField(fields.provider)}\naccount: ${quoteField(fields.account)}\nsignin: ${quoteField(fields.signin)}\nautopay: ${fields.autopay ? 'yes' : 'no'}\nbill: ${quoteField(fields.bill)}${months}${due}\n---\n\n# ${fields.name.trim()}\n`;
 }
 
 export type BillPoint = { period: string; amount: string };
@@ -349,13 +352,19 @@ function withFront(body: string, key: string, value: string): string {
   return `---\n${next}\n---${body.slice(block.length)}`;
 }
 
-/** Writes the saved months onto the note. Returns undefined when the note already has them. */
-export function applyBillHistory(body: string, months: BillPoint[]): string | undefined {
+/**
+ * Writes the saved months onto the note. Returns undefined when the note already has them.
+ * A statement for a newer month restarts the account's due-date countdown from today, as Reset does on a chore.
+ */
+export function applyBillHistory(body: string, months: BillPoint[], today = todayISO()): string | undefined {
   const clean = parseBillHistory(formatBillHistory(months));
   if (!clean.length) return;
   const line = formatBillHistory(clean);
   if (billHistoryText(body) === line) return;
-  return withFront(body, 'bill_history', line);
+  const next = withFront(body, 'bill_history', line);
+  const schedule = billSchedule(body);
+  const before = parseBillHistory(billHistoryText(body)).at(-1)?.period ?? '';
+  return schedule && billResets(schedule, before, clean[clean.length - 1].period) ? withBillSchedule(next, { ...schedule, paid: today }) : next;
 }
 
 /** File name for an account. A slash in "Mortgage/Rent" is not a folder. */

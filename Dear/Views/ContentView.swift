@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UniformTypeIdentifiers
 import ImageIO
@@ -92,6 +93,9 @@ struct ContentView: View {
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
         .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = SpotlightIndex.noteID(activity) { AppRequest.send(.open(id)) }
+        }
         .sheet(isPresented: $showQuickOpen) {
             ThemedRoot { QuickOpenView(open: open, create: createNamed, initialQuery: quickOpenQuery) }.environment(store).environment(settings)
         }
@@ -554,7 +558,7 @@ struct ContentView: View {
         selection = [id]
     }
 
-    /// A control, widget, Shortcut, or Quick Capture link asked for the capture sheet or a note.
+    /// A control, widget, Shortcut, Spotlight result, or Quick Capture link asked for the capture sheet or a note.
     private func takeAppRequest() {
         switch AppRequest.take() {
         case .capture:
@@ -1886,6 +1890,7 @@ struct EditorPane: View {
     @State private var controller = EditorController()
     @State private var showHistory = false
     @State private var attachError: String?
+    @State private var sentMessage: String?
     @State private var copied = false
     @State private var welcomeSource = false
     @State private var titleDraft = ""
@@ -1983,10 +1988,30 @@ struct EditorPane: View {
             }
         }
         #endif
+        .overlay(alignment: .bottom) {
+            if let sentMessage {
+                Text(sentMessage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.backgroundColor)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(theme.textColor, in: Capsule())
+                    .padding(.bottom, 72)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
         .onAppear {
             stats.update(store.currentBody(id), delay: .zero)
             store.markOpened(id)
             store.editorNoteID = id
+            let notes = store
+            controller.selectionTargets = { Kanban.targets(store: notes) }
+            controller.sendSelection = { text, target in
+                guard let current = notes.editorNoteID, let note = notes.note(current) else { return }
+                let count = Kanban.send(text, from: note.title, to: target, store: notes)
+                showSent(count == 0 ? "Nothing to send" : "\(count) \(count == 1 ? "card" : "cards") sent to \(target.label)")
+            }
         }
         .onChange(of: noteID) { previous, next in
             store.snapshot(previous)
@@ -2154,6 +2179,14 @@ struct EditorPane: View {
                               images: images, onAttach: attach, onChange: { edited in
                                   changed(hidesHeading ? FrontMatter.fromSourceText(full, edited) : edited)
                               })
+    }
+
+    private func showSent(_ message: String) {
+        withAnimation { sentMessage = message }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            withAnimation { if sentMessage == message { sentMessage = nil } }
+        }
     }
 
     private func changed(_ text: String) {

@@ -399,7 +399,7 @@ private struct HouseName: View {
 }
 
 /// A three-row scroll wheel. SwiftUI's wheel picker is iPhone-only and too tall for a tile.
-private struct HouseWheel<Value: Hashable>: View {
+struct HouseWheel<Value: Hashable>: View {
     @Environment(\.dearTheme) private var theme
     let label: String
     let values: [Value]
