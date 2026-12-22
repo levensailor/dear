@@ -1,0 +1,28 @@
+name: Bill bridge checks
+
+on:
+  push:
+    branches: [main]
+    paths: ["dear_mcp_bridge/**", ".github/workflows/bridge.yml"]
+  pull_request:
+    paths: ["dear_mcp_bridge/**", ".github/workflows/bridge.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: dear_mcp_bridge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: dear_mcp_bridge/requirements.txt
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -t . -v

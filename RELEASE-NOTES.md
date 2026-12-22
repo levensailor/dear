@@ -1,6 +1,5 @@
-Accounts tiles use larger type so each detail is easier to read.
-The newest amount found in Gmail is now labeled Last payment, and a pill at the top right shows its month.
-Click the small graph at the bottom right of a tile to see every payment by month with a larger chart.
-The typed Entered amount no longer shows on the tile.
-The add account tile now has the same shape as the other tiles.
-The Welcome to Dear guide is created only once, for a brand new library, and extra copies move to the Trash.
+A shared note link now opens exactly once even when two people open it at the same moment.
+Naming a pasted Inspiration image on the web can no longer reuse a sign-in ticket twice.
+The bill service now refuses a password or token with accented characters instead of failing with a server error.
+The web app can now read why the bill service turned down a request for the bills list.
+The bill service's tests now run automatically on every change to it.
