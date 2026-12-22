@@ -1906,8 +1906,8 @@ struct EditorPane: View {
                     .help("Copy \(documentNoun)")
             }
             ToolbarItem {
-                Button { shareNote() } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                    .help("Share \(documentNoun)")
+                Menu { shareMenu } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    .help("Share or export \(documentNoun)")
             }
             ToolbarItem {
                 TypingCaret(active: controller.typing)
@@ -2017,9 +2017,11 @@ struct EditorPane: View {
                 Button(copied ? "Copied" : "Copy") { copyNote() }
                     .buttonStyle(.borderless)
                     .help("Copy \(documentNoun)")
-                Button("Share") { shareNote() }
-                    .buttonStyle(.borderless)
-                    .help("Share \(documentNoun)")
+                Menu("Share") { shareMenu }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Share or export \(documentNoun)")
                 Button { store.togglePin(noteID) } label: {
                     Image(systemName: isPinned ? "pin.fill" : "pin")
                 }
@@ -2093,12 +2095,12 @@ struct EditorPane: View {
     private func sourceEditor(style: EditorStyle) -> some View {
         let id = noteID
         let full = store.currentBody(id)
-        let split = showsTitleField ? Note.titleHeadingSplit(full) : (prefix: "", rest: full)
+        let hidesHeading = showsTitleField
         let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-        return MarkdownEditor(noteID: id, text: split.rest, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+        return MarkdownEditor(noteID: id, text: hidesHeading ? FrontMatter.sourceText(full) : full, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
                               onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
                               images: images, onAttach: attach, onChange: { edited in
-                                  changed(split.prefix.isEmpty ? edited : split.prefix + edited)
+                                  changed(hidesHeading ? FrontMatter.fromSourceText(full, edited) : edited)
                               })
     }
 
@@ -2152,6 +2154,21 @@ struct EditorPane: View {
     private func shareNote() {
         let note = store.note(noteID)
         NoteShare.present(title: note?.title ?? "Note", body: store.currentBody(noteID), noteID: noteID)
+    }
+
+    /// One-time link first, then the note as a file to send, then (Mac) to save.
+    @ViewBuilder private var shareMenu: some View {
+        Button("Share Link and Markdown…") { shareNote() }
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Send as \(format.title)…") { NoteExporter.export(format, to: .share, noteID: noteID, store: store) }
+        }
+        #if os(macOS)
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Export as \(format.title)…") { NoteExporter.export(format, to: .save, noteID: noteID, store: store) }
+        }
+        #endif
     }
 
     /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.
