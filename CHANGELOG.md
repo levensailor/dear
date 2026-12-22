@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22
+
+- Skills on the Mac, iPhone, and web check each SKILL.md on the device for lines to review: piping a download into a shell, running decoded base64, downloading and running a file, fetching from a throwaway host or raw IP, hiding steps from the user or turning off safety checks, and reading SSH keys, the Keychain, browser profiles, or crypto wallets. A tile with a match shows a small badge, and the skill view lists each line with its reason. Dear never blocks or changes the skill, checks only SKILL.md, and uses one shared rule set and fixture suite on every client.
+
 ## 2026-12-21
 
 - Accounts tiles on the Mac, iPhone, and web use larger type, show the newest Gmail amount as Last payment with its month in a pill at the top right, and open the payment history with a larger chart from the graph; the typed Entered amount leaves the tile, and the add tile matches the other tiles' shape.

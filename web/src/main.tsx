@@ -37,6 +37,7 @@ import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.ts
 import { KanbanStore } from './kanban/store.ts';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
+import { linesToReview, skillReview } from './skillChecks.ts';
 import { describeImage, type ImageHints } from './describe.ts';
 import { demoNotes } from './demo.ts';
 import { appOrigin, marketplaceURL } from './origins.ts';
@@ -286,7 +287,9 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
     const name = skillName(text) || note.title;
     const mark = skillMark(text);
     const swatch = skillSwatch(name);
+    const review = note.partial ? 0 : skillReview(text).length;
     return <div className="skill-tile" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
+      {review > 0 && <span className="skill-review-badge" role="img" aria-label={linesToReview(review)} title={linesToReview(review)}><span aria-hidden="true">!</span>{review}</span>}
       <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} style={{ '--skill-ink': swatch.ink, '--skill-plate': swatch.plate } as CSSProperties} onClick={event => {
         event.stopPropagation();
         if (menu?.id === note.id) { setMenu(null); return; }
@@ -304,6 +307,19 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
     </button>)}
   </div>, document.body)}
   </div>;
+}
+
+function SkillReviewPanel({ text }: { text: string }) {
+  const lines = skillReview(text);
+  return <section className="skill-review" aria-label="SKILL.md lines to review">
+    <h2 className={lines.length ? 'has-lines' : undefined}>{lines.length ? <><span className="skill-review-mark" aria-hidden="true">!</span>{linesToReview(lines.length)}</> : 'No lines to review'}</h2>
+    {lines.length > 0 && <ol className="skill-review-list">{lines.map(row => <li key={row.line}>
+      <span className="skill-review-line">Line {row.line}</span>
+      <span className="skill-review-reason">{row.reasons.join(' · ')}</span>
+      <code>{row.text.length > 240 ? `${row.text.slice(0, 240)}…` : row.text}</code>
+    </li>)}</ol>}
+    <p>Dear checks only SKILL.md, on this device. Scripts inside the skill folder are not synced and are not checked.</p>
+  </section>;
 }
 
 function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, onAllow }: {
@@ -2205,6 +2221,7 @@ function App() {
               </div>
             </div>
           </div>
+          {openSkill && !current.partial && <SkillReviewPanel text={body} />}
           <div className="editor-surface">
             {current.partial
               ? <p className="note-loading">Loading {openRepo ? 'repository' : openSkill ? 'skill' : 'note'}…</p>

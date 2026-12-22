@@ -893,6 +893,92 @@ kbd {
 
 .skill-icon-menu .skill-icon { color: var(--text); }
 
+.shell .skill-tile { position: relative; }
+
+.skill-review-badge {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.05rem 0.35rem;
+  border: 1px solid #1a1a1a;
+  border-radius: 999px;
+  background: #f5b400;
+  color: #1a1a1a;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 0.62rem;
+  font-weight: 800;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.skill-review-badge span { font-weight: 900; }
+
+article .skill-review {
+  flex: none;
+  margin: 0 0 0.6rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  background: var(--surface-canvas);
+  font-family: var(--font-mono, ui-monospace, monospace);
+}
+
+.skill-review h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+
+.skill-review-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid #1a1a1a;
+  border-radius: 999px;
+  background: #f5b400;
+  color: #1a1a1a;
+  font-size: 0.65rem;
+}
+
+.skill-review-list {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 12rem;
+  margin: 0 0 0.4rem;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.skill-review-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.1rem 0.6rem;
+}
+
+.skill-review-line { grid-row: span 2; font-size: 0.7rem; font-weight: 800; color: var(--text); }
+.skill-review-reason { font-size: 0.72rem; color: var(--muted); }
+
+.skill-review-list code {
+  display: block;
+  overflow: hidden;
+  font-size: 0.75rem;
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.skill-review p { margin: 0; font-size: 0.68rem; color: var(--muted); }
+
 .shell .skill-tile .skill-icon {
   width: 1.25rem;
   height: 1.25rem;

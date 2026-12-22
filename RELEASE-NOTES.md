@@ -1,6 +1,6 @@
-Accounts tiles use larger type so each detail is easier to read.
-The newest amount found in Gmail is now labeled Last payment, and a pill at the top right shows its month.
-Click the small graph at the bottom right of a tile to see every payment by month with a larger chart.
-The typed Entered amount no longer shows on the tile.
-The add account tile now has the same shape as the other tiles.
-The Welcome to Dear guide is created only once, for a brand new library, and extra copies move to the Trash.
+Skills now point out lines in a SKILL.md that are worth a second look before an agent runs them.
+Dear looks for downloads piped into a shell, decoded base64 that gets run, downloaded files that are run, throwaway hosts and raw IP addresses, and instructions to hide steps or turn off safety checks.
+It also notes lines that read SSH keys, the Keychain, browser profiles, or crypto wallets.
+A skill tile with any of these shows a small badge, and opening the skill lists each line with its reason.
+The check runs entirely on your device, never blocks the skill, and never changes the file.
+Only SKILL.md is checked, because scripts inside the skill folder are not synced.
