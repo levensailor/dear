@@ -181,13 +181,16 @@ struct PromptsBoard: View {
                 ForEach(names, id: \.self) { name in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(verbatim: name).font(.system(size: 12, weight: .heavy))
-                        TextField("{{" + name + "}}", text: value(for: name))
-                            .textFieldStyle(.plain)
-                            .font(.system(size: 14))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(line, lineWidth: 1))
-                            .accessibilityLabel(name)
+                        HStack(spacing: 6) {
+                            TextField("{{" + name + "}}", text: value(for: name))
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 14))
+                                .accessibilityLabel(name)
+                            clipMenu(for: name)
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(line, lineWidth: 1))
                     }
                 }
             }
@@ -202,7 +205,70 @@ struct PromptsBoard: View {
             Button(copied ? "Copied" : "Copy", action: copy)
                 .buttonStyle(PromptsButtonStyle(tint: .accent, wide: true))
                 .disabled(selected == nil || filled.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if let selected, clipboard.promptCopy?.note == selected, let result = clipboard.promptResult {
+                resultOffer(result)
+            }
+            if !savedResults.isEmpty {
+                DisclosureGroup("Results (\(resultCount))") {
+                    Text(verbatim: savedResults)
+                        .font(.system(size: 12, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .padding(.top, 6)
+                }
+                .font(.system(size: 12, weight: .heavy))
+                .padding(.top, 4)
+            }
         }
+    }
+
+    private var savedResults: String { PromptTemplate.results(selectedBody) }
+    private var resultCount: Int { savedResults.split(separator: "\n").filter { $0.hasPrefix("### ") }.count }
+
+    private func resultOffer(_ result: String) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Save as result?").font(.system(size: 13, weight: .heavy))
+            Text(verbatim: result)
+                .font(.system(size: 12))
+                .foregroundStyle(muted)
+                .lineLimit(4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                Button("Dismiss") { clipboard.promptCopy = nil }.buttonStyle(PromptsButtonStyle())
+                Spacer()
+                Button("Save result") { saveResult(result) }.buttonStyle(PromptsButtonStyle(tint: .accent))
+            }
+        }
+        .padding(12)
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.accentColor, lineWidth: 1.5))
+        .accessibilityElement(children: .contain)
+    }
+
+    /// The last few copies, newest first. A pick fills the field.
+    private func clipMenu(for name: String) -> some View {
+        let choices = Array(clipboard.recentTexts.prefix(ClipboardStore.fillChoices))
+        return Menu {
+            if choices.isEmpty {
+                Text("Nothing copied yet")
+            }
+            ForEach(choices, id: \.self) { text in
+                Button(Self.menuLabel(text)) { values[name] = text }
+            }
+        } label: {
+            Image(systemName: "doc.on.clipboard")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(muted)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Fill \(name) from clipboard")
+    }
+
+    private static func menuLabel(_ text: String) -> String {
+        let line = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        return line.count > 60 ? String(line.prefix(59)) + "…" : line
     }
 
     // MARK: Actions
@@ -222,8 +288,14 @@ struct PromptsBoard: View {
         guard let id, let note = store.note(id) else { return }
         let body = store.currentBody(id)
         guard loaded != id || body != loadedBody else { return }
-        if loaded != id { values = [:] }
         let prompt = PromptTemplate.read(title: note.title, body: body)
+        if loaded != id {
+            values = [:]
+            let texts = clipboard.recentTexts
+            for name in PromptTemplate.variables(prompt.template) {
+                if let text = PromptTemplate.clip(for: name, in: texts) { values[name] = text }
+            }
+        }
         loaded = id
         loadedBody = body
         title = prompt.title
@@ -232,9 +304,30 @@ struct PromptsBoard: View {
 
     private func save() {
         guard let selected else { return }
-        let body = PromptTemplate.body(title: title, template: template)
+        let body = PromptTemplate.body(title: title, template: template, results: PromptTemplate.results(store.currentBody(selected)))
         loadedBody = body
         store.replaceBody(selected, with: body)
+    }
+
+    private static let stampFormat: DateFormatter = {
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.dateFormat = "yyyy-MM-dd HH:mm"
+        return format
+    }()
+
+    /// Adds the answer under the prompt it came from, with the values that were filled in.
+    private func saveResult(_ result: String) {
+        guard let copy = clipboard.promptCopy else { return }
+        clipboard.promptCopy = nil
+        let current = store.currentBody(copy.note)
+        guard let note = store.note(copy.note) else { return }
+        let prompt = PromptTemplate.read(title: note.title, body: current)
+        let pairs = copy.names.map { ($0, copy.values[$0] ?? "") }
+        let results = PromptTemplate.addResult(PromptTemplate.results(current), stamp: Self.stampFormat.string(from: Date()), values: pairs, text: result)
+        let body = PromptTemplate.body(title: prompt.title, template: prompt.template, results: results)
+        if copy.note == selected { loadedBody = body }
+        store.replaceBody(copy.note, with: body)
     }
 
     private func create() {
@@ -245,7 +338,11 @@ struct PromptsBoard: View {
     }
 
     private func copy() {
-        clipboard.copy(ClipboardEntry(id: UUID(), text: filled, image: nil, date: Date()))
+        let text = filled
+        clipboard.copy(ClipboardEntry(id: UUID(), text: text, image: nil, date: Date()))
+        if let selected {
+            clipboard.promptCopy = PromptCopy(note: selected, names: names, values: values, text: text, date: Date())
+        }
         copied = true
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.2))

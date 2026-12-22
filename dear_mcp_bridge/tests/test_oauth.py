@@ -171,6 +171,17 @@ class OAuthTests(unittest.TestCase):
         self.assertEqual(allowed.status_code, 200)
         self.assertEqual(allowed.json()["bills"][0]["category"], "water")
 
+    def test_non_ascii_secrets_are_refused_not_crashed(self):
+        # Starlette decodes headers as Latin-1, so each "é" arrives as two characters: the same length as the read token.
+        mangled = ("Bearer " + "é" * 20).encode("utf-8")
+        for path in ("/v1/bills", "/v1/gmail", "/v1/bills/history"):
+            response = self.client.get(path, headers={"Authorization": mangled, "Origin": "https://my.dearnotes.app"})
+            self.assertEqual(response.status_code, 401, path)
+            self.assertEqual(response.headers["access-control-allow-origin"], "https://my.dearnotes.app", path)
+        self.assertEqual(self.client.post("/mcp", headers={"Authorization": mangled}).status_code, 401)
+        self.assertFalse(oauth.password_matches("pässword-at-least-16"))
+        self.assertTrue(oauth.same_secret("pässword", "pässword"))
+
     def test_dev_bearer_is_optional(self):
         missing = self.client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
         self.assertEqual(missing.status_code, 401)

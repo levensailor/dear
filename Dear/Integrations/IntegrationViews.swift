@@ -9,12 +9,21 @@ import UIKit
 
 // MARK: Add integration
 
-/// Pick a type, set its options, then authenticate.
+/// One presentation of the add sheet. A nil kind opens on the picker.
+struct AddIntegrationRequest: Identifiable {
+    let id = UUID()
+    let kind: IntegrationKind?
+}
+
+/// Pick a type, set its options, then authenticate. A kind chosen in the marketplace opens straight on its setup.
 struct AddIntegrationSheet: View {
     @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dismiss) private var dismiss
-    var initial: IntegrationKind? = nil
     @State private var kind: IntegrationKind?
+
+    init(initial: IntegrationKind? = nil) {
+        _kind = State(initialValue: initial)
+    }
 
     var body: some View {
         NavigationStack {
@@ -30,7 +39,6 @@ struct AddIntegrationSheet: View {
         #if os(macOS)
         .frame(width: 560, height: 640)
         #endif
-        .onAppear { kind = initial }
     }
 
     private var picker: some View {

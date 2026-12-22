@@ -8,6 +8,9 @@ final class KanbanModelTests: XCTestCase {
         struct Body: Decodable { var input: String; var canonical: String }
         struct Merge: Decodable { var local: String; var remote: String; var merged: String }
         struct Escape: Decodable { var input: String; var json: String }
+        struct Selection: Decodable { var text: String; var titles: [String] }
+        struct Link: Decodable { var title: String; var text: String }
+        struct SelectionRanks: Decodable { var after: String?; var titles: [String]; var ranks: [String] }
         var dock: Dock
         var keyBetween: [Between]
         var nKeysBetween: [Many]
@@ -15,6 +18,25 @@ final class KanbanModelTests: XCTestCase {
         var bodies: [Body]
         var merges: [Merge]
         var strings: [Escape]
+        var selections: [Selection]
+        var sourceLinks: [Link]
+        var selectionRanks: [SelectionRanks]
+    }
+
+    func testSelectionBecomesCardsLikeTheWeb() throws {
+        let f = try fixtures()
+        for c in f.selections {
+            XCTAssertEqual(Kanban.selectionTitles(c.text), c.titles, c.text)
+        }
+        for c in f.sourceLinks {
+            XCTAssertEqual(Kanban.sourceLink(c.title), c.text, c.title)
+        }
+        for c in f.selectionRanks {
+            let cards = Kanban.selectionCards(board: "B", lane: "L", after: c.after, titles: c.titles, text: "From [[Note]]", now: 5)
+            XCTAssertEqual(cards.map(\.rank), c.ranks)
+            XCTAssertEqual(cards.map(\.title), c.titles)
+            XCTAssertTrue(cards.allSatisfy { $0.text == "From [[Note]]" && $0.board == "B" && $0.lane == "L" && $0.rev == 1 })
+        }
     }
 
     private func fixtures() throws -> Fixtures {
