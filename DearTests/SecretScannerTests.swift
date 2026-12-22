@@ -110,6 +110,7 @@ final class SecretScannerTests: XCTestCase {
             Case(id: "airtable-personal-access-token", positive: "pat" + g(a, 14) + "." + g(h, 64), negative: "pat" + g(a, 14) + "." + g(h, 63)),
             Case(id: "alibaba-access-key-id", positive: "LTAI" + g(a, 20), negative: "LTAI" + g(a, 19)),
             Case(id: "artifactory-api-key", positive: "AKCp" + g(a, 69), negative: "AKCp" + g(a, 68)),
+            Case(id: "atlassian-api-token", positive: "ATATT3" + g(a, 186), negative: "ATATT3" + g(a, 185)),
             Case(id: "cloudflare-origin-ca-key", positive: "v1.0-" + g(h, 24) + "-" + g(h, 146), negative: "v1.0-" + g(h, 24) + "-" + g(h, 100)),
             Case(id: "clojars-api-token", positive: "CLOJARS_" + g(l, 60), negative: "CLOJARS_" + g(l, 59)),
             Case(id: "databricks-api-token", positive: "dapi" + g(h, 32), negative: "dapi" + g(h, 31)),
@@ -194,6 +195,47 @@ final class SecretScannerTests: XCTestCase {
         for c in cases() {
             XCTAssertEqual(SecretScanner.matches(try rule(c.id), in: "My note\n\(c.negative)\nmore"), [], c.id)
         }
+    }
+
+    func testLabeledPasswordIsFoundAndMasked() {
+        let hits = SecretScanner.scan("Notes\nwifi password: Gr33n!\nmore")
+        XCTAssertEqual(hits, [SecretHit(kind: .password, value: "Gr33n!", context: "wifi password: ••••")])
+    }
+
+    func testOrdinaryProseIsNotASecret() {
+        XCTAssertEqual(SecretScanner.scan("The password is reset weekly."), [])
+        XCTAssertEqual(SecretScanner.scan("Remember to change the password tomorrow"), [])
+    }
+
+    func testKnownTokenFormats() {
+        let github = "ghp_" + "abcdefghijklmnopqrstuvwxyz0123456789"
+        let hits = SecretScanner.scan("deploy with \(github) and AKIAIOSFODNN7EXAMPLE")
+        XCTAssertEqual(Set(hits.map(\.value)), [github, "AKIAIOSFODNN7EXAMPLE"])
+        XCTAssertTrue(hits.allSatisfy { $0.kind == .apiKey })
+    }
+
+    func testCardNumbersNeedAValidChecksum() {
+        XCTAssertEqual(SecretScanner.scan("card 4111 1111 1111 1111").map(\.kind), [.card])
+        XCTAssertEqual(SecretScanner.scan("card 4111 1111 1111 1112"), [])
+        XCTAssertTrue(SecretScanner.luhn([4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]))
+    }
+
+    func testCleanStripsWrappingAndTrailingPunctuation() {
+        XCTAssertEqual(SecretScanner.clean("`hunter22`."), "hunter22")
+        XCTAssertEqual(SecretScanner.clean("\"s3cret\");"), "s3cret")
+    }
+
+    func testSnippetsKeepOnlyCredentialLinesWithContext() {
+        let text = "a\nb\nc\nthe door code is 1234\nd\ne"
+        XCTAssertEqual(SecretScanner.snippets(text), "c\nthe door code is 1234\nd")
+        XCTAssertNil(SecretScanner.snippets("nothing to see here"))
+    }
+
+    func testLabeledAndCardStillWork() {
+        let hits = SecretScanner.scan("wifi password: Gr33n!house\nCard 4111 1111 1111 1111\n")
+        XCTAssertTrue(hits.contains { $0.kind == .password && $0.value == "Gr33n!house" })
+        XCTAssertTrue(hits.contains { $0.kind == .card })
+        XCTAssertFalse(hits.contains { $0.context.contains("Gr33n!house") })
     }
 
     func testKeyFollowedByPunctuationIsFound() {

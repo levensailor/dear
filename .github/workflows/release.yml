@@ -7,6 +7,8 @@ on:
       - "web/**"
       - "site/**"
       - ".github/workflows/site.yml"
+      - "dear_mcp_bridge/**"
+      - ".github/workflows/bridge.yml"
       - "docs/**"
       - "*.md"
       - ".cursor/**"

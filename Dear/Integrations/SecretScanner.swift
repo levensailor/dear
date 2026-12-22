@@ -123,6 +123,7 @@ enum SecretScanner {
         token("airtable-personal-access-token", ["pat"], "pat[A-Za-z0-9]{14}\\.[a-f0-9]{64}"),
         token("alibaba-access-key-id", ["ltai"], "LTAI(?i:[a-z0-9]{20})"),
         token("artifactory-api-key", ["akcp"], "AKCp[A-Za-z0-9]{69}"),
+        token("atlassian-api-token", ["atatt3"], "ATATT3[A-Za-z0-9_=-]{186}"),
         token("cloudflare-origin-ca-key", ["v1.0-"], "v1\\.0-[a-f0-9]{24}-[a-f0-9]{146}"),
         token("clojars-api-token", ["clojars_"], "(?i:CLOJARS_[a-z0-9]{60})"),
         token("databricks-api-token", ["dapi"], "dapi[a-f0-9]{32}(?:-\\d)?"),

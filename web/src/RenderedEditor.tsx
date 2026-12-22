@@ -1,8 +1,11 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import Markdown, { defaultUrlTransform } from 'react-markdown';
+import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { canonicalLanguage, codeLanguages, detectCodeLanguage, highlightToHTML, isCodeHighlightEnabled, isLikelyCode, languageDisplayName, wrapInFence } from './code.ts';
+import { noteURL } from './exportNote.ts';
 import type { Format } from './format.ts';
+import { frontMatterProperties, frontMatterStrip, splitFrontMatter, underHeading } from './frontMatter.ts';
 import { splitTitleHeading } from './library.ts';
 import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages, trackImageEditing } from './pasteImage.ts';
 
@@ -17,7 +20,6 @@ const annotate = () => (tree: Root) => {
   }
 };
 const safeLink = (href = '') => /^(https?:|mailto:)/i.test(href);
-const noteURL = (value: string) => /^data:image\/(png|jpeg|gif|webp);base64,[a-z0-9+/]+=*$/i.test(value) && value.length <= 1_200_000 ? value : defaultUrlTransform(value);
 
 export function renderHTML(markdown: string): string {
   return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
@@ -30,6 +32,28 @@ export function renderHTML(markdown: string): string {
     },
     a: ({ href, children }) => <a href={safeLink(href) ? href : undefined} data-destination={href}>{children}</a>,
     input: ({ type, checked }) => type === 'checkbox' ? <input type="checkbox" aria-label="Task" defaultChecked={!!checked} /> : null,
+    pre: ({ children, ...rest }) => {
+      const child = Array.isArray(children) ? children[0] : children;
+      const props = (child && typeof child === 'object' && 'props' in child ? (child as { props: { className?: string; children?: unknown } }).props : {}) as { className?: string; children?: unknown };
+      const rawLang = props.className?.match(/language-([\w+#.-]+)/)?.[1] ?? '';
+      const lang = canonicalLanguage(rawLang);
+      const rawCode = String(props.children ?? '').replace(/\n$/, '');
+      const highlighted = isCodeHighlightEnabled() && lang && lang !== 'plaintext' ? highlightToHTML(rawCode, lang) : null;
+      return (
+        <pre {...rest} data-code-lang={rawLang}>
+          <span className="code-toolbar" contentEditable={false}>
+            <select className="code-lang-select" aria-label="Code language" defaultValue={lang || 'plaintext'}>
+              <option value="plaintext">Plain Text</option>
+              {codeLanguages.filter(l => l.id !== 'plaintext').map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+            </select>
+            <button type="button" className="code-copy-btn" aria-label="Copy code">Copy</button>
+          </span>
+          {highlighted !== null
+            ? <code className={rawLang ? `language-${rawLang}` : undefined} dangerouslySetInnerHTML={{ __html: highlighted }} />
+            : <code className={rawLang ? `language-${rawLang}` : undefined}>{rawCode}</code>}
+        </pre>
+      );
+    },
   }}>{markdown}</Markdown>);
 }
 
@@ -88,8 +112,9 @@ function block(node: HTMLElement, depth = 0): string {
     return value ? '#'.repeat(Number(name[1])) + ' ' + value : '';
   }
   if (name === 'pre') {
-    const lang = node.firstElementChild?.className.match(/language-([\w+#.-]+)/)?.[1] ?? '';
-    const value = plain(node.innerText).replace(/\n$/, '');
+    const codeEl = node.querySelector('code');
+    const lang = node.dataset.codeLang ?? codeEl?.className.match(/language-([\w+#.-]+)/)?.[1] ?? '';
+    const value = plain(codeEl ? (codeEl.textContent ?? '') : node.innerText).replace(/\n$/, '');
     const fence = '`'.repeat(1 + Math.max(2, ...Array.from(value.matchAll(/`+/g), m => m[0].length)));
     return `${fence}${lang}\n${value}\n${fence}`;
   }
@@ -153,11 +178,12 @@ export type RenderedHandle = { perform(action: Format): void; focus(): void };
 export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChange(text: string): void }>(function RenderedEditor({ body, onChange }, ref) {
   const doc = useRef<HTMLDivElement>(null);
   const state = useRef({ last: '', prefix: '', originals: new Map<string, Original>(), trailing: '', composing: false, onChange });
+  const [pastePrompt, setPastePrompt] = useState<{ text: string; language: string | null } | null>(null);
   state.current.onChange = onChange;
 
   const source = () => {
     const s = state.current;
-    return s.prefix + flow(kids(doc.current!), s.originals) + s.trailing;
+    return underHeading(s.prefix, flow(kids(doc.current!), s.originals) + s.trailing);
   };
   const commit = () => {
     const s = state.current;
@@ -213,7 +239,13 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       const text = event.clipboardData?.getData('text/plain') ?? '';
       const files = imageFiles(event.clipboardData);
       if (imagePasteWins(text, files)) { placeImages(files); return; }
-      if (text) document.execCommand('insertText', false, text);
+      if (text) {
+        const insideCode = !!getSelection()?.anchorNode?.parentElement?.closest('pre, code');
+        document.execCommand('insertText', false, text);
+        if (!insideCode && isLikelyCode(text)) {
+          setPastePrompt({ text, language: detectCodeLanguage(text) });
+        }
+      }
     };
     const onDrop = (event: DragEvent) => {
       const files = imageFiles(event.dataTransfer);
@@ -222,6 +254,18 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     };
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
+      const copyBtn = target.closest('.code-copy-btn') as HTMLButtonElement | null;
+      if (copyBtn) {
+        event.preventDefault();
+        event.stopPropagation();
+        const pre = copyBtn.closest('pre');
+        const raw = pre?.querySelector('code')?.textContent?.replace(/\n$/, '') ?? '';
+        void navigator.clipboard?.writeText(raw);
+        copyBtn.textContent = 'Copied';
+        setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
+        return;
+      }
+      if (target.closest('.code-toolbar')) return;
       if (target instanceof HTMLInputElement && target.type === 'checkbox') {
         // Reflect the state in the attribute so the block counts as edited.
         requestAnimationFrame(() => { target.toggleAttribute('checked', target.checked); commit(); });
@@ -232,6 +276,20 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       event.preventDefault();
       if ((event.metaKey || event.ctrlKey) && link.getAttribute('href')) window.open(link.getAttribute('href')!, '_blank', 'noopener,noreferrer');
     };
+    const onChangeSelect = (event: Event) => {
+      const target = event.target as HTMLElement;
+      if (!(target instanceof HTMLSelectElement) || !target.classList.contains('code-lang-select')) return;
+      const pre = target.closest('pre') as HTMLElement | null;
+      const codeEl = pre?.querySelector('code');
+      if (!pre || !codeEl) return;
+      const nextLang = target.value === 'plaintext' ? '' : target.value;
+      pre.dataset.codeLang = nextLang;
+      codeEl.className = nextLang ? `language-${nextLang}` : '';
+      const raw = codeEl.textContent ?? '';
+      if (isCodeHighlightEnabled() && nextLang) codeEl.innerHTML = highlightToHTML(raw, nextLang);
+      else codeEl.textContent = raw;
+      commit();
+    };
     const stopCanvas = trackCanvasImages(root, commit);
     const stopImages = trackImageEditing(root, commit);
     root.addEventListener('input', onInput);
@@ -240,6 +298,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     root.addEventListener('paste', onPaste);
     root.addEventListener('drop', onDrop);
     root.addEventListener('click', onClick);
+    root.addEventListener('change', onChangeSelect);
     document.execCommand('defaultParagraphSeparator', false, 'p');
     return () => {
       stopCanvas();
@@ -250,6 +309,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       root.removeEventListener('paste', onPaste);
       root.removeEventListener('drop', onDrop);
       root.removeEventListener('click', onClick);
+      root.removeEventListener('change', onChangeSelect);
     };
   }, []);
 
@@ -283,5 +343,40 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     },
   }), []);
 
-  return <div ref={doc} className="markdown-body rendered-editor" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Rendered note" spellCheck />;
+  const wrapPastedAsCode = () => {
+    if (!pastePrompt) return;
+    const fenced = wrapInFence(pastePrompt.text, pastePrompt.language);
+    const current = state.current.last || body;
+    const idx = current.lastIndexOf(pastePrompt.text);
+    const next = idx >= 0 ? current.slice(0, idx) + fenced + current.slice(idx + pastePrompt.text.length) : `${current}\n\n${fenced}`;
+    setPastePrompt(null);
+    state.current.last = '';
+    onChange(next);
+  };
+
+  return (
+    <div className="rendered-editor-wrap">
+      <PropertyStrip body={body} />
+      <div ref={doc} className="markdown-body rendered-editor" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Rendered note" spellCheck />
+      {pastePrompt && (
+        <div className="code-paste-toast" role="status" aria-live="polite">
+          <span>Code detected ({languageDisplayName(pastePrompt.language ?? '')})</span>
+          <button type="button" onClick={wrapPastedAsCode}>Wrap as code</button>
+          <button type="button" onClick={() => setPastePrompt(null)}>Dismiss</button>
+        </div>
+      )}
+    </div>
+  );
 });
+
+/** Front matter as one compact line. The block itself rides in the editor's prefix, so it is saved exactly as written. */
+export function PropertyStrip({ body }: { body: string }) {
+  const { head } = splitFrontMatter(body);
+  if (!head) return null;
+  const { tags, rows } = frontMatterStrip(frontMatterProperties(head));
+  if (!tags.length && !rows.length) return null;
+  return <div className="front-matter" aria-label="Front matter">
+    {rows.map((row, index) => <span key={`${row.key}-${index}`} className="front-matter-row"><span className="front-matter-key">{row.key}</span> {row.text}</span>)}
+    {tags.map(tag => <span key={tag} className="front-matter-tag">#{tag}</span>)}
+  </div>;
+}

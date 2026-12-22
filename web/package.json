@@ -17,12 +17,14 @@
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
     "@atlaskit/pragmatic-drag-and-drop-live-region": "^2.1.0",
     "fractional-indexing": "^4.0.0",
+    "highlight.js": "11.13.0",
+    "lowlight": "3.3.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "skullet": "^0.0.3",
-    "three": "^0.160.1",
+    "three": "^0.188.0",
     "torph": "^0.2.0"
   },
   "devDependencies": {
@@ -30,7 +32,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/three": "^0.160.0",
+    "@types/three": "^0.188.0",
     "typescript": "~5.9.3",
     "vite": "^7.3.0"
   }

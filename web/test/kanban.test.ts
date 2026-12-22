@@ -5,8 +5,8 @@ import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 import { distanceOutside, nextArmed } from '../src/dockRemove.ts';
 import {
   addLane, boardBody, boardNoteID, changedFields, deleteLane, editCard, expiredCards, freshDoc, importLegacy, isBoard, jsonString,
-  mergeBodies, mergeCard, moveCard, moveLane, newCard, parseBoard, placeCards, rankBetween, renameLane, settleUnranked, trashCard,
-  trashRetentionMs, type Card,
+  mergeBodies, mergeCard, moveCard, moveLane, newCard, parseBoard, placeCards, rankBetween, renameLane, selectionCards, selectionTitles,
+  settleUnranked, sourceLink, trashCard, trashRetentionMs, type Card,
 } from '../src/kanban/model.ts';
 
 type Fixtures = {
@@ -17,9 +17,23 @@ type Fixtures = {
   bodies: { input: string; canonical: string }[];
   merges: { local: string; remote: string; merged: string }[];
   strings: { input: string; json: string }[];
+  selections: { text: string; titles: string[] }[];
+  sourceLinks: { title: string; text: string }[];
+  selectionRanks: { after: string | null; titles: string[]; ranks: string[] }[];
 };
 
 const fixtures = JSON.parse(readFileSync(new URL('../../shared/kanban-fixtures.json', import.meta.url), 'utf8')) as Fixtures;
+
+test('selected lines become cards that link back to their note, the same as the Mac and iPhone', () => {
+  for (const item of fixtures.selections) assert.deepEqual(selectionTitles(item.text), item.titles, item.text);
+  for (const item of fixtures.sourceLinks) assert.equal(sourceLink(item.title), item.text, item.title);
+  for (const item of fixtures.selectionRanks) {
+    const cards = selectionCards('B', 'L', item.after, item.titles, 'From [[Note]]', 5);
+    assert.deepEqual(cards.map(card => card.rank), item.ranks);
+    assert.deepEqual(cards.map(card => card.title), item.titles);
+    assert.ok(cards.every(card => card.text === 'From [[Note]]' && card.board === 'B' && card.lane === 'L' && card.rev === 1));
+  }
+});
 
 test('order keys match the shared fixtures the Mac and iPhone also check', () => {
   for (const item of fixtures.keyBetween) assert.equal(generateKeyBetween(item.a, item.b), item.key);
