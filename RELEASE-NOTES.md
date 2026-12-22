@@ -1,5 +1,3 @@
-Vault, note export, and the MCP server's masking on the Mac and iPhone now recognize about a hundred key and token formats, adapted from the open source gitleaks rules.
-New formats include GitLab, Slack, Anthropic, OpenAI, Twilio, Vercel, Hugging Face, 1Password secret keys, and age keys.
-GitHub, AWS, and JWT detection is stricter, so look-alike text is no longer masked.
-Images pasted into a note are no longer mistaken for keys or card numbers.
-A key that is also labeled, such as api_key = followed by the key, is listed once instead of twice.
+Vault scans long notes faster by checking which key prefixes a note contains before running the matching patterns.
+The pre-check now uses the system's lowercase conversion and a lookup table instead of a slower byte loop.
+Detection results are unchanged; only the time to scan a very long note improves.
