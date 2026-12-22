@@ -388,6 +388,45 @@ export function newCard(board: string, lane: string, after: string | null, now: 
   return { id, board, lane, rank: rankBetween(after, null), title: newCardTitle, text: '', rev: 1, trashed: 0, modified: now };
 }
 
+/** At most this many cards come from one selection. */
+export const selectionLimit = 50;
+
+/** One card title per selected line, without list, task, quote, or heading marks. Blank lines and rules are skipped. */
+export function selectionTitles(selection: string): string[] {
+  const titles: string[] = [];
+  for (const raw of selection.split(/\r?\n/)) {
+    const trimmed = raw.trim();
+    if (/^([-*_])(?:\s*\1){2,}$/.test(trimmed)) continue;
+    const line = trimmed
+      .replace(/^(?:>\s*)+/, '')
+      .replace(/^(?:[-*+]|\d{1,9}[.)])\s+/, '')
+      .replace(/^\[[ xX]\]\s+/, '')
+      .replace(/^#{1,6}\s+/, '');
+    const title = clean(line);
+    if (title) titles.push(title);
+    if (titles.length === selectionLimit) break;
+  }
+  return titles;
+}
+
+/** Card text that links back to the note a selection came from. */
+export function sourceLink(noteTitle: string): string {
+  const name = clean(noteTitle).replace(/[[\]|]/g, '').trim() || 'Untitled';
+  return `From [[${name}]]`;
+}
+
+/** Cards for each title at the end of a lane, in order, each linking to the source note. */
+export function selectionCards(board: string, lane: string, after: string | null, titles: readonly string[], text: string, now: number): Card[] {
+  const cards: Card[] = [];
+  let previous = after;
+  for (const title of titles) {
+    const card = { ...newCard(board, lane, previous, now), title: clean(title) || newCardTitle, text: cleanText(text) };
+    cards.push(card);
+    previous = card.rank;
+  }
+  return cards;
+}
+
 /**
  * The card after a move, or undefined when it would not change. `index` is its place among the other live cards
  * in the target lane. Only the moved card changes, so a move is one record write.

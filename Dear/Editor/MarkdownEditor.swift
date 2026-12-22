@@ -78,6 +78,36 @@ final class EditorController {
         if wikiSuggestions != suggestions { wikiSuggestions = suggestions; wikiSelected = 0 }
     }
 
+    /// Board lanes a selection can be sent to, and what sending does. Set by the note view.
+    @ObservationIgnored var selectionTargets: (() -> [KanbanTarget])?
+    @ObservationIgnored var sendSelection: ((String, KanbanTarget) -> Void)?
+
+    #if canImport(AppKit)
+    /// "Send Selection to" with one item per lane. `fetch` reads the selected text when an item is chosen.
+    func sendMenuItem(fetch: @escaping (@escaping (String) -> Void) -> Void) -> NSMenuItem? {
+        guard let targets = selectionTargets?(), !targets.isEmpty, let send = sendSelection else { return nil }
+        let menu = NSMenu()
+        for target in targets {
+            let action = MenuAction { fetch { text in send(text, target) } }
+            let entry = NSMenuItem(title: target.label, action: #selector(MenuAction.fire(_:)), keyEquivalent: "")
+            entry.target = action
+            entry.representedObject = action
+            menu.addItem(entry)
+        }
+        let item = NSMenuItem(title: "Send Selection to", action: nil, keyEquivalent: "")
+        item.submenu = menu
+        return item
+    }
+    #else
+    func sendMenu(selection: String) -> UIMenu? {
+        guard let targets = selectionTargets?(), !targets.isEmpty, let send = sendSelection else { return nil }
+        let actions = targets.map { target in
+            UIAction(title: target.label, image: UIImage(systemName: "rectangle.split.3x1")) { _ in send(selection, target) }
+        }
+        return UIMenu(title: "Send Selection to", image: UIImage(systemName: "paperplane"), children: actions)
+    }
+    #endif
+
     #if canImport(AppKit)
     @ObservationIgnored weak var textView: NSTextView?
     @ObservationIgnored weak var renderedEditor: RenderedMarkdownEditor.Coordinator?
@@ -347,6 +377,16 @@ final class DearTextView: NSTextView {
             item.representedObject = t.encoded
             host.insertItem(.separator(), at: 0)
             host.insertItem(item, at: 0)
+        }
+        let selected = selectedRange()
+        if selected.length > 0 {
+            let text = (string as NSString).substring(with: selected)
+            if let item = controller?.sendMenuItem(fetch: { done in done(text) }) {
+                let host = menu ?? NSMenu()
+                menu = host
+                host.insertItem(.separator(), at: 0)
+                host.insertItem(item, at: 0)
+            }
         }
         return menu
     }
@@ -852,6 +892,9 @@ struct MarkdownEditor: UIViewRepresentable {
                let s = tv.textStorage.attribute(.dearLink, at: range.location, effectiveRange: nil) as? String,
                let t = LinkTarget(encoded: s) {
                 items.append(UIAction(title: "Open Link", image: UIImage(systemName: "arrow.up.right.square")) { [weak self] _ in self?.parent.onOpenLink?(t) })
+            }
+            if range.length > 0, let send = parent.controller?.sendMenu(selection: (tv.text as NSString).substring(with: range)) {
+                items.append(send)
             }
             return items.isEmpty ? nil : UIMenu(children: items + suggestedActions)
         }

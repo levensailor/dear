@@ -1286,6 +1286,15 @@ kbd {
 
 .shell .account-grid.accounts button.account-add { border-radius: 16px; }
 
+.account-grid.accounts { --wheel-row: 1.35rem; }
+.account-tile:has(.account-corner .house-badge) h3 { padding-right: 11rem; }
+.account-tile:has(.account-corner .house-badge):not(:has(.account-paid)) h3 { padding-right: 6rem; }
+.bill-foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 0.5rem; margin-top: auto; padding-top: 0.6rem; }
+.bill-due { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 0.1rem; }
+.bill-due .house-wheels { margin-top: 0.3rem; }
+.shell .bill-foot button.bill-spark-button,
+.shell .bill-foot button.bill-spark-button:hover:not(:disabled) { margin-top: 0; margin-left: auto; }
+
 .payment-history { width: min(40rem, 100%); max-height: 90dvh; overflow: auto; }
 .payment-chart { margin: 0; }
 .payment-chart svg { display: block; width: 100%; height: auto; }
@@ -3784,6 +3793,22 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-preview { flex: 0 1 auto; min-height: 60px; max-height: 40vh; overflow: auto; margin: 14px 0 0; padding: 12px; border: 1px dashed var(--line-strong, #ded2c3); border-radius: 12px; white-space: pre-wrap; word-break: break-word; font: 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .prompts-copy { margin-top: 12px; align-self: stretch; background: var(--dear-accent, #5B6CFF); border-color: var(--dear-accent, #5B6CFF); color: #fff; }
 .prompts-actions { margin-top: 10px; }
+.prompts-input { display: flex; align-items: center; gap: 6px; }
+.prompts-input input { flex: 1 1 auto; min-width: 0; }
+.prompts-clip { position: relative; flex: 0 0 auto; }
+.prompts-clip-button { width: 30px; height: 30px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 14px; cursor: pointer; }
+.prompts-clip-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; display: grid; width: min(280px, 70vw); padding: 4px; background: var(--dear-background); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-popover); }
+.prompts-clip-menu button { padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--dear-text); font: inherit; font-size: 13px; font-weight: 500; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prompts-clip-menu button:hover, .prompts-clip-menu button:focus-visible { background: var(--surface-hover); outline: none; }
+.prompts-clip-menu p { margin: 4px 8px; }
+.prompts-result { margin-top: 12px; padding: 12px; border: 1.5px solid var(--dear-accent, #5B6CFF); border-radius: 12px; }
+.prompts-result.waiting { border-style: dashed; border-color: var(--line-strong, #ded2c3); }
+.prompts-result p { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; }
+.prompts-result .prompts-actions { display: flex; justify-content: space-between; gap: 8px; }
+.prompts-button.accent { background: var(--dear-accent, #5B6CFF); border-color: var(--dear-accent, #5B6CFF); color: #fff; }
+.prompts-results { margin-top: 12px; font-size: 12px; font-weight: 800; }
+.prompts-results summary { cursor: pointer; }
+.prompts-results pre { margin: 6px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 400; }
 @media (max-width: 1100px) {
   .prompts { grid-template-columns: 1fr; height: auto; }
   .prompts textarea { min-height: 220px; }

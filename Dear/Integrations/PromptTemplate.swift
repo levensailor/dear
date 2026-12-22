@@ -48,26 +48,112 @@ enum PromptTemplate {
         return result
     }
 
-    static func body(title: String, template: String) -> String {
+    static func body(title: String, template: String, results: String = "") -> String {
         let name = title.replacingOccurrences(of: #"[\r\n]+"#, with: " ", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        return "# \(name.isEmpty ? untitled : name)\n\n\(template.replacingOccurrences(of: "\r\n", with: "\n"))"
+        let base = "# \(name.isEmpty ? untitled : name)\n\n\(template.replacingOccurrences(of: "\r\n", with: "\n"))"
+        let saved = results.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !saved.isEmpty else { return base }
+        return "\(trimmedEnd(base))\n\n## Results\n\n\(saved)"
     }
 
     static func read(title: String, body: String) -> Prompt {
+        let parts = lines(body)
+        let fallback = title == "Untitled" ? "" : title
+        let name = parts.title.isEmpty ? fallback : parts.title
+        return Prompt(title: name.isEmpty ? untitled : name, template: trimmedEnd(parts.template.joined(separator: "\n")))
+    }
+
+    // MARK: Results
+
+    /// A copy made this long after a prompt copy can still be saved as that prompt's result.
+    static let resultWindow: TimeInterval = 10 * 60
+    /// Shorter copies are treated as a name or a link, not an answer.
+    static let resultMinLength = 80
+
+    /// Saved answers under the prompt's `## Results` heading, newest first.
+    static func results(_ body: String) -> String {
+        lines(body).results.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// One saved answer, with the values that produced it, placed above the earlier ones.
+    static func addResult(_ previous: String, stamp: String, values: [(String, String)], text: String) -> String {
+        var lines = ["### \(stamp)"]
+        let shown = values.filter { !$0.1.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.map { name, value in
+            "- **\(name)**: \(value.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces))"
+        }
+        if !shown.isEmpty { lines.append(""); lines.append(contentsOf: shown) }
+        lines.append("")
+        lines.append(text.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines))
+        let entry = lines.joined(separator: "\n")
+        let earlier = previous.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return earlier.isEmpty ? entry : "\(entry)\n\n\(earlier)"
+    }
+
+    /// The newest long copy made within the window after a prompt was copied, if any. Clips are newest first.
+    static func resultCandidate(copied: String, at: Date, clips: [(text: String, date: Date)]) -> String? {
+        let sent = copied.trimmingCharacters(in: .whitespacesAndNewlines)
+        for clip in clips {
+            let text = clip.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let gap = clip.date.timeIntervalSince(at)
+            guard gap > 0, gap <= resultWindow, text.utf16.count >= resultMinLength, text != sent else { continue }
+            return text
+        }
+        return nil
+    }
+
+    // MARK: Fill from Clipboard
+
+    enum ClipKind: String { case email, url, error, code }
+
+    /// What kind of clipboard text a variable wants, from its name.
+    static func clipKind(_ name: String) -> ClipKind? {
+        let key = name.lowercased()
+        if key.range(of: "e-?mail", options: .regularExpression) != nil { return .email }
+        if key.range(of: "url|link|href|website", options: .regularExpression) != nil { return .url }
+        if key.range(of: "error|exception|traceback|stack|crash", options: .regularExpression) != nil { return .error }
+        if key.range(of: "code|snippet|diff", options: .regularExpression) != nil { return .code }
+        return nil
+    }
+
+    static func clipFits(_ kind: ClipKind, _ text: String) -> Bool {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        func has(_ pattern: String) -> Bool { value.range(of: pattern, options: .regularExpression) != nil }
+        switch kind {
+        case .email: return has(#"^[^\s@]+@[^\s@]+\.[A-Za-z]{2,}$"#)
+        case .url: return has(#"(?i)^https?://\S+$"#)
+        case .error: return has(#"(?i)(error|exception|traceback|panic|fatal|failed)\b"#)
+        case .code: return value.contains("\n") && has(#"(?m)[{};]|=>|^\s*(def|func|function|class|import|const|let|var|return)\b"#)
+        }
+    }
+
+    /// The newest clipboard text that fits a variable's name. Texts are newest first.
+    static func clip(for name: String, in texts: [String]) -> String? {
+        guard let kind = clipKind(name) else { return nil }
+        return texts.first { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && clipFits(kind, $0) }?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func lines(_ body: String) -> (title: String, template: [String], results: [String]) {
         var lines = body.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
         func dropBlank() { while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() } }
         dropBlank()
-        var name = title == "Untitled" ? "" : title
+        var name = ""
         if let first = lines.first?.trimmingCharacters(in: .whitespaces), first.range(of: heading, options: .regularExpression) != nil {
             lines.removeFirst()
-            let text = first.replacingOccurrences(of: heading, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
-            if !text.isEmpty { name = text }
+            name = first.replacingOccurrences(of: heading, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
         }
         dropBlank()
-        var template = lines.joined(separator: "\n")
-        while let last = template.last, last.isWhitespace { template.removeLast() }
-        return Prompt(title: name.isEmpty ? untitled : name, template: template)
+        guard let split = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).range(of: #"^##\s+Results\s*$"#, options: .regularExpression) != nil }) else {
+            return (name, lines, [])
+        }
+        return (name, Array(lines[..<split]), Array(lines[(split + 1)...]))
+    }
+
+    private static func trimmedEnd(_ text: String) -> String {
+        var text = text
+        while let last = text.last, last.isWhitespace { text.removeLast() }
+        return text
     }
 
     private static func matches(_ text: String) -> [(range: Range<String.Index>, name: String)] {

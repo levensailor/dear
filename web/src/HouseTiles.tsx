@@ -31,7 +31,7 @@ function HouseName({ text }: { text: string }) {
 }
 
 /** A three-row scroll wheel. It reports a value only once scrolling settles, so one turn saves once. */
-function Wheel<T extends string | number>({ label, className, values, value, format, onChange }: {
+export function Wheel<T extends string | number>({ label, className, values, value, format, onChange }: {
   label: string;
   className: string;
   values: T[];

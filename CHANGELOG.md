@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-22
+
+- App Intents on the Mac and iPhone: Reset Chore, Add Card to Board, Copy Prompt, Append to Note, and Open Note work from Siri, Shortcuts, Spotlight, and the Action Button. Spotlight indexes note titles and folders only, never note text, and a result opens the note.
+- Prompt Result Capture on the Mac, iPhone, and web: after Copy, a long copy made within 10 minutes is offered as the prompt's result and saved under a `## Results` heading with the values that produced it, newest first. The web reads other apps' copies when clipboard access is allowed, and offers Paste result otherwise.
+- Fill from Clipboard on the Mac, iPhone, and web: each prompt field has a menu of the five most recent copies, and a field named like email, URL or link, error, or code fills itself from the newest copy that fits.
+- Send Selection to Board on the Mac, iPhone, and web: selected lines in a note become cards at the end of a chosen board lane, without list, task, quote, or heading marks, each linking back with `From [[Note Title]]`.
+- Bill countdown on Accounts tiles on the Mac, iPhone, and web: Paid starts a countdown badge like House chores, two wheels set how often the bill comes, and a Gmail statement for a newer month restarts it.
+
 ## 2026-12-21
 
 - Choose GitHub and GitLab repositories and options on the web: Choose Repositories and Options… in a GitHub or GitLab folder offers All, Personal, or Team and group, Include forks, Include archived, Add new repositories automatically, and a checkbox per repository. The choice syncs through iCloud with the Mac and iPhone, and the web adds notes only for the repositories chosen on any device.

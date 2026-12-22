@@ -78,6 +78,8 @@ final class NoteStore {
     /// The note open in the editor. A skill ignores the render-markdown command.
     var editorNoteID: UUID?
     var quickOpenTick = 0
+    /// A note Siri, Shortcuts, or Spotlight asked to open. The window opens it and clears this.
+    var openRequest: UUID?
     /// Notes that link to a title, by `WikiLink.key` (outside the Trash).
     private(set) var backlinks: [String: [UUID]] = [:]
     /// Derived: all notes, pinned first then newest. Rebuilt once per batch of changes.
@@ -671,7 +673,10 @@ final class NoteStore {
         keyed.sort { $0.pin != $1.pin ? $0.pin : $0.note.modified > $1.note.modified }
         let newOrdered = keyed.map(\.note)
         if abs(newOrdered.count - ordered.count) > 50 { listGeneration += 1 }
-        if newOrdered != ordered { ordered = newOrdered }
+        if newOrdered != ordered {
+            ordered = newOrdered
+            SpotlightIndex.update(newOrdered)
+        }
 
         var c = SidebarCounts()
         var tagCounts: [String: Int] = [:]
