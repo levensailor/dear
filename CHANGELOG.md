@@ -2,7 +2,7 @@
 
 ## 2026-12-22
 
-- Vault, the MCP server's secret masking, and note export on the Mac and iPhone recognize about thirty more prefixed key and token formats, adapted from the MIT-licensed gitleaks rule catalog with no runtime dependency.
+- Vault, the MCP server's secret masking, and note export on the Mac and iPhone recognize about thirty more prefixed key and token formats, adapted from the MIT-licensed gitleaks rule catalog with no runtime dependency, with unit tests for each new format.
 - The web app upgrades `three` from 0.160 to 0.188 for the Lightr 3D lighter.
 - Skills on the Mac, iPhone, and web check each SKILL.md on the device for lines to review: piping a download into a shell, running decoded base64, downloading and running a file, fetching from a throwaway host or raw IP, hiding steps from the user or turning off safety checks, and reading SSH keys, the Keychain, browser profiles, or crypto wallets. A tile with a match shows a small badge, and the skill view lists each line with its reason. Dear never blocks or changes the skill, checks only SKILL.md, and uses one shared rule set and fixture suite on every client.
 - App Intents on the Mac and iPhone: Reset Chore, Add Card to Board, Copy Prompt, Append to Note, and Open Note work from Siri, Shortcuts, Spotlight, and the Action Button. Spotlight indexes note titles and folders only, never note text, and a result opens the note.
