@@ -7,13 +7,14 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, house, kanban, mindmap, vault
+    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, house, kanban, mindmap, vault
 
     var id: String { rawValue }
     var title: String {
         switch self {
         case .github: "GitHub"
         case .gitlab: "GitLab"
+        case .readwise: "Readwise"
         case .dev: "Dev Folder"
         case .songs: "Songs"
         case .lightr: "Lightr"
@@ -33,6 +34,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .github: "code"
         case .gitlab: "git-branch"
+        case .readwise: ReadwiseModel.icon
         case .dev: "laptop"
         case .songs: "music"
         case .lightr: "flame"
@@ -51,6 +53,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .github: "Each repository you choose. The list shows the repo, and selecting it opens the README and files."
         case .gitlab: "Each project you choose. The list matches GitLab, and selecting one opens the README and files."
+        case .readwise: "A note for each book, article, or podcast in Readwise, with its author, source, tags, and every highlight. Dear rewrites the highlights on each sync and keeps what you write under My notes."
         case .dev: "A project for every folder in your dev directory. Selecting one opens its files, and edits are saved in the folder."
         case .songs: "A lyrics editor with an iPhone stage view. Page breaks, pink and green cues, and chord pills land where you place them."
         case .lightr: "A lighter-wrap studio: collage, 3D preview, background removal, and a Letter print sheet."
@@ -70,6 +73,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .github: "GitHub"
         case .gitlab: "GitLab"
+        case .readwise: ReadwiseModel.folder
         case .dev: "Dev"
         case .songs: "Songs"
         case .lightr: "Lightr"
@@ -88,6 +92,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .github: "Open on GitHub"
         case .gitlab: "Open on GitLab"
+        case .readwise: "Open in Readwise"
         case .dev: "Open in VS Code"
         case .songs: "Open song"
         case .lightr: "Open wrap"
@@ -111,6 +116,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "A tile for each monthly bill, with the last twelve months drawn on it."
         case .github: "A note for each repository you choose, from a personal access token."
         case .gitlab: "A note for each project on gitlab.com or your own server."
+        case .readwise: "A note for each book, article, or podcast you highlight in Readwise."
         case .songs: "Write lyrics, page them for an iPhone, and drop chord pills on the screen."
         case .lightr: "Design a lighter wrap, preview it in 3D, and print a Letter sheet."
         case .inspiration: "Add a bubble, name it or fill it with a photo, and drag it on the globe."
@@ -124,13 +130,13 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     /// Where it can be added, in the marketplace's order.
     var platforms: [String] {
         switch self {
-        case .kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts: ["Mac", "iPhone", "Web"]
+        case .kanban, .mindmap, .house, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts: ["Mac", "iPhone", "Web"]
         case .skills, .bookmarks, .vault: ["Mac", "iPhone"]
         case .dev: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .vault, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .vault, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -138,7 +144,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .house && self != .vault }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .house && self != .vault && self != .readwise }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -405,11 +411,13 @@ final class IntegrationStore {
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
+            case .readwise: ReadwiseModel.syncEvery
             case .skills: 15
             case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
             case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
+            if c.kind == .readwise && !Readwise.isDue() { continue }
             sync(c.id)
         }
     }
@@ -473,7 +481,10 @@ final class IntegrationStore {
     // MARK: Changes
 
     func add(_ config: IntegrationConfig, token: String?, items fetched: [RemoteItem]? = nil) {
-        if let token, !token.isEmpty {
+        if let token, !token.isEmpty, config.kind == .readwise {
+            Keychain.set(token, for: Readwise.tokenAccount)
+            HostTokenSync.markSaved(kind: .readwise, host: "")
+        } else if let token, !token.isEmpty {
             Keychain.set(token, for: config.id.uuidString)
             if config.kind.usesToken {
                 let host = config.kind == .gitlab ? RepoSources.normalizedHost(config.host) : "https://github.com"
@@ -497,7 +508,7 @@ final class IntegrationStore {
         else if config.kind == .kanban { seedKanban(config) }
         else if config.kind == .mindmap { seedMindMap(config) }
         else { sync(config.id) }
-        if config.kind.usesToken { Task { await HostTokenSync.refresh(self) } }
+        if config.kind.usesToken || config.kind == .readwise { Task { await HostTokenSync.refresh(self) } }
         #if os(macOS)
         if config.kind == .bookmarks { watchBookmarks() }
         #endif
@@ -661,7 +672,7 @@ final class IntegrationStore {
         links[noteID] = link
         save()
         let cloudKind = link.flatMap { config($0.integration)?.kind.rawValue }
-        if let cloudKind, ["github", "gitlab", "dev"].contains(cloudKind) {
+        if let cloudKind, ["github", "gitlab", "dev", "readwise"].contains(cloudKind) {
             notes?.cloudLinkChanged(noteID, link, kind: cloudKind)
         } else if link == nil {
             notes?.cloudLinkChanged(noteID, nil, kind: "")
@@ -735,6 +746,8 @@ final class IntegrationStore {
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
+                case .readwise:
+                    try await Readwise.sync(config: c, notes: notes, integrations: self)
                 case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault:
                     break
                 case .bookmarks:
@@ -830,6 +843,12 @@ final class IntegrationStore {
 
     /// Writes a token that arrived from iCloud. An unchanged token does not start another sync.
     func useSharedToken(_ token: String, kind: IntegrationKind, host: String) {
+        if kind == .readwise {
+            guard (Keychain.get(Readwise.tokenAccount) ?? "") != token else { return }
+            if token.isEmpty { Keychain.delete(Readwise.tokenAccount) } else { Keychain.set(token, for: Readwise.tokenAccount) }
+            if !token.isEmpty { syncReadwise() }
+            return
+        }
         let account = kind == .github ? HostTokenSync.githubAccount : HostTokenSync.gitlabAccount(host)
         if (Keychain.get(account) ?? "") != token {
             if token.isEmpty { Keychain.delete(account) } else { Keychain.set(token, for: account) }
@@ -866,6 +885,49 @@ final class IntegrationStore {
         HostTokenSync.markSaved(kind: c.kind, host: host)
         items[id] = nil
         Task { await HostTokenSync.refresh(self) }
+    }
+
+    // MARK: Readwise
+
+    func linkReadwise(_ noteID: UUID, link: ExternalLink) {
+        var link = link
+        link.created = links[noteID]?.created ?? Date()
+        link.updated = links[noteID]?.updated ?? link.created
+        setLink(noteID, link)
+    }
+
+    /// Trashes a note without the trash hook reading it as the user removing something.
+    func trashQuietly(_ noteID: UUID) {
+        quiet = true
+        notes?.trash(noteID)
+        quiet = false
+    }
+
+    var hasReadwiseToken: Bool { !Readwise.token().isEmpty }
+
+    /// Saves the shared Readwise token and syncs now.
+    func setReadwiseToken(_ token: String) {
+        let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        Keychain.set(t, for: Readwise.tokenAccount)
+        HostTokenSync.markSaved(kind: .readwise, host: "")
+        Task { await HostTokenSync.refresh(self) }
+        syncReadwise()
+    }
+
+    /// Removes the token on every device and stops syncing. The notes stay.
+    func revokeReadwise() {
+        Keychain.delete(Readwise.tokenAccount)
+        HostTokenSync.markSaved(kind: .readwise, host: "")
+        Task { await HostTokenSync.refresh(self) }
+    }
+
+    /// Sync Now: skips the 15-minute wait.
+    func syncReadwise() {
+        for c in configs where c.kind == .readwise {
+            lastRun[c.id] = nil
+            sync(c.id)
+        }
     }
 
     func confirmPendingDeletes(_ delete: Bool) {

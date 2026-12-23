@@ -1,7 +1,7 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { themeSyntaxColors } from './code.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
@@ -19,7 +19,9 @@ import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, 
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
-import { gitlabTokenOrigins, hasHostToken, normalizeOrigin, subscribeHostTokens } from './hostTokens.ts';
+import { gitlabTokenOrigins, hasHostToken, normalizeOrigin, savedToken, subscribeHostTokens } from './hostTokens.ts';
+import { browserDeps, isReadwiseFolder, isReadwiseRoot, mergeReadwiseBody, readReadwiseState, readwiseBody, readwiseDue, readwiseFileBase, readwiseFolder, readwiseIcon, readwiseNoteID, readwiseRoots, readwiseTitle, runReadwiseSync, stateForKey, tokenKey, writeReadwiseState, type ReadwiseBook } from './readwise.ts';
+import { ReadwisePanel } from './ReadwisePanel.tsx';
 import { syncHostTokens } from './hostTokenSync.ts';
 import { chosenProjects, editedEntry, emptyEntry, encodeSelectionBook, needsAccount, readRepoSelection, saveRepoSelection, selectionFor, type SelectionBook, type SelectionDraft, type SelectionEntry } from './repoSelection.ts';
 import { RepoChooser } from './RepoChooser.tsx';
@@ -43,7 +45,7 @@ import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
-import { MindMapStore } from './mindmap/store.ts';
+import { MindMapLinkStore, MindMapStore } from './mindmap/store.ts';
 import { MindMapView } from './mindmap/MindMapView.tsx';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts';
@@ -596,6 +598,7 @@ function App() {
   const [boardIDs, setBoardIDs] = useState<Record<string, string>>({});
   const [boardMenu, setBoardMenu] = useState<{ folder: string; x: number; y: number } | null>(null);
   const mindMapStore = useMemo(() => new MindMapStore(), []);
+  const mindMapLinks = useMemo(() => new MindMapLinkStore(), []);
   /** Each mind map folder's fixed note id, so this tab shows the same map note as the Mac and iPhone. */
   const [mapIDs, setMapIDs] = useState<Record<string, string>>({});
   const [sendMenu, setSendMenu] = useState<{ x: number; y: number; text: string; targets: SendTarget[] } | null>(null);
@@ -729,6 +732,7 @@ function App() {
       });
       void foldBoards(boards);
       mindMapStore.reconcile(new Set([...zoneSnap.notes.keys(), ...localSaves.keys()]));
+      mindMapLinks.reconcile(new Set([...zoneSnap.notes.keys(), ...localSaves.keys()]));
     };
     const folding = new Set<string>();
     /**
@@ -771,7 +775,7 @@ function App() {
     let libraryUser: string | undefined;
     let rememberTimer = 0;
     let cacheStamp = '';
-    const shownLibrary = (): Snapshot => ({ notes: overlayNotes(zoneSnap, bodies.values(), localSaves.values()), cards: zoneSnap.cards, nodes: zoneSnap.nodes, token: zoneSnap.token, complete: zoneSnap.complete === true });
+    const shownLibrary = (): Snapshot => ({ notes: overlayNotes(zoneSnap, bodies.values(), localSaves.values()), cards: zoneSnap.cards, nodes: zoneSnap.nodes, connections: zoneSnap.connections, token: zoneSnap.token, complete: zoneSnap.complete === true });
     const revision = (snapshot: Snapshot) => {
       let stamp = snapshot.token ?? '';
       for (const note of snapshot.notes.values()) {
@@ -783,6 +787,7 @@ function App() {
       }
       for (const card of snapshot.cards?.values() ?? []) stamp += `\0${card.id}\0${card.tag ?? ''}\0${card.modified}`;
       for (const node of snapshot.nodes?.values() ?? []) stamp += `\0${node.id}\0${node.tag ?? ''}\0${node.modified}`;
+      for (const link of snapshot.connections?.values() ?? []) stamp += `\0${link.id}\0${link.tag ?? ''}\0${link.modified}`;
       return stamp;
     };
     const remember = () => {
@@ -809,6 +814,7 @@ function App() {
       zoneSnap = emptySnapshot();
       kanbanStore.reset();
       mindMapStore.reset();
+      mindMapLinks.reset();
       bodies.clear(); localSaves.clear(); missing.clear(); inflight.clear();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setRepoSelection(undefined); setRepoChooser(null);
@@ -831,6 +837,7 @@ function App() {
       enableRecordBatch(database);
       kanbanStore.connect({ save: writes => saveCards(database, writes), remove: ids => deleteCards(database, ids) });
       mindMapStore.connect({ save: writes => saveNodes(database, writes), remove: ids => deleteCards(database, ids) });
+      mindMapLinks.connect({ save: writes => saveConnections(database, writes), remove: ids => deleteCards(database, ids) });
       const needsBody = (id: string) => {
         if (missing.has(id) || inflight.has(id)) return false;
         const zoneNote = zoneSnap.notes.get(id);
@@ -950,6 +957,7 @@ function App() {
           zoneSnap = { ...page, notes };
           kanbanStore.receive(zoneSnap.cards ?? new Map());
           mindMapStore.receive(zoneSnap.nodes ?? new Map());
+          mindMapLinks.receive(zoneSnap.connections ?? new Map());
           publish();
           if (page.complete) reconcileBoards();
           wake();
@@ -1061,6 +1069,7 @@ function App() {
           zoneSnap = cached;
           kanbanStore.receive(cached.cards ?? new Map());
           mindMapStore.receive(cached.nodes ?? new Map());
+          mindMapLinks.receive(cached.connections ?? new Map());
           for (const note of cached.notes.values()) if (!note.partial) bodies.set(note.id, note);
           cacheStamp = revision(cached);
           publish();
@@ -1249,7 +1258,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...kanbanRoots(library), ...mapRoots];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...readwiseRoots(folders), ...kanbanRoots(library), ...mapRoots];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library, mapRoots]);
@@ -1262,10 +1271,12 @@ function App() {
     return tiled ? undefined : top;
   }, [filter, integrationFolders, library]);
   const folderSort = sortFolder ? folderSorts[sortFolder] ?? defaultFolderSort : undefined;
+  /** Readwise notes are prose, so All Notes keeps them; the other integrations are boards and stay out. */
+  const hiddenFromAll = useMemo(() => integrationFolders.filter(folder => !isReadwiseRoot(folder)), [integrationFolders]);
   const visible = useMemo(() => {
-    const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, integrationFolders) && !isBoardListing(note) && !isMapListing(note))));
+    const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note))));
     return folderSort ? sortIntegrationNotes(list, folderSort, sortDirection, linkDates.current) : list.sort(sortByDirection(sortDirection));
-  }, [library, filter, query, integrationFolders, folderSort, sortDirection]);
+  }, [library, filter, query, hiddenFromAll, folderSort, sortDirection]);
   const folders = useMemo(() => {
     const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
       const parts = folder ? folder.split('/') : [];
@@ -1611,6 +1622,7 @@ function App() {
     if (id === 'songs') return match(/^Songs(?: \d+)?$/);
     if (id === 'lightr') return match(/^Lightr(?: \d+)?$/);
     if (id === 'inspiration') return match(/^Inspiration(?: \d+)?$/);
+    if (id === 'readwise') return integrationFolders.find(isReadwiseRoot);
     // A Prompts folder from the old starter set is an ordinary folder until the integration is added.
     if (id === 'prompts') return integrationFolders.find(isPromptsRoot);
     if (id === 'kanban' || id === 'mindmap' || id === 'vault') return undefined;
@@ -1658,6 +1670,13 @@ function App() {
     const folder = id === 'github' ? 'GitHub' : 'GitLab';
     const icon = id === 'github' ? 'code' : 'git-branch';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? icon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
+  /** Readwise starts as a folder under Integrations; the folder asks for the access token and syncs. */
+  const addReadwiseIntegration = () => {
+    const folder = readwiseFolder;
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? readwiseIcon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
@@ -1996,11 +2015,11 @@ function App() {
   }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
   const counts = useMemo(() => ({
-    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, integrationFolders) && !isBoardListing(note) && !isMapListing(note)).length,
+    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note)).length,
     pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
     tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
-  }), [library, integrationFolders]);
+  }), [library, hiddenFromAll]);
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
@@ -2351,6 +2370,84 @@ function App() {
     })();
     return () => { stop = true; };
   }, [demo, librarySettled, github, gitlab, activeFolder, gitlabHosts.join('\0'), tokenEpoch, folderShells, selectionKey]);
+  const readwise = isReadwiseFolder(activeFolder, integrationFolders);
+  const readwiseRoot = integrationFolders.find(isReadwiseRoot);
+  const readwiseReady = !!readwiseRoot && hasHostToken('readwise');
+  const [readwiseSync, setReadwiseSync] = useState({ running: false, message: '' });
+  const readwiseRunning = useRef(false);
+  /** The note for one Readwise item. A save that meets another device's copy reads it and merges again. */
+  const upsertReadwise = async (book: ReadwiseBook, folder: string) => {
+    const save = persist.current;
+    const read = load.current;
+    if (!save) throw new Error('Sign in to sync Readwise.');
+    const id = await readwiseNoteID(book.user_book_id);
+    let note = notesRef.current.find(item => item.id.toUpperCase() === id);
+    if (note && (note.partial || !note.body) && read) note = await read(id) ?? note;
+    for (let attempt = 1; ; attempt++) {
+      const known = note && !note.partial ? note : undefined;
+      const body = known ? mergeReadwiseBody(known.body, book) : readwiseBody(book);
+      if (known && known.body === body) return;
+      const target = known ?? noteFromFields(id, uniquePath(notesRef.current, folder, readwiseFileBase(readwiseTitle(book))), body, Date.now(), false);
+      try {
+        await save(target, body);
+        return;
+      } catch (error) {
+        const code = errorCode(error);
+        if (attempt >= 4) throw error;
+        if (['THROTTLED', 'RATE_LIMIT_EXCEEDED', 'ZONE_BUSY', 'TRY_AGAIN_LATER'].includes(code)) {
+          const seconds = Number((error as { retryAfter?: unknown }).retryAfter);
+          await new Promise(resolve => setTimeout(resolve, (Number.isFinite(seconds) && seconds > 0 ? seconds : 30) * 1000));
+          continue;
+        }
+        if ((code !== 'CONFLICT' && code !== 'SERVER_RECORD_CHANGED') || !read) throw error;
+        note = await read(id);
+      }
+    }
+  };
+  /** An item deleted in Readwise sends its note to the Trash, not out of the library. */
+  const trashReadwise = async (userBookId: number) => {
+    const save = persist.current;
+    const read = load.current;
+    if (!save) return;
+    const id = await readwiseNoteID(userBookId);
+    let note = notesRef.current.find(item => item.id.toUpperCase() === id);
+    if ((!note || note.partial || !note.body) && read) note = await read(id);
+    if (!note || note.partial || isTrashed(note)) return;
+    await save({ ...note, path: trashPath(notesRef.current, note) }, note.body);
+  };
+  const syncReadwise = async (manual: boolean) => {
+    const folder = integrationFolders.find(isReadwiseRoot);
+    const token = savedToken('readwise');
+    if (demo || !folder || !token || !persist.current || readwiseRunning.current) return;
+    readwiseRunning.current = true;
+    try {
+      let state = stateForKey(readReadwiseState(), await tokenKey(token));
+      if (!manual && !readwiseDue(state, Date.now())) return;
+      state = { ...state, lastRun: Date.now() };
+      writeReadwiseState(state);
+      setReadwiseSync({ running: true, message: 'Syncing Readwise…' });
+      const result = await runReadwiseSync(token, state, {
+        upsert: book => upsertReadwise(book, folder),
+        trash: trashReadwise,
+        save: writeReadwiseState,
+        stopped: () => savedToken('readwise') !== token,
+      }, browserDeps());
+      const changed = result.upserted + result.trashed;
+      setReadwiseSync({ running: false, message: !result.finished ? 'Readwise sync stopped.' : changed ? `Readwise synced: ${result.upserted} updated, ${result.trashed} moved to the Trash.` : 'Readwise is up to date.' });
+    } catch (error) {
+      setReadwiseSync({ running: false, message: error instanceof Error ? error.message : 'Readwise did not sync.' });
+    } finally {
+      readwiseRunning.current = false;
+    }
+  };
+  const syncReadwiseRef = useRef(syncReadwise);
+  syncReadwiseRef.current = syncReadwise;
+  useEffect(() => {
+    if (demo || !librarySettled || !readwiseReady) return;
+    void syncReadwiseRef.current(false);
+    const id = window.setInterval(() => { void syncReadwiseRef.current(false); }, 60_000);
+    return () => window.clearInterval(id);
+  }, [demo, librarySettled, readwiseReady, tokenEpoch]);
   /** The GitLab server this folder's choices belong to: the one already chosen, else the first with a token. */
   const chooserOrigin = gitlab
     ? (folderSelection?.host === 'gitlab' && hasHostToken('gitlab', folderSelection.origin) ? normalizeOrigin(folderSelection.origin) : [...gitlabTokenOrigins(), ...gitlabHosts].find(origin => hasHostToken('gitlab', origin)) ?? '')
@@ -2601,7 +2698,7 @@ function App() {
             </button>}
             {sortFolder && folderSort && <SortMenu value={folderSort} direction={sortDirection} change={choice => changeFolderSort(sortFolder, choice)} />}
             {!demo && <>
-              {!github && !gitlab && !dev && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
+              {!github && !gitlab && !dev && !readwise && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
               </button>}
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
@@ -2615,6 +2712,7 @@ function App() {
           {gitlab && (gitlabHosts.length ? gitlabHosts : ['https://gitlab.com']).map(origin => <HostTokenForm key={origin} kind="gitlab" origin={origin} />)}
           {chooserReady && <button type="button" className="btn-ghost repo-chooser-open" onClick={() => void openRepoChooser()}>Choose Repositories and Options…</button>}
         </div>}
+        {readwise && !demo && <ReadwisePanel running={readwiseSync.running} message={readwiseSync.message} onSync={() => void syncReadwise(true)} />}
       </div>
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
@@ -2682,7 +2780,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? (mapNote && !mapNote.partial ? <MindMapView note={mapNote} store={mindMapStore} dark={theme.isDark} onRename={renameMindMap} /> : <p className="kanban-wait">Loading map…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? (mapNote && !mapNote.partial ? <MindMapView note={mapNote} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} /> : <p className="kanban-wait">Loading map…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
@@ -2838,6 +2936,7 @@ function App() {
             {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
             {addIntegration === 'mindmap' && <button type="button" className="btn-primary-soft" onClick={() => void createMindMap()} disabled={!persist.current || !mapName.trim()}>Create map</button>}
             {(addIntegration === 'github' || addIntegration === 'gitlab') && !integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => addHostIntegration(addIntegration)} disabled={!persist.current}>Add {addIntegration === 'github' ? 'GitHub' : 'GitLab'}</button>}
+            {addIntegration === 'readwise' && !integrationFolder('readwise') && <button type="button" className="btn-primary-soft" onClick={addReadwiseIntegration} disabled={!persist.current}>Add Readwise</button>}
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration(null)}>Close</button>
           </div>

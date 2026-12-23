@@ -4346,6 +4346,110 @@ textarea::placeholder { color: var(--subtle); }
   background: color-mix(in srgb, var(--dear-accent) 20%, var(--dear-background));
 }
 
+.mindmap-link-line {
+  fill: none;
+  stroke-linecap: round;
+}
+
+.mindmap-link-glow {
+  fill: none;
+  stroke: color-mix(in srgb, var(--dear-accent) 30%, transparent);
+  stroke-linecap: round;
+}
+
+.mindmap-link-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14px;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.mindmap-link-title,
+.mindmap-link-input {
+  position: absolute;
+  max-width: 220px;
+  padding: 2px 8px;
+  border: 1.5px solid var(--dear-accent);
+  border-radius: 999px;
+  background: var(--dear-background);
+  color: var(--dear-text);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.mindmap-link-input {
+  width: 180px;
+  text-align: center;
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  pointer-events: all;
+}
+
+.mindmap-link-handle {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid var(--dear-accent);
+  border-radius: 50%;
+  background: var(--dear-background);
+  cursor: grab;
+  pointer-events: all;
+  touch-action: none;
+}
+
+.mindmap-connect-line {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.mindmap-connect-line line {
+  stroke: var(--dear-accent);
+  stroke-width: 2px;
+  stroke-dasharray: 6 5;
+  stroke-linecap: round;
+}
+
+.mindmap-connect-hint,
+.mindmap-link-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 16px 0;
+  font-size: 0.85rem;
+  color: var(--dear-secondary);
+}
+
+.mindmap-link-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mindmap-link-bar-name {
+  font-weight: 600;
+  color: var(--dear-text);
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mindmap-link-delete {
+  margin-left: auto;
+}
+
 .mindmap-inline-input {
   width: 100%;
   min-width: 48px;
@@ -4356,4 +4460,19 @@ textarea::placeholder { color: var(--subtle); }
   font: inherit;
   text-align: center;
   padding: 0;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  appearance: none;
+}
+
+.shell .mindmap-inline-input:focus,
+.shell .mindmap-inline-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.mindmap-inline-input::placeholder {
+  color: inherit;
+  opacity: 0.5;
 }

@@ -124,6 +124,11 @@ final class NoteStore {
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
     }
+
+    /// Waits for iCloud's latest notes. Without iCloud there is nothing to wait for.
+    func catchUpCloud() async throws {
+        try await sync?.catchUp()
+    }
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
     /// Titles for launchers, in the real Application Support folder.
@@ -175,6 +180,7 @@ final class NoteStore {
         mindmap.notes = self
         mindmap.onSave = { [weak self] id in self?.sync?.nodeChanged(id) }
         mindmap.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
+        mindmap.onSaveLink = { [weak self] id in self?.sync?.connectionChanged(id) }
         let fm = FileManager.default
         let root = Self.demoLibrary ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
