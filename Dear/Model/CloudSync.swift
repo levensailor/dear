@@ -499,11 +499,12 @@ final class CloudSync: CKSyncEngineDelegate {
                            modified: (rec["modified"] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0)
     }
 
-    /// Like a card: a new record gets every field, a known one only the groups that changed.
+    /// Like a card: a new record gets every field, a known one only the groups that changed. A new record leaves out an
+    /// automatic position, so maps keep saving where the position fields are not deployed yet.
     private func nodeRecord(_ rid: CKRecord.ID, _ node: MindMap.Node, fields: Set<MindMap.Field>) -> CKRecord {
         let existing = restore(p.systemFields[rid.recordName])
         let rec = existing ?? CKRecord(recordType: Self.nodeType, recordID: rid)
-        let groups = existing == nil ? Set(MindMap.Field.allCases) : fields
+        let groups = existing == nil ? MindMap.changedFields(nil, node).union(fields) : fields
         rec["board"] = CKRecord.Reference(recordID: recordID(node.board.uppercased()), action: .none)
         rec["rev"] = node.rev as CKRecordValue
         rec["modified"] = Date(timeIntervalSince1970: Double(node.modified) / 1000) as CKRecordValue
@@ -515,22 +516,30 @@ final class CloudSync: CKSyncEngineDelegate {
         if groups.contains(.collapsed) { rec["collapsed"] = (node.collapsed ? 1 : 0) as CKRecordValue }
         if groups.contains(.color) { rec["color"] = node.color as CKRecordValue }
         if groups.contains(.trashed) { rec["trashed"] = node.trashed as CKRecordValue }
+        if groups.contains(.position) {
+            rec["offsetX"] = node.dx as CKRecordValue
+            rec["offsetY"] = node.dy as CKRecordValue
+            rec["floating"] = (node.floating ? 1 : 0) as CKRecordValue
+        }
         inflightNodes[rid.recordName] = store?.mindmap.currentGeneration(node.id)
         return rec
     }
 
-    /// A node record from iCloud. A record without a board reference is not drawn.
+    /// A node record from iCloud. A record without a board reference is not drawn, and one with no offset is laid out
+    /// automatically.
     static func node(from rec: CKRecord) -> MindMap.Node? {
         guard let board = (rec["board"] as? CKRecord.Reference)?.recordID.recordName, !board.isEmpty else { return nil }
         let title = (rec["title"] as? String).map(Kanban.clean) ?? ""
         let rank = rec["rank"] as? String ?? ""
-        return MindMap.Node(id: rec.recordID.recordName, board: board.uppercased(), parent: rec["parent"] as? String ?? "",
-                            rank: Kanban.validRank(rank) ? rank : "", title: title.isEmpty ? MindMap.newNodeTitle : title,
-                            collapsed: ((rec["collapsed"] as? NSNumber)?.int64Value ?? 0) != 0,
-                            color: MindMap.cleanColor(rec["color"] as? String ?? ""),
-                            rev: (rec["rev"] as? NSNumber)?.intValue ?? 1,
-                            trashed: (rec["trashed"] as? NSNumber)?.int64Value ?? 0,
-                            modified: (rec["modified"] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0)
+        let node = MindMap.Node(id: rec.recordID.recordName, board: board.uppercased(), parent: rec["parent"] as? String ?? "",
+                                rank: Kanban.validRank(rank) ? rank : "", title: title.isEmpty ? MindMap.newNodeTitle : title,
+                                collapsed: ((rec["collapsed"] as? NSNumber)?.int64Value ?? 0) != 0,
+                                color: MindMap.cleanColor(rec["color"] as? String ?? ""),
+                                rev: (rec["rev"] as? NSNumber)?.intValue ?? 1,
+                                trashed: (rec["trashed"] as? NSNumber)?.int64Value ?? 0,
+                                modified: (rec["modified"] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0)
+        return MindMap.positioned(node, dx: (rec["offsetX"] as? NSNumber)?.doubleValue ?? 0, dy: (rec["offsetY"] as? NSNumber)?.doubleValue ?? 0,
+                                  floating: ((rec["floating"] as? NSNumber)?.int64Value ?? 0) != 0)
     }
 
     /// A deletion names its record type, so a companion record is never handled as the note it belongs to.

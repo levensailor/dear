@@ -92,13 +92,13 @@ export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme:
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const node of layout.nodes) {
-    const root = node.id === rootID;
+    const root = node.depth === 0;
     const branch = node.color || theme.accent;
     const left = node.x - node.width / 2;
     const top = node.y - node.height / 2;
     roundedRect(ctx, left, top, node.width, node.height, root ? 14 : 10);
     if (root) {
-      ctx.fillStyle = theme.accent;
+      ctx.fillStyle = branch;
       ctx.fill();
     } else {
       ctx.fillStyle = theme.background;
@@ -114,7 +114,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme:
     ctx.font = `${root ? 700 : 400} ${root ? 16 : 13}px ${theme.font}`;
     ctx.fillStyle = root ? theme.background : theme.text;
     ctx.fillText(fitted(ctx, node.title, node.width - 24), node.x, node.y);
-    if (root || node.children === 0) continue;
+    if (node.id === rootID || node.children === 0) continue;
     const cx = node.x + (node.side < 0 ? -1 : 1) * node.width / 2;
     ctx.font = `700 11px ${theme.font}`;
     const label = node.collapsed ? String(node.hidden) : '−';

@@ -62,7 +62,6 @@ const kids = (node: Node) => Array.from(node.childNodes);
 const unescapeWiki = (text: string) => text.replace(/\\\[\\\[(.*?)\\\]\\\]/g, (_, inner: string) => `[[${inner.replace(/\\([\\*_`~[\]<>])/g, '$1')}]]`);
 const literal = (text: string) => unescapeWiki(text.replace(/\u00a0/g, ' ').replace(/[\\*_`~[\]<>]/g, '\\$&'));
 const plain = (text: string) => text.replace(/\u00a0/g, ' ');
-const escapeLabel = (text: string) => text.replace(/[\\[\]]/g, '\\$&');
 const protectLine = (line: string) => line.replace(/^(\s*)(#{1,6}\s|[-+>](?:\s|$)|\|)/, '$1\\$2')
   .replace(/^(\s*\d{1,9})([.)])(?=\s)/, '$1\\$2').replace(/^(\s*)(-(?:\s*-){2,}\s*)$/, '$1\\$2');
 const marks = (marker: string, text: string) => text.replace(/\S(?:.*\S)?/g, part => marker + part + marker);

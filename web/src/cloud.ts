@@ -142,7 +142,7 @@ const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 
  * The first read skips note bodies but must bring links, cards, and statements whole: the sync token it ends on only
  * returns later changes, so a companion left out here would never arrive. desiredKeys applies to every record type.
  */
-const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'parent', 'collapsed', 'color', 'account', 'period', 'amount', 'source'];
+const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'parent', 'collapsed', 'color', 'offsetX', 'offsetY', 'floating', 'account', 'period', 'amount', 'source'];
 /**
  * Record types an environment may not have yet, because the schema reaches Production only when it is deployed. A
  * zone read refused for one of them is read again without it, so notes keep loading.
