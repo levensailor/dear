@@ -28,16 +28,24 @@ test('Kanban card records come back from the cache, because the cached token onl
   const card = { id: 'CARD', board: 'BOARD', lane: 'LANE', rank: 'a0', title: 'task', text: 'details', rev: 2, trashed: 0, modified: 9, tag: 'tag' };
   const raw = encodeLibrary({ notes: new Map([[note.id, note]]), cards: new Map([[card.id, card]]), token: 'cursor', complete: true })!;
   assert.deepEqual(decodeLibrary(raw)?.cards?.get('CARD'), card);
-  assert.equal(decodeLibrary('{"v":2,"token":"cursor","notes":[],"cards":[{"id":"X"}]}')?.cards?.size, 0);
+  assert.equal(decodeLibrary('{"v":3,"token":"cursor","notes":[],"cards":[{"id":"X"}]}')?.cards?.size, 0);
   assert.equal(decodeLibrary('{"v":1,"token":"cursor","notes":[]}'), undefined, 'a cache from before cards were kept is read again from the start');
+});
+
+test('mind map node records come back from the cache, and a cache from before nodes is read again', () => {
+  const node = { id: 'NODE', board: 'BOARD', parent: '', rank: 'a0', title: 'Goals', collapsed: true, color: '#1C7ED6', rev: 2, trashed: 0, modified: 9, tag: 'tag' };
+  const raw = encodeLibrary({ notes: new Map([[note.id, note]]), nodes: new Map([[node.id, node]]), token: 'cursor', complete: true })!;
+  assert.deepEqual(decodeLibrary(raw)?.nodes?.get('NODE'), node);
+  assert.equal(decodeLibrary('{"v":3,"token":"cursor","notes":[],"nodes":[{"id":"X"}]}')?.nodes?.size, 0);
+  assert.equal(decodeLibrary('{"v":2,"token":"cursor","notes":[],"cards":[]}'), undefined);
 });
 
 test('an unfinished library and a broken payload are not restored', () => {
   assert.equal(encodeLibrary({ notes: new Map([[note.id, note]]), token: 'cursor' }), undefined);
   assert.equal(encodeLibrary({ notes: new Map(), complete: true }), undefined);
-  assert.equal(decodeLibrary('{"v":2,"token":"cursor","notes":[{}]}')?.notes.size, 0);
+  assert.equal(decodeLibrary('{"v":3,"token":"cursor","notes":[{}]}')?.notes.size, 0);
   assert.equal(decodeLibrary('not-json'), undefined);
-  assert.equal(decodeLibrary('{"v":3,"token":"cursor","notes":[]}'), undefined);
+  assert.equal(decodeLibrary('{"v":4,"token":"cursor","notes":[]}'), undefined);
 });
 
 test('each Apple Account keeps its own cached library', async () => {

@@ -4,9 +4,11 @@
 import type { Appearance } from './appearance.ts';
 import { billHistoryText, enteredBill, noteFromFields, parseBillHistory, repoFromNote, type Note } from './library.ts';
 import { cardFields as cardFieldGroups, validRank, type Card, type CardField } from './kanban/model.ts';
+import { boardMarker as mapMarker, cleanColor, newNodeTitle, nodeFields as nodeFieldGroups, type MapNode, type NodeField } from './mindmap/model.ts';
 
 export const notesZone = 'Notes';
-export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement'];
+export const nodeRecordType = 'MindMapNode';
+export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement', nodeRecordType];
 export const appearanceFieldsID = 'Dear-Appearance-fields-v1';
 export const billFieldsID = 'Dear-Bill-Bridge-fields-v1';
 
@@ -28,6 +30,7 @@ export type CloudValue = { value: string | number | string[] | { recordName: str
 
 export function noteKind(path: string, body: string): string {
   if (body.includes('<!-- dear-kanban')) return 'kanban';
+  if (body.includes(mapMarker)) return 'mindmap';
   if (body.includes('<!-- dear-repo')) return 'repo';
   const top = path.split('/').slice(0, -1).join('/').split('/')[0];
   return roots.find(([pattern]) => pattern.test(top))?.[1] ?? 'note';
@@ -192,6 +195,48 @@ export function cardFromFields(recordName: string, fields: FieldBag | undefined,
     rank,
     title: typeof fields?.title?.value === 'string' && fields.title.value.trim() ? fields.title.value : 'task',
     text: typeof fields?.text?.value === 'string' ? fields.text.value : '',
+    rev: fieldNumber(fields?.rev?.value, 1),
+    trashed: fieldNumber(fields?.trashed?.value, 0),
+    modified: fieldNumber(fields?.modified?.value, 0),
+    ...(tag ? { tag } : {}),
+  };
+}
+
+/** A node record as read from iCloud, with the change tag an update must send. */
+export type CloudNode = MapNode & { tag?: string };
+
+/** The record fields for the node groups that changed. The board, revision, and modified time go with every write. */
+export function nodeFields(node: MapNode, groups: readonly NodeField[] = nodeFieldGroups): Record<string, CloudValue> {
+  const fields: Record<string, CloudValue> = {
+    board: reference(node.board),
+    rev: { value: node.rev, type: 'INT64' },
+    modified: { value: node.modified, type: 'TIMESTAMP' },
+  };
+  if (groups.includes('placement')) {
+    fields.parent = { value: node.parent };
+    fields.rank = { value: node.rank };
+  }
+  if (groups.includes('title')) fields.title = { value: node.title };
+  if (groups.includes('collapsed')) fields.collapsed = { value: node.collapsed ? 1 : 0, type: 'INT64' };
+  if (groups.includes('color')) fields.color = { value: node.color };
+  if (groups.includes('trashed')) fields.trashed = { value: node.trashed, type: 'INT64' };
+  return fields;
+}
+
+/** A node record from iCloud. A record without a board reference is not drawn. */
+export function nodeFromFields(recordName: string, fields: FieldBag | undefined, tag?: string): CloudNode | undefined {
+  const board = fields?.board?.value;
+  const boardId = board && typeof board === 'object' && 'recordName' in board ? String((board as { recordName?: string }).recordName ?? '') : '';
+  if (!boardId) return;
+  const rank = typeof fields?.rank?.value === 'string' && validRank(fields.rank.value) ? fields.rank.value : '';
+  return {
+    id: recordName,
+    board: boardId.toUpperCase(),
+    parent: typeof fields?.parent?.value === 'string' ? fields.parent.value : '',
+    rank,
+    title: typeof fields?.title?.value === 'string' && fields.title.value.trim() ? fields.title.value : newNodeTitle,
+    collapsed: fieldNumber(fields?.collapsed?.value, 0) !== 0,
+    color: typeof fields?.color?.value === 'string' ? cleanColor(fields.color.value) : '',
     rev: fieldNumber(fields?.rev?.value, 1),
     trashed: fieldNumber(fields?.trashed?.value, 0),
     modified: fieldNumber(fields?.modified?.value, 0),
