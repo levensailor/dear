@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension MindMapColors {
+    init(_ theme: Theme) { self.init(background: theme.background, text: theme.text, accent: theme.accent) }
+}
+
 /// A mind map fills the middle and right panes, the way a Kanban board does. The map name sits at the center and the
 /// branches follow the shared tidy-tree layout, so the Mac, iPhone, and web draw the same tree.
 struct MindMapBoardView: View {
@@ -32,7 +36,7 @@ struct MindMapBoardView: View {
     private static let fitMaxZoom: CGFloat = 1.25
     private static let fitPadding: CGFloat = 40
     private static let zoomStep: CGFloat = 1.25
-    private static let badgeRadius: CGFloat = 10
+    private static let badgeRadius = MindMapPainter.badgeRadius
 
     var body: some View {
         Group {
@@ -115,10 +119,26 @@ struct MindMapBoardView: View {
                 .accessibilityLabel("Zoom in")
             Button { fit(layout, lastSize) } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
                 .accessibilityLabel("Fit to screen")
+            Menu {
+                ForEach(MindMapExport.Format.allCases) { format in
+                    Button("Export as \(format.title)…") { export(format, name: doc.name, layout: layout) }
+                }
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+            }
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Export")
         }
         .buttonStyle(.borderless)
         .padding(.horizontal, 16)
         .padding(.top, 12)
+    }
+
+    /// Exports what the board shows, folds included, but always the whole tree rather than the zoomed view.
+    private func export(_ format: MindMapExport.Format, name: String, layout: MindMap.Layout) {
+        let data = MindMapExport.data(format, layout: layout, colors: MindMapColors(theme))
+        NoteExporter.deliver(data, name: MindMapExport.fileName(name, format), type: format.contentType)
     }
 
     private func commitRename(_ note: Note) {
@@ -265,18 +285,7 @@ struct MindMapBoardView: View {
         return Canvas { context, size in
             context.translateBy(x: size.width / 2 + shift.width, y: size.height / 2 + shift.height)
             context.scaleBy(x: scale, y: scale)
-            for edge in layout.edges {
-                guard let from = byID[edge.from], let to = byID[edge.to] else { continue }
-                let side = Double(edge.side)
-                let startX: Double = from.x + side * from.width / 2
-                let endX: Double = to.x - side * to.width / 2
-                let midX: Double = (startX + endX) / 2
-                var path = Path()
-                path.move(to: CGPoint(x: startX, y: from.y))
-                path.addCurve(to: CGPoint(x: endX, y: to.y), control1: CGPoint(x: midX, y: from.y), control2: CGPoint(x: midX, y: to.y))
-                context.stroke(path, with: .color(Color(hex: edge.color)), lineWidth: 2)
-            }
-            for node in layout.nodes { draw(node, in: &context) }
+            MindMapPainter(colors: MindMapColors(theme), selectedID: selectedID, dropTargetID: dropTargetID).draw(layout, in: &context)
             if let dragID = draggingNodeID, let dragged = byID[dragID] {
                 let ghostRect = CGRect(
                     x: dragNodePoint.x - dragged.width / 2,
@@ -489,55 +498,16 @@ struct MindMapBoardView: View {
 
     // MARK: Drawing & Hit Testing
 
-    private func foldable(_ node: MindMap.Placed) -> Bool { node.id != MindMap.rootID && node.children > 0 }
+    private func foldable(_ node: MindMap.Placed) -> Bool { MindMapPainter.foldable(node) }
 
     private func accessibilityLabel(_ node: MindMap.Placed) -> String {
         guard foldable(node) else { return node.title }
         return node.collapsed ? "\(node.title), folded, \(node.hidden) hidden" : "\(node.title), \(node.children) branches"
     }
 
-    private func draw(_ node: MindMap.Placed, in context: inout GraphicsContext) {
-        let rect = frame(node)
-        let root = node.id == MindMap.rootID
-        let shape = Path(roundedRect: rect, cornerRadius: root ? 14 : 10)
-        let branch = node.color.isEmpty ? theme.accentColor : Color(hex: node.color)
-        if root {
-            context.fill(shape, with: .color(theme.accentColor))
-        } else {
-            context.fill(shape, with: .color(theme.backgroundColor))
-            context.fill(shape, with: .color(branch.opacity(dropTargetID == node.id ? 0.24 : 0.12)))
-            context.stroke(shape, with: .color(dropTargetID == node.id ? theme.accentColor : branch), lineWidth: dropTargetID == node.id ? 3 : 2)
-        }
-        if selectedID == node.id {
-            let ring = Path(roundedRect: rect.insetBy(dx: -3, dy: -3), cornerRadius: root ? 17 : 13)
-            context.stroke(ring, with: .color(theme.accentColor.opacity(0.6)), lineWidth: 2.5)
-        }
-        let label = Text(node.title)
-            .font(.system(size: root ? 16 : 13, weight: root ? .bold : .regular))
-            .foregroundStyle(root ? theme.backgroundColor : theme.textColor)
-        context.draw(label, in: rect.insetBy(dx: 12, dy: 4))
-        guard foldable(node) else { return }
-        let center = badgeCenter(node)
-        let r = Self.badgeRadius
-        let circle = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
-        if node.collapsed {
-            context.fill(circle, with: .color(branch))
-            context.draw(Text("\(node.hidden)").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white), at: center)
-        } else {
-            context.fill(circle, with: .color(theme.backgroundColor))
-            context.stroke(circle, with: .color(branch), lineWidth: 2)
-            context.draw(Text("−").font(.system(size: 11, weight: .bold)).foregroundStyle(theme.textColor), at: center)
-        }
-    }
+    private func frame(_ node: MindMap.Placed) -> CGRect { MindMapPainter.frame(node) }
 
-    private func frame(_ node: MindMap.Placed) -> CGRect {
-        CGRect(x: node.x - node.width / 2, y: node.y - node.height / 2, width: node.width, height: node.height)
-    }
-
-    private func badgeCenter(_ node: MindMap.Placed) -> CGPoint {
-        let side: Double = node.side < 0 ? -1 : 1
-        return CGPoint(x: node.x + side * node.width / 2, y: node.y)
-    }
+    private func badgeCenter(_ node: MindMap.Placed) -> CGPoint { MindMapPainter.badgeCenter(node) }
 
     /// Tapping a fold badge toggles fold; tapping a node selects it; tapping an already-selected node edits it.
     private func tap(at location: CGPoint, doc: MindMap.Doc, layout: MindMap.Layout, size: CGSize) {

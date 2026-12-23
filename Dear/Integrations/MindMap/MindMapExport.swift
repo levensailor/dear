@@ -1,0 +1,195 @@
+import SwiftUI
+import CoreGraphics
+import ImageIO
+import UniformTypeIdentifiers
+
+/// The theme colors a map is drawn with, as `#RRGGBB`, so drawing and export do not need the app's `Theme`.
+struct MindMapColors: Equatable, Sendable {
+    var background: String
+    var text: String
+    var accent: String
+
+    static let light = MindMapColors(background: "#FBFAF7", text: "#2A2826", accent: "#5B6CFF")
+    static let dark = MindMapColors(background: "#1C1A24", text: "#F4F0EA", accent: "#9AA6FF")
+}
+
+/// Draws a laid-out map. The board draws through it with the live selection, and export draws the whole tree with
+/// none, so a PNG or PDF looks like the map on screen.
+struct MindMapPainter {
+    var colors: MindMapColors
+    var selectedID: String?
+    var dropTargetID: String?
+
+    static let badgeRadius: CGFloat = 10
+
+    var backgroundColor: Color { Self.color(colors.background) }
+    var textColor: Color { Self.color(colors.text) }
+    var accentColor: Color { Self.color(colors.accent) }
+
+    func draw(_ layout: MindMap.Layout, in context: inout GraphicsContext) {
+        let byID = Dictionary(layout.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for edge in layout.edges {
+            guard let from = byID[edge.from], let to = byID[edge.to] else { continue }
+            let side = Double(edge.side)
+            let startX = from.x + side * from.width / 2
+            let endX = to.x - side * to.width / 2
+            let midX = (startX + endX) / 2
+            var path = Path()
+            path.move(to: CGPoint(x: startX, y: from.y))
+            path.addCurve(to: CGPoint(x: endX, y: to.y), control1: CGPoint(x: midX, y: from.y), control2: CGPoint(x: midX, y: to.y))
+            context.stroke(path, with: .color(Self.color(edge.color)), lineWidth: 2)
+        }
+        for node in layout.nodes { draw(node, in: &context) }
+    }
+
+    func draw(_ node: MindMap.Placed, in context: inout GraphicsContext) {
+        let rect = Self.frame(node)
+        let root = node.id == MindMap.rootID
+        let shape = Path(roundedRect: rect, cornerRadius: root ? 14 : 10)
+        let branch = node.color.isEmpty ? accentColor : Self.color(node.color)
+        let target = dropTargetID == node.id
+        if root {
+            context.fill(shape, with: .color(accentColor))
+        } else {
+            context.fill(shape, with: .color(backgroundColor))
+            context.fill(shape, with: .color(branch.opacity(target ? 0.24 : 0.12)))
+            context.stroke(shape, with: .color(target ? accentColor : branch), lineWidth: target ? 3 : 2)
+        }
+        if selectedID == node.id {
+            let ring = Path(roundedRect: rect.insetBy(dx: -3, dy: -3), cornerRadius: root ? 17 : 13)
+            context.stroke(ring, with: .color(accentColor.opacity(0.6)), lineWidth: 2.5)
+        }
+        let label = Text(node.title)
+            .font(.system(size: root ? 16 : 13, weight: root ? .bold : .regular))
+            .foregroundStyle(root ? backgroundColor : textColor)
+        context.draw(label, in: rect.insetBy(dx: 12, dy: 4))
+        guard Self.foldable(node) else { return }
+        let center = Self.badgeCenter(node)
+        let r = Self.badgeRadius
+        let circle = Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+        if node.collapsed {
+            context.fill(circle, with: .color(branch))
+            context.draw(Text("\(node.hidden)").font(.system(size: 11, weight: .bold)).foregroundStyle(Color.white), at: center)
+        } else {
+            context.fill(circle, with: .color(backgroundColor))
+            context.stroke(circle, with: .color(branch), lineWidth: 2)
+            context.draw(Text("−").font(.system(size: 11, weight: .bold)).foregroundStyle(textColor), at: center)
+        }
+    }
+
+    static func foldable(_ node: MindMap.Placed) -> Bool { node.id != MindMap.rootID && node.children > 0 }
+
+    static func frame(_ node: MindMap.Placed) -> CGRect {
+        CGRect(x: node.x - node.width / 2, y: node.y - node.height / 2, width: node.width, height: node.height)
+    }
+
+    static func badgeCenter(_ node: MindMap.Placed) -> CGPoint {
+        let side: Double = node.side < 0 ? -1 : 1
+        return CGPoint(x: node.x + side * node.width / 2, y: node.y)
+    }
+
+    static func color(_ hex: String) -> Color {
+        let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
+        var value: UInt64 = 0
+        Scanner(string: digits).scanHexInt64(&value)
+        return Color(.sRGB, red: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
+    }
+}
+
+/// PNG and PDF files of a whole map: every visible node, connector, and fold badge, whatever the board is zoomed to.
+enum MindMapExport {
+    enum Format: String, CaseIterable, Identifiable {
+        case png, pdf
+
+        var id: String { rawValue }
+        var title: String { self == .png ? "PNG Image" : "PDF Document" }
+        var fileExtension: String { rawValue }
+        var contentType: UTType { self == .png ? .png : .pdf }
+    }
+
+    /// Space around the tree, wide enough that a fold badge on the outermost node is not cut off.
+    static let margin: CGFloat = 40
+    static let pngScale: CGFloat = 2
+    /// The longest PNG side in pixels, so a very large map still fits in memory.
+    static let maxPixels: CGFloat = 8192
+
+    /// The tree's area in layout points, with the margin on every side.
+    static func canvasRect(_ layout: MindMap.Layout) -> CGRect {
+        let b = layout.bounds
+        guard b.minX.isFinite, b.minY.isFinite, b.maxX.isFinite, b.maxY.isFinite else {
+            return CGRect(x: -margin, y: -margin, width: margin * 2, height: margin * 2)
+        }
+        return CGRect(x: b.minX, y: b.minY, width: b.maxX - b.minX, height: b.maxY - b.minY).insetBy(dx: -margin, dy: -margin).integral
+    }
+
+    /// Twice the layout size for a sharp image, less when that would pass `maxPixels`.
+    static func pngScale(for rect: CGRect) -> CGFloat {
+        let longest = max(rect.width, rect.height, 1)
+        return min(pngScale, maxPixels / longest)
+    }
+
+    static func fileName(_ mapName: String, _ format: Format) -> String {
+        let base = mapName.replacingOccurrences(of: #"[/:\\?*"<>|\r\n]"#, with: "-", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return "\(base.isEmpty ? MindMap.defaultMapName : base).\(format.fileExtension)"
+    }
+
+    @MainActor
+    static func data(_ format: Format, layout: MindMap.Layout, colors: MindMapColors) -> Data? {
+        switch format {
+        case .png: pngData(layout, colors: colors)
+        case .pdf: pdfData(layout, colors: colors)
+        }
+    }
+
+    @MainActor
+    static func pngData(_ layout: MindMap.Layout, colors: MindMapColors) -> Data? {
+        let rect = canvasRect(layout)
+        let renderer = ImageRenderer(content: MindMapExportCanvas(layout: layout, colors: colors, rect: rect))
+        renderer.scale = pngScale(for: rect)
+        renderer.isOpaque = true
+        guard let image = renderer.cgImage else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, image, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
+    }
+
+    /// One page the size of the map, drawn as vectors so text stays sharp at any zoom.
+    @MainActor
+    static func pdfData(_ layout: MindMap.Layout, colors: MindMapColors) -> Data? {
+        let rect = canvasRect(layout)
+        let renderer = ImageRenderer(content: MindMapExportCanvas(layout: layout, colors: colors, rect: rect))
+        let output = NSMutableData()
+        var wrote = false
+        renderer.render { size, draw in
+            var box = CGRect(origin: .zero, size: size)
+            guard let consumer = CGDataConsumer(data: output as CFMutableData),
+                  let pdf = CGContext(consumer: consumer, mediaBox: &box, nil) else { return }
+            pdf.beginPDFPage(nil)
+            draw(pdf)
+            pdf.endPDFPage()
+            pdf.closePDF()
+            wrote = true
+        }
+        return wrote && output.length > 0 ? output as Data : nil
+    }
+}
+
+/// The whole map on its theme background, sized to `rect`, for `ImageRenderer`.
+private struct MindMapExportCanvas: View {
+    let layout: MindMap.Layout
+    let colors: MindMapColors
+    let rect: CGRect
+
+    var body: some View {
+        Canvas { context, size in
+            let painter = MindMapPainter(colors: colors)
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(painter.backgroundColor))
+            context.translateBy(x: -rect.minX, y: -rect.minY)
+            painter.draw(layout, in: &context)
+        }
+        .frame(width: rect.width, height: rect.height)
+    }
+}

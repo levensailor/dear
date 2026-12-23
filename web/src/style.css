@@ -4207,6 +4207,14 @@ textarea::placeholder { color: var(--subtle); }
   gap: 6px;
 }
 
+.mindmap-export {
+  position: relative;
+}
+
+.mindmap-export .repo-menu {
+  z-index: 10;
+}
+
 .mindmap-canvas:focus {
   outline: none;
 }
