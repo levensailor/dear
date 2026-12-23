@@ -1,4 +1,4 @@
-Mind Map now supports full keyboard editing on Mac and web, including Return for siblings, Tab for children, arrow navigation, Space to fold, and Delete to remove branches.
-Double-click or tap a selected node to edit its title inline, and drag any branch onto another node to reparent it without creating cycles.
-iPhone and iPad now include a node action bar with Child, Sibling, Edit, Fold, Move to, and Delete controls.
-Undo and Redo work across node creation, editing, folding, reparenting, and deletion, with every change syncing through iCloud.
+Mind Map can now export a map as a PNG image or a PDF document on Mac, iPhone, and web.
+Choose Export on the map's toolbar to save the whole tree, however far you have zoomed or panned.
+Exports keep your theme, branch colors, connectors, and the hidden-branch counts on folded branches.
+The Mac saves through the standard save panel, iPhone and iPad open the share sheet, and the web downloads the file.

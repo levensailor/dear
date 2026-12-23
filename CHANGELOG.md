@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+- Export a Mind Map as PNG or PDF on the Mac, iPhone, and web. The file holds the whole tree whatever the zoom, in the current theme with branch colors, connectors, and fold badges. The Mac uses a save panel, the iPhone the share sheet, and the web downloads the file.
 - Add Mind Map on the Mac, iPhone, and web: add a named map from the Marketplace, rename it, and remove it to the Trash like a Kanban board. Each map opens on a starter tree laid out the same way on every client, with a color for each main branch, zoom, pan, fit to screen, and folding with a count of hidden branches. Each branch syncs through iCloud as its own record, and map notes stay out of All Notes.
 
 ## 2026-12-22

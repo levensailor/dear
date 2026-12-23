@@ -23,12 +23,22 @@ enum NoteExporter {
                 let data = try await render(format, title: title, body: body, images: images)
                 let name = NoteExport.fileName(title, format)
                 switch destination {
-                case .save: try save(data, name: name, format: format)
+                case .save: try save(data, name: name, type: UTType(filenameExtension: format.fileExtension) ?? .data)
                 case .share: try share(data, name: name, title: title)
                 }
             } catch {
                 report(error)
             }
+        }
+    }
+
+    /// Saves a finished file: the save panel on the Mac, the share sheet on iPhone. Nil data reports a failed export.
+    static func deliver(_ data: Data?, name: String, type: UTType) {
+        do {
+            guard let data else { throw CocoaError(.fileWriteUnknown) }
+            try save(data, name: name, type: type)
+        } catch {
+            report(error)
         }
     }
 
@@ -92,12 +102,12 @@ enum NoteExporter {
         }
     }
 
-    private static func save(_ data: Data, name: String, format: NoteExport.Format) throws {
+    private static func save(_ data: Data, name: String, type: UTType) throws {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
-        panel.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .data]
+        panel.allowedContentTypes = [type]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try data.write(to: url, options: .atomic)
     }
@@ -134,7 +144,7 @@ enum NoteExporter {
     }
 
     /// The share sheet offers Save to Files, so saving and sharing are the same sheet on iPhone.
-    private static func save(_ data: Data, name: String, format: NoteExport.Format) throws {
+    private static func save(_ data: Data, name: String, type: UTType) throws {
         try share(data, name: name, title: name)
     }
 

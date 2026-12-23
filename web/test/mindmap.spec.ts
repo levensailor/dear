@@ -1,5 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { mapBody, mapNoteID, palette, seedNodes, starterNodes } from '../src/mindmap/model.ts';
+import { exportRect, exportScale, pdfScale, pngScale } from '../src/mindmap/export.ts';
+import { layoutMap, mapBody, mapNoteID, palette, seedNodes, starterNodes } from '../src/mindmap/model.ts';
 
 type Saved = { recordName: string; recordType?: string; fields: Record<string, { value: unknown }> };
 
@@ -192,6 +194,38 @@ test('keyboard editing creates, renames, folds, deletes, and undoes/redoes nodes
 
   await page.getByRole('button', { name: 'Redo' }).click();
   await expect(page.locator('.mindmap-node', { hasText: /^Deliverable$/ })).toHaveCount(0);
+});
+
+test('Export downloads a PNG and a PDF of the whole map, not just the visible view', async ({ page }) => {
+  await openMap(page);
+  await page.locator('.react-flow__controls-zoomin').click();
+  await page.locator('.react-flow__controls-zoomin').click();
+  const rect = exportRect(layoutMap(mapName, await seedNodes(await mapNoteID(mapName), 1000)));
+  const exportButton = page.locator('.mindmap-header').getByRole('button', { name: 'Export', exact: true });
+
+  await exportButton.click();
+  const pngDownload = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'PNG Image' }).click();
+  const png = await pngDownload;
+  expect(png.suggestedFilename()).toBe(`${mapName}.png`);
+  const pngBytes = await readFile(await png.path());
+  expect([...pngBytes.subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  expect(pngBytes.subarray(12, 16).toString('latin1')).toBe('IHDR');
+  const pixels = exportScale(rect, pngScale);
+  expect(pngBytes.readUInt32BE(16)).toBe(Math.round(rect.width * pixels));
+  expect(pngBytes.readUInt32BE(20)).toBe(Math.round(rect.height * pixels));
+
+  await exportButton.click();
+  const pdfDownload = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'PDF Document' }).click();
+  const pdf = await pdfDownload;
+  expect(pdf.suggestedFilename()).toBe(`${mapName}.pdf`);
+  const pdfText = (await readFile(await pdf.path())).toString('latin1');
+  expect(pdfText.startsWith('%PDF-')).toBe(true);
+  expect(pdfText).toContain(`/MediaBox [0 0 ${rect.width} ${rect.height}]`);
+  const density = exportScale(rect, pdfScale);
+  expect(pdfText).toContain(`/Width ${Math.round(rect.width * density)} /Height ${Math.round(rect.height * density)}`);
+  expect(pdfText.trimEnd().endsWith('%%EOF')).toBe(true);
 });
 
 test('dragging a node onto another node reparents it and saves to CloudKit', async ({ page }) => {

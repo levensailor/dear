@@ -7,6 +7,7 @@ import {
   renameNode, reparentNode, rootID, toggleCollapsed, trashNode, type LayoutNode, type MapNode, type NavDirection,
 } from './model.ts';
 import type { MindMapStore } from './store.ts';
+import { downloadBlob, exportFileName, exportFormats, exportMap, themeOf, type ExportFormat } from './export.ts';
 
 type MapNodeData = {
   item: LayoutNode;
@@ -122,6 +123,11 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
   const historyRef = useRef(new MindMapHistory());
   const [, setHistoryTick] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const board = note.id.toUpperCase();
   const nodes = useMemo(() => [...all.values()].filter(node => node.board.toUpperCase() === board), [all, board]);
@@ -133,6 +139,36 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     setEditingID(null);
     setHistoryTick(tick => tick + 1);
   }, [board]);
+
+  useEffect(() => {
+    if (!exportOpen) return;
+    const close = (event: Event) => {
+      const outside = event.type === 'keydown' ? (event as { key?: string }).key === 'Escape' : !exportRef.current?.contains(event.target as Element | null);
+      if (outside) setExportOpen(false);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [exportOpen]);
+
+  /** Exports what the map shows, folds included, but always the whole tree rather than the zoomed view. */
+  const handleExport = async (format: ExportFormat) => {
+    setExportOpen(false);
+    if (!sectionRef.current) return;
+    setExporting(true);
+    setExportError('');
+    try {
+      const blob = await exportMap(format, layout, themeOf(sectionRef.current));
+      downloadBlob(blob, exportFileName(name, format));
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Could not export the map.');
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const focusCanvas = useCallback(() => {
     canvasRef.current?.focus({ preventScroll: true });
@@ -396,7 +432,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
   };
 
   return (
-    <section className="mindmap" aria-label={`Mind map ${name}`}>
+    <section ref={sectionRef} className="mindmap" aria-label={`Mind map ${name}`}>
       <header className="mindmap-header">
         {renaming
           ? <form className="mindmap-rename" onSubmit={submit}>
@@ -407,9 +443,16 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
         <div className="mindmap-actions">
           <button type="button" className="btn-subtle" aria-label="Undo" disabled={!historyRef.current.canUndo} onClick={handleUndo}>Undo</button>
           <button type="button" className="btn-subtle" aria-label="Redo" disabled={!historyRef.current.canRedo} onClick={handleRedo}>Redo</button>
+          <div ref={exportRef} className="mindmap-export">
+            <button type="button" className="btn-subtle" aria-haspopup="menu" aria-expanded={exportOpen} disabled={exporting} onClick={() => setExportOpen(open => !open)}>{exporting ? 'Exporting…' : 'Export'}</button>
+            {exportOpen && <div className="repo-menu" role="menu" aria-label="Export map">
+              {exportFormats.map(item => <button key={item.format} type="button" role="menuitem" onClick={() => { void handleExport(item.format); }}>{item.title}</button>)}
+            </div>}
+          </div>
         </div>
       </header>
       {status && <p className="kanban-status" role="status">{status}</p>}
+      {exportError && <p className="kanban-status" role="alert">{exportError}</p>}
       <div
         ref={canvasRef}
         className="mindmap-canvas"
