@@ -20,6 +20,7 @@ const roots: [RegExp, string][] = [
   [/^Accounts(?: \d+)?$/, 'account'],
   [/^Bookmarks(?: \d+)?$/, 'bookmark'],
   [/^House(?: \d+)?$/, 'house'],
+  [/^Gifts(?: \d+)?$/, 'gift'],
   [/^Songs(?: \d+)?$/, 'song'],
   [/^Lightr(?: \d+)?$/, 'lightr'],
   [/^Inspiration(?: \d+)?$/, 'inspiration'],

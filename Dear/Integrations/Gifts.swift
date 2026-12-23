@@ -1,0 +1,562 @@
+import SwiftUI
+
+/// The Gifts board: an occasion, its recipients with budget against spent, and the gift pipeline from Idea to Given.
+/// Every gift is a note in the Gifts folder and `_gifts.md` holds the occasions. Matches `GiftsView` on the web.
+/// Text from a gift is shown with `Text(verbatim:)`, so nothing in it is read as markdown or a link.
+struct GiftsBoard: View {
+    @Environment(NoteStore.self) private var store
+    @Environment(\.dearTheme) private var theme
+    let folder: String
+
+    @State private var occasion = ""
+    @State private var recipient: String?
+    @State private var editing: GiftEdit?
+    @State private var occasionForm: OccasionForm?
+    @State private var recipientForm: RecipientForm?
+    @State private var settingsOpen = false
+
+    private var root: String { folder.split(separator: "/").first.map(String.init) ?? folder }
+    private var tree: [Note] {
+        store.ordered.filter { !$0.isTrashed && ($0.folder == root || $0.folder.hasPrefix(root + "/")) }
+    }
+    private var configNote: Note? {
+        let id = Gifts.configID(folder: root)
+        let configs = tree.filter { Gifts.isConfig(path: $0.path, body: $0.body) }
+        return configs.first { $0.id == id } ?? configs.min { $0.id.uuidString < $1.id.uuidString }
+    }
+    private var config: Gifts.Config {
+        configNote.map { Gifts.readConfig($0.body) } ?? Gifts.freshConfig(year: Self.thisYear)
+    }
+    private var gifts: [(note: Note, fields: Gifts.Fields)] {
+        tree.filter { !Gifts.isConfig(path: $0.path, body: $0.body) }.map { ($0, Gifts.read($0.body)) }
+    }
+    private var occasions: [String] { Gifts.occasionNames(config, gifts: gifts.map(\.fields)) }
+    private var current: String {
+        occasions.first { $0.lowercased() == occasion.lowercased() } ?? occasions.first ?? ""
+    }
+    private var totals: Gifts.Totals { Gifts.totals(config, occasion: current, gifts: gifts.map(\.fields)) }
+    private var shown: [(note: Note, fields: Gifts.Fields)] {
+        gifts.filter { item in
+            item.fields.occasion.lowercased() == current.lowercased()
+                && (recipient.map { item.fields.recipient.lowercased() == $0.lowercased() } ?? true)
+        }
+    }
+
+    private static var thisYear: Int { Calendar.current.component(.year, from: Date()) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            summary
+            chips
+            Divider().opacity(0.4)
+            pipeline
+        }
+        .background(theme.backgroundColor)
+        .sheet(item: $editing) { edit in
+            GiftSheet(edit: edit, recipients: totals.recipients.map(\.name), occasions: occasions, currency: config.currency, folder: root)
+        }
+        .sheet(item: $occasionForm) { form in
+            OccasionSheet(form: form, occasions: occasions) { from, to in
+                if let from { saveConfig(Gifts.copyOccasion(config, from: from, to: to)) } else { saveConfig(Gifts.withOccasion(config, to)) }
+                occasion = Gifts.cleanName(to)
+                recipient = nil
+            }
+        }
+        .sheet(item: $recipientForm) { form in
+            RecipientSheet(form: form) { name, budget in
+                var next = config
+                if let old = form.original, old.lowercased() != Gifts.cleanName(name).lowercased() {
+                    next = Gifts.withoutRecipient(next, occasion: current, name: old)
+                }
+                saveConfig(Gifts.withRecipient(next, occasion: current, name: name, budget: budget))
+            }
+        }
+        .sheet(isPresented: $settingsOpen) {
+            GiftSettingsSheet(currency: config.currency, tax: config.tax) { currency, tax in
+                var next = config
+                next.currency = currency
+                next.tax = tax
+                saveConfig(next)
+            }
+        }
+    }
+
+    // MARK: Parts
+
+    private var header: some View {
+        HStack(spacing: 8) {
+            Menu {
+                ForEach(occasions, id: \.self) { name in
+                    Button { occasion = name; recipient = nil } label: { Text(verbatim: name) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(verbatim: current.isEmpty ? "No occasion" : current)
+                        .font(.system(size: 16, weight: .bold))
+                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                }
+                .foregroundStyle(theme.textColor)
+            }
+            .giftMenu()
+            .accessibilityLabel("Occasion")
+            Spacer(minLength: 8)
+            Button { occasionForm = OccasionForm(copyFrom: nil, name: "") } label: { Label("New occasion", systemImage: "plus") }
+            Button {
+                let from = current
+                occasionForm = OccasionForm(copyFrom: from, name: Gifts.nextOccasionName(from, thisYear: Self.thisYear))
+            } label: { Label("Copy last year's recipients and budgets", systemImage: "doc.on.doc") }
+                .disabled(current.isEmpty)
+            Button { settingsOpen = true } label: { Label("Tax and currency", systemImage: "gearshape") }
+            Button {
+                editing = GiftEdit(note: nil, fields: Gifts.Fields(recipient: recipient ?? "", occasion: current, currency: config.currency))
+            } label: { Label("Add gift", systemImage: "gift") }
+                .buttonStyle(.borderedProminent)
+                .disabled(current.isEmpty)
+        }
+        .labelStyle(.iconOnly)
+        .controlSize(.small)
+        .padding(.horizontal, 16)
+        .padding(.top, 14)
+        .padding(.bottom, 8)
+    }
+
+    private var summary: some View {
+        let t = totals
+        let money = { (amount: Int) in Gifts.formatMoney(amount, currency: config.currency) }
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: t.budget > 0 ? "\(money(t.spent)) spent of \(money(t.budget))" : "\(money(t.spent)) spent")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(t.budget > 0 && t.spent > t.budget ? Color.red : theme.textColor)
+            HStack(spacing: 10) {
+                if t.planned > 0 { Text(verbatim: "\(money(t.planned)) still to buy") }
+                if !config.tax.isEmpty { Text(verbatim: "Includes \(config.tax)% tax") }
+                if t.otherCurrency > 0 { Text(verbatim: "\(t.otherCurrency) in another currency not counted") }
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(theme.secondaryColor)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 8)
+    }
+
+    private var chips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip(name: "All", spent: totals.spent, budget: totals.budget > 0 ? totals.budget : nil, selected: recipient == nil) { recipient = nil }
+                ForEach(totals.recipients, id: \.name) { row in
+                    chip(name: row.name, spent: row.spent, budget: row.budget, selected: recipient?.lowercased() == row.name.lowercased()) {
+                        recipient = row.name
+                    }
+                    .contextMenu {
+                        Button("Edit budget") {
+                            let listed = config.occasions.first { $0.name.lowercased() == current.lowercased() }?.recipients
+                                .first { $0.name.lowercased() == row.name.lowercased() }
+                            recipientForm = RecipientForm(original: row.name, name: row.name, budget: listed?.budget ?? "")
+                        }
+                        Button("Remove from this occasion", role: .destructive) {
+                            saveConfig(Gifts.withoutRecipient(config, occasion: current, name: row.name))
+                            if recipient?.lowercased() == row.name.lowercased() { recipient = nil }
+                        }
+                    }
+                }
+                Button { recipientForm = RecipientForm(original: nil, name: "", budget: "") } label: {
+                    Label("Recipient", systemImage: "plus")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .overlay(Capsule().strokeBorder(theme.textColor.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                }
+                .buttonStyle(.plain)
+                .disabled(current.isEmpty)
+                .accessibilityLabel("Add recipient")
+            }
+            .padding(.horizontal, 16)
+            .padding(.bottom, 10)
+        }
+    }
+
+    private func chip(name: String, spent: Int, budget: Int?, selected: Bool, action: @escaping () -> Void) -> some View {
+        let over = budget.map { spent > $0 } ?? false
+        let amount = budget.map { "\(Gifts.formatMoney(spent, currency: config.currency)) / \(Gifts.formatMoney($0, currency: config.currency))" }
+            ?? Gifts.formatMoney(spent, currency: config.currency)
+        return Button(action: action) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: name).font(.system(size: 12, weight: .bold)).lineLimit(1)
+                Text(verbatim: amount).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(over ? Color.red : theme.secondaryColor)
+            }
+            .foregroundStyle(theme.textColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(Capsule().fill(selected ? theme.accentColor.opacity(0.22) : theme.textColor.opacity(0.05)))
+            .overlay(Capsule().stroke(selected ? theme.accentColor : theme.textColor.opacity(0.12), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(name), \(amount)")
+    }
+
+    private var pipeline: some View {
+        ScrollView(.horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                ForEach(Gifts.Status.allCases) { status in
+                    column(status)
+                }
+            }
+            .padding(16)
+        }
+    }
+
+    private func column(_ status: Gifts.Status) -> some View {
+        let items = shown.filter { $0.fields.status == status }
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(status.label).font(.system(size: 11, weight: .bold, design: .monospaced)).textCase(.uppercase)
+                Spacer()
+                Text("\(items.count)").font(.system(size: 11, design: .monospaced))
+            }
+            .foregroundStyle(theme.secondaryColor)
+            ScrollView(.vertical) {
+                LazyVStack(spacing: 8) {
+                    ForEach(items, id: \.note.id) { item in
+                        GiftCard(fields: item.fields, currency: config.currency,
+                                 onOpen: { editing = GiftEdit(note: item.note, fields: item.fields) },
+                                 onStatus: { setStatus(item.note, $0) },
+                                 onTrash: { store.trash(item.note.id) })
+                    }
+                    if items.isEmpty {
+                        Text("Nothing here").font(.system(size: 11)).foregroundStyle(theme.secondaryColor.opacity(0.7))
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .frame(width: 230)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(RoundedRectangle(cornerRadius: 10).fill(theme.textColor.opacity(0.04)))
+    }
+
+    // MARK: Changes
+
+    /// Rewrites the gift from its text as it is now, so a status change never undoes an edit made on another device.
+    private func setStatus(_ note: Note, _ status: Gifts.Status) {
+        var next = Gifts.read(store.currentBody(note.id))
+        next.status = status
+        let text = Gifts.body(next)
+        if text != note.body { store.replaceBody(note.id, with: text) }
+    }
+
+    private func saveConfig(_ next: Gifts.Config) {
+        let text = Gifts.configBody(next)
+        if let note = configNote {
+            if text != note.body { store.replaceBody(note.id, with: text) }
+        } else {
+            store.createNamed(in: root, body: text, name: Gifts.configFileBase, id: Gifts.configID(folder: root))
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func giftMenu() -> some View {
+        #if os(macOS)
+        menuStyle(.borderlessButton).fixedSize()
+        #else
+        fixedSize()
+        #endif
+    }
+}
+
+struct GiftEdit: Identifiable {
+    let id = UUID()
+    var note: Note?
+    var fields: Gifts.Fields
+}
+
+struct OccasionForm: Identifiable {
+    let id = UUID()
+    var copyFrom: String?
+    var name: String
+}
+
+struct RecipientForm: Identifiable {
+    let id = UUID()
+    var original: String?
+    var name: String
+    var budget: String
+}
+
+private struct GiftCard: View {
+    @Environment(\.dearTheme) private var theme
+    let fields: Gifts.Fields
+    let currency: String
+    var onOpen: () -> Void
+    var onStatus: (Gifts.Status) -> Void
+    var onTrash: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(verbatim: fields.title).font(.system(size: 13, weight: .semibold)).lineLimit(3)
+            HStack(spacing: 6) {
+                if !fields.recipient.isEmpty { Text(verbatim: fields.recipient).font(.system(size: 11, weight: .bold)) }
+                if !fields.price.isEmpty {
+                    Text(verbatim: Gifts.formatMoney(Gifts.cents(fields.price), currency: fields.currency))
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(fields.currency == currency ? theme.textColor : theme.secondaryColor)
+                }
+            }
+            if !fields.store.isEmpty { Text(verbatim: fields.store).font(.system(size: 11)).foregroundStyle(theme.secondaryColor).lineLimit(1) }
+            if !fields.hiddenWhere.isEmpty {
+                Label { Text(verbatim: fields.hiddenWhere) } icon: { Image(systemName: "eye.slash") }
+                    .font(.system(size: 10.5)).foregroundStyle(theme.secondaryColor).lineLimit(1)
+            }
+            HStack(spacing: 6) {
+                Menu {
+                    ForEach(Gifts.Status.allCases) { status in
+                        Button(status.label) { onStatus(status) }.disabled(status == fields.status)
+                    }
+                } label: { Text(fields.status.label).font(.system(size: 11, weight: .semibold)) }
+                    .giftMenu()
+                    .accessibilityLabel("Status for \(fields.title)")
+                Spacer(minLength: 0)
+                if let next = fields.status.next {
+                    Button { onStatus(next) } label: { Image(systemName: "arrow.right") }
+                        .buttonStyle(.plain)
+                        .help("Move to \(next.label)")
+                        .accessibilityLabel("Move \(fields.title) to \(next.label)")
+                }
+                Button(action: onTrash) { Image(systemName: "trash") }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Trash \(fields.title)")
+            }
+            .foregroundStyle(theme.textColor)
+            .padding(.top, 2)
+        }
+        .foregroundStyle(theme.textColor)
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .paperPlate()
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onOpen)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Edit") { onOpen() }
+    }
+}
+
+private struct GiftSheet: View {
+    @Environment(NoteStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let edit: GiftEdit
+    let recipients: [String]
+    let occasions: [String]
+    let currency: String
+    let folder: String
+    @State private var fields: Gifts.Fields
+
+    init(edit: GiftEdit, recipients: [String], occasions: [String], currency: String, folder: String) {
+        self.edit = edit
+        self.recipients = recipients
+        self.occasions = occasions
+        self.currency = currency
+        self.folder = folder
+        var start = edit.fields
+        if edit.note == nil, start.currency.isEmpty { start.currency = currency }
+        _fields = State(initialValue: start)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                EntryField(label: "Gift", prompt: "Lego set", text: $fields.title)
+                HStack {
+                    EntryField(label: "For", prompt: "Mom", text: $fields.recipient)
+                    if !recipients.isEmpty {
+                        Menu {
+                            ForEach(recipients, id: \.self) { name in Button { fields.recipient = name } label: { Text(verbatim: name) } }
+                        } label: { Image(systemName: "person.crop.circle") }
+                            .giftMenu()
+                            .accessibilityLabel("Choose recipient")
+                    }
+                }
+                Picker("Occasion", selection: $fields.occasion) {
+                    ForEach(occasions.contains(fields.occasion) ? occasions : occasions + [fields.occasion], id: \.self) { name in
+                        Text(verbatim: name).tag(name)
+                    }
+                }
+                Picker("Status", selection: $fields.status) {
+                    ForEach(Gifts.Status.allCases) { status in Text(status.label).tag(status) }
+                }
+                EntryField(label: "Store", prompt: "Toy Barn", text: $fields.store)
+                EntryField(label: "Link", prompt: "https://", text: $fields.url)
+                HStack {
+                    EntryField(label: "Price", prompt: "24.99", text: $fields.price)
+                    Picker("Currency", selection: $fields.currency) {
+                        ForEach(Gifts.currencies, id: \.self) { code in Text(code).tag(code) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                EntryField(label: "Hidden where", prompt: "Hall closet, top shelf", text: $fields.hiddenWhere)
+                Section("Notes") {
+                    TextEditor(text: $fields.notes).frame(minHeight: 80)
+                }
+                if !fields.price.isEmpty, Gifts.cleanMoney(fields.price).isEmpty {
+                    Text("Enter the price as a number, like 24.99.").font(.footnote).foregroundStyle(.red)
+                }
+                if !fields.url.isEmpty, Gifts.cleanURL(fields.url).isEmpty {
+                    Text("Links must start with http:// or https://.").font(.footnote).foregroundStyle(.red)
+                }
+                if let note = edit.note {
+                    Button("Move to Trash", role: .destructive) {
+                        store.trash(note.id)
+                        dismiss()
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(edit.note == nil ? "Add gift" : "Edit gift")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.disabled(Gifts.cleanLine(fields.title, max: Gifts.Limit.title).isEmpty)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 500, height: 620)
+        #endif
+    }
+
+    private func save() {
+        let text = Gifts.body(fields)
+        let title = Gifts.cleanLine(fields.title, max: Gifts.Limit.title)
+        if let note = edit.note {
+            store.replaceBody(note.id, with: text)
+        } else {
+            store.createNamed(in: folder, body: text, name: title)
+        }
+        dismiss()
+    }
+}
+
+private struct OccasionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let form: OccasionForm
+    let occasions: [String]
+    var onSave: (String?, String) -> Void
+    @State private var from: String
+    @State private var name: String
+
+    init(form: OccasionForm, occasions: [String], onSave: @escaping (String?, String) -> Void) {
+        self.form = form
+        self.occasions = occasions
+        self.onSave = onSave
+        _from = State(initialValue: form.copyFrom ?? "")
+        _name = State(initialValue: form.name)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if form.copyFrom != nil {
+                    Picker("Copy from", selection: $from) {
+                        ForEach(occasions, id: \.self) { name in Text(verbatim: name).tag(name) }
+                    }
+                    Text("Recipients and budgets are copied. Gifts stay with the occasion they belong to.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                EntryField(label: "Occasion", prompt: "Holiday 2026", text: $name)
+            }
+            .formStyle(.grouped)
+            .navigationTitle(form.copyFrom == nil ? "New occasion" : "Copy last year's recipients and budgets")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(form.copyFrom == nil ? "Add" : "Copy") {
+                        onSave(form.copyFrom == nil ? nil : from, name)
+                        dismiss()
+                    }
+                    .disabled(Gifts.cleanName(name).isEmpty)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 440, height: 280)
+        #endif
+    }
+}
+
+private struct RecipientSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let form: RecipientForm
+    var onSave: (String, String) -> Void
+    @State private var name: String
+    @State private var budget: String
+
+    init(form: RecipientForm, onSave: @escaping (String, String) -> Void) {
+        self.form = form
+        self.onSave = onSave
+        _name = State(initialValue: form.name)
+        _budget = State(initialValue: form.budget)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                EntryField(label: "Name", prompt: "Mom", text: $name)
+                EntryField(label: "Budget", prompt: "150.00", text: $budget)
+                if !budget.isEmpty, Gifts.cleanMoney(budget).isEmpty {
+                    Text("Enter the budget as a number, like 150.").font(.footnote).foregroundStyle(.red)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(form.original == nil ? "Add recipient" : "Edit recipient")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { onSave(name, budget); dismiss() }.disabled(Gifts.cleanName(name).isEmpty)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 400, height: 260)
+        #endif
+    }
+}
+
+private struct GiftSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var onSave: (String, String) -> Void
+    @State private var currency: String
+    @State private var tax: String
+
+    init(currency: String, tax: String, onSave: @escaping (String, String) -> Void) {
+        self.onSave = onSave
+        _currency = State(initialValue: currency)
+        _tax = State(initialValue: tax)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Currency", selection: $currency) {
+                    ForEach(Gifts.currencies, id: \.self) { code in Text(code).tag(code) }
+                }
+                EntryField(label: "Sales tax %", prompt: "Optional, like 7.25", text: $tax)
+                if !tax.isEmpty, Gifts.cleanTax(tax).isEmpty {
+                    Text("Enter a rate below 100, like 7.25.").font(.footnote).foregroundStyle(.red)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Tax and currency")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(currency, tax); dismiss() } }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 400, height: 240)
+        #endif
+    }
+}

@@ -229,6 +229,21 @@ struct ContentView: View {
 
     private var houseOpen: Bool { houseFolder != nil }
 
+    /// The Gifts folder open in the sidebar, from the integration or from a Gifts folder in the library.
+    private var giftsFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .gifts { return config.folder }
+        case .folder(let folder) where Gifts.isTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var giftsOpen: Bool { giftsFolder != nil }
+
     /// The Songs folder open in the sidebar.
     private var songsFolder: String? {
         switch sidebar {
@@ -322,7 +337,7 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || giftsOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
         addIntegration = AddIntegrationRequest(kind: kind)
@@ -398,6 +413,8 @@ struct ContentView: View {
                 AccountBoard(folder: folder)
             } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
                 HouseBoard(folder: folder)
+            } else if giftsOpen && !accountsUseDetail, let folder = giftsFolder {
+                GiftsBoard(folder: folder)
             } else if songsOpen && !accountsUseDetail, let folder = songsFolder {
                 SongsBoard(folder: folder)
             } else if lightrOpen && !accountsUseDetail, let folder = lightrFolder {
@@ -453,6 +470,8 @@ struct ContentView: View {
             AccountBoard(folder: folder)
         } else if let folder = houseFolder, accountsUseDetail {
             HouseBoard(folder: folder)
+        } else if let folder = giftsFolder, accountsUseDetail {
+            GiftsBoard(folder: folder)
         } else if let folder = songsFolder, accountsUseDetail {
             SongsBoard(folder: folder)
         } else if let folder = lightrFolder, accountsUseDetail {
@@ -661,12 +680,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) || MindMap.containsMap(f, store: store) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Gifts.isTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) || MindMap.containsMap(f, store: store) { return }
             folder = f
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .gifts || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -1102,7 +1121,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store) && !MindMap.containsMap(folder, store: store)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Gifts.isTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store) && !MindMap.containsMap(folder, store: store)
     }
 
     private func makeFolder() {
@@ -1184,7 +1203,7 @@ struct TypingCaret: View {
 func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
     let notes = notes.filter { !BookmarkSync.isMarker($0) }
     switch item {
-    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !MindMap.looksLikeMap(note.body) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
+    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !MindMap.looksLikeMap(note.body) && !Gifts.isTree(note.folder) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
     case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }
     case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
     case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }
@@ -1235,6 +1254,7 @@ struct NoteListView: View {
         var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
         excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
         excluding.formUnion(store.folders.filter(Accounts.isAccountRoot))
+        excluding.formUnion(store.folders.filter(Gifts.isRoot))
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {
             let q = Note.fold(search)
