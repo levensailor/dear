@@ -13,9 +13,13 @@ enum MindMap {
     static let starterResource = "mindmap-starter"
     private static let namespace = UUID(uuidString: "6D1F4A2B-8C3E-4B5A-9F60-7A8B9C0D1E2F")!
 
+    /// `rank` orders the map among its integration's tabs and is empty for a map saved before tabs. `home` is the folder a
+    /// closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open.
     struct Doc: Equatable, Sendable {
         var name: String
         var version: Int
+        var rank: String = ""
+        var home: String = ""
     }
 
     /// One MindMapNode record. `parent` is empty for a main branch; `trashed` is 0 or the removal time in ms.
@@ -110,19 +114,40 @@ enum MindMap {
             let value = number.doubleValue
             if value.isFinite, value >= 1, value < 9e15 { version = Int(value.rounded(.down)) }
         }
-        return Doc(name: heading(body), version: version)
+        let rank = (raw["rank"] as? String).flatMap { Kanban.validRank($0) ? $0 : nil } ?? ""
+        let home = (raw["home"] as? String).map(Kanban.clean) ?? ""
+        return Doc(name: heading(body), version: version, rank: rank, home: home)
+    }
+
+    /// A JSON string that cannot end the marker: quotes and backslashes are escaped, and so is every `>`.
+    private static func jsonString(_ value: String) -> String {
+        var out = "\""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case ">": out += "\\u003e"
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out + "\""
     }
 
     /// The one canonical text for a map note, the same bytes on every client.
     static func body(_ doc: Doc) -> String {
         let name = Kanban.clean(doc.name)
-        return "# \(name.isEmpty ? defaultMapName : name)\n\n\(boardMarker){\"v\":\(max(1, doc.version))}\(markerEnd)\n"
+        var fields = "\"v\":\(max(1, doc.version))"
+        if Kanban.validRank(doc.rank) { fields += ",\"rank\":\"\(doc.rank)\"" }
+        let home = Kanban.clean(doc.home)
+        if !home.isEmpty { fields += ",\"home\":\(jsonString(home))" }
+        return "# \(name.isEmpty ? defaultMapName : name)\n\n\(boardMarker){\(fields)}\(markerEnd)\n"
     }
 
     static func rename(_ body: String, to name: String) -> String? {
         let label = Kanban.clean(name)
-        guard let doc = parse(body), !label.isEmpty, label != doc.name else { return nil }
-        return Self.body(Doc(name: label, version: doc.version))
+        guard var doc = parse(body), !label.isEmpty, label != doc.name else { return nil }
+        doc.name = label
+        return Self.body(doc)
     }
 
     static func isMap(_ body: String) -> Bool { body.contains(boardMarker) && parse(body) != nil }

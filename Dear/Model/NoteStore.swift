@@ -1022,8 +1022,15 @@ final class NoteStore {
         }
     }
 
+    /// A map closed from its tabs goes back to the folder it came from, so its tab returns.
     func restore(_ id: UUID) {
-        moveNote(id, toFolder: "")
+        let body = currentBody(id)
+        if let note = note(id), mindmap.isMap(note, body: body), let home = MindMap.parse(body)?.home, !home.isEmpty {
+            moveNote(id, toFolder: home)
+            if let reopened = MindMap.reopened(body) { replaceBody(id, with: reopened) }
+        } else {
+            moveNote(id, toFolder: "")
+        }
         onRestore?(id)
     }
 

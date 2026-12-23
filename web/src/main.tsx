@@ -44,9 +44,11 @@ import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanban
 import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
-import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
+import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, parseMap, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
+import { closedMap, closedMapsIn, mapTabsIn, newMapName, newTabRank, reopenedMap, reorderedTabs, rerankedMap } from './mindmap/tabs.ts';
 import { MindMapLinkStore, MindMapStore } from './mindmap/store.ts';
 import { MindMapView } from './mindmap/MindMapView.tsx';
+import { MindMapTabs } from './mindmap/MindMapTabs.tsx';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts';
 import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
@@ -1625,7 +1627,8 @@ function App() {
     if (id === 'readwise') return integrationFolders.find(isReadwiseRoot);
     // A Prompts folder from the old starter set is an ordinary folder until the integration is added.
     if (id === 'prompts') return integrationFolders.find(isPromptsRoot);
-    if (id === 'kanban' || id === 'mindmap' || id === 'vault') return undefined;
+    if (id === 'mindmap') return mapRoots[0];
+    if (id === 'kanban' || id === 'vault') return undefined;
     return match(/^Accounts(?: \d+)?$/);
   };
   const createAccounts = async () => {
@@ -1736,6 +1739,75 @@ function App() {
       const server = await load.current?.(note.id);
       if (!server) throw error;
       await attempt(server);
+    }
+  };
+  /** Saves a map note with a new body or path. A newer copy on the server gets the same change instead. */
+  const saveMapNote = async (note: Note, change: (body: string) => string | undefined, path?: string) => {
+    const save = persist.current;
+    if (!save) throw new Error('Not signed in');
+    const attempt = async (base: Note) => {
+      const body = change(base.body);
+      if (body !== undefined || path) await save(path ? { ...base, path } : base, body ?? base.body);
+    };
+    const loaded = note.partial ? await load.current?.(note.id) : note;
+    if (!loaded) throw new Error('Map not loaded');
+    try {
+      await attempt(loaded);
+    } catch (error) {
+      if (errorCode(error) !== 'CONFLICT') throw error;
+      const server = await load.current?.(note.id);
+      if (!server) throw error;
+      await attempt(server);
+    }
+  };
+  /** A blank map at the end of the folder's tabs, named Mind Map or the next free number. */
+  const createMapTab = async (folder: string) => {
+    if (demo || !persist.current) return;
+    const tabs = mapTabsIn(notesRef.current, folder, mapIDs[folder]);
+    const name = newMapName(tabs.map(tab => tab.name));
+    const text = mapBody({ ...freshMap(name), rank: newTabRank(tabs) });
+    const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(notesRef.current, folder, noteFileBase(name)), text, Date.now(), false);
+    try {
+      const saved = await persist.current(note, text);
+      return saved?.id ?? note.id;
+    } catch {
+      setStatus('Could not create the map in iCloud. Try again.');
+    }
+  };
+  /** Closing a tab moves its map, and with it the branches, to the Trash, remembering the folder so it can come back. */
+  const closeMapTab = async (note: Note, folder: string) => {
+    if (demo || !persist.current) return;
+    try {
+      await saveMapNote(note, body => closedMap(body, folder), trashPath(notesRef.current, note));
+      setStatus('Moved to Trash');
+    } catch {
+      setStatus('Could not move the map to Trash. Try again.');
+    }
+  };
+  /** A closed map goes back to the folder it was closed from, at its old place in the tabs. */
+  const reopenMapTab = async (id: string) => {
+    const note = notesRef.current.find(item => item.id === id);
+    if (demo || !persist.current || !note) return;
+    try {
+      const loaded = note.partial ? await load.current?.(note.id) : note;
+      const home = loaded ? parseMap(loaded.body)?.home : '';
+      if (!loaded || !home) return;
+      const base = (loaded.path.split('/').pop() || defaultMapName).replace(/\.md$/i, '');
+      await saveMapNote(loaded, reopenedMap, uniquePath(notesRef.current.filter(item => item.id !== id), home, base));
+    } catch {
+      setStatus('Could not reopen the map. Try again.');
+    }
+  };
+  const moveMapTab = async (folder: string, id: string, index: number) => {
+    if (demo || !persist.current) return;
+    const tabs = mapTabsIn(notesRef.current, folder, mapIDs[folder]);
+    try {
+      for (const change of reorderedTabs(tabs, mapIDs[folder] ?? '', id, index)) {
+        const tab = tabs.find(item => item.id === change.id);
+        if (tab) await saveMapNote(tab.note, body => rerankedMap(body, change.rank));
+      }
+    } catch {
+      setStatus('Could not move the map tab. Try again.');
     }
   };
   const creating = useRef(false);
@@ -2258,9 +2330,11 @@ function App() {
   useEffect(() => { if (waitingBoard) watchRows.current([waitingBoard]); }, [waitingBoard]);
   const mindmap = isMindMapFolder(activeFolder, library);
   const mapTop = activeFolder?.split('/')[0] ?? '';
-  const mapNote = mindmap ? mapNoteIn(library, mapTop, mapIDs[mapTop]) : undefined;
-  const waitingMap = mapNote?.partial ? mapNote.id : '';
-  useEffect(() => { if (waitingMap) watchRows.current([waitingMap]); }, [waitingMap]);
+  const mapTabs = useMemo(() => mindmap ? mapTabsIn(library, mapTop, mapIDs[mapTop]) : [], [mindmap, library, mapTop, mapIDs]);
+  const closedMaps = useMemo(() => mindmap ? closedMapsIn(library, mapTop) : [], [mindmap, library, mapTop]);
+  // A closed map's folder is in its body, so trashed maps load too, to find the ones this tab bar can reopen.
+  const waitingMaps = mindmap ? library.filter(note => note.partial && note.kind === 'mindmap' && (isTrashed(note) || mapTabs.some(tab => tab.id === note.id))).map(note => note.id).join(',') : '';
+  useEffect(() => { if (waitingMaps) watchRows.current(waitingMaps.split(',')); }, [waitingMaps]);
   const clipboard = filter === 'clipboard';
   useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
   useEffect(() => {
@@ -2780,7 +2854,19 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? (mapNote && !mapNote.partial ? <MindMapView note={mapNote} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} /> : <p className="kanban-wait">Loading map…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? <MindMapTabs
+          folder={mapTop}
+          tabs={mapTabs}
+          closed={closedMaps}
+          onNew={() => createMapTab(mapTop)}
+          onClose={note => closeMapTab(note, mapTop)}
+          onReopen={reopenMapTab}
+          onRename={renameMindMap}
+          onMove={(id, index) => moveMapTab(mapTop, id, index)}
+          render={(tab, editRoot, doneEditingRoot) => tab.note.partial
+            ? <p className="kanban-wait">Loading map…</p>
+            : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
+        /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
@@ -2921,7 +3007,8 @@ function App() {
             <label>Board name<input aria-label="Board name" value={kanbanName} placeholder="Work" onChange={event => { setKanbanName(event.target.value); setKanbanError(''); }} /></label>
             {kanbanError && <p className="skill-name-error" role="alert">{kanbanError}</p>}
           </>}
-          {addIntegration === 'mindmap' && <>
+          {addIntegration === 'mindmap' && integrationFolder('mindmap') && <p>Your Mind Map is already added. Add more maps with the + in the tab bar above the map.</p>}
+          {addIntegration === 'mindmap' && !integrationFolder('mindmap') && <>
             <label>Map name<input aria-label="Map name" value={mapName} placeholder="Plans" onChange={event => { setMapName(event.target.value); setMapError(''); }} /></label>
             {mapError && <p className="skill-name-error" role="alert">{mapError}</p>}
           </>}
@@ -2934,7 +3021,7 @@ function App() {
             {addIntegration === 'prompts' && !integrationFolder('prompts') && <button type="button" className="btn-primary-soft" onClick={addPrompts} disabled={!persist.current}>Add Prompts</button>}
             {addIntegration === 'inspiration' && !integrationFolder('inspiration') && <button type="button" className="btn-primary-soft" onClick={addInspiration} disabled={!persist.current}>Add Inspiration</button>}
             {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
-            {addIntegration === 'mindmap' && <button type="button" className="btn-primary-soft" onClick={() => void createMindMap()} disabled={!persist.current || !mapName.trim()}>Create map</button>}
+            {addIntegration === 'mindmap' && !integrationFolder('mindmap') && <button type="button" className="btn-primary-soft" onClick={() => void createMindMap()} disabled={!persist.current || !mapName.trim()}>Create map</button>}
             {(addIntegration === 'github' || addIntegration === 'gitlab') && !integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => addHostIntegration(addIntegration)} disabled={!persist.current}>Add {addIntegration === 'github' ? 'GitHub' : 'GitLab'}</button>}
             {addIntegration === 'readwise' && !integrationFolder('readwise') && <button type="button" className="btn-primary-soft" onClick={addReadwiseIntegration} disabled={!persist.current}>Add Readwise</button>}
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>

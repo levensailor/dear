@@ -252,7 +252,7 @@ private struct IntegrationSetup: View {
         case .mindmap:
             Section {
                 EntryField(label: "Map name", prompt: "Plans", text: $boardName)
-                Label("This name is the center of the map and shows under Integrations. You can add another map later.", systemImage: "point.3.connected.trianglepath.dotted")
+                Label("This name is the center of your first map and shows under Integrations. Add more maps with the + in the tab bar above the map.", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .bookmarks:
