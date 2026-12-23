@@ -1,8 +1,8 @@
+Adding or renaming a mind map node now edits the title right inside the node, so the text shows once instead of twice.
+The editor uses the node's own font, size and color at every zoom level, with no text-field border.
+The node grows as you type, following the same width rules as the finished map.
+A new node opens with its default title selected, so typing replaces it.
+Renaming opens the current title fully selected, and Return, a click on the canvas, Escape and undo work as before.
+Node titles on the Mac and iPhone are now centered in their boxes, matching the web.
 The Switch to Dear page now has a Mem card for people moving their notes before Mem closes on January 15, 2027.
 It explains how to import a Mem ZIP of Markdown notes into Dear (keeping folders) and names Mem alongside Obsidian, Notion, Evernote, and Apple Notes.
-Readwise is a new integration in the Marketplace on Mac, iPhone, and web: save a token once to sync books, articles, and podcasts into a Readwise folder.
-Each note lists the author, category, source, tags, and highlights, syncs on launch, every 15 minutes, or via Sync Now, and keeps everything under My notes.
-Items deleted in Readwise move to the Trash, and revoking the token stops syncing while keeping your notes.
-The Mind Map canvas no longer draws a blue focus ring, and adding or navigating to a node pans (and zooms out if needed) to keep it in view.
-Any node drags with its whole branch (including the center node), stays where dropped instead of snapping back, and reconnects only on drop over a node or Space.
-Dragging near the edge scrolls the map, Option-Command-R restores automatic layout, and moves sync and undo in one step.

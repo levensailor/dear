@@ -4356,4 +4356,19 @@ textarea::placeholder { color: var(--subtle); }
   font: inherit;
   text-align: center;
   padding: 0;
+  margin: 0;
+  border-radius: 0;
+  box-shadow: none;
+  appearance: none;
+}
+
+.shell .mindmap-inline-input:focus,
+.shell .mindmap-inline-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.mindmap-inline-input::placeholder {
+  color: inherit;
+  opacity: 0.5;
 }
