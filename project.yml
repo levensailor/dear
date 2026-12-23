@@ -50,6 +50,8 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Integrations/GiftsModel.swift
+      - path: Dear/Intents/SearchExposure.swift
       - path: shared/demo-library
         type: folder
         buildPhase: resources
@@ -99,6 +101,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/note-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/gifts-fixtures.json
         type: file
         buildPhase: resources
       - path: shared/readwise-fixtures.json

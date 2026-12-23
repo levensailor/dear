@@ -72,7 +72,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban' | 'mindmap' | 'vault' | 'readwise'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'gifts' | 'kanban' | 'mindmap' | 'vault' | 'readwise'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -88,6 +88,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
   { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
   { id: 'house', label: 'House', icon: 'home' },
+  { id: 'gifts', label: 'Gifts', icon: 'fa-gift' },
   { id: 'kanban', label: 'Kanban', icon: 'file-text' },
   { id: 'mindmap', label: 'Mind Map', icon: 'lightbulb' },
   { id: 'vault', label: 'Vault', icon: 'fa-key' },
@@ -106,6 +107,7 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',
   house: 'A small tile for each chore, with a countdown badge in the corner. Two wheels set how often, from 1 to 10 days, weeks, months, or years, and save on their own. Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.',
+  gifts: 'A board for each occasion: the people you buy for, a budget for each, and every gift moving from Idea to To buy, Ordered, To wrap, Wrapped, and Given. Spent counts against each budget, with tax if you set it. Copy last year’s recipients and budgets into a new occasion. Gift notes stay out of All Notes, Spotlight, and Siri.',
   kanban: 'A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane.',
   mindmap: 'A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Keep more maps as tabs above the canvas. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window.',
   vault: 'On the Mac and iPhone, the Vault finds passwords, PINs, keys, tokens, and card or account numbers in your notes, on the device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password. Add it from the marketplace in the Mac or iPhone app. The web app does not scan notes.',

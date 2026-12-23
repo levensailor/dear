@@ -702,7 +702,7 @@ final class NoteStore {
             if n.isTrashed { c.trash += 1; continue }
             if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
-            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) { c.all += 1 }
+            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) && !Gifts.isTree(n.folder) { c.all += 1 }
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }
@@ -776,9 +776,9 @@ final class NoteStore {
         return 4
     }
 
-    /// Recently opened notes, most recent first.
+    /// Recently opened notes, most recent first. Gift notes never show in a recent list.
     func recentlyOpened(limit: Int = 20) -> [Note] {
-        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed }.prefix(limit).map { $0 }
+        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed && !Gifts.isTree($0.folder) }.prefix(limit).map { $0 }
     }
 
     // MARK: Lookup

@@ -223,6 +223,11 @@ private struct IntegrationSetup: View {
                 Label("Dear adds household chores when the folder is empty. Each tile shows the time left. Done records that you did it today.", systemImage: "house")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .gifts:
+            Section {
+                Label("Dear starts with this year's holiday. Add the people you buy for, give each a budget, and move each gift from Idea to Given. Gift notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .songs:
             Section {
                 Label("A song list, a lyrics editor, and an iPhone showing where each page lands. Pink and green cues, page breaks, and chord pills stay in the note.", systemImage: "iphone")
@@ -321,6 +326,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .house:
             Label("No sign-in is required. The schedule is the one you keep.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .gifts:
+            Label("No sign-in is required. Gifts stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .songs:
             Label("No sign-in is required. Songs stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
@@ -431,7 +439,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .readwise, .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .vault:
+        case .readwise, .accounts, .bookmarks, .house, .gifts, .songs, .lightr, .inspiration, .prompts, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)

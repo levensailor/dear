@@ -944,6 +944,7 @@ enum CloudSchema {
         case "Accounts": return "account"
         case "Bookmarks": return "bookmark"
         case "House": return "house"
+        case "Gifts": return "gift"
         case "Songs": return "song"
         case "Lightr": return "lightr"
         case "Inspiration": return "inspiration"
