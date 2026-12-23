@@ -1931,7 +1931,53 @@
     }
   ],
   "position": {
-    "snapRadius": 40,
-    "mainNodeGap": 48
-  }
+    "mainNodeGap": 48,
+    "edgeScrollMargin": 40,
+    "edgeScrollSpeed": 15,
+    "revealPadding": 40,
+    "minZoom": 0.2
+  },
+  "edgeScroll": [
+    { "x": 10, "y": 300, "width": 800, "height": 600, "expected": { "dx": 11.25, "dy": 0 } },
+    { "x": 790, "y": 590, "width": 800, "height": 600, "expected": { "dx": -11.25, "dy": -11.25 } },
+    { "x": 400, "y": 300, "width": 800, "height": 600, "expected": { "dx": 0, "dy": 0 } },
+    { "x": -50, "y": 39.5, "width": 800, "height": 600, "expected": { "dx": 15, "dy": 0.375 } }
+  ],
+  "reveal": [
+    {
+      "name": "already in view",
+      "rect": { "minX": -50, "minY": -20, "maxX": 50, "maxY": 20 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 400, "y": 300, "zoom": 1 }
+    },
+    {
+      "name": "off the right edge pans left",
+      "rect": { "minX": 500, "minY": -17, "maxX": 600, "maxY": 17 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 160, "y": 300, "zoom": 1 }
+    },
+    {
+      "name": "too wide zooms out about its center",
+      "rect": { "minX": -1440, "minY": -100, "maxX": 1440, "maxY": 100 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 400, "y": 300, "zoom": 0.25 }
+    },
+    {
+      "name": "off the top left at 2x pans right and down",
+      "rect": { "minX": -300, "minY": -200, "maxX": -200, "maxY": -166 },
+      "view": { "x": 400, "y": 300, "zoom": 2 },
+      "width": 800, "height": 600,
+      "expected": { "x": 640, "y": 440, "zoom": 2 }
+    },
+    {
+      "name": "never zooms out past the minimum",
+      "rect": { "minX": -5120, "minY": -10, "maxX": 5120, "maxY": 10 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 1064, "y": 300, "zoom": 0.2 }
+    }
+  ]
 }

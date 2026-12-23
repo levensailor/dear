@@ -4156,17 +4156,6 @@ textarea::placeholder { color: var(--subtle); }
   font-weight: 700;
 }
 
-/* The slot a dragged node returns to when let go this close to it. */
-.mindmap-snap {
-  width: 100%;
-  height: 100%;
-  border: 2px dashed var(--branch);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--branch) 10%, transparent);
-  box-sizing: border-box;
-  pointer-events: none;
-}
-
 .mindmap-title {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4226,7 +4215,15 @@ textarea::placeholder { color: var(--subtle); }
   z-index: 10;
 }
 
-.mindmap-canvas:focus {
+/* The canvas takes the keyboard, and the selected node shows where it is, so neither the canvas nor React Flow's
+   wrappers draw a focus ring. The fold button and node well keep theirs. */
+.mindmap-canvas:focus,
+.shell .mindmap-canvas:focus-visible,
+.shell .mindmap-canvas .react-flow:focus-visible,
+.shell .mindmap-canvas .react-flow__renderer:focus-visible,
+.shell .mindmap-canvas .react-flow__pane:focus-visible,
+.shell .mindmap-canvas .react-flow__node:focus,
+.shell .mindmap-canvas .react-flow__node:focus-visible {
   outline: none;
 }
 
