@@ -124,6 +124,11 @@ final class NoteStore {
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
     }
+
+    /// Waits for iCloud's latest notes. Without iCloud there is nothing to wait for.
+    func catchUpCloud() async throws {
+        try await sync?.catchUp()
+    }
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
     /// Titles for launchers, in the real Application Support folder.

@@ -859,6 +859,7 @@ struct SidebarView: View {
     @State private var removing: IntegrationConfig?
     @State private var removingBoard: String?
     @State private var editing: IntegrationConfig?
+    @State private var readwiseToken = false
     @State private var iconRequest: FolderIconRequest?
     @State private var skillsGrantID: UUID?
 
@@ -909,6 +910,7 @@ struct SidebarView: View {
                             if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
                             if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
+                            if c.kind == .readwise { Button("Readwise Token…") { readwiseToken = true } }
                             if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
                             Button("Remove Integration…", role: .destructive) { removing = c }
                         }
@@ -1021,6 +1023,9 @@ struct SidebarView: View {
         }
         .sheet(item: $editing) { c in
             ThemedRoot { IntegrationOptionsSheet(config: c) }.environment(store).environment(settings).environment(integrations)
+        }
+        .sheet(isPresented: $readwiseToken) {
+            ThemedRoot { ReadwiseTokenSheet() }.environment(store).environment(settings).environment(integrations)
         }
         .popover(item: $iconRequest, arrowEdge: .trailing) { request in
             FolderIconGrid(folder: request.folder, fallback: request.fallback) { iconRequest = nil }
@@ -1235,6 +1240,7 @@ struct NoteListView: View {
         var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
         excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
         excluding.formUnion(store.folders.filter(Accounts.isAccountRoot))
+        excluding = excluding.filter { !ReadwiseModel.isRoot($0) }
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {
             let q = Note.fold(search)
