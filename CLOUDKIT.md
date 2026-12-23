@@ -2,7 +2,7 @@
 
 Container `iCloud.com.levensailor.dear`.
 
-Private database encryption is CloudKit's encryption at rest. The public database is readable by anyone who has a share token. Tokens, bill credentials, and note bodies stay in the private database.
+Private database encryption is CloudKit's encryption at rest. The public database holds `DearShare` records only, which have no `_world` READ and are read and deleted by the server-to-server `DearShareService` role. Tokens, bill credentials, and note bodies stay in the private database.
 
 CloudKit system fields exist on every record: `recordName`, `recordChangeTag`, creation and modification dates, and the change tag used for conflicts. They are not repeated below.
 
@@ -82,7 +82,7 @@ Public default zone. Record name is the one-time token.
 | `expires` | Timestamp | Seven days from publish. | |
 | `used` | Int64 | `0` until the link is opened, then `1`. | |
 
-Opening the link writes `used` back to `1`. This is not a `CKShare`.
+Opening the link via `/api/share/open` reads the record with the `DearShareService` server-to-server key, deletes it, and then returns it so a link opens once. A daily cron deletes expired records past 7 days. This is not a `CKShare`.
 
 ## Stored on the device only
 
@@ -106,7 +106,7 @@ Keep every current field. Old records omit the new ones. Readers derive the old 
 |---|---|---|---|
 | `title` | String | First heading, or the file name. | Searchable, queryable |
 | `folder` | String | Parent path. Empty at the library root. | Queryable |
-| `kind` | String | `note`, `skill`, `repo`, `kanban`, `account`, `house`, `bookmark`, `song`, `lightr`, `inspiration`, `prompt`, `dev` | Queryable. Records saved before Lyrics was retired may still say `lyrics`. |
+| `kind` | String | `note`, `skill`, `repo`, `kanban`, `mindmap`, `account`, `house`, `bookmark`, `song`, `lightr`, `inspiration`, `prompt`, `dev` | Queryable. Records saved before Lyrics was retired may still say `lyrics`. |
 | `tags` | List of String | Hashtags outside code. | Queryable |
 | `trashed` | Int64 | `1` when `path` is under `_Trash/`. | Queryable |
 | `snippet` | String | The short line already shown in the list. | |
