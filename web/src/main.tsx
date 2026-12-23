@@ -33,7 +33,7 @@ import { AccountTiles } from './AccountTiles.tsx';
 import { SongsView } from './SongsView.tsx';
 import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from './songs.ts';
 import { LightrView } from './LightrView.tsx';
-import { designBody, emptyDesign, isLightrFolder, lightrRoots, readDesign, type Design } from './lightr.ts';
+import { designBody, emptyDesign, isLightrFolder, lightrRoots, type Design } from './lightr.ts';
 import { PromptsView, type PromptCopy } from './PromptsView.tsx';
 import { addPromptResult, isPromptsFolder, isPromptsRoot, promptBody, promptResults, readPrompt, resultStamp, untitledPrompt } from './prompts.ts';
 import { InspirationView } from './InspirationView.tsx';
