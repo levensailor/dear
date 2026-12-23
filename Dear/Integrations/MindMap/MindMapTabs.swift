@@ -3,6 +3,9 @@ import Foundation
 /// One Mind Map integration holds several maps, each a map note in its folder, shown as tabs above the canvas. The web
 /// mirrors this file in `web/src/mindmap/tabs.ts`; `shared/mindmap-tabs-fixtures.json` holds outputs both must produce.
 extension MindMap {
+    /// The top-level folder segment for a folder path.
+    static func topFolder(_ folder: String) -> String { folder.split(separator: "/").first.map(String.init) ?? folder }
+
     /// A map as the tab bar orders it: its note id and its rank, empty for a map saved before tabs.
     struct TabEntry: Equatable, Sendable {
         var id: String

@@ -317,8 +317,6 @@ extension MindMap {
         var id: UUID { note.id }
     }
 
-    static func topFolder(_ folder: String) -> String { folder.split(separator: "/").first.map(String.init) ?? folder }
-
     /// The open maps in a folder, in tab order.
     @MainActor
     static func tabs(in folder: String, store: NoteStore) -> [Tab] {
