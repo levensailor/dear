@@ -1,4 +1,3 @@
-Mind Map can now export a map as a PNG image or a PDF document on Mac, iPhone, and web.
-Choose Export on the map's toolbar to save the whole tree, however far you have zoomed or panned.
-Exports keep your theme, branch colors, connectors, and the hidden-branch counts on folded branches.
-The Mac saves through the standard save panel, iPhone and iPad open the share sheet, and the web downloads the file.
+Fixed CORS headers on the Gmail bill scan endpoint so the web app can trigger manual account scans reliably.
+Added a regression test verifying allowed web origins receive proper CORS headers on the bill scan route.
+Completed the backend integrity audit covering API contracts, CloudKit schema parity, external integrations, and configuration.

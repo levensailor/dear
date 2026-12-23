@@ -23,6 +23,13 @@ class CorsTests(unittest.TestCase):
         self.assertEqual(bridge_app._cors("https://marketplace.dearnotes.app"), {})
         self.assertEqual(bridge_app._cors("https://evil.example"), {})
 
+    def test_gmail_scan_includes_cors_headers_for_allowed_origin(self):
+        from tests.app_client import client
+        response = client.get("/v1/gmail/scan?now=1", headers={"Origin": "https://my.dearnotes.app"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers.get("access-control-allow-origin"), "https://my.dearnotes.app")
+        self.assertEqual(response.headers.get("vary"), "Origin")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -359,15 +359,16 @@ async def bill_history(request: Request) -> JSONResponse:
 
 
 async def gmail_scan(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
     if len(read_token()) < 32 and len(os.environ.get("CRON_SECRET", "")) < 16:
-        return _json(503, {"error": "read feed is not configured"})
+        return _json(503, {"error": "read feed is not configured"}, _cors(origin))
     if not _read_ok(request):
-        return _json(401, {"error": "unauthorized"})
+        return _json(401, {"error": "unauthorized"}, _cors(origin))
     try:
-        return _json(200, scan.execute(force=request.query_params.get("now") == "1"))
+        return _json(200, scan.execute(force=request.query_params.get("now") == "1"), _cors(origin))
     except gmail_api.ScanError:
         bill_log.log.info("scan failed")
-        return _json(502, {"error": "scan_failed"})
+        return _json(502, {"error": "scan_failed"}, _cors(origin))
 
 
 class CORSGuard:
@@ -452,7 +453,7 @@ app = CORSGuard(Starlette(lifespan=lifespan, routes=[
     Route("/v1/accounts", register_accounts, methods=["POST", "OPTIONS"]),
     Route("/v1/scan", scan_flag, methods=["POST", "OPTIONS"]),
     Route("/v1/gmail", gmail_status, methods=["GET", "OPTIONS"]),
-    Route("/v1/gmail/scan", gmail_scan, methods=["GET", "POST"]),
+    Route("/v1/gmail/scan", gmail_scan, methods=["GET", "POST", "OPTIONS"]),
     Route("/gmail/start", gmail_start),
     Route("/gmail/callback", gmail_callback),
     Mount("/", app=mcp_app),
