@@ -573,24 +573,28 @@ struct MindMapBoardView: View {
         .accessibilityLabel("Mind map")
         .accessibilityChildren {
             ForEach(layout.nodes, id: \.id) { node in
-                Rectangle()
-                    .accessibilityLabel(accessibilityLabel(node))
-                    .accessibilityAddTraits(foldable(node) ? .isButton : [])
-                    .accessibilityAddTraits(selected.contains(node.id) ? .isSelected : [])
-                    .accessibilityAction { if foldable(node) { toggleFold(node.id) } else { selection = [node.id] } }
-                    .accessibilityAction(named: "Select") { selection = [node.id] }
-                    .accessibilityAction(named: "Add Child") { addChild(ctx, parentID: node.id) }
-                    .accessibilityAction(named: "Add Sibling") { addSibling(ctx, siblingID: node.id) }
-                    .accessibilityAction(named: Text(node.collapsed ? "Unfold" : "Fold")) { if foldable(node) { toggleFold(node.id) } }
-                    .accessibilityAction(named: Text(node.id == MindMap.rootID && focusID != nil ? "Exit Focus" : "Enter Focus")) {
-                        if node.id == MindMap.rootID { exitFocus() } else { enterFocus(node.id) }
-                    }
-                    .accessibilityAction(named: "Delete Node") { deleteNode(ctx, node.id) }
-                    .accessibilityAction(named: "Delete Single Node") { deleteSingle(ctx, node.id) }
-                    .accessibilityAction(named: "Detach") { detach(ctx, node.id) }
-                    .accessibilityAction(named: "Reset Position") { resetPositions(ctx, around: node.id) }
+                nodeAccessibility(node, ctx: ctx, selected: selected.contains(node.id))
             }
         }
+    }
+
+    private func nodeAccessibility(_ node: MindMap.Placed, ctx: MapContext, selected: Bool) -> some View {
+        Rectangle()
+            .accessibilityLabel(accessibilityLabel(node))
+            .accessibilityAddTraits(foldable(node) ? .isButton : [])
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            .accessibilityAction { if foldable(node) { toggleFold(node.id) } else { selection = [node.id] } }
+            .accessibilityAction(named: "Select") { selection = [node.id] }
+            .accessibilityAction(named: "Add Child") { addChild(ctx, parentID: node.id) }
+            .accessibilityAction(named: "Add Sibling") { addSibling(ctx, siblingID: node.id) }
+            .accessibilityAction(named: Text(node.collapsed ? "Unfold" : "Fold")) { if foldable(node) { toggleFold(node.id) } }
+            .accessibilityAction(named: Text(node.id == MindMap.rootID && focusID != nil ? "Exit Focus" : "Enter Focus")) {
+                if node.id == MindMap.rootID { exitFocus() } else { enterFocus(node.id) }
+            }
+            .accessibilityAction(named: "Delete Node") { deleteNode(ctx, node.id) }
+            .accessibilityAction(named: "Delete Single Node") { deleteSingle(ctx, node.id) }
+            .accessibilityAction(named: "Detach") { detach(ctx, node.id) }
+            .accessibilityAction(named: "Reset Position") { resetPositions(ctx, around: node.id) }
     }
 
     private func handleKeyPress(_ press: KeyPress, ctx: MapContext) -> KeyPress.Result {
