@@ -45,7 +45,7 @@ import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
 import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, parseMap, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
-import { closedMap, closedMapsIn, mapTabsIn, newMapName, newTabRank, reopenedMap, reorderedTabs, rerankedMap } from './mindmap/tabs.ts';
+import { closedMap, closedMapsIn, mapTabsIn, newMapName, newTabRank, planMindMapMerge, reopenedMap, reorderedTabs, rerankedMap, type MergeMap } from './mindmap/tabs.ts';
 import { MindMapLinkStore, MindMapStore } from './mindmap/store.ts';
 import { MindMapView } from './mindmap/MindMapView.tsx';
 import { MindMapTabs } from './mindmap/MindMapTabs.tsx';
@@ -1238,6 +1238,73 @@ function App() {
     const note = noteFromFields(WELCOME_ID, 'Welcome to Dear.md', welcomeMarkdown, Date.now(), false);
     void persist.current(note, welcomeMarkdown);
   }, [demo, librarySettled, library]);
+  const mindMapMergeKey = useRef('');
+  useEffect(() => {
+    if (demo || !librarySettled || !persist.current) return;
+    if (library.some(note => note.partial && note.kind === 'mindmap')) return;
+    if (mapRoots.some(root => !mapIDs[root])) return;
+    const maps: MergeMap[] = [];
+    const folderSet = new Set<string>(mapRoots);
+    for (const note of library) {
+      if (note.partial) continue;
+      const doc = parseMap(note.body);
+      if (!doc) continue;
+      const trashed = isTrashed(note);
+      const top = trashed ? '_Trash' : (note.folder.split('/')[0] ?? '');
+      if (trashed && doc.home) folderSet.add(doc.home.split('/')[0] ?? '');
+      maps.push({ id: note.id, folder: top, rank: doc.rank ?? '', home: doc.home ?? '', trashed, modified: note.modified });
+    }
+    const folders = [...folderSet].filter(Boolean).sort();
+    const plan = planMindMapMerge(folders, maps, mapIDs);
+    if (!plan) return;
+    const key = JSON.stringify(plan);
+    if (mindMapMergeKey.current === key) return;
+    mindMapMergeKey.current = key;
+    const save = persist.current;
+    void (async () => {
+      try {
+        const working = notesRef.current.map(note => ({ ...note }));
+        let movedCount = 0;
+        for (const move of plan.moves) {
+          const note = notesRef.current.find(item => item.id === move.id);
+          if (!note || note.partial) continue;
+          const body = rerankedMap(draftsRef.current[note.id] ?? note.body, move.rank) ?? (draftsRef.current[note.id] ?? note.body);
+          const base = (note.path.split('/').pop() || defaultMapName).replace(/\.md$/i, '');
+          const path = uniquePath(working.filter(item => item.id !== note.id), move.toFolder, base);
+          const index = working.findIndex(item => item.id === note.id);
+          if (index >= 0) working[index] = { ...working[index], path };
+          await save({ ...note, path }, body);
+          movedCount++;
+        }
+        let rehomedCount = 0;
+        for (const rehome of plan.rehomes) {
+          const note = notesRef.current.find(item => item.id === rehome.id);
+          if (!note || note.partial) continue;
+          const body = closedMap(draftsRef.current[note.id] ?? note.body, rehome.home);
+          if (!body) continue;
+          await save(note, body);
+          rehomedCount++;
+        }
+        try {
+          const primaryKey = `dear.mindmap.tab.${plan.primary}`;
+          if (!localStorage.getItem(primaryKey)) {
+            for (const folder of plan.removeFolders) {
+              const saved = localStorage.getItem(`dear.mindmap.tab.${folder}`);
+              if (saved) { localStorage.setItem(primaryKey, saved); break; }
+            }
+          }
+        } catch { /* private mode keeps no tab */ }
+        if (plan.removeFolders.includes(filterRef.current.split('/')[0] ?? '')) {
+          setFilter(plan.primary);
+        }
+        if (movedCount > 0 || rehomedCount > 0 || plan.removeFolders.length > 0) {
+          console.info(`[mindmap] Merged mind map integrations: moved ${movedCount} maps, rehomed ${rehomedCount} trashed maps, removed ${plan.removeFolders.length} entries`);
+        }
+      } catch {
+        mindMapMergeKey.current = '';
+      }
+    })();
+  }, [demo, librarySettled, library, mapRoots, mapIDs]);
   useEffect(() => { listRef.current?.scrollTo(0, 0); setPicked([]); anchorRef.current = ''; }, [filter, query]);
   selectedRef.current = selected;
   pickedRef.current = picked;

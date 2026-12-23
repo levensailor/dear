@@ -165,5 +165,108 @@
       "home": "My Maps",
       "closed": "# M\n\n<!-- dear-mindmap {\"v\":1,\"home\":\"My Maps\"} -->\n"
     }
+  ],
+  "merges": [
+    {
+      "name": "two integrations merge into the one with the oldest map",
+      "folders": ["Work", "Plans"],
+      "folderPrimaryIDs": { "Plans": "ORIG-PLANS", "Work": "ORIG-WORK" },
+      "maps": [
+        { "id": "ORIG-WORK", "folder": "Work", "rank": "", "home": "", "trashed": false, "modified": 2000 },
+        { "id": "ORIG-PLANS", "folder": "Plans", "rank": "", "home": "", "trashed": false, "modified": 1000 }
+      ],
+      "expected": {
+        "primary": "Plans",
+        "moves": [
+          { "id": "ORIG-WORK", "toFolder": "Plans", "rank": "a0" }
+        ],
+        "rehomes": [],
+        "removeFolders": ["Work"]
+      }
+    },
+    {
+      "name": "three integrations preserve sidebar order and existing tab ranks",
+      "folders": ["Plans", "Work", "Ideas"],
+      "folderPrimaryIDs": { "Plans": "P0", "Work": "W0", "Ideas": "I0" },
+      "maps": [
+        { "id": "P0", "folder": "Plans", "rank": "", "home": "", "trashed": false, "modified": 1000 },
+        { "id": "P1", "folder": "Plans", "rank": "a0", "home": "", "trashed": false, "modified": 1100 },
+        { "id": "W0", "folder": "Work", "rank": "", "home": "", "trashed": false, "modified": 1500 },
+        { "id": "W1", "folder": "Work", "rank": "a0", "home": "", "trashed": false, "modified": 1600 },
+        { "id": "I0", "folder": "Ideas", "rank": "", "home": "", "trashed": false, "modified": 2000 }
+      ],
+      "expected": {
+        "primary": "Plans",
+        "moves": [
+          { "id": "W0", "toFolder": "Plans", "rank": "a1" },
+          { "id": "W1", "toFolder": "Plans", "rank": "a2" },
+          { "id": "I0", "toFolder": "Plans", "rank": "a3" }
+        ],
+        "rehomes": [],
+        "removeFolders": ["Work", "Ideas"]
+      }
+    },
+    {
+      "name": "ties in oldest map break by folder name case-insensitively",
+      "folders": ["Work", "alpha"],
+      "folderPrimaryIDs": {},
+      "maps": [
+        { "id": "W1", "folder": "Work", "rank": "", "home": "", "trashed": false, "modified": 1000 },
+        { "id": "A1", "folder": "alpha", "rank": "", "home": "", "trashed": false, "modified": 1000 }
+      ],
+      "expected": {
+        "primary": "alpha",
+        "moves": [
+          { "id": "W1", "toFolder": "alpha", "rank": "a0" }
+        ],
+        "rehomes": [],
+        "removeFolders": ["Work"]
+      }
+    },
+    {
+      "name": "a trashed map in a merged folder stays in Trash and rehomes to the primary",
+      "folders": ["Plans", "Work"],
+      "folderPrimaryIDs": { "Plans": "P0", "Work": "W0" },
+      "maps": [
+        { "id": "P0", "folder": "Plans", "rank": "", "home": "", "trashed": false, "modified": 1000 },
+        { "id": "W0", "folder": "Work", "rank": "", "home": "", "trashed": false, "modified": 2000 },
+        { "id": "WT", "folder": "_Trash", "rank": "a0", "home": "Work", "trashed": true, "modified": 1800 }
+      ],
+      "expected": {
+        "primary": "Plans",
+        "moves": [
+          { "id": "W0", "toFolder": "Plans", "rank": "a0" }
+        ],
+        "rehomes": [
+          { "id": "WT", "home": "Plans" }
+        ],
+        "removeFolders": ["Work"]
+      }
+    },
+    {
+      "name": "a device whose folder was already emptied remotely drops that entry",
+      "folders": ["Work", "Plans"],
+      "folderPrimaryIDs": { "Plans": "P0", "Work": "W0" },
+      "maps": [
+        { "id": "P0", "folder": "Plans", "rank": "", "home": "", "trashed": false, "modified": 1000 },
+        { "id": "W0", "folder": "Plans", "rank": "a0", "home": "", "trashed": false, "modified": 2000 }
+      ],
+      "expected": {
+        "primary": "Plans",
+        "moves": [],
+        "rehomes": [],
+        "removeFolders": ["Work"]
+      }
+    },
+    {
+      "name": "a single integration is a no-op",
+      "folders": ["Plans"],
+      "folderPrimaryIDs": { "Plans": "P0" },
+      "maps": [
+        { "id": "P0", "folder": "Plans", "rank": "", "home": "", "trashed": false, "modified": 1000 },
+        { "id": "W0", "folder": "Plans", "rank": "a0", "home": "", "trashed": false, "modified": 2000 }
+      ],
+      "expected": null
+    }
   ]
 }

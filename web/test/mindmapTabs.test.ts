@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { defaultMapName, isMindMapFolder, mapBody, mapNoteIn, parseMap, renameMap } from '../src/mindmap/model.ts';
+import { defaultMapName, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, parseMap, renameMap } from '../src/mindmap/model.ts';
 import {
-  closedMap, closedMapsIn, mapTabsIn, newMapName, newTabRank, orderedTabs, reopenedMap, reorderedTabs, rerankedMap, type TabEntry,
+  closedMap, closedMapsIn, mapTabsIn, newMapName, newTabRank, orderedTabs, planMindMapMerge, reopenedMap, reorderedTabs, rerankedMap,
+  type MergeMap, type MergePlan, type TabEntry,
 } from '../src/mindmap/tabs.ts';
 
 type Fixtures = {
@@ -14,6 +15,7 @@ type Fixtures = {
   newRanks: { entries: TabEntry[]; expected: string }[];
   reorders: { name: string; primary: string; entries: TabEntry[]; id: string; index: number; expected: TabEntry[] }[];
   homes: { input: string; home: string; closed: string }[];
+  merges: { name: string; folders: string[]; folderPrimaryIDs: Record<string, string>; maps: MergeMap[]; expected: MergePlan | null }[];
 };
 
 const fixtures = JSON.parse(readFileSync(new URL('../../shared/mindmap-tabs-fixtures.json', import.meta.url), 'utf8')) as Fixtures;
@@ -110,4 +112,49 @@ test('a folder whose last tab was closed stays a mind map folder', () => {
   assert.equal(isMindMapFolder('Plans', notes), true);
   assert.equal(isMindMapFolder('Notes', notes), false);
   assert.equal(isMindMapFolder('_Trash', notes), false);
+});
+
+test('merging separate mind map integrations matches shared fixtures and is idempotent', () => {
+  for (const c of fixtures.merges) {
+    const plan = planMindMapMerge(c.folders, c.maps, c.folderPrimaryIDs);
+    if (c.expected) {
+      assert.deepEqual(plan, c.expected, c.name);
+      const movedByID = new Map(c.expected.moves.map(m => [m.id, m]));
+      const rehomedByID = new Map(c.expected.rehomes.map(r => [r.id, r]));
+      const afterMaps = c.maps.map(m => {
+        const mv = movedByID.get(m.id);
+        const rh = rehomedByID.get(m.id);
+        return {
+          ...m,
+          folder: mv ? mv.toFolder : m.folder,
+          rank: mv ? mv.rank : m.rank,
+          home: rh ? rh.home : m.home,
+        };
+      });
+      const remaining = c.folders.filter(f => !c.expected!.removeFolders.includes(f));
+      assert.equal(planMindMapMerge(remaining, afterMaps, c.folderPrimaryIDs), undefined, `re-run: ${c.name}`);
+    } else {
+      assert.equal(plan, undefined, c.name);
+    }
+  }
+});
+
+test('a moved original map keeps its deterministic id from the old folder and opens in the primary tab bar', async () => {
+  const plansID = await mapNoteID('Plans');
+  const workID = await mapNoteID('Work');
+  const maps: MergeMap[] = [
+    { id: plansID, folder: 'Plans', rank: '', home: '', trashed: false, modified: 1000 },
+    { id: workID, folder: 'Work', rank: '', home: '', trashed: false, modified: 2000 },
+  ];
+  const plan = planMindMapMerge(['Plans', 'Work'], maps, { Plans: plansID, Work: workID });
+  assert.ok(plan);
+  assert.equal(plan.primary, 'Plans');
+  assert.deepEqual(plan.moves, [{ id: workID, toFolder: 'Plans', rank: 'a0' }]);
+
+  const notes = [
+    { id: plansID, folder: 'Plans', path: 'Plans/Mind Map.md', body: map('Plans'), modified: 1000 },
+    { id: workID, folder: 'Plans', path: 'Plans/Work.md', body: map('Work', plan.moves[0].rank), modified: 2000 },
+  ];
+  const tabs = mapTabsIn(notes, 'Plans', plansID);
+  assert.deepEqual(tabs.map(t => [t.id, t.name]), [[plansID, 'Plans'], [workID, 'Work']]);
 });

@@ -1,5 +1,6 @@
 import SwiftUI
 import Observation
+import OSLog
 #if os(macOS)
 import AppKit
 #else
@@ -378,6 +379,7 @@ final class IntegrationStore {
             while notes.isLoaded == false { try? await Task.sleep(for: .milliseconds(300)) }
             self?.retireLyrics(folders: retiredFolders, links: retiredLinks)
             self?.adoptSongs()
+            self?.mergeMindMaps()
             self?.tick()
         }
     }
@@ -406,6 +408,7 @@ final class IntegrationStore {
     /// Dev every 5 minutes, repositories every 30, bookmarks every minute.
     private func tick() {
         adoptPrompts()
+        mergeMindMaps()
         for c in configs {
             if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
             let every: TimeInterval = switch c.kind {
@@ -552,6 +555,95 @@ final class IntegrationStore {
         let id = MindMap.noteID(folder: folder)
         guard notes.createNamed(in: folder, body: MindMap.body(MindMap.fresh(name: config.name)), name: MindMap.defaultMapName, id: id) != nil else { return }
         notes.mindmap.seed(board: id)
+    }
+
+    private static let mindmapLog = Logger(subsystem: "com.levensailor.dear", category: "mindmap")
+
+    /// Folds multiple Mind Map integrations into one primary integration's tabs.
+    /// Idempotent and safe when two devices migrate concurrently or one device empties a folder remotely.
+    private func mergeMindMaps() {
+        guard let notes, notes.isLoaded else { return }
+        let configFolders = configs
+            .filter { $0.kind == .mindmap }
+            .map { MindMap.topFolder($0.folder) }
+            .filter { !$0.isEmpty }
+        let maps: [MindMap.MergeMap] = notes.notes.compactMap { note in
+            let body = notes.currentBody(note.id)
+            guard notes.mindmap.isMap(note, body: body), let doc = MindMap.parse(body) else { return nil }
+            return MindMap.MergeMap(
+                id: note.id.uuidString,
+                folder: note.isTrashed ? Note.trashFolder : MindMap.topFolder(note.folder),
+                rank: doc.rank,
+                home: doc.home,
+                trashed: note.isTrashed,
+                modified: note.modified.timeIntervalSince1970 * 1000
+            )
+        }
+        var primaryIDs: [String: String] = [:]
+        for f in configFolders { primaryIDs[f] = MindMap.noteID(folder: f).uuidString }
+        for m in maps {
+            let f = m.trashed ? MindMap.topFolder(m.home) : MindMap.topFolder(m.folder)
+            if !f.isEmpty, f != Note.trashFolder, primaryIDs[f] == nil {
+                primaryIDs[f] = MindMap.noteID(folder: f).uuidString
+            }
+        }
+        guard let plan = MindMap.mergePlan(folders: configFolders, maps: maps, folderPrimaryIDs: primaryIDs) else { return }
+
+        var movedCount = 0
+        for move in plan.moves {
+            guard let id = UUID(uuidString: move.id), notes.note(id) != nil else { continue }
+            if let updated = MindMap.reranked(notes.currentBody(id), rank: move.rank) {
+                notes.replaceBody(id, with: updated)
+            }
+            notes.moveNote(id, toFolder: move.toFolder)
+            movedCount += 1
+        }
+
+        var rehomedCount = 0
+        for rehome in plan.rehomes {
+            guard let id = UUID(uuidString: rehome.id), notes.note(id) != nil else { continue }
+            if let updated = MindMap.closed(notes.currentBody(id), home: rehome.home) {
+                notes.replaceBody(id, with: updated)
+                rehomedCount += 1
+            }
+        }
+
+        // Preserve selected tab if primary had none remembered.
+        let primaryTabKey = "dear.mindmap.tab.\(plan.primary)"
+        if UserDefaults.standard.string(forKey: primaryTabKey) == nil {
+            for folder in plan.removeFolders {
+                if let saved = UserDefaults.standard.string(forKey: "dear.mindmap.tab.\(folder)"), !saved.isEmpty {
+                    UserDefaults.standard.set(saved, forKey: primaryTabKey)
+                    break
+                }
+            }
+        }
+
+        let removedSet = Set(plan.removeFolders)
+        let beforeCount = configs.count
+        configs.removeAll { c in
+            guard c.kind == .mindmap else { return false }
+            let top = MindMap.topFolder(c.folder)
+            guard removedSet.contains(top) else { return false }
+            // Only remove the integration entry once no non-trashed map notes remain in its folder.
+            return !notes.notes.contains { note in
+                !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/"))
+                    && notes.mindmap.isMap(note, body: notes.currentBody(note.id))
+            }
+        }
+        let removedCount = beforeCount - configs.count
+        if removedCount > 0 {
+            for folder in plan.removeFolders {
+                let empty = !notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+                if empty { settings?.retireIntegrationFolder(folder) }
+            }
+            publishFolders()
+            save()
+        }
+
+        if movedCount > 0 || rehomedCount > 0 || removedCount > 0 {
+            Self.mindmapLog.info("Merged mind map integrations: moved \(movedCount, privacy: .public) maps, rehomed \(rehomedCount, privacy: .public) trashed maps, removed \(removedCount, privacy: .public) entries")
+        }
     }
 
     /// Lyrics, retired for Songs, mirrored a lyrics site into a folder. Those copies go to the Trash, the folder leaves
