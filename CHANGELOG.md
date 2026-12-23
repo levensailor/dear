@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+- Add Readwise on the Mac, iPhone, and web: save a Readwise token once and every client syncs each book, article, or podcast into a note in the Readwise folder, with its author, category, source, tags, and highlights. Sync runs on launch, every 15 minutes, and from Sync, resumes a large first sync, and waits out rate limits. Each sync rewrites the highlights and keeps the text under `## My notes`, a deleted item's note goes to the Trash, and revoking the token stops syncing and keeps the notes.
 - Export a Mind Map as PNG or PDF on the Mac, iPhone, and web. The file holds the whole tree whatever the zoom, in the current theme with branch colors, connectors, and fold badges. The Mac uses a save panel, the iPhone the share sheet, and the web downloads the file.
 - Add Mind Map on the Mac, iPhone, and web: add a named map from the Marketplace, rename it, and remove it to the Trash like a Kanban board. Each map opens on a starter tree laid out the same way on every client, with a color for each main branch, zoom, pan, fit to screen, and folding with a count of hidden branches. Each branch syncs through iCloud as its own record, and map notes stay out of All Notes.
 

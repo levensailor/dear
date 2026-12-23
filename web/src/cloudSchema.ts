@@ -24,6 +24,7 @@ const roots: [RegExp, string][] = [
   [/^Lightr(?: \d+)?$/, 'lightr'],
   [/^Inspiration(?: \d+)?$/, 'inspiration'],
   [/^Prompts(?: \d+)?$/, 'prompt'],
+  [/^Readwise(?: \d+)?$/, 'readwise'],
 ];
 
 export type CloudValue = { value: string | number | string[] | { recordName: string; zoneID?: { zoneName: string }; action?: string }; type?: string };
@@ -32,6 +33,7 @@ export function noteKind(path: string, body: string): string {
   if (body.includes('<!-- dear-kanban')) return 'kanban';
   if (body.includes(mapMarker)) return 'mindmap';
   if (body.includes('<!-- dear-repo')) return 'repo';
+  if (body.includes('<!-- dear-readwise ')) return 'readwise';
   const top = path.split('/').slice(0, -1).join('/').split('/')[0];
   return roots.find(([pattern]) => pattern.test(top))?.[1] ?? 'note';
 }
@@ -281,13 +283,15 @@ export function folderRecords(value: Appearance): { recordName: string; recordTy
   }));
 }
 
+/** Readwise is stored with the host `readwise.io` and no origin. */
 export function hostTokenRecord(host: string, origin: string, token: string, modified: number): { recordName: string; recordType: string; fields: Record<string, CloudValue> } {
+  const single = host === 'github' || host === 'readwise';
   return {
-    recordName: host === 'github' ? 'github' : `gitlab:${origin}`,
+    recordName: single ? host : `gitlab:${origin}`,
     recordType: 'HostToken',
     fields: {
-      host: { value: host },
-      origin: { value: host === 'github' ? '' : origin },
+      host: { value: host === 'readwise' ? 'readwise.io' : host },
+      origin: { value: single ? '' : origin },
       token: { value: token },
       modified: { value: modified },
     },
