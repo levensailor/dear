@@ -51,7 +51,8 @@ final class MindMapStore {
 
     func fieldsToSend(_ id: String) -> Set<MindMap.Field> {
         let marked = pending[id] ?? []
-        return marked.isEmpty ? Set(MindMap.Field.allCases) : marked
+        guard marked.isEmpty else { return marked }
+        return nodes[id].map { MindMap.changedFields(nil, $0) } ?? Set(MindMap.Field.allCases)
     }
 
     func currentGeneration(_ id: String) -> Int { generation[id] ?? 0 }

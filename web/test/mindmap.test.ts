@@ -8,12 +8,14 @@ import {
   insertParentNode, reorderNode, shiftNode, changedFields, cleanColor, deleteSubtree, expiredNodes, isMapListing, isMindMapFolder,
   layoutMap, layoutSpec, mapBody, mapNoteID, mapNoteIn, mergeNode, MindMapHistory, mindMapRoots, navigateMap, palette, parseMap,
   renameMap, renameNode, reparentNode, rootID, seedNodes, starterNodeID, toggleCollapsed, trashNode, trashRetentionMs, type MapNode,
+  addMainNode, detachNode, isFloating, mainNodeGap, moveNode, nodeSlot, resetPositions, snapRadius, snapsBack,
 } from '../src/mindmap/model.ts';
 import { MindMapStore, type NodeSave, type NodeWriter } from '../src/mindmap/store.ts';
 
-type Input = { id: string; parent: string; rank: string; title: string; collapsed?: boolean; color?: string; trashed?: number };
+type Input = { id: string; parent: string; rank: string; title: string; collapsed?: boolean; color?: string; trashed?: number; dx?: number; dy?: number; floating?: boolean };
 type Fixtures = {
   layout: typeof layoutSpec;
+  position: { snapRadius: number; mainNodeGap: number };
   palette: string[];
   noteIDs: { folder: string; id: string }[];
   starterIDs: { board: string; key: string; id: string }[];
@@ -30,6 +32,7 @@ const node = (input: Input): MapNode => ({ board: 'B', rev: 1, modified: 0, coll
 test('layout constants and the branch palette match the shared fixtures', () => {
   assert.deepEqual(layoutSpec, fixtures.layout);
   assert.deepEqual([...palette], fixtures.palette);
+  assert.deepEqual({ snapRadius, mainNodeGap }, fixtures.position);
 });
 
 test('every client uses the same note id for one map and the same ids for its starter nodes', async () => {
@@ -95,6 +98,151 @@ test('node records round-trip through CloudKit fields', () => {
   assert.equal(nodeFromFields('N2', { title: { value: 'x' } }), undefined, 'a node without a board is not drawn');
   assert.equal(nodeFromFields('N3', { board: { value: { recordName: 'b' } }, color: { value: 'red' }, rank: { value: '!!' } })?.color, '');
   assert.ok(noteRecordTypes.includes('MindMapNode'));
+});
+
+test('an offset and a main node round-trip through CloudKit fields, and an old record lays out automatically', () => {
+  const moved: MapNode = { id: 'N1', board: 'BOARD', parent: 'P', rank: 'a0', title: 'Goals', collapsed: false, color: '', rev: 3, trashed: 0, modified: 42, dx: 36.5, dy: -80 };
+  const fields = nodeFields(moved);
+  assert.deepEqual(fields.offsetX, { value: 36.5, type: 'DOUBLE' });
+  assert.deepEqual(fields.offsetY, { value: -80, type: 'DOUBLE' });
+  assert.deepEqual(fields.floating, { value: 0, type: 'INT64' });
+  assert.deepEqual(nodeFromFields('N1', fields as never, 'tag'), { ...moved, tag: 'tag' });
+  const main: MapNode = { ...moved, id: 'N2', parent: '', dx: 0, dy: 240, floating: true };
+  const { dx: _dx, ...mainBack } = main;
+  assert.deepEqual(nodeFromFields('N2', nodeFields(main) as never), mainBack, 'a zero offset is left out like an automatic one');
+  assert.deepEqual(Object.keys(nodeFields(moved, ['position'])).sort(), ['board', 'floating', 'modified', 'offsetX', 'offsetY', 'rev']);
+  const old = nodeFromFields('OLD', { board: { value: { recordName: 'b' } }, parent: { value: '' }, rank: { value: 'a0' }, title: { value: 'Old' }, collapsed: { value: 0 }, color: { value: '' }, rev: { value: 1 }, trashed: { value: 0 }, modified: { value: 5 } })!;
+  assert.deepEqual(old, { id: 'OLD', board: 'B', parent: '', rank: 'a0', title: 'Old', collapsed: false, color: '', rev: 1, trashed: 0, modified: 5 });
+  assert.equal(layoutMap('Map', [old]).nodes[1].x, nodeSlot([old], layoutMap('Map', [old]), 'OLD')!.x, 'no offset means the automatic slot');
+});
+
+test('a new node with an automatic position sends no position fields, so maps keep saving before the schema is deployed', () => {
+  const plain = node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' });
+  assert.deepEqual(changedFields(undefined, plain), ['placement', 'title', 'collapsed', 'color', 'trashed']);
+  assert.ok(changedFields(undefined, { ...plain, floating: true, dy: 200 }).includes('position'));
+  const moved = moveNode([plain], layoutMap('Map', [plain]), 'A', 300, 100, false, 9)!;
+  assert.deepEqual(changedFields(plain, moved), ['position']);
+  const server = { ...plain, title: 'Renamed', rev: 2 };
+  const merged = mergeNode(server, moved, new Set(['position']));
+  assert.equal(merged.title, 'Renamed');
+  assert.equal(merged.dx, moved.dx);
+  assert.equal(merged.dy, moved.dy);
+});
+
+test('a drop near the slot snaps back, a drop farther away keeps an offset, and Option always free-positions', () => {
+  const nodes = [node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }), node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step' })];
+  const layout = layoutMap('Map', nodes);
+  const slot = nodeSlot(nodes, layout, 'A1')!;
+  const far = moveNode(nodes, layout, 'A1', slot.x + 120, slot.y + 90, false, 5)!;
+  assert.equal(far.dx, 120);
+  assert.equal(far.dy, 90);
+  assert.equal(far.rev, 2);
+  const placed = [nodes[0], far];
+  const drawn = layoutMap('Map', placed).nodes.find(item => item.id === 'A1')!;
+  assert.deepEqual([drawn.x, drawn.y], [slot.x + 120, slot.y + 90], 'the branch is drawn to the new position');
+  assert.ok(snapsBack(slot, slot.x + snapRadius - 1, slot.y));
+  const back = moveNode(placed, layoutMap('Map', placed), 'A1', slot.x + 10, slot.y - 12, false, 6)!;
+  assert.equal(back.dx, undefined);
+  assert.equal(back.dy, undefined);
+  const free = moveNode(nodes, layout, 'A1', slot.x + 10, slot.y - 12, true, 6)!;
+  assert.deepEqual([free.dx, free.dy], [10, -12]);
+  assert.equal(moveNode(nodes, layout, 'A1', slot.x + 5, slot.y, false, 6), undefined, 'a small drop at the slot changes nothing');
+  assert.equal(moveNode(nodes, layout, rootID, 10, 10, false, 6), undefined, 'the map name stays at the center');
+});
+
+test('Option-Command-R resets offsets and leaves main nodes where they are', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan', dx: 20, dy: 40 }),
+    node({ id: 'B', parent: '', rank: 'a1', title: 'Auto' }),
+    node({ id: 'M', parent: '', rank: 'a2', title: 'Main', floating: true, dy: 200 }),
+  ];
+  const reset = resetPositions(nodes, ['A', 'B', 'M'], 7);
+  assert.deepEqual(reset.map(item => item.id), ['A']);
+  assert.equal(reset[0].dx, undefined);
+  assert.equal(reset[0].rev, 2);
+});
+
+test('Shift-Return adds a main node below the map, and layout, fit, and export bounds include every main node', () => {
+  const nodes = [node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' })];
+  const layout = layoutMap('Map', nodes);
+  const main = addMainNode('B', nodes, layout, 3, 'Idea', 'M');
+  assert.equal(main.parent, '');
+  assert.equal(main.floating, true);
+  assert.equal(main.dy, Math.round(layout.bounds.maxY + mainNodeGap + layoutSpec.rootHeight / 2));
+  const next = layoutMap('Map', [...nodes, main]);
+  const drawn = next.nodes.find(item => item.id === 'M')!;
+  assert.deepEqual([drawn.depth, drawn.side, drawn.parent, drawn.height], [0, 0, '', layoutSpec.rootHeight]);
+  assert.ok(next.bounds.maxY >= drawn.y + drawn.height / 2);
+  assert.equal(next.nodes[0].children, 1, 'a main node is not a branch of the map name');
+  assert.ok(isFloating([...nodes, main], 'M'));
+  const child = addChildNode('B', [...nodes, main], 'M', 4, 'Under', 'M1').node;
+  const withChild = layoutMap('Map', [...nodes, main, child]);
+  assert.equal(withChild.nodes.find(item => item.id === 'M1')!.parent, 'M');
+  assert.deepEqual(childrenOf([...nodes, main, child], rootID).map(item => item.id), ['A']);
+});
+
+test('arrow keys move between main nodes and into their branches', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }),
+    node({ id: 'M', parent: '', rank: 'a1', title: 'Main', floating: true, dy: 300 }),
+    node({ id: 'M1', parent: 'M', rank: 'a0', title: 'Under' }),
+  ];
+  const layout = layoutMap('Map', nodes);
+  assert.equal(navigateMap(layout, rootID, 'down'), 'M');
+  assert.equal(navigateMap(layout, 'M', 'up'), rootID);
+  assert.equal(navigateMap(layout, 'M', 'right'), 'M1');
+  assert.equal(navigateMap(layout, 'M1', 'left'), 'M');
+  assert.equal(navigateMap(layout, 'M', 'down'), undefined);
+});
+
+test('detach makes a subtree its own main node in place, and undo puts it back', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }),
+    node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step', dx: 15 }),
+    node({ id: 'A1a', parent: 'A1', rank: 'a0', title: 'Detail' }),
+  ];
+  const layout = layoutMap('Map', nodes);
+  const at = layout.nodes.find(item => item.id === 'A1')!;
+  const detached = detachNode(nodes, 'A1', at.x, at.y, 9)!;
+  assert.equal(detached.parent, '');
+  assert.equal(detached.floating, true);
+  assert.deepEqual([detached.dx ?? 0, detached.dy ?? 0], [Math.round(at.x), Math.round(at.y)]);
+  const after = [nodes[0], detached, nodes[2]];
+  const drawn = layoutMap('Map', after);
+  assert.equal(drawn.nodes.find(item => item.id === 'A1a')!.parent, 'A1', 'the subtree comes along');
+  assert.equal(drawn.nodes.find(item => item.id === 'A1')!.depth, 0);
+  assert.equal(detachNode(after, 'A1', 0, 0, 10), undefined, 'a main node is already detached');
+
+  const store = new MindMapStore(() => 50);
+  store.receive(new Map(nodes.map(item => [item.id, item])));
+  const history = new MindMapHistory();
+  history.push({ before: [store.node('A1')!], after: [detached], selectBefore: 'A1', selectAfter: 'A1' });
+  store.change(detached);
+  assert.equal(store.node('A1')?.floating, true);
+  store.applySnapshots(history.popUndo()!.before);
+  const undone = store.node('A1')!;
+  assert.equal(undone.parent, 'A');
+  assert.equal(undone.floating, undefined);
+  assert.equal(undone.dx, 15);
+  store.applySnapshots(history.popRedo()!.after);
+  assert.equal(store.node('A1')?.floating, true);
+});
+
+test('reconnecting a node clears its offset, attaches a main node, and Option or Command keeps its color', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }),
+    node({ id: 'B', parent: '', rank: 'a1', title: 'Other' }),
+    node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step', dx: 40, dy: 10 }),
+    node({ id: 'M', parent: '', rank: 'a2', title: 'Main', floating: true, dy: 300 }),
+  ];
+  const moved = reparentNode(nodes, 'A1', 'B', 5)!;
+  assert.deepEqual([moved.parent, moved.dx, moved.dy, moved.color], ['B', undefined, undefined, '']);
+  const kept = reparentNode(nodes, 'A1', 'B', 5, '#E8590C')!;
+  assert.equal(kept.color, '#E8590C', 'the node keeps the color it showed');
+  assert.ok(canReparent(nodes, 'M', rootID), 'a main node can join the map name');
+  const attached = reparentNode(nodes, 'M', rootID, 6)!;
+  assert.deepEqual([attached.parent, attached.floating, attached.dy], ['', undefined, undefined]);
+  assert.equal(canReparent(nodes, 'A', rootID), false);
 });
 
 test('folding, merging, and expiry keep the fields another device changed', () => {

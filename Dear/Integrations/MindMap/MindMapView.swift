@@ -29,7 +29,11 @@ struct MindMapBoardView: View {
     @State private var editDraft = ""
     @State private var draggingNodeID: String?
     @State private var dragNodePoint: CGPoint = .zero
+    /// Where the pointer took hold of the dragged node, from its center, so the node does not jump under the pointer.
+    @State private var dragGrab: CGSize = .zero
     @State private var dropTargetID: String?
+    /// Set when Space or `d` finished a drag before the pointer was let go, so the release does nothing more.
+    @State private var dragConsumed = false
     @State private var history = MindMap.History()
     @State private var focusID: String?
     /// The node under the pointer on the Mac, or under the last touch on iPhone, for the node well and context menu.
@@ -319,10 +323,20 @@ struct MindMapBoardView: View {
     @ViewBuilder
     private func nodeActions(for node: MindMap.Placed, ctx: MapContext) -> some View {
         let isRoot = node.id == MindMap.rootID
+        let isMain = node.depth == 0
         let chosen = selection.filter { $0 != MindMap.rootID }
         Button { addChild(ctx, parentID: node.id) } label: { Label("Add Child", systemImage: "plus.circle") }
-        if !isRoot {
+        if !isMain {
             Button { addSibling(ctx, siblingID: node.id) } label: { Label("Add Sibling", systemImage: "plus.square") }
+        }
+        if isRoot && focusID == nil {
+            Button { addMain(ctx) } label: { Label("New Main Node", systemImage: "plus.rectangle.on.rectangle") }
+        }
+        if !isMain {
+            Button { detach(ctx, node.id) } label: { Label("Detach", systemImage: "arrow.up.right.square") }
+        }
+        if canReset(ctx, around: node.id) {
+            Button { resetPositions(ctx, around: node.id) } label: { Label("Reset Position", systemImage: "arrow.uturn.backward.square") }
         }
         if foldable(node) {
             Button {
@@ -469,6 +483,13 @@ struct MindMapBoardView: View {
             context.translateBy(x: size.width / 2 + shift.width, y: size.height / 2 + shift.height)
             context.scaleBy(x: scale, y: scale)
             MindMapPainter(colors: MindMapColors(theme), selectedIDs: selected, dropTargetID: dropTargetID).draw(layout, in: &context)
+            if let dragID = draggingNodeID, let dragged = byID[dragID], let home = snapSlot(ctx, dragged) {
+                let slotRect = CGRect(x: home.x - dragged.width / 2, y: home.y - dragged.height / 2, width: dragged.width, height: dragged.height)
+                let slotShape = Path(roundedRect: slotRect, cornerRadius: 10)
+                let branch = dragged.color.isEmpty ? theme.accentColor : Color(hex: dragged.color)
+                context.fill(slotShape, with: .color(branch.opacity(0.1)))
+                context.stroke(slotShape, with: .color(branch), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
+            }
             if let dragID = draggingNodeID, let dragged = byID[dragID] {
                 let ghostRect = CGRect(
                     x: dragNodePoint.x - dragged.width / 2,
@@ -494,16 +515,19 @@ struct MindMapBoardView: View {
         }
         .gesture(DragGesture(minimumDistance: 4)
             .onChanged { value in
+                if dragConsumed { return }
                 if draggingNodeID == nil && dragging == .zero {
                     let start = canvasPoint(value.startLocation, in: size)
                     if let hit = layout.nodes.last(where: { $0.id != MindMap.rootID && frame($0).contains(start) }) {
                         draggingNodeID = hit.id
+                        dragGrab = CGSize(width: start.x - hit.x, height: start.y - hit.y)
                         selection = [hit.id]
+                        canvasFocused = true
                     }
                 }
                 if let dragID = draggingNodeID {
                     let pt = canvasPoint(value.location, in: size)
-                    dragNodePoint = pt
+                    dragNodePoint = CGPoint(x: pt.x - dragGrab.width, y: pt.y - dragGrab.height)
                     dropTargetID = layout.nodes.last { candidate in
                         candidate.id != dragID
                             && MindMap.canReparent(real(dragID), to: real(candidate.id), in: ctx.nodes)
@@ -514,9 +538,13 @@ struct MindMapBoardView: View {
                 }
             }
             .onEnded { value in
-                if let dragID = draggingNodeID {
+                if dragConsumed {
+                    dragConsumed = false
+                } else if let dragID = draggingNodeID {
                     if let target = dropTargetID {
-                        reparent(ctx, dragID, to: target)
+                        reparent(ctx, dragID, to: target, keepStyle: optionHeld || commandHeld)
+                    } else {
+                        move(ctx, dragID, to: dragNodePoint, free: optionHeld)
                     }
                     draggingNodeID = nil
                     dropTargetID = nil
@@ -559,6 +587,8 @@ struct MindMapBoardView: View {
                     }
                     .accessibilityAction(named: "Delete Node") { deleteNode(ctx, node.id) }
                     .accessibilityAction(named: "Delete Single Node") { deleteSingle(ctx, node.id) }
+                    .accessibilityAction(named: "Detach") { detach(ctx, node.id) }
+                    .accessibilityAction(named: "Reset Position") { resetPositions(ctx, around: node.id) }
             }
         }
     }
@@ -566,8 +596,30 @@ struct MindMapBoardView: View {
     private func handleKeyPress(_ press: KeyPress, ctx: MapContext) -> KeyPress.Result {
         guard editingNodeID == nil, !renaming else { return .ignored }
         let mods = press.modifiers.intersection([.command, .option, .shift, .control])
+        let letter = String(press.key.character).lowercased()
+        if let dragID = draggingNodeID, !dragConsumed, !mods.contains(.command) {
+            if press.key == .space {
+                guard let target = dropTargetID else { return .handled }
+                finishDrag()
+                reparent(ctx, dragID, to: target, keepStyle: mods.contains(.option))
+                return .handled
+            }
+            if letter == "d" {
+                finishDrag()
+                detach(ctx, dragID, at: dragNodePoint)
+                return .handled
+            }
+        }
         if mods.contains(.command), press.characters.lowercased() == "z" {
             if mods.contains(.shift) { redo() } else { undo() }
+            return .handled
+        }
+        if mods == [.command, .option], letter == "r" || letter == "®" {
+            resetPositions(ctx, around: selectedID)
+            return .handled
+        }
+        if mods == [.command, .shift], letter == "d" {
+            detach(ctx, selectedID)
             return .handled
         }
         let arrow: MindMap.NavDirection? = switch press.key {
@@ -603,7 +655,7 @@ struct MindMapBoardView: View {
             if mods.contains(.option) { insertParent(ctx, selectedID) } else { addChild(ctx, parentID: selectedID) }
             return .handled
         case .return:
-            addSibling(ctx, siblingID: selectedID, above: mods.contains(.option))
+            if mods.contains(.shift) { addMain(ctx) } else { addSibling(ctx, siblingID: selectedID, above: mods.contains(.option)) }
             return .handled
         case .delete, .deleteForward:
             if mods.contains(.option) {
@@ -679,7 +731,10 @@ struct MindMapBoardView: View {
     }
 
     private func addSibling(_ ctx: MapContext, siblingID: String, above: Bool = false) {
-        guard siblingID != MindMap.rootID else { addChild(ctx, parentID: MindMap.rootID); return }
+        guard siblingID != MindMap.rootID, ctx.layout.nodes.first(where: { $0.id == siblingID })?.depth != 0 else {
+            addChild(ctx, parentID: siblingID)
+            return
+        }
         let now = Kanban.now()
         let created = above
             ? MindMap.addSiblingAbove(board: ctx.board.uuidString, nodes: ctx.nodes, siblingID: real(siblingID), now: now)
@@ -742,10 +797,12 @@ struct MindMapBoardView: View {
         editingNodeID = nil
     }
 
-    private func reparent(_ ctx: MapContext, _ id: String, to targetID: String) {
+    /// `keepStyle` (Option or Command on drop) keeps the color the node shows instead of taking the new branch's.
+    private func reparent(_ ctx: MapContext, _ id: String, to targetID: String, keepStyle: Bool = false) {
         let now = Kanban.now()
         let target = real(targetID)
-        guard let moved = MindMap.reparented(real(id), to: target, in: ctx.nodes, now: now) else { return }
+        let keepColor = keepStyle ? ctx.layout.nodes.first(where: { $0.id == id })?.color ?? "" : ""
+        guard let moved = MindMap.reparented(real(id), to: target, in: ctx.nodes, now: now, keepColor: keepColor) else { return }
         var after = [moved]
         if target != MindMap.rootID, var parent = store.mindmap.node(target), parent.collapsed {
             parent.collapsed = false
@@ -754,6 +811,63 @@ struct MindMapBoardView: View {
             after.append(parent)
         }
         apply(after, selectAfter: moved.id)
+    }
+
+    /// Shift-Return: a new main node below the whole map, so focus mode ends to show it.
+    private func addMain(_ ctx: MapContext) {
+        let full = MindMap.layoutMap(title: ctx.name, nodes: ctx.nodes)
+        let created = MindMap.addMain(board: ctx.board.uuidString, nodes: ctx.nodes, layout: full, now: Kanban.now())
+        focusID = nil
+        apply([created], selectAfter: created.id)
+        startEditing(created.id, title: created.title)
+    }
+
+    /// Drops a node with its center at `point`: near its slot it snaps back unless `free`, farther away it keeps an offset.
+    private func move(_ ctx: MapContext, _ id: String, to point: CGPoint, free: Bool) {
+        guard let moved = MindMap.moved(real(id), toX: Double(point.x), y: Double(point.y), free: free, in: ctx.nodes, layout: ctx.layout, now: Kanban.now()) else { return }
+        apply([moved], selectAfter: moved.id)
+    }
+
+    /// Makes a subtree its own main node, where it is drawn now or at `point` while dragging.
+    private func detach(_ ctx: MapContext, _ id: String, at point: CGPoint? = nil) {
+        let target = real(id)
+        let full = MindMap.layoutMap(title: ctx.name, nodes: ctx.nodes)
+        let drawnPoint = full.nodes.first(where: { $0.id == target }).map { CGPoint(x: $0.x, y: $0.y) }
+        guard let at = point.flatMap({ focusID == nil ? $0 : nil }) ?? drawnPoint,
+              let detached = MindMap.detached(target, x: Double(at.x), y: Double(at.y), in: ctx.nodes, now: Kanban.now()) else { return }
+        focusID = nil
+        apply([detached], selectAfter: detached.id)
+    }
+
+    /// The nodes Reset Position acts on: the whole selection when it includes `id`, otherwise `id` alone.
+    private func resetTargets(around id: String) -> [String] {
+        (selection.contains(id) ? selection : [id]).map(real)
+    }
+
+    private func canReset(_ ctx: MapContext, around id: String) -> Bool {
+        !MindMap.resetPositions(resetTargets(around: id), in: ctx.nodes, now: 0).isEmpty
+    }
+
+    /// Option-Command-R: the chosen nodes go back to automatic layout, as one undo step.
+    private func resetPositions(_ ctx: MapContext, around id: String) {
+        let changed = MindMap.resetPositions(resetTargets(around: id), in: ctx.nodes, now: Kanban.now())
+        guard !changed.isEmpty else { return }
+        let before = changed.compactMap { store.mindmap.node($0.id) }
+        history.push(MindMap.UndoEntry(before: before, after: changed, selectBefore: real(selectedID), selectAfter: real(selectedID)))
+        store.mindmap.changeAll(changed)
+    }
+
+    /// The slot a dragged node returns to if it is let go now, while it is close enough and Option is not held.
+    private func snapSlot(_ ctx: MapContext, _ dragged: MindMap.Placed) -> CGPoint? {
+        guard dropTargetID == nil, !optionHeld, let home = MindMap.slot(of: dragged.id, in: ctx.nodes, layout: ctx.layout),
+              MindMap.snapsBack(home, x: Double(dragNodePoint.x), y: Double(dragNodePoint.y)) else { return nil }
+        return home
+    }
+
+    private func finishDrag() {
+        dragConsumed = true
+        draggingNodeID = nil
+        dropTargetID = nil
     }
 
     private func enterFocus(_ id: String) {
@@ -802,6 +916,14 @@ struct MindMapBoardView: View {
     private var shiftHeld: Bool {
         #if os(macOS)
         NSEvent.modifierFlags.contains(.shift)
+        #else
+        false
+        #endif
+    }
+
+    private var commandHeld: Bool {
+        #if os(macOS)
+        NSEvent.modifierFlags.contains(.command)
         #else
         false
         #endif

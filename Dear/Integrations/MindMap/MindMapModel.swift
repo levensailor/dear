@@ -19,6 +19,8 @@ enum MindMap {
     }
 
     /// One MindMapNode record. `parent` is empty for a main branch; `trashed` is 0 or the removal time in ms.
+    /// `dx` and `dy` move a node and its subtree away from its automatic slot; zero means automatic layout. A `floating`
+    /// node with no parent is a main node of its own beside the map name, and its `dx` and `dy` are where it sits.
     struct Node: Equatable, Identifiable, Codable, Sendable {
         var id: String
         var board: String
@@ -30,11 +32,18 @@ enum MindMap {
         var rev: Int
         var trashed: Int64
         var modified: Int64
+        var dx: Double = 0
+        var dy: Double = 0
+        var floating: Bool = false
     }
 
     enum Field: String, CaseIterable, Codable, Sendable {
-        case placement, title, collapsed, color, trashed
+        case placement, title, collapsed, color, trashed, position
     }
+
+    /// A drop this close to a node's automatic slot puts it back there. A new main node sits this far below the map.
+    static let snapRadius: Double = 40
+    static let mainNodeGap: Double = 48
 
     struct Spec: Equatable, Codable, Sendable {
         var nodeHeight: Double, rootHeight: Double, charWidth: Double, rootCharWidth: Double, paddingX: Double
@@ -170,14 +179,30 @@ enum MindMap {
         return next
     }
 
+    static func hasPosition(_ node: Node) -> Bool { node.dx != 0 || node.dy != 0 || node.floating }
+
+    private static func samePosition(_ a: Node, _ b: Node) -> Bool { a.dx == b.dx && a.dy == b.dy && a.floating == b.floating }
+
+    /// The node with this position. A value that is not finite counts as automatic.
+    static func positioned(_ node: Node, dx: Double, dy: Double, floating: Bool) -> Node {
+        var next = node
+        next.dx = dx.isFinite ? dx : 0
+        next.dy = dy.isFinite ? dy : 0
+        next.floating = floating
+        return next
+    }
+
+    /// The groups a save sends. A new record leaves out an automatic position, so a map that never moves a node writes
+    /// no position fields and keeps saving where those fields are not deployed yet.
     static func changedFields(_ before: Node?, _ after: Node) -> Set<Field> {
-        guard let before else { return Set(Field.allCases) }
+        guard let before else { return Set(Field.allCases.filter { $0 != .position || hasPosition(after) }) }
         var fields: Set<Field> = []
         if before.board != after.board || before.parent != after.parent || before.rank != after.rank { fields.insert(.placement) }
         if before.title != after.title { fields.insert(.title) }
         if before.collapsed != after.collapsed { fields.insert(.collapsed) }
         if before.color != after.color { fields.insert(.color) }
         if before.trashed != after.trashed { fields.insert(.trashed) }
+        if !samePosition(before, after) { fields.insert(.position) }
         return fields
     }
 
@@ -192,6 +217,7 @@ enum MindMap {
         if dirty.contains(.collapsed) { next.collapsed = local.collapsed }
         if dirty.contains(.color) { next.color = local.color }
         if dirty.contains(.trashed) { next.trashed = local.trashed }
+        if dirty.contains(.position) { next = positioned(next, dx: local.dx, dy: local.dy, floating: local.floating) }
         return next
     }
 
@@ -291,17 +317,20 @@ enum MindMap {
             extent[node.id] = size
             return size
         }
-        let mains = childrenOf("")
-        for node in mains { _ = measure(node) }
+        let tops = childrenOf("")
+        let mains = tops.filter { !$0.floating }
+        let floats = tops.filter(\.floating)
+        for node in tops { _ = measure(node) }
         let cleaned = Kanban.clean(title)
         let label = cleaned.isEmpty ? defaultMapName : cleaned
         let rootWidth = nodeWidth(label, root: true)
         var out = [Placed(id: rootID, title: label, parent: "", x: 0, y: 0, width: rootWidth, height: s.rootHeight, depth: 0, side: 0,
                           branch: -1, color: "", collapsed: false, hidden: 0, children: mains.count)]
         var edges: [Edge] = []
-        func place(_ node: Node, parentID: String, parentX: Double, parentWidth: Double, y: Double, side: Int, depth: Int, branch: Int, inherited: String) {
+        func place(_ node: Node, parentID: String, parentX: Double, parentWidth: Double, slotY: Double, side: Int, depth: Int, branch: Int, inherited: String) {
             let width = nodeWidth(node.title)
-            let x = parentX + Double(side) * (parentWidth / 2 + s.levelGap + width / 2)
+            let x = parentX + Double(side) * (parentWidth / 2 + s.levelGap + width / 2) + node.dx
+            let y = slotY + node.dy
             let own = cleanColor(node.color)
             let color = own.isEmpty ? inherited : own
             let all = childrenOf(node.id)
@@ -317,22 +346,35 @@ enum MindMap {
             var cursor = centerY - total / 2
             for node in list {
                 let size = extent[node.id] ?? 0
-                place(node, parentID: parentID, parentX: parentX, parentWidth: parentWidth, y: cursor + size / 2, side: side, depth: depth, branch: branch, inherited: inherited)
+                place(node, parentID: parentID, parentX: parentX, parentWidth: parentWidth, slotY: cursor + size / 2, side: side, depth: depth, branch: branch, inherited: inherited)
                 cursor += size + s.siblingGap
             }
         }
-        let rightCount = (mains.count + 1) / 2
-        let sides: [([Node], Int, Int)] = [(Array(mains.prefix(rightCount)), 1, 0), (Array(mains.dropFirst(rightCount)), -1, rightCount)]
-        for (list, side, offset) in sides {
-            let total = list.reduce(0.0) { $0 + (extent[$1.id] ?? 0) } + s.siblingGap * Double(max(0, list.count - 1))
-            var cursor = -total / 2
-            for (index, node) in list.enumerated() {
-                let size = extent[node.id] ?? 0
-                let branch = offset + index
-                place(node, parentID: rootID, parentX: 0, parentWidth: rootWidth, y: cursor + size / 2, side: side, depth: 1, branch: branch,
-                      inherited: palette[branch % palette.count])
-                cursor += size + s.siblingGap
+        /// A main node's branches, the first half on its right and the rest on its left, each colored by branch order.
+        func spread(_ list: [Node], parentID: String, centerX: Double, centerY: Double, parentWidth: Double, own: String) {
+            let rightCount = (list.count + 1) / 2
+            let sides: [([Node], Int, Int)] = [(Array(list.prefix(rightCount)), 1, 0), (Array(list.dropFirst(rightCount)), -1, rightCount)]
+            for (group, side, offset) in sides {
+                let total = group.reduce(0.0) { $0 + (extent[$1.id] ?? 0) } + s.siblingGap * Double(max(0, group.count - 1))
+                var cursor = centerY - total / 2
+                for (index, node) in group.enumerated() {
+                    let size = extent[node.id] ?? 0
+                    let branch = offset + index
+                    place(node, parentID: parentID, parentX: centerX, parentWidth: parentWidth, slotY: cursor + size / 2, side: side, depth: 1, branch: branch,
+                          inherited: own.isEmpty ? palette[branch % palette.count] : own)
+                    cursor += size + s.siblingGap
+                }
             }
+        }
+        spread(mains, parentID: rootID, centerX: 0, centerY: 0, parentWidth: rootWidth, own: "")
+        for main in floats {
+            let width = nodeWidth(main.title, root: true)
+            let color = cleanColor(main.color)
+            let all = childrenOf(main.id)
+            let folded = !open(main)
+            out.append(Placed(id: main.id, title: main.title, parent: "", x: main.dx, y: main.dy, width: width, height: s.rootHeight, depth: 0, side: 0,
+                              branch: -1, color: color, collapsed: folded, hidden: folded ? descendants(main.id) : 0, children: all.count))
+            if !folded { spread(all, parentID: main.id, centerX: main.dx, centerY: main.dy, parentWidth: width, own: color) }
         }
         var bounds = Bounds(minX: .infinity, minY: .infinity, maxX: -.infinity, maxY: -.infinity)
         for node in out {
@@ -364,13 +406,21 @@ enum MindMap {
         return next
     }
 
+    /// A node's children in rank order. The map name's children leave out floating main nodes.
     static func children(of parentID: String, in nodes: [Node]) -> [Node] {
         let target = parentID == rootID ? "" : parentID
         let live = nodes.filter { $0.trashed == 0 }
         let parents = effectiveParents(live)
         return live
-            .filter { (parents[$0.id] ?? "") == target }
+            .filter { (parents[$0.id] ?? "") == target && !(target.isEmpty && $0.floating) }
             .sorted { Kanban.byRank(($0.rank, $0.id), ($1.rank, $1.id)) }
+    }
+
+    /// Whether a node is drawn as a main node of its own rather than under a parent or the map name.
+    static func isFloating(_ id: String, in nodes: [Node]) -> Bool {
+        let live = nodes.filter { $0.trashed == 0 }
+        guard let node = live.first(where: { $0.id == id }), node.floating else { return false }
+        return (effectiveParents(live)[id] ?? "").isEmpty
     }
 
     static func descendantIDs(of id: String, in nodes: [Node]) -> Set<String> {
@@ -396,21 +446,24 @@ enum MindMap {
         guard byID[id] != nil else { return false }
         if !target.isEmpty, byID[target] == nil { return false }
         let parents = effectiveParents(live)
-        if (parents[id] ?? "") == target { return false }
+        if (parents[id] ?? "") == target, !(target.isEmpty && byID[id]?.floating == true) { return false }
         if !target.isEmpty, descendantIDs(of: id, in: live).contains(target) { return false }
         return true
     }
 
-    static func reparented(_ id: String, to newParent: String, in nodes: [Node], now: Int64) -> Node? {
+    /// Connects a node to a new parent in its automatic slot. `keepColor` is the color the node shows now; passing it
+    /// keeps that color instead of taking on the new branch's.
+    static func reparented(_ id: String, to newParent: String, in nodes: [Node], now: Int64, keepColor: String = "") -> Node? {
         guard canReparent(id, to: newParent, in: nodes),
               var node = nodes.first(where: { $0.id == id && $0.trashed == 0 }) else { return nil }
         let target = newParent == rootID ? "" : newParent
         let siblings = children(of: target, in: nodes)
         node.parent = target
         node.rank = Kanban.rankBetween(siblings.last?.rank, nil)
+        if cleanColor(node.color).isEmpty { node.color = cleanColor(keepColor) }
         node.rev += 1
         node.modified = now
-        return node
+        return positioned(node, dx: 0, dy: 0, floating: false)
     }
 
     static func addChild(board: String, nodes: [Node], parentID: String, now: Int64, title: String = newNodeTitle, id: String = Kanban.newID()) -> (node: Node, unfolded: Node?) {
@@ -492,7 +545,8 @@ enum MindMap {
         let parentID = effectiveParents(live)[id] ?? ""
         let created = newNode(board: board, parent: parentID, rank: target.rank, title: title, now: now, id: newID)
         let moved = bumped(target, now: now) { $0.parent = created.id; $0.rank = Kanban.rankBetween(nil, nil) }
-        return (created, moved)
+        guard hasPosition(target) else { return (created, moved) }
+        return (positioned(created, dx: target.dx, dy: target.dy, floating: isFloating(id, in: live)), positioned(moved, dx: 0, dy: 0, floating: false))
     }
 
     /// Moves a node one place up (-1) or down (1) among its siblings. A main branch stays on its side of the root.
@@ -578,6 +632,78 @@ enum MindMap {
         return targets.filter { $0.collapsed != collapse }.map { bumped($0, now: now) { $0.collapsed = collapse } }
     }
 
+    // MARK: Position
+
+    /// `Math.round` on the web: halves round up, so both clients store the same offset.
+    private static func roundHalfUp(_ value: Double) -> Double { (value + 0.5).rounded(.down) }
+
+    /// Where a drawn node sits in automatic layout. A main node has no slot.
+    static func slot(of id: String, in nodes: [Node], layout: Layout) -> CGPoint? {
+        guard let item = layout.nodes.first(where: { $0.id == id }), item.depth > 0,
+              let node = nodes.first(where: { $0.id == id && $0.trashed == 0 }) else { return nil }
+        return CGPoint(x: item.x - node.dx, y: item.y - node.dy)
+    }
+
+    static func snapsBack(_ slot: CGPoint, x: Double, y: Double) -> Bool {
+        hypot(x - Double(slot.x), y - Double(slot.y)) <= snapRadius
+    }
+
+    /// Drops a node with its center at (x, y). Near its slot it returns to automatic layout unless `free` (Option) is
+    /// held; farther away it keeps the offset. A main node goes wherever it is dropped.
+    static func moved(_ id: String, toX x: Double, y: Double, free: Bool, in nodes: [Node], layout: Layout, now: Int64) -> Node? {
+        guard id != rootID, let node = nodes.first(where: { $0.id == id && $0.trashed == 0 }),
+              let item = layout.nodes.first(where: { $0.id == id }) else { return nil }
+        var next: Node
+        if item.depth == 0 {
+            next = positioned(node, dx: roundHalfUp(x), dy: roundHalfUp(y), floating: true)
+        } else {
+            guard let home = slot(of: id, in: nodes, layout: layout) else { return nil }
+            next = !free && snapsBack(home, x: x, y: y)
+                ? positioned(node, dx: 0, dy: 0, floating: false)
+                : positioned(node, dx: roundHalfUp(x - Double(home.x)), dy: roundHalfUp(y - Double(home.y)), floating: false)
+        }
+        guard !samePosition(node, next) else { return nil }
+        next.rev = node.rev + 1
+        next.modified = now
+        return next
+    }
+
+    /// Puts every chosen node back in its automatic slot. Main nodes have no slot and stay where they are.
+    static func resetPositions(_ ids: [String], in nodes: [Node], now: Int64) -> [Node] {
+        let live = nodes.filter { $0.trashed == 0 }
+        var seen: Set<String> = []
+        var out: [Node] = []
+        for id in ids where seen.insert(id).inserted {
+            guard let node = live.first(where: { $0.id == id }), !isFloating(id, in: live), hasPosition(node) else { continue }
+            out.append(bumped(positioned(node, dx: 0, dy: 0, floating: false), now: now) { _ in })
+        }
+        return out
+    }
+
+    private static func lastTopRank(_ live: [Node]) -> String? {
+        let parents = effectiveParents(live)
+        return live.filter { (parents[$0.id] ?? "").isEmpty }
+            .sorted { Kanban.byRank(($0.rank, $0.id), ($1.rank, $1.id)) }
+            .last?.rank
+    }
+
+    /// Turns a node and its subtree into a main node of its own, centered at (x, y).
+    static func detached(_ id: String, x: Double, y: Double, in nodes: [Node], now: Int64) -> Node? {
+        let live = nodes.filter { $0.trashed == 0 }
+        guard id != rootID, let node = live.first(where: { $0.id == id }), !isFloating(id, in: live) else { return nil }
+        let rank = Kanban.rankBetween(lastTopRank(live), nil)
+        let moved = bumped(node, now: now) { $0.parent = ""; $0.rank = rank }
+        return positioned(moved, dx: roundHalfUp(x), dy: roundHalfUp(y), floating: true)
+    }
+
+    /// A new main node of its own, below everything the map shows.
+    static func addMain(board: String, nodes: [Node], layout: Layout, now: Int64, title: String = newNodeTitle, id: String = Kanban.newID()) -> Node {
+        let live = nodes.filter { $0.trashed == 0 }
+        let bottom = layout.bounds.maxY.isFinite ? layout.bounds.maxY : 0
+        let created = newNode(board: board, parent: "", rank: Kanban.rankBetween(lastTopRank(live), nil), title: title, now: now, id: id)
+        return positioned(created, dx: 0, dy: roundHalfUp(bottom + mainNodeGap + MindMap.layout.rootHeight / 2), floating: true)
+    }
+
     /// The nodes under `focusID`, with its children as main branches, so focus mode lays out only that subtree.
     static func focusNodes(_ nodes: [Node], focusID: String, color: String = "") -> [Node] {
         let live = nodes.filter { $0.trashed == 0 }
@@ -588,6 +714,7 @@ enum MindMap {
             let up = parents[node.id] ?? ""
             if up == focusID {
                 copy.parent = ""
+                copy.floating = false
                 let own = cleanColor(node.color)
                 copy.color = own.isEmpty ? cleanColor(color) : own
             } else {
@@ -603,7 +730,12 @@ enum MindMap {
         guard let current = layout.nodes.first(where: { $0.id == currentID }) else { return layout.nodes.first?.id }
         switch direction {
         case .up, .down:
-            guard current.id != rootID else { return nil }
+            if current.depth == 0 {
+                let tops = layout.nodes.filter { $0.depth == 0 }.sorted { $0.y != $1.y ? $0.y < $1.y : $0.x < $1.x }
+                guard let index = tops.firstIndex(where: { $0.id == current.id }) else { return nil }
+                let next = direction == .up ? index - 1 : index + 1
+                return tops.indices.contains(next) ? tops[next].id : nil
+            }
             let siblings = layout.nodes
                 .filter { $0.parent == current.parent && $0.side == current.side }
                 .sorted { $0.y < $1.y }
@@ -612,9 +744,9 @@ enum MindMap {
             return siblings.indices.contains(next) ? siblings[next].id : nil
         case .left, .right:
             let dir = direction == .right ? 1 : -1
-            if current.id == rootID {
+            if current.depth == 0 {
                 return layout.nodes
-                    .filter { $0.parent == rootID && $0.side == dir }
+                    .filter { $0.parent == current.id && $0.side == dir }
                     .sorted { $0.y < $1.y }
                     .first?.id
             }
@@ -667,5 +799,46 @@ enum MindMap {
             undoStack.removeAll()
             redoStack.removeAll()
         }
+    }
+}
+
+/// A node saved before positions existed has no `dx`, `dy`, or `floating`, and loads in automatic layout.
+extension MindMap.Node {
+    private enum CodingKeys: String, CodingKey {
+        case id, board, parent, rank, title, collapsed, color, rev, trashed, modified, dx, dy, floating
+    }
+
+    init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        board = try c.decode(String.self, forKey: .board)
+        parent = try c.decode(String.self, forKey: .parent)
+        rank = try c.decode(String.self, forKey: .rank)
+        title = try c.decode(String.self, forKey: .title)
+        collapsed = try c.decode(Bool.self, forKey: .collapsed)
+        color = try c.decode(String.self, forKey: .color)
+        rev = try c.decode(Int.self, forKey: .rev)
+        trashed = try c.decode(Int64.self, forKey: .trashed)
+        modified = try c.decode(Int64.self, forKey: .modified)
+        dx = try c.decodeIfPresent(Double.self, forKey: .dx) ?? 0
+        dy = try c.decodeIfPresent(Double.self, forKey: .dy) ?? 0
+        floating = try c.decodeIfPresent(Bool.self, forKey: .floating) ?? false
+    }
+
+    func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(board, forKey: .board)
+        try c.encode(parent, forKey: .parent)
+        try c.encode(rank, forKey: .rank)
+        try c.encode(title, forKey: .title)
+        try c.encode(collapsed, forKey: .collapsed)
+        try c.encode(color, forKey: .color)
+        try c.encode(rev, forKey: .rev)
+        try c.encode(trashed, forKey: .trashed)
+        try c.encode(modified, forKey: .modified)
+        try c.encode(dx, forKey: .dx)
+        try c.encode(dy, forKey: .dy)
+        try c.encode(floating, forKey: .floating)
     }
 }
