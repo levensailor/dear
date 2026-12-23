@@ -2,20 +2,25 @@ import Foundation
 import Observation
 import os
 
-/// Nodes for every mind map on this device. They live in Application Support so a map works offline and without
-/// iCloud. Each change marks the field groups it touched; CloudSync sends those as one MindMapNode record.
+/// Nodes and cross connections for every mind map on this device. They live in Application Support so a map works
+/// offline and without iCloud. Each change marks the field groups it touched; CloudSync sends those as one MindMapNode
+/// or MindMapConnection record.
 @MainActor
 @Observable
 final class MindMapStore {
     private(set) var nodes: [String: MindMap.Node] = [:]
+    private(set) var connections: [String: MindMap.Connection] = [:]
     /// A short message while nodes cannot reach iCloud, or an empty string.
     private(set) var problem = ""
 
     @ObservationIgnored weak var notes: NoteStore?
     @ObservationIgnored var onSave: ((String) -> Void)?
     @ObservationIgnored var onDelete: ((String) -> Void)?
+    @ObservationIgnored var onSaveLink: ((String) -> Void)?
     @ObservationIgnored private var pending: [String: Set<MindMap.Field>] = [:]
     @ObservationIgnored private var generation: [String: Int] = [:]
+    @ObservationIgnored private var linkPending: [String: Set<MindMap.ConnectionField>] = [:]
+    @ObservationIgnored private var linkGeneration: [String: Int] = [:]
     @ObservationIgnored private var reconcileScheduled = false
     @ObservationIgnored private var saveScheduled = false
     @ObservationIgnored private var mapCache: [UUID: (count: Int, hash: Int, map: Bool)] = [:]
@@ -24,9 +29,12 @@ final class MindMapStore {
     private static let log = Logger(subsystem: "com.levensailor.dear", category: "mindmap")
     private static let fileName = "mindmap-nodes.json"
 
+    /// A file written before connections existed has no `connections` or `linkPending`, and loads with none.
     private struct Saved: Codable {
         var nodes: [MindMap.Node]
         var pending: [String: [MindMap.Field]]
+        var connections: [MindMap.Connection]?
+        var linkPending: [String: [MindMap.ConnectionField]]?
     }
 
     init(directory: URL = NoteStore.supportDir) {
@@ -34,6 +42,8 @@ final class MindMapStore {
         if let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             nodes = Dictionary(saved.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, b in a.rev >= b.rev ? a : b })
             pending = saved.pending.mapValues(Set.init)
+            connections = Dictionary((saved.connections ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, b in a.rev >= b.rev ? a : b })
+            linkPending = (saved.linkPending ?? [:]).mapValues(Set.init)
         }
     }
 
@@ -46,8 +56,16 @@ final class MindMapStore {
         return nodes.values.filter { $0.board.caseInsensitiveCompare(key) == .orderedSame }
     }
 
+    func connection(_ id: String) -> MindMap.Connection? { connections[id] }
+
+    func connections(board: UUID) -> [MindMap.Connection] {
+        let key = board.uuidString
+        return connections.values.filter { $0.board.caseInsensitiveCompare(key) == .orderedSame }
+    }
+
     var pendingIDs: [String] { Array(pending.keys) }
     var allIDs: [String] { Array(nodes.keys) }
+    var allLinkIDs: [String] { Array(connections.keys) }
 
     func fieldsToSend(_ id: String) -> Set<MindMap.Field> {
         let marked = pending[id] ?? []
@@ -55,7 +73,14 @@ final class MindMapStore {
         return nodes[id].map { MindMap.changedFields(nil, $0) } ?? Set(MindMap.Field.allCases)
     }
 
+    func linkFieldsToSend(_ id: String) -> Set<MindMap.ConnectionField> {
+        let marked = linkPending[id] ?? []
+        return marked.isEmpty ? Set(MindMap.ConnectionField.allCases) : marked
+    }
+
     func currentGeneration(_ id: String) -> Int { generation[id] ?? 0 }
+
+    func currentLinkGeneration(_ id: String) -> Int { linkGeneration[id] ?? 0 }
 
     /// Whether a note is a map, remembered per note so the sidebar does not parse every body on each render.
     func isMap(_ note: Note, body: String) -> Bool {
@@ -105,6 +130,31 @@ final class MindMapStore {
         })
     }
 
+    func changeLinks(_ list: [MindMap.Connection]) {
+        var changed: [String] = []
+        for next in list {
+            let groups = MindMap.changedLinkFields(connections[next.id], next)
+            guard !groups.isEmpty else { continue }
+            linkPending[next.id, default: []].formUnion(groups)
+            linkGeneration[next.id, default: 0] += 1
+            connections[next.id] = next
+            changed.append(next.id)
+        }
+        guard !changed.isEmpty else { return }
+        persist()
+        for id in changed { onSaveLink?(id) }
+    }
+
+    func applyLinkSnapshots(_ snapshots: [MindMap.Connection]) {
+        let now = Kanban.now()
+        changeLinks(snapshots.map { snap in
+            var next = snap
+            next.rev = max(snap.rev, connections[snap.id]?.rev ?? 0) + 1
+            next.modified = now
+            return next
+        })
+    }
+
     func toggle(_ id: String) {
         guard let node = nodes[id] else { return }
         change(MindMap.toggled(node, now: Kanban.now()))
@@ -149,18 +199,54 @@ final class MindMapStore {
         persist()
     }
 
+    func remoteLink(_ server: MindMap.Connection) {
+        let next = MindMap.mergeLink(server: server, local: connections[server.id], dirty: linkPending[server.id] ?? [])
+        guard connections[server.id] != next else { return }
+        connections[server.id] = next
+        persist()
+    }
+
+    func remoteLinkDeleted(_ id: String) {
+        guard connections[id] != nil || linkPending[id] != nil else { return }
+        connections[id] = nil
+        linkPending[id] = nil
+        linkGeneration[id] = nil
+        persist()
+    }
+
+    func linkConflict(_ server: MindMap.Connection) {
+        guard let local = connections[server.id] else { remoteLink(server); return }
+        var merged = MindMap.mergeLink(server: server, local: local, dirty: linkPending[server.id] ?? [])
+        if server.rev >= local.rev { merged.rev = server.rev + 1 }
+        connections[server.id] = merged
+        persist()
+    }
+
+    func linkSaved(_ id: String, generation sent: Int?) {
+        if let sent, sent == linkGeneration[id] { linkPending[id] = nil }
+        problem = ""
+        persist()
+    }
+
     func blocked(_ message: String) {
         problem = message
     }
 
-    /// The map note was deleted for good. Its nodes go too; the device that deleted it also deletes the records.
+    /// The map note was deleted for good. Its nodes and connections go too; the device that deleted it also deletes the records.
     func boardDeleted(_ board: UUID, remote: Bool) {
         let ids = nodes(board: board).map(\.id)
-        guard !ids.isEmpty else { return }
+        let linkIDs = connections(board: board).map(\.id)
+        guard !ids.isEmpty || !linkIDs.isEmpty else { return }
         for id in ids {
             nodes[id] = nil
             pending[id] = nil
             generation[id] = nil
+            if !remote { onDelete?(id) }
+        }
+        for id in linkIDs {
+            connections[id] = nil
+            linkPending[id] = nil
+            linkGeneration[id] = nil
             if !remote { onDelete?(id) }
         }
         persist()
@@ -178,7 +264,7 @@ final class MindMapStore {
         }
     }
 
-    /// Deletes nodes trashed more than thirty days ago.
+    /// Deletes nodes and connections trashed more than thirty days ago.
     func reconcile() {
         let now = Kanban.now()
         for node in MindMap.expired(nodes.values, now: now) where pending[node.id] == nil {
@@ -186,12 +272,18 @@ final class MindMapStore {
             generation[node.id] = nil
             onDelete?(node.id)
         }
+        for link in MindMap.expiredLinks(connections.values, now: now) where linkPending[link.id] == nil {
+            connections[link.id] = nil
+            linkGeneration[link.id] = nil
+            onDelete?(link.id)
+        }
         persist()
     }
 
-    /// Every node with unsent changes is queued again, for after a sign-in or a schema deploy.
+    /// Every node and connection with unsent changes is queued again, for after a sign-in or a schema deploy.
     func resync() {
         for id in pending.keys { onSave?(id) }
+        for id in linkPending.keys { onSaveLink?(id) }
     }
 
     private func persist() {
@@ -205,7 +297,8 @@ final class MindMapStore {
 
     func write() {
         saveScheduled = false
-        let snapshot = Saved(nodes: Array(nodes.values), pending: pending.mapValues { Array($0) })
+        let snapshot = Saved(nodes: Array(nodes.values), pending: pending.mapValues { Array($0) },
+                             connections: Array(connections.values), linkPending: linkPending.mapValues { Array($0) })
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         do {
             try data.write(to: fileURL, options: .atomic)

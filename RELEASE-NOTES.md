@@ -1,6 +1,7 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Mind Maps can now draw cross connections between any two nodes that are not parent and child.
+Press Command-L or choose Create Connection and click another node, or Shift-drag from one node to another.
+Click a connection to select it, drag its middle handle to bend it, and double-click the handle to straighten it.
+Give a connection a title and choose its arrows, dots, width, dashes, and color from the connection bar or its context menu.
+Backspace or Delete Connection removes a line, and deleting a node also removes its connections until you undo.
+Connections sync through iCloud on the Mac, iPhone, and web and appear in PNG and PDF exports.
+Older maps open unchanged.

@@ -815,11 +815,263 @@ export function navigateMap(layout: MapLayout, currentID: string, direction: Nav
   return current.parent || rootID;
 }
 
+// MARK: Cross connections
+
+/**
+ * One MindMapConnection record: an extra line from one node to another that is not its parent or child. `from` and
+ * `to` are node ids or `rootID`. `curveX` and `curveY` move the line's midpoint off the straight path, bending it.
+ * `color` is empty for the theme accent, `text` for the theme text color, or `#RRGGBB`.
+ */
+export type MapConnection = {
+  id: string; board: string; from: string; to: string; title: string; curveX: number; curveY: number;
+  startMarker: string; endMarker: string; width: number; dashed: boolean; color: string;
+  rev: number; trashed: number; modified: number;
+};
+export type ConnectionField = 'ends' | 'title' | 'curve' | 'style' | 'trashed';
+export const connectionFields: readonly ConnectionField[] = ['ends', 'title', 'curve', 'style', 'trashed'];
+
+export const linkMarkers = ['none', 'arrow', 'dot'] as const;
+export const minLinkWidth = 1;
+export const maxLinkWidth = 6;
+export const defaultLinkWidth = 2;
+export const textLinkColor = 'text';
+/** How close, in layout points, a click must land to a line to pick it. */
+export const linkHitTolerance = 6;
+export const linkHitSteps = 24;
+
+export function cleanMarker(value: string, fallback: string): string {
+  return (linkMarkers as readonly string[]).includes(value) ? value : fallback;
+}
+
+export function cleanLinkWidth(value: number): number {
+  if (!Number.isFinite(value)) return defaultLinkWidth;
+  return Math.min(Math.max(Math.round(value), minLinkWidth), maxLinkWidth);
+}
+
+export function cleanLinkColor(value: string): string {
+  return value === textLinkColor ? value : cleanColor(value);
+}
+
+export function newConnection(board: string, from: string, to: string, now: number, id = newID()): MapConnection {
+  return {
+    id, board: board.toUpperCase(), from, to, title: '', curveX: 0, curveY: 0, startMarker: 'none', endMarker: 'arrow',
+    width: defaultLinkWidth, dashed: true, color: '', rev: 1, trashed: 0, modified: now,
+  };
+}
+
+/** The drawn parent of a node: its tree parent, the map name for a main branch, or undefined for a main node of its own. */
+function treeParent(id: string, live: readonly MapNode[], parents: Map<string, string>): string | undefined {
+  if (id === rootID) return;
+  const node = live.find(item => item.id === id);
+  if (!node) return;
+  const up = parents.get(id) ?? '';
+  if (up) return up;
+  return node.floating ? undefined : rootID;
+}
+
+/** A connection joins two different live nodes (or the map name) that are not parent and child, once per pair. */
+export function canConnect(from: string, to: string, nodes: readonly MapNode[], connections: readonly MapConnection[]): boolean {
+  if (!from || !to || from === to) return false;
+  const live = nodes.filter(node => !node.trashed);
+  const ids = new Set(live.map(node => node.id));
+  if ((from !== rootID && !ids.has(from)) || (to !== rootID && !ids.has(to))) return false;
+  const parents = effectiveParents(live);
+  if (treeParent(to, live, parents) === from || treeParent(from, live, parents) === to) return false;
+  return !connections.some(link => !link.trashed && ((link.from === from && link.to === to) || (link.from === to && link.to === from)));
+}
+
+function bumpLink(link: MapConnection, now: number, change: Partial<MapConnection>): MapConnection {
+  return { ...link, ...change, rev: link.rev + 1, modified: now };
+}
+
+export function trashLink(link: MapConnection, now: number): MapConnection {
+  return bumpLink(link, now, { trashed: now });
+}
+
+/** The live connections that end at any of these nodes, trashed, for when the nodes are deleted. */
+export function trashLinksTouching(ids: ReadonlySet<string>, connections: Iterable<MapConnection>, now: number): MapConnection[] {
+  return [...connections].filter(link => !link.trashed && (ids.has(link.from) || ids.has(link.to))).map(link => trashLink(link, now));
+}
+
+/** Bends a line so its midpoint sits (x, y) from the straight midpoint, in whole points. Zero straightens it. */
+export function curveLink(link: MapConnection, x: number, y: number, now: number): MapConnection | undefined {
+  const cx = Number.isFinite(x) ? Math.floor(x + 0.5) + 0 : 0;
+  const cy = Number.isFinite(y) ? Math.floor(y + 0.5) + 0 : 0;
+  if (cx === link.curveX && cy === link.curveY) return;
+  return bumpLink(link, now, { curveX: cx, curveY: cy });
+}
+
+/** A new title, or an empty one to take it off. */
+export function retitleLink(link: MapConnection, title: string, now: number): MapConnection | undefined {
+  const label = clean(title);
+  if (label === link.title) return;
+  return bumpLink(link, now, { title: label });
+}
+
+export type LinkStyle = { startMarker?: string; endMarker?: string; width?: number; dashed?: boolean; color?: string };
+
+export function restyleLink(link: MapConnection, style: LinkStyle, now: number): MapConnection | undefined {
+  const next = { ...link };
+  if (style.startMarker !== undefined) next.startMarker = cleanMarker(style.startMarker, link.startMarker);
+  if (style.endMarker !== undefined) next.endMarker = cleanMarker(style.endMarker, link.endMarker);
+  if (style.width !== undefined) next.width = cleanLinkWidth(style.width);
+  if (style.dashed !== undefined) next.dashed = style.dashed;
+  if (style.color !== undefined) next.color = cleanLinkColor(style.color);
+  if (next.startMarker === link.startMarker && next.endMarker === link.endMarker && next.width === link.width
+    && next.dashed === link.dashed && next.color === link.color) return;
+  return bumpLink(next, now, {});
+}
+
+export function changedLinkFields(before: MapConnection | undefined, after: MapConnection): ConnectionField[] {
+  if (!before) return [...connectionFields];
+  const fields: ConnectionField[] = [];
+  if (before.board !== after.board || before.from !== after.from || before.to !== after.to) fields.push('ends');
+  if (before.title !== after.title) fields.push('title');
+  if (before.curveX !== after.curveX || before.curveY !== after.curveY) fields.push('curve');
+  if (before.startMarker !== after.startMarker || before.endMarker !== after.endMarker || before.width !== after.width
+    || before.dashed !== after.dashed || before.color !== after.color) fields.push('style');
+  if (before.trashed !== after.trashed) fields.push('trashed');
+  return fields;
+}
+
+/** The server connection with this tab's unsent groups on top. */
+export function mergeLink(server: MapConnection, local: MapConnection | undefined, dirty: ReadonlySet<ConnectionField>): MapConnection {
+  if (!local || !dirty.size) return server;
+  const next = { ...server, rev: Math.max(server.rev, local.rev), modified: Math.max(server.modified, local.modified) };
+  if (dirty.has('ends')) { next.board = local.board; next.from = local.from; next.to = local.to; }
+  if (dirty.has('title')) next.title = local.title;
+  if (dirty.has('curve')) { next.curveX = local.curveX; next.curveY = local.curveY; }
+  if (dirty.has('style')) {
+    next.startMarker = local.startMarker; next.endMarker = local.endMarker; next.width = local.width;
+    next.dashed = local.dashed; next.color = local.color;
+  }
+  if (dirty.has('trashed')) next.trashed = local.trashed;
+  return next;
+}
+
+export function expiredLinks(links: Iterable<MapConnection>, now: number): MapConnection[] {
+  return [...links].filter(link => link.trashed > 0 && now - link.trashed > trashRetentionMs);
+}
+
+/** A connection as drawn: a quadratic curve from the edge of one node to the edge of the other through `mid`. */
+export type LinkPath = {
+  id: string; startX: number; startY: number; controlX: number; controlY: number; endX: number; endY: number;
+  midX: number; midY: number; title: string; color: string; width: number; dashed: boolean; startMarker: string; endMarker: string;
+};
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Where a line from the node's center toward (x, y) leaves its frame. */
+export function edgePoint(node: Box, x: number, y: number): { x: number; y: number } {
+  const dx = x - node.x, dy = y - node.y;
+  if (dx === 0 && dy === 0) return { x: node.x, y: node.y };
+  const tx = dx === 0 ? Infinity : node.width / 2 / Math.abs(dx);
+  const ty = dy === 0 ? Infinity : node.height / 2 / Math.abs(dy);
+  const t = Math.min(tx, ty);
+  return { x: node.x + dx * t, y: node.y + dy * t };
+}
+
+/** The curve passes through the straight midpoint moved by the connection's curve, at its own halfway point. */
+export function linkPath(link: MapConnection, from: Box, to: Box): LinkPath {
+  const midX = (from.x + to.x) / 2 + link.curveX;
+  const midY = (from.y + to.y) / 2 + link.curveY;
+  const start = edgePoint(from, midX, midY);
+  const end = edgePoint(to, midX, midY);
+  return {
+    id: link.id, startX: start.x, startY: start.y, controlX: 2 * midX - (start.x + end.x) / 2, controlY: 2 * midY - (start.y + end.y) / 2,
+    endX: end.x, endY: end.y, midX, midY, title: link.title, color: link.color, width: link.width, dashed: link.dashed,
+    startMarker: link.startMarker, endMarker: link.endMarker,
+  };
+}
+
+/** The live connections whose two ends are both drawn, in id order. */
+export function linkPaths(layout: MapLayout, connections: readonly MapConnection[]): LinkPath[] {
+  const byID = new Map<string, LayoutNode>();
+  for (const node of layout.nodes) if (!byID.has(node.id)) byID.set(node.id, node);
+  return connections
+    .filter(link => !link.trashed && link.from !== link.to)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .flatMap(link => {
+      const from = byID.get(link.from), to = byID.get(link.to);
+      return from && to ? [linkPath(link, from, to)] : [];
+    });
+}
+
+export function linkPoint(path: LinkPath, t: number): { x: number; y: number } {
+  const u = 1 - t;
+  return {
+    x: u * u * path.startX + 2 * u * t * path.controlX + t * t * path.endX,
+    y: u * u * path.startY + 2 * u * t * path.controlY + t * t * path.endY,
+  };
+}
+
+function segmentDistance(px: number, py: number, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.min(Math.max(((px - a.x) * dx + (py - a.y) * dy) / length, 0), 1);
+  return Math.hypot(a.x + t * dx - px, a.y + t * dy - py);
+}
+
+/** The topmost line within `tolerance` of (x, y), or undefined. */
+export function linkHit(paths: readonly LinkPath[], x: number, y: number, tolerance = linkHitTolerance): string | undefined {
+  for (let index = paths.length - 1; index >= 0; index--) {
+    const path = paths[index];
+    let last = { x: path.startX, y: path.startY };
+    for (let step = 1; step <= linkHitSteps; step++) {
+      const next = linkPoint(path, step / linkHitSteps);
+      if (segmentDistance(x, y, last, next) <= tolerance) return path.id;
+      last = next;
+    }
+  }
+}
+
+type Point = { x: number; y: number };
+
+/** The dash pattern for a dashed line of this width. */
+export function linkDash(width: number): [number, number] {
+  return [width * 3, width * 2.5];
+}
+
+/** An arrowhead's three corners, its tip on the line's end and pointing the way the curve arrives there. */
+export function arrowHead(tip: Point, control: Point, other: Point, width: number): [Point, Point, Point] {
+  let dx = tip.x - control.x, dy = tip.y - control.y;
+  if (dx === 0 && dy === 0) { dx = tip.x - other.x; dy = tip.y - other.y; }
+  const length = Math.max(Math.hypot(dx, dy), 0.0001);
+  const ux = dx / length, uy = dy / length;
+  const size = 7 + width * 2;
+  const baseX = tip.x - ux * size, baseY = tip.y - uy * size;
+  return [tip, { x: baseX - uy * size * 0.55, y: baseY + ux * size * 0.55 }, { x: baseX + uy * size * 0.55, y: baseY - ux * size * 0.55 }];
+}
+
+export function dotRadius(width: number): number {
+  return 2.5 + width;
+}
+
+/** The radius of the handle at a selected line's midpoint that bends it. */
+export const linkHandleRadius = 6;
+
+/** The layout's bounds grown to hold every line's ends and midpoint, so export does not cut a curve off. */
+export function boundsWithLinks(layout: MapLayout, paths: readonly LinkPath[]): Bounds {
+  const b = { ...layout.bounds };
+  for (const path of paths) {
+    for (const [x, y] of [[path.startX, path.startY], [path.midX, path.midY], [path.endX, path.endY]]) {
+      b.minX = Math.min(b.minX, x); b.minY = Math.min(b.minY, y); b.maxX = Math.max(b.maxX, x); b.maxY = Math.max(b.maxY, y);
+    }
+  }
+  return b;
+}
+
+/**
+ * One undo step. Deleting nodes trashes the connections that end at them in the same step, so undo brings them back
+ * together; a connection edit alone has no node changes.
+ */
 export type UndoEntry = {
   before: MapNode[];
   after: MapNode[];
   selectBefore: string;
   selectAfter: string;
+  linksBefore?: MapConnection[];
+  linksAfter?: MapConnection[];
 };
 
 export class MindMapHistory {
