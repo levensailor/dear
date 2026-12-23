@@ -1,6 +1,6 @@
-Fixed CORS headers on the Gmail bill scan endpoint so the web app can trigger manual account scans reliably, with regression test coverage.
-Completed the backend integrity audit covering API contracts, CloudKit schema parity, external integrations, and configuration.
-Reconciled project documentation with recent Mind Map, Vault, and CloudKit changes across README, CHANGELOG, and the CloudKit schema guide.
-Updated docs for interactive Mind Map editing, drag-to-reparent, iPhone action bar, undo/redo, Kanban, Accounts, Skills, Bookmarks, and share deletion.
-Removed unused imports and an unused helper function from the web app to keep the codebase clean.
-Verified TypeScript strict unused checks, all 227 web unit tests, and the production build pass, and recorded remaining complexity and bundle-size opportunities.
+Mind Map nodes show a small plus on their outer side that adds a child, ready to name, in the branch's color.
+Hold Option over a selected node's plus on the Mac or web to fold or unfold that branch instead.
+New shortcuts add a sibling above, insert a parent, reorder siblings, move a branch across the center or up and down a level, and delete one node while keeping its children.
+Shift-click and Shift-arrow select several nodes, so you can fold or delete them all in one step that a single Undo brings back.
+Right-click, Control-click, or long-press a node for Add Child, Add Sibling, Fold, Enter Focus, and the delete options.
+Focus shows just one branch, with a path back to the whole map.

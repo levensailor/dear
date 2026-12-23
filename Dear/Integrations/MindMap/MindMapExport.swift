@@ -17,7 +17,7 @@ struct MindMapColors: Equatable, Sendable {
 /// none, so a PNG or PDF looks like the map on screen.
 struct MindMapPainter {
     var colors: MindMapColors
-    var selectedID: String?
+    var selectedIDs: Set<String> = []
     var dropTargetID: String?
 
     static let badgeRadius: CGFloat = 10
@@ -48,14 +48,19 @@ struct MindMapPainter {
         let shape = Path(roundedRect: rect, cornerRadius: root ? 14 : 10)
         let branch = node.color.isEmpty ? accentColor : Self.color(node.color)
         let target = dropTargetID == node.id
+        let selected = selectedIDs.contains(node.id)
         if root {
             context.fill(shape, with: .color(accentColor))
+        } else if selected {
+            context.fill(shape, with: .color(backgroundColor))
+            context.fill(shape, with: .color(accentColor.opacity(target ? 0.34 : 0.26)))
+            context.stroke(shape, with: .color(accentColor), lineWidth: target ? 3 : 2.5)
         } else {
             context.fill(shape, with: .color(backgroundColor))
             context.fill(shape, with: .color(branch.opacity(target ? 0.24 : 0.12)))
             context.stroke(shape, with: .color(target ? accentColor : branch), lineWidth: target ? 3 : 2)
         }
-        if selectedID == node.id {
+        if selected {
             let ring = Path(roundedRect: rect.insetBy(dx: -3, dy: -3), cornerRadius: root ? 17 : 13)
             context.stroke(ring, with: .color(accentColor.opacity(0.6)), lineWidth: 2.5)
         }

@@ -434,6 +434,143 @@ export function deleteSubtree(nodes: readonly MapNode[], id: string, now: number
   return victims.map(node => trashNode(node, now));
 }
 
+function bump(node: MapNode, now: number, change: Partial<MapNode>): MapNode {
+  return { ...node, ...change, rev: node.rev + 1, modified: now };
+}
+
+/** The siblings a node moves among: its parent's children, or for a main branch only the ones on its side of the root. */
+function sideSiblings(live: readonly MapNode[], parentID: string, id: string): MapNode[] {
+  const siblings = childrenOf(live, parentID);
+  if (parentID) return siblings;
+  const right = Math.ceil(siblings.length / 2);
+  return siblings.findIndex(item => item.id === id) < right ? siblings.slice(0, right) : siblings.slice(right);
+}
+
+/** A new sibling ranked just above `siblingID`. */
+export function addSiblingAboveNode(
+  board: string, nodes: readonly MapNode[], siblingID: string, now: number, title = newNodeTitle, id = newID(),
+): MapNode {
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  if (!siblingID || siblingID === rootID || !parents.has(siblingID)) return addChildNode(board, nodes, rootID, now, title, id).node;
+  const parentID = parents.get(siblingID) ?? '';
+  const siblings = childrenOf(live, parentID);
+  const index = siblings.findIndex(item => item.id === siblingID);
+  return newNode(board, parentID, rankBetween(siblings[index - 1]?.rank ?? null, siblings[index].rank), title, now, id);
+}
+
+/** A new node takes `id`'s place, and `id` becomes its only child. */
+export function insertParentNode(
+  board: string, nodes: readonly MapNode[], id: string, now: number, title = newNodeTitle, newNodeID = newID(),
+): { node: MapNode; moved: MapNode } | undefined {
+  if (!id || id === rootID) return;
+  const live = nodes.filter(node => !node.trashed);
+  const target = live.find(node => node.id === id);
+  if (!target) return;
+  const parentID = effectiveParents(live).get(id) ?? '';
+  const created = newNode(board, parentID, target.rank, title, now, newNodeID);
+  return { node: created, moved: bump(target, now, { parent: created.id, rank: rankBetween(null, null) }) };
+}
+
+/** Moves a node one place up (-1) or down (1) among its siblings. A main branch stays on its side of the root. */
+export function reorderNode(nodes: readonly MapNode[], id: string, direction: -1 | 1, now: number): MapNode | undefined {
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  if (!parents.has(id)) return;
+  const parentID = parents.get(id) ?? '';
+  const group = sideSiblings(live, parentID, id);
+  const index = group.findIndex(item => item.id === id);
+  const neighbor = group[index + direction];
+  if (index < 0 || !neighbor) return;
+  const all = childrenOf(live, parentID);
+  const at = all.findIndex(item => item.id === neighbor.id);
+  const rank = direction < 0
+    ? rankBetween(all[at - 1]?.rank ?? null, neighbor.rank)
+    : rankBetween(neighbor.rank, all[at + 1]?.rank ?? null);
+  return bump(group[index], now, { rank });
+}
+
+/**
+ * Command-Left or Right. Toward the root, a main branch crosses to the other side and a deeper node moves up a level,
+ * just after its parent. Away from the root, a node becomes the last child of the sibling above it.
+ */
+export function shiftNode(
+  nodes: readonly MapNode[], id: string, side: -1 | 1, direction: -1 | 1, now: number,
+): { node: MapNode; unfolded?: MapNode } | undefined {
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  const node = live.find(item => item.id === id);
+  if (!node || !parents.has(id)) return;
+  const parentID = parents.get(id) ?? '';
+  if (direction === side) {
+    const group = sideSiblings(live, parentID, id);
+    const above = group[group.findIndex(item => item.id === id) - 1];
+    if (!above) return;
+    const kids = childrenOf(live, above.id);
+    const moved = bump(node, now, { parent: above.id, rank: rankBetween(kids[kids.length - 1]?.rank ?? null, null) });
+    return { node: moved, unfolded: above.collapsed ? bump(above, now, { collapsed: false }) : undefined };
+  }
+  if (!parentID) {
+    const others = childrenOf(live, '').filter(item => item.id !== id);
+    if (!others.length) return;
+    const rank = side > 0 ? rankBetween(others[others.length - 1].rank, null) : rankBetween(null, others[0].rank);
+    return { node: bump(node, now, { rank }) };
+  }
+  const grand = parents.get(parentID) ?? '';
+  const uncles = childrenOf(live, grand);
+  const at = uncles.findIndex(item => item.id === parentID);
+  return { node: bump(node, now, { parent: grand, rank: rankBetween(uncles[at].rank, uncles[at + 1]?.rank ?? null) }) };
+}
+
+/** Removes only `id`. Its children move up to its parent, in its place and in their order. */
+export function deleteSingleNode(nodes: readonly MapNode[], id: string, now: number): MapNode[] {
+  if (!id || id === rootID) return [];
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  const target = live.find(node => node.id === id);
+  if (!target) return [];
+  const parentID = parents.get(id) ?? '';
+  const siblings = childrenOf(live, parentID);
+  const index = siblings.findIndex(item => item.id === id);
+  const after = siblings[index + 1]?.rank ?? null;
+  let low = siblings[index - 1]?.rank ?? null;
+  const moved = childrenOf(live, id).map(kid => {
+    const rank = rankBetween(low, after);
+    low = rank;
+    return bump(kid, now, { parent: parentID, rank });
+  });
+  return [trashNode(target, now), ...moved];
+}
+
+/** Every selected node and everything under it, each once. */
+export function deleteNodes(nodes: readonly MapNode[], ids: Iterable<string>, now: number): MapNode[] {
+  const out = new Map<string, MapNode>();
+  for (const id of ids) for (const node of deleteSubtree(nodes, id, now)) if (!out.has(node.id)) out.set(node.id, node);
+  return [...out.values()];
+}
+
+/** Folds every selected branch when any is open, otherwise unfolds them all. Nodes without children are left alone. */
+export function foldNodes(nodes: readonly MapNode[], ids: Iterable<string>, now: number): MapNode[] {
+  const live = nodes.filter(node => !node.trashed);
+  const parents = new Set(effectiveParents(live).values());
+  const wanted = new Set(ids);
+  const targets = live.filter(node => wanted.has(node.id) && parents.has(node.id));
+  if (!targets.length) return [];
+  const collapse = targets.some(node => !node.collapsed);
+  return targets.filter(node => node.collapsed !== collapse).map(node => bump(node, now, { collapsed: collapse }));
+}
+
+/** The nodes under `focusID`, with its children as main branches, so focus mode lays out only that subtree. */
+export function focusNodes(nodes: readonly MapNode[], focusID: string, color = ''): MapNode[] {
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  const inside = descendantIDs(live, focusID);
+  return live.filter(node => inside.has(node.id)).map(node => {
+    const up = parents.get(node.id) ?? '';
+    return up === focusID ? { ...node, parent: '', color: cleanColor(node.color) || cleanColor(color) } : { ...node, parent: up };
+  });
+}
+
 export type NavDirection = 'up' | 'down' | 'left' | 'right';
 
 export function navigateMap(layout: MapLayout, currentID: string, direction: NavDirection): string | undefined {
