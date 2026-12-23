@@ -1,6 +1,7 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Mind Map now keeps several maps as tabs above the canvas on Mac, iPhone, and web.
+Click + or press Command-T to add a blank map, rename it in place or by double-clicking its tab, and drag tabs to reorder them across devices.
+Closing a tab moves that map to the Trash, and Undo, Reopen, or restoring from Trash brings it back.
+Each device remembers the open tab and each map's zoom and pan, and your existing map opens as the first tab.
+Dear's updater moves to Sparkle 2.11.1, the latest security release.
+Updates now apply only to the copy of Dear that asked for them, closing a Sparkle sandbox escape.
+Delta updates and update signatures are checked more strictly before anything is installed, and links in the update window open only when clicked.

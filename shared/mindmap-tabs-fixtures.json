@@ -1,0 +1,169 @@
+{
+  "defaultName": "Mind Map",
+  "bodies": [
+    {
+      "name": "a map from before tabs keeps its bytes",
+      "input": "# Plans\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "canonical": "# Plans\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "rank": "",
+      "home": ""
+    },
+    {
+      "name": "a ranked tab",
+      "input": "# Plans\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a1\"} -->\n",
+      "canonical": "# Plans\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a1\"} -->\n",
+      "rank": "a1",
+      "home": ""
+    },
+    {
+      "name": "fields in any order come back in one order",
+      "input": "# Plans 2\n\n<!-- dear-mindmap {\"home\":\"Plans\",\"rank\":\"a0V\",\"v\":2} -->",
+      "canonical": "# Plans 2\n\n<!-- dear-mindmap {\"v\":2,\"rank\":\"a0V\",\"home\":\"Plans\"} -->\n",
+      "rank": "a0V",
+      "home": "Plans"
+    },
+    {
+      "name": "a broken rank counts as none",
+      "input": "# Trips\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"!!\"} -->\n",
+      "canonical": "# Trips\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "rank": "",
+      "home": ""
+    },
+    {
+      "name": "a rank that is not text counts as none",
+      "input": "# Trips\n\n<!-- dear-mindmap {\"v\":1,\"rank\":5,\"home\":7} -->\n",
+      "canonical": "# Trips\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "rank": "",
+      "home": ""
+    },
+    {
+      "name": "quotes, backslashes and > in a folder are escaped",
+      "input": "# Q\n\n<!-- dear-mindmap {\"v\":1,\"home\":\"A \\\"b\\\" -> c\\\\d\"} -->\n",
+      "canonical": "# Q\n\n<!-- dear-mindmap {\"v\":1,\"home\":\"A \\\"b\\\" -\\u003e c\\\\d\"} -->\n",
+      "rank": "",
+      "home": "A \"b\" -> c\\d"
+    },
+    {
+      "name": "a folder cannot end the marker",
+      "input": "# Q\n\n<!-- dear-mindmap {\"v\":1,\"home\":\"x--\\u003ey\"} -->\n",
+      "canonical": "# Q\n\n<!-- dear-mindmap {\"v\":1,\"home\":\"xy\"} -->\n",
+      "rank": "",
+      "home": "xy"
+    }
+  ],
+  "names": [
+    { "taken": [], "expected": "Mind Map" },
+    { "taken": ["Plans"], "expected": "Mind Map" },
+    { "taken": ["Mind Map"], "expected": "Mind Map 2" },
+    { "taken": ["mind map", "Mind Map 2", "  Mind Map 3  "], "expected": "Mind Map 4" },
+    { "taken": ["Mind Map", "Mind Map 3"], "expected": "Mind Map 2" }
+  ],
+  "orders": [
+    {
+      "name": "maps from before tabs first, the folder's own map leading, then by rank and id",
+      "primary": "primary",
+      "entries": [
+        { "id": "C", "rank": "a1" },
+        { "id": "B", "rank": "" },
+        { "id": "PRIMARY", "rank": "" },
+        { "id": "A", "rank": "a0" },
+        { "id": "D", "rank": "a1" }
+      ],
+      "expected": ["PRIMARY", "B", "A", "C", "D"]
+    },
+    {
+      "name": "ids compare in upper case",
+      "primary": "",
+      "entries": [
+        { "id": "b", "rank": "a0" },
+        { "id": "A", "rank": "a0" }
+      ],
+      "expected": ["A", "b"]
+    },
+    {
+      "name": "a broken rank sorts with the maps from before tabs",
+      "primary": "",
+      "entries": [
+        { "id": "Y", "rank": "a0" },
+        { "id": "X", "rank": "!" }
+      ],
+      "expected": ["X", "Y"]
+    }
+  ],
+  "newRanks": [
+    { "entries": [], "expected": "a0" },
+    { "entries": [{ "id": "A", "rank": "" }], "expected": "a0" },
+    { "entries": [{ "id": "A", "rank": "a0" }, { "id": "B", "rank": "a3" }, { "id": "C", "rank": "" }], "expected": "a4" },
+    { "entries": [{ "id": "A", "rank": "Zz" }], "expected": "a0" }
+  ],
+  "reorders": [
+    {
+      "name": "to the front",
+      "primary": "P",
+      "entries": [{ "id": "A", "rank": "a0" }, { "id": "B", "rank": "a1" }, { "id": "C", "rank": "a2" }],
+      "id": "C",
+      "index": 0,
+      "expected": [{ "id": "C", "rank": "Zz" }]
+    },
+    {
+      "name": "between two tabs",
+      "primary": "P",
+      "entries": [{ "id": "A", "rank": "a0" }, { "id": "B", "rank": "a1" }, { "id": "C", "rank": "a2" }],
+      "id": "A",
+      "index": 1,
+      "expected": [{ "id": "A", "rank": "a1V" }]
+    },
+    {
+      "name": "past the end lands last",
+      "primary": "P",
+      "entries": [{ "id": "A", "rank": "a0" }, { "id": "B", "rank": "a1" }, { "id": "C", "rank": "a2" }],
+      "id": "A",
+      "index": 5,
+      "expected": [{ "id": "A", "rank": "a3" }]
+    },
+    {
+      "name": "dropping a tab where it is saves nothing",
+      "primary": "P",
+      "entries": [{ "id": "A", "rank": "a0" }, { "id": "B", "rank": "a1" }, { "id": "C", "rank": "a2" }],
+      "id": "B",
+      "index": 1,
+      "expected": []
+    },
+    {
+      "name": "moving ahead of a map from before tabs ranks it too",
+      "primary": "P",
+      "entries": [{ "id": "P", "rank": "" }, { "id": "A", "rank": "a0" }],
+      "id": "A",
+      "index": 0,
+      "expected": [{ "id": "P", "rank": "a1" }]
+    },
+    {
+      "name": "the map from before tabs moved to the end",
+      "primary": "P",
+      "entries": [{ "id": "P", "rank": "" }, { "id": "A", "rank": "a0" }, { "id": "B", "rank": "a1" }],
+      "id": "P",
+      "index": 2,
+      "expected": [{ "id": "P", "rank": "a2" }]
+    },
+    {
+      "name": "between two tied ranks every tab is ranked again",
+      "primary": "P",
+      "entries": [{ "id": "A", "rank": "a0" }, { "id": "B", "rank": "a1" }, { "id": "C", "rank": "a1" }],
+      "id": "A",
+      "index": 1,
+      "expected": [{ "id": "B", "rank": "a0" }, { "id": "A", "rank": "a1" }, { "id": "C", "rank": "a2" }]
+    }
+  ],
+  "homes": [
+    {
+      "input": "# M\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a0\"} -->\n",
+      "home": "Plans",
+      "closed": "# M\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a0\",\"home\":\"Plans\"} -->\n"
+    },
+    {
+      "input": "# M\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "home": "My Maps",
+      "closed": "# M\n\n<!-- dear-mindmap {\"v\":1,\"home\":\"My Maps\"} -->\n"
+    }
+  ]
+}
