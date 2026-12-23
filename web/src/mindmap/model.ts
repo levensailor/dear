@@ -16,18 +16,27 @@ const mapNamespace = '6d1f4a2b-8c3e-4b5a-9f60-7a8b9c0d1e2f';
 
 export type MapDoc = { name: string; version: number };
 
-/** One MindMapNode record. `parent` is empty for a main branch. `trashed` is 0 or the removal time in ms. */
+/**
+ * One MindMapNode record. `parent` is empty for a main branch. `trashed` is 0 or the removal time in ms.
+ * `dx` and `dy` move a node and its subtree away from its automatic slot; absent means automatic layout. A `floating`
+ * node with no parent is a main node of its own beside the map name, and its `dx` and `dy` are where it sits.
+ */
 export type MapNode = {
   id: string; board: string; parent: string; rank: string; title: string;
   collapsed: boolean; color: string; rev: number; trashed: number; modified: number;
+  dx?: number; dy?: number; floating?: boolean;
 };
-export type NodeField = 'placement' | 'title' | 'collapsed' | 'color' | 'trashed';
-export const nodeFields: readonly NodeField[] = ['placement', 'title', 'collapsed', 'color', 'trashed'];
+export type NodeField = 'placement' | 'title' | 'collapsed' | 'color' | 'trashed' | 'position';
+export const nodeFields: readonly NodeField[] = ['placement', 'title', 'collapsed', 'color', 'trashed', 'position'];
 
 export const layoutSpec = {
   nodeHeight: 34, rootHeight: 48, charWidth: 8, rootCharWidth: 10, paddingX: 28,
   minWidth: 72, maxWidth: 240, rootMaxWidth: 280, levelGap: 56, siblingGap: 14,
 } as const;
+
+/** A drop this close to a node's automatic slot puts it back there. A new main node sits this far below the map. */
+export const snapRadius = 40;
+export const mainNodeGap = 48;
 
 /** Main-branch colors, in branch order. A node's own `color` overrides it for that node and its subtree. */
 export const palette = ['#E8590C', '#1C7ED6', '#2F9E44', '#AE3EC9', '#F08C00', '#0C8599', '#D6336C', '#5C7CFA'] as const;
@@ -195,26 +204,49 @@ export function restoreNode(node: MapNode, now: number): MapNode {
   return { ...node, trashed: 0, rev: node.rev + 1, modified: now };
 }
 
+const finite = (value: number | undefined) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+
+/** The node with this position. Automatic values are left out, so a node that never moved keeps its old shape. */
+export function positioned(node: MapNode, dx: number, dy: number, floating: boolean): MapNode {
+  const { dx: _dx, dy: _dy, floating: _floating, ...rest } = node;
+  const x = finite(dx), y = finite(dy);
+  return { ...rest, ...(x ? { dx: x } : {}), ...(y ? { dy: y } : {}), ...(floating ? { floating: true } : {}) };
+}
+
+export function hasPosition(node: MapNode): boolean {
+  return finite(node.dx) !== 0 || finite(node.dy) !== 0 || !!node.floating;
+}
+
+function samePosition(a: MapNode, b: MapNode): boolean {
+  return finite(a.dx) === finite(b.dx) && finite(a.dy) === finite(b.dy) && !!a.floating === !!b.floating;
+}
+
+/**
+ * The groups a save sends. A new record leaves out an automatic position, so a map that never moves a node writes no
+ * position fields and keeps saving where those fields are not deployed yet.
+ */
 export function changedFields(before: MapNode | undefined, after: MapNode): NodeField[] {
-  if (!before) return [...nodeFields];
+  if (!before) return nodeFields.filter(field => field !== 'position' || hasPosition(after));
   const fields: NodeField[] = [];
   if (before.board !== after.board || before.parent !== after.parent || before.rank !== after.rank) fields.push('placement');
   if (before.title !== after.title) fields.push('title');
   if (before.collapsed !== after.collapsed) fields.push('collapsed');
   if (before.color !== after.color) fields.push('color');
   if (before.trashed !== after.trashed) fields.push('trashed');
+  if (!samePosition(before, after)) fields.push('position');
   return fields;
 }
 
 /** The server node with this device's unsent groups on top, so a fold here and a rename elsewhere both survive. */
 export function mergeNode(server: MapNode, local: MapNode | undefined, dirty: ReadonlySet<NodeField>): MapNode {
   if (!local || !dirty.size) return server;
-  const next = { ...server, rev: Math.max(server.rev, local.rev), modified: Math.max(server.modified, local.modified) };
+  let next = { ...server, rev: Math.max(server.rev, local.rev), modified: Math.max(server.modified, local.modified) };
   if (dirty.has('placement')) { next.board = local.board; next.parent = local.parent; next.rank = local.rank; }
   if (dirty.has('title')) next.title = local.title;
   if (dirty.has('collapsed')) next.collapsed = local.collapsed;
   if (dirty.has('color')) next.color = local.color;
   if (dirty.has('trashed')) next.trashed = local.trashed;
+  if (dirty.has('position')) next = positioned(next, finite(local.dx), finite(local.dy), !!local.floating);
   return next;
 }
 
@@ -293,16 +325,19 @@ export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
     extent.set(node.id, size);
     return size;
   };
-  const mains = childrenOf('');
-  for (const node of mains) measure(node);
+  const tops = childrenOf('');
+  const mains = tops.filter(node => !node.floating);
+  const floats = tops.filter(node => node.floating);
+  for (const node of tops) measure(node);
   const label = clean(title) || defaultMapName;
   const rootWidth = nodeWidth(label, true);
   const out: LayoutNode[] = [{ id: rootID, title: label, parent: '', x: 0, y: 0, width: rootWidth, height: s.rootHeight, depth: 0, side: 0, branch: -1, color: '', collapsed: false, hidden: 0, children: mains.length }];
   const edges: LayoutEdge[] = [];
   const colorOf = (node: MapNode, inherited: string) => cleanColor(node.color) || inherited;
-  const place = (node: MapNode, parentID: string, parentX: number, parentWidth: number, y: number, side: 1 | -1, depth: number, branch: number, inherited: string) => {
+  const place = (node: MapNode, parentID: string, parentX: number, parentWidth: number, slotY: number, side: 1 | -1, depth: number, branch: number, inherited: string) => {
     const width = nodeWidth(node.title);
-    const x = parentX + side * (parentWidth / 2 + s.levelGap + width / 2);
+    const x = parentX + side * (parentWidth / 2 + s.levelGap + width / 2) + finite(node.dx);
+    const y = slotY + finite(node.dy);
     const color = colorOf(node, inherited);
     const all = childrenOf(node.id);
     const folded = !open(node);
@@ -320,17 +355,30 @@ export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
       cursor += size + s.siblingGap;
     }
   };
-  const rightCount = Math.ceil(mains.length / 2);
-  const sides: [MapNode[], 1 | -1, number][] = [[mains.slice(0, rightCount), 1, 0], [mains.slice(rightCount), -1, rightCount]];
-  for (const [list, side, offset] of sides) {
-    const total = list.reduce((sum, node) => sum + extent.get(node.id)!, 0) + s.siblingGap * Math.max(0, list.length - 1);
-    let cursor = -total / 2;
-    list.forEach((node, index) => {
-      const size = extent.get(node.id)!;
-      const branch = offset + index;
-      place(node, rootID, 0, rootWidth, cursor + size / 2, side, 1, branch, palette[branch % palette.length]);
-      cursor += size + s.siblingGap;
-    });
+  /** A main node's branches, the first half on its right and the rest on its left, each colored by branch order. */
+  const spread = (list: readonly MapNode[], parentID: string, centerX: number, centerY: number, parentWidth: number, own: string) => {
+    const rightCount = Math.ceil(list.length / 2);
+    const sides: [MapNode[], 1 | -1, number][] = [[list.slice(0, rightCount), 1, 0], [list.slice(rightCount), -1, rightCount]];
+    for (const [group, side, offset] of sides) {
+      const total = group.reduce((sum, node) => sum + extent.get(node.id)!, 0) + s.siblingGap * Math.max(0, group.length - 1);
+      let cursor = centerY - total / 2;
+      group.forEach((node, index) => {
+        const size = extent.get(node.id)!;
+        const branch = offset + index;
+        place(node, parentID, centerX, parentWidth, cursor + size / 2, side, 1, branch, own || palette[branch % palette.length]);
+        cursor += size + s.siblingGap;
+      });
+    }
+  };
+  spread(mains, rootID, 0, 0, rootWidth, '');
+  for (const main of floats) {
+    const width = nodeWidth(main.title, true);
+    const x = finite(main.dx), y = finite(main.dy);
+    const color = cleanColor(main.color);
+    const all = childrenOf(main.id);
+    const folded = !open(main);
+    out.push({ id: main.id, title: main.title, parent: '', x, y, width, height: s.rootHeight, depth: 0, side: 0, branch: -1, color, collapsed: folded, hidden: folded ? descendants(main.id) : 0, children: all.length });
+    if (!folded) spread(all, main.id, x, y, width, color);
   }
   const bounds = out.reduce<Bounds>((box, node) => ({
     minX: Math.min(box.minX, node.x - node.width / 2), minY: Math.min(box.minY, node.y - node.height / 2),
@@ -347,11 +395,19 @@ export function renameNode(node: MapNode, title: string, now: number): MapNode |
   return { ...node, title: next, rev: node.rev + 1, modified: now };
 }
 
+/** A node's children in rank order. The map name's children leave out floating main nodes. */
 export function childrenOf(nodes: readonly MapNode[], parentID: string): MapNode[] {
   const target = parentID === rootID ? '' : parentID;
   const live = nodes.filter(node => !node.trashed);
   const parents = effectiveParents(live);
-  return live.filter(node => (parents.get(node.id) ?? '') === target).sort(byRank);
+  return live.filter(node => (parents.get(node.id) ?? '') === target && !(target === '' && node.floating)).sort(byRank);
+}
+
+/** Whether a node is drawn as a main node of its own rather than under a parent or the map name. */
+export function isFloating(nodes: readonly MapNode[], id: string): boolean {
+  const live = nodes.filter(node => !node.trashed);
+  const node = live.find(item => item.id === id);
+  return !!node?.floating && (effectiveParents(live).get(id) ?? '') === '';
 }
 
 export function descendantIDs(nodes: readonly MapNode[], id: string): Set<string> {
@@ -379,12 +435,16 @@ export function canReparent(nodes: readonly MapNode[], id: string, newParent: st
   if (!byID.has(id)) return false;
   if (target && !byID.has(target)) return false;
   const parents = effectiveParents(live);
-  if ((parents.get(id) ?? '') === target) return false;
+  if ((parents.get(id) ?? '') === target && !(target === '' && byID.get(id)!.floating)) return false;
   if (target && descendantIDs(live, id).has(target)) return false;
   return true;
 }
 
-export function reparentNode(nodes: readonly MapNode[], id: string, newParent: string, now: number): MapNode | undefined {
+/**
+ * Connects a node to a new parent in its automatic slot. `keepColor` is the color the node shows now; passing it
+ * keeps that color instead of taking on the new branch's.
+ */
+export function reparentNode(nodes: readonly MapNode[], id: string, newParent: string, now: number, keepColor = ''): MapNode | undefined {
   if (!canReparent(nodes, id, newParent)) return;
   const target = newParent === rootID ? '' : newParent;
   const node = nodes.find(item => item.id === id && !item.trashed);
@@ -392,7 +452,8 @@ export function reparentNode(nodes: readonly MapNode[], id: string, newParent: s
   const siblings = childrenOf(nodes, target);
   const last = siblings[siblings.length - 1];
   const rank = rankBetween(last?.rank ?? null, null);
-  return { ...node, parent: target, rank, rev: node.rev + 1, modified: now };
+  const color = cleanColor(node.color) || cleanColor(keepColor);
+  return positioned({ ...node, parent: target, rank, color, rev: node.rev + 1, modified: now }, 0, 0, false);
 }
 
 export function addChildNode(
@@ -469,7 +530,9 @@ export function insertParentNode(
   if (!target) return;
   const parentID = effectiveParents(live).get(id) ?? '';
   const created = newNode(board, parentID, target.rank, title, now, newNodeID);
-  return { node: created, moved: bump(target, now, { parent: created.id, rank: rankBetween(null, null) }) };
+  const moved = bump(target, now, { parent: created.id, rank: rankBetween(null, null) });
+  if (!hasPosition(target)) return { node: created, moved };
+  return { node: positioned(created, finite(target.dx), finite(target.dy), isFloating(live, id)), moved: positioned(moved, 0, 0, false) };
 }
 
 /** Moves a node one place up (-1) or down (1) among its siblings. A main branch stays on its side of the root. */
@@ -560,6 +623,74 @@ export function foldNodes(nodes: readonly MapNode[], ids: Iterable<string>, now:
   return targets.filter(node => node.collapsed !== collapse).map(node => bump(node, now, { collapsed: collapse }));
 }
 
+// MARK: Position
+
+/** Where a drawn node sits in automatic layout. A main node has no slot. */
+export function nodeSlot(nodes: readonly MapNode[], layout: MapLayout, id: string): { x: number; y: number } | undefined {
+  const item = layout.nodes.find(entry => entry.id === id);
+  const node = nodes.find(entry => entry.id === id && !entry.trashed);
+  if (!item || !node || item.depth === 0) return;
+  return { x: item.x - finite(node.dx), y: item.y - finite(node.dy) };
+}
+
+export function snapsBack(slot: { x: number; y: number }, x: number, y: number): boolean {
+  return Math.hypot(x - slot.x, y - slot.y) <= snapRadius;
+}
+
+/**
+ * Drops a node with its center at (x, y). Near its slot it returns to automatic layout unless `free` (Option) is held;
+ * farther away it keeps the offset. A main node goes wherever it is dropped.
+ */
+export function moveNode(nodes: readonly MapNode[], layout: MapLayout, id: string, x: number, y: number, free: boolean, now: number): MapNode | undefined {
+  const node = nodes.find(entry => entry.id === id && !entry.trashed);
+  const item = layout.nodes.find(entry => entry.id === id);
+  if (!node || !item || id === rootID) return;
+  let next: MapNode;
+  if (item.depth === 0) {
+    next = positioned(node, Math.round(x), Math.round(y), true);
+  } else {
+    const slot = nodeSlot(nodes, layout, id)!;
+    next = !free && snapsBack(slot, x, y) ? positioned(node, 0, 0, false) : positioned(node, Math.round(x - slot.x), Math.round(y - slot.y), false);
+  }
+  if (samePosition(node, next)) return;
+  return { ...next, rev: node.rev + 1, modified: now };
+}
+
+/** Puts every chosen node back in its automatic slot. Main nodes have no slot and stay where they are. */
+export function resetPositions(nodes: readonly MapNode[], ids: Iterable<string>, now: number): MapNode[] {
+  const live = nodes.filter(node => !node.trashed);
+  const out: MapNode[] = [];
+  for (const id of new Set(ids)) {
+    const node = live.find(item => item.id === id);
+    if (!node || isFloating(live, id) || !hasPosition(node)) continue;
+    out.push({ ...positioned(node, 0, 0, false), rev: node.rev + 1, modified: now });
+  }
+  return out;
+}
+
+function lastTopRank(live: readonly MapNode[]): string | null {
+  const parents = effectiveParents(live);
+  const tops = live.filter(node => (parents.get(node.id) ?? '') === '').sort(byRank);
+  return tops[tops.length - 1]?.rank ?? null;
+}
+
+/** Turns a node and its subtree into a main node of its own, centered at (x, y). */
+export function detachNode(nodes: readonly MapNode[], id: string, x: number, y: number, now: number): MapNode | undefined {
+  const live = nodes.filter(node => !node.trashed);
+  const node = live.find(item => item.id === id);
+  if (!node || id === rootID || isFloating(live, id)) return;
+  const rank = rankBetween(lastTopRank(live), null);
+  return positioned({ ...node, parent: '', rank, rev: node.rev + 1, modified: now }, Math.round(x), Math.round(y), true);
+}
+
+/** A new main node of its own, below everything the map shows. */
+export function addMainNode(board: string, nodes: readonly MapNode[], layout: MapLayout, now: number, title = newNodeTitle, id = newID()): MapNode {
+  const live = nodes.filter(node => !node.trashed);
+  const bottom = Number.isFinite(layout.bounds.maxY) ? layout.bounds.maxY : 0;
+  const created = newNode(board, '', rankBetween(lastTopRank(live), null), title, now, id);
+  return positioned(created, 0, Math.round(bottom + mainNodeGap + layoutSpec.rootHeight / 2), true);
+}
+
 /** The nodes under `focusID`, with its children as main branches, so focus mode lays out only that subtree. */
 export function focusNodes(nodes: readonly MapNode[], focusID: string, color = ''): MapNode[] {
   const live = nodes.filter(node => !node.trashed);
@@ -567,7 +698,9 @@ export function focusNodes(nodes: readonly MapNode[], focusID: string, color = '
   const inside = descendantIDs(live, focusID);
   return live.filter(node => inside.has(node.id)).map(node => {
     const up = parents.get(node.id) ?? '';
-    return up === focusID ? { ...node, parent: '', color: cleanColor(node.color) || cleanColor(color) } : { ...node, parent: up };
+    if (up !== focusID) return { ...node, parent: up };
+    const top = { ...node, parent: '', color: cleanColor(node.color) || cleanColor(color) };
+    return node.floating ? positioned(top, finite(node.dx), finite(node.dy), false) : top;
   });
 }
 
@@ -577,7 +710,10 @@ export function navigateMap(layout: MapLayout, currentID: string, direction: Nav
   const current = layout.nodes.find(item => item.id === currentID);
   if (!current) return layout.nodes[0]?.id;
   if (direction === 'up' || direction === 'down') {
-    if (current.id === rootID) return;
+    if (current.depth === 0) {
+      const tops = layout.nodes.filter(item => item.depth === 0).sort((a, b) => a.y - b.y || a.x - b.x);
+      return tops[tops.findIndex(item => item.id === current.id) + (direction === 'up' ? -1 : 1)]?.id;
+    }
     const siblings = layout.nodes
       .filter(item => item.parent === current.parent && item.side === current.side)
       .sort((a, b) => a.y - b.y);
@@ -586,8 +722,8 @@ export function navigateMap(layout: MapLayout, currentID: string, direction: Nav
     return siblings[next]?.id;
   }
   const dir = direction === 'right' ? 1 : -1;
-  if (current.id === rootID) {
-    const kids = layout.nodes.filter(item => item.parent === rootID && item.side === dir).sort((a, b) => a.y - b.y);
+  if (current.depth === 0) {
+    const kids = layout.nodes.filter(item => item.parent === current.id && item.side === dir).sort((a, b) => a.y - b.y);
     return kids[0]?.id;
   }
   if (current.side === dir) {
