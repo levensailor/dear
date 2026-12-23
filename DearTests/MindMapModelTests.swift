@@ -32,9 +32,23 @@ final class MindMapModelTests: XCTestCase {
         struct Color: Decodable { var input: String; var clean: String }
         struct Body: Decodable { var input: String; var canonical: String }
         struct Case: Decodable { var name: String; var title: String; var nodes: [Input]; var expected: Expected }
-        struct Position: Decodable { var snapRadius: Double; var mainNodeGap: Double }
+        struct Position: Decodable {
+            var mainNodeGap: Double, edgeScrollMargin: Double, edgeScrollSpeed: Double, revealPadding: Double, minZoom: Double
+        }
+        struct Delta: Decodable { var dx: Double; var dy: Double }
+        struct EdgeScroll: Decodable { var x: Double; var y: Double; var width: Double; var height: Double; var expected: Delta }
+        struct View: Decodable { var x: Double; var y: Double; var zoom: Double }
+        struct Reveal: Decodable {
+            var name: String
+            var rect: ExpectedBounds
+            var view: View
+            var width: Double, height: Double
+            var expected: View
+        }
         var layout: MindMap.Spec
         var position: Position
+        var edgeScroll: [EdgeScroll]
+        var reveal: [Reveal]
         var palette: [String]
         var noteIDs: [NoteID]
         var starterIDs: [StarterID]
@@ -60,8 +74,29 @@ final class MindMapModelTests: XCTestCase {
         let f = try fixtures()
         XCTAssertEqual(MindMap.layout, f.layout)
         XCTAssertEqual(MindMap.palette, f.palette)
-        XCTAssertEqual(MindMap.snapRadius, f.position.snapRadius)
         XCTAssertEqual(MindMap.mainNodeGap, f.position.mainNodeGap)
+        XCTAssertEqual(MindMap.edgeScrollMargin, f.position.edgeScrollMargin)
+        XCTAssertEqual(MindMap.edgeScrollSpeed, f.position.edgeScrollSpeed)
+        XCTAssertEqual(MindMap.revealPadding, f.position.revealPadding)
+        XCTAssertEqual(MindMap.minZoom, f.position.minZoom)
+    }
+
+    func testADragNearTheEdgeScrollsTheViewWithTheSharedCurve() throws {
+        for c in try fixtures().edgeScroll {
+            let step = MindMap.edgeScroll(x: c.x, y: c.y, width: c.width, height: c.height)
+            XCTAssertEqual(step.dx, c.expected.dx, accuracy: 1e-9, "dx at \(c.x),\(c.y)")
+            XCTAssertEqual(step.dy, c.expected.dy, accuracy: 1e-9, "dy at \(c.x),\(c.y)")
+        }
+    }
+
+    func testRevealingANodePansJustEnoughAndZoomsOutOnlyWhenItCannotFit() throws {
+        for c in try fixtures().reveal {
+            let rect = MindMap.Bounds(minX: c.rect.minX, minY: c.rect.minY, maxX: c.rect.maxX, maxY: c.rect.maxY)
+            let got = MindMap.revealRect(rect, in: MindMap.Viewport(x: c.view.x, y: c.view.y, zoom: c.view.zoom), width: c.width, height: c.height)
+            XCTAssertEqual(got.x, c.expected.x, accuracy: 1e-9, c.name)
+            XCTAssertEqual(got.y, c.expected.y, accuracy: 1e-9, c.name)
+            XCTAssertEqual(got.zoom, c.expected.zoom, accuracy: 1e-9, c.name)
+        }
     }
 
     func testEveryClientUsesTheSameIDs() throws {
@@ -372,22 +407,59 @@ final class MindMapModelTests: XCTestCase {
         XCTAssertEqual(merged.dx, 12)
     }
 
-    func testADropNearTheSlotSnapsBackAFarDropKeepsAnOffsetAndOptionFreePositions() throws {
-        let all = [make("A", "", "a0"), make("A1", "A", "a0")]
+    func testANodeDropsExactlyWhereItIsLetGoAndItsSubtreeFollows() throws {
+        let all = [make("A", "", "a0"), make("A1", "A", "a0"), make("A1a", "A1", "a0")]
         let layout = MindMap.layoutMap(title: "Map", nodes: all)
         let home = try XCTUnwrap(MindMap.slot(of: "A1", in: all, layout: layout))
-        let far = try XCTUnwrap(MindMap.moved("A1", toX: home.x + 120, y: home.y + 90, free: false, in: all, layout: layout, now: 5))
+        let childBefore = try XCTUnwrap(layout.nodes.first { $0.id == "A1a" })
+        let far = try XCTUnwrap(MindMap.moved("A1", toX: home.x + 120, y: home.y + 90, in: all, layout: layout, now: 5))
         XCTAssertEqual([far.dx, far.dy], [120, 90])
         XCTAssertEqual(far.rev, 2)
-        let placed = applying([far], to: all)
-        let drawn = try XCTUnwrap(MindMap.layoutMap(title: "Map", nodes: placed).nodes.first { $0.id == "A1" })
-        XCTAssertEqual([drawn.x, drawn.y], [home.x + 120, home.y + 90])
-        let back = try XCTUnwrap(MindMap.moved("A1", toX: home.x + 10, y: home.y - 12, free: false, in: placed, layout: MindMap.layoutMap(title: "Map", nodes: placed), now: 6))
-        XCTAssertEqual([back.dx, back.dy], [0, 0])
-        let free = try XCTUnwrap(MindMap.moved("A1", toX: home.x + 10, y: home.y - 12, free: true, in: all, layout: layout, now: 6))
-        XCTAssertEqual([free.dx, free.dy], [10, -12])
-        XCTAssertNil(MindMap.moved("A1", toX: home.x + 5, y: home.y, free: false, in: all, layout: layout, now: 6))
-        XCTAssertNil(MindMap.moved(MindMap.rootID, toX: 10, y: 10, free: false, in: all, layout: layout, now: 6))
+        let drawn = MindMap.layoutMap(title: "Map", nodes: applying([far], to: all))
+        let moved = try XCTUnwrap(drawn.nodes.first { $0.id == "A1" })
+        let child = try XCTUnwrap(drawn.nodes.first { $0.id == "A1a" })
+        XCTAssertEqual([moved.x, moved.y], [home.x + 120, home.y + 90])
+        XCTAssertEqual([child.x - childBefore.x, child.y - childBefore.y], [120, 90], "the subtree moves with it")
+        let close = try XCTUnwrap(MindMap.moved("A1", toX: home.x + 10, y: home.y - 12, in: all, layout: layout, now: 6))
+        XCTAssertEqual([close.dx, close.dy], [10, -12], "a drop next to the slot does not snap back")
+        XCTAssertNil(MindMap.moved("A1", toX: home.x, y: home.y, in: all, layout: layout, now: 6))
+        XCTAssertNil(MindMap.moved(MindMap.rootID, toX: 10, y: 10, in: all, layout: layout, now: 6))
+    }
+
+    func testDraggingTheMapNameMovesItsBranchesAndKeepsMainNodesOfTheirOwnInPlace() throws {
+        let all = [MindMap.positioned(make("A", "", "a0"), dx: 5, dy: 0, floating: false), make("A1", "A", "a0"),
+                   MindMap.positioned(make("M", "", "a1"), dx: 100, dy: 300, floating: true), make("M1", "M", "a0")]
+        let layout = MindMap.layoutMap(title: "Map", nodes: all)
+        XCTAssertEqual(MindMap.dragSet(layout, id: MindMap.rootID), [MindMap.rootID, "A", "A1"])
+        XCTAssertEqual(MindMap.dragSet(layout, id: "M"), ["M", "M1"])
+        func at(_ l: MindMap.Layout, _ id: String) throws -> MindMap.Placed { try XCTUnwrap(l.nodes.first { $0.id == id }) }
+        let preview = MindMap.dragPreview(layout, id: MindMap.rootID, dx: 40, dy: -20)
+        XCTAssertEqual(try at(preview, "A1").x - at(layout, "A1").x, 40)
+        XCTAssertEqual(try at(preview, "A1").y - at(layout, "A1").y, -20)
+        XCTAssertEqual(try at(preview, "M1"), try at(layout, "M1"))
+
+        let result = MindMap.movedRoot(dx: 40.4, dy: -19.6, in: all, now: 8)
+        XCTAssertEqual([result.dx, result.dy], [40, -20])
+        XCTAssertEqual(result.nodes.map(\.id), ["M"])
+        XCTAssertEqual([result.nodes[0].dx, result.nodes[0].dy], [60, 320])
+        XCTAssertTrue(result.nodes[0].floating)
+        XCTAssertEqual(result.nodes[0].rev, 2)
+        let after = MindMap.layoutMap(title: "Map", nodes: applying(result.nodes, to: all))
+        XCTAssertEqual(try at(after, "M1").x + result.dx, try at(layout, "M1").x, "with the view shifted, the main node stays where it was")
+        XCTAssertEqual(try at(after, "M1").y + result.dy, try at(layout, "M1").y)
+        XCTAssertEqual(try at(after, "A1").x + result.dx, try at(layout, "A1").x + 40, "and the branches land where they were dropped")
+        XCTAssertTrue(MindMap.movedRoot(dx: 0.4, dy: -0.2, in: all, now: 8).nodes.isEmpty)
+    }
+
+    func testTheFramesToRevealCoverTheNewNodeAndItsParent() throws {
+        let all = [make("A", "", "a0"), make("A1", "A", "a0")]
+        let layout = MindMap.layoutMap(title: "Map", nodes: all)
+        let parent = try XCTUnwrap(layout.nodes.first { $0.id == "A" })
+        let child = try XCTUnwrap(layout.nodes.first { $0.id == "A1" })
+        XCTAssertEqual(MindMap.nodeBounds(layout, ids: ["A1", "A"]),
+                       MindMap.Bounds(minX: parent.x - parent.width / 2, minY: min(parent.y, child.y) - parent.height / 2,
+                                      maxX: child.x + child.width / 2, maxY: max(parent.y, child.y) + child.height / 2))
+        XCTAssertNil(MindMap.nodeBounds(layout, ids: ["missing"]))
     }
 
     func testResetPositionsLeavesMainNodesWhereTheyAre() {

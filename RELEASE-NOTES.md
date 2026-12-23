@@ -1,6 +1,6 @@
-Readwise is a new integration in the Marketplace on Mac, iPhone, and web.
-Save a Readwise token once and each book, article, or podcast you highlight becomes a note in a Readwise folder.
-Each note lists the author, category, source, tags, and every highlight with its note and tags.
-Dear syncs when it opens, every 15 minutes, and when you choose Sync Now.
-Anything you write under My notes stays when the highlights are refreshed.
-An item deleted in Readwise sends its note to the Trash, and revoking the token stops syncing but keeps your notes.
+Readwise is a new integration in the Marketplace on Mac, iPhone, and web: save a token once to sync books, articles, and podcasts into a Readwise folder.
+Each note lists the author, category, source, tags, and highlights, syncs on launch, every 15 minutes, or via Sync Now, and keeps everything under My notes.
+Items deleted in Readwise move to the Trash, and revoking the token stops syncing while keeping your notes.
+The Mind Map canvas no longer draws a blue focus ring, and adding or navigating to a node pans (and zooms out if needed) to keep it in view.
+Any node drags with its whole branch (including the center node), stays where dropped instead of snapping back, and reconnects only on drop over a node or Space.
+Dragging near the edge scrolls the map, Option-Command-R restores automatic layout, and moves sync and undo in one step.

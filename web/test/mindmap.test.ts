@@ -8,14 +8,17 @@ import {
   insertParentNode, reorderNode, shiftNode, changedFields, cleanColor, deleteSubtree, expiredNodes, isMapListing, isMindMapFolder,
   layoutMap, layoutSpec, mapBody, mapNoteID, mapNoteIn, mergeNode, MindMapHistory, mindMapRoots, navigateMap, palette, parseMap,
   renameMap, renameNode, reparentNode, rootID, seedNodes, starterNodeID, toggleCollapsed, trashNode, trashRetentionMs, type MapNode,
-  addMainNode, detachNode, isFloating, mainNodeGap, moveNode, nodeSlot, resetPositions, snapRadius, snapsBack,
+  addMainNode, detachNode, isFloating, mainNodeGap, moveNode, nodeSlot, resetPositions, edgeScrollMargin, edgeScrollSpeed, revealPadding, minZoom,
+  edgeScroll, revealRect, moveRoot, dragSet, dragPreview, nodeBounds, type Bounds, type Viewport,
 } from '../src/mindmap/model.ts';
 import { MindMapStore, type NodeSave, type NodeWriter } from '../src/mindmap/store.ts';
 
 type Input = { id: string; parent: string; rank: string; title: string; collapsed?: boolean; color?: string; trashed?: number; dx?: number; dy?: number; floating?: boolean };
 type Fixtures = {
   layout: typeof layoutSpec;
-  position: { snapRadius: number; mainNodeGap: number };
+  position: { mainNodeGap: number; edgeScrollMargin: number; edgeScrollSpeed: number; revealPadding: number; minZoom: number };
+  edgeScroll: { x: number; y: number; width: number; height: number; expected: { dx: number; dy: number } }[];
+  reveal: { name: string; rect: Bounds; view: Viewport; width: number; height: number; expected: Viewport }[];
   palette: string[];
   noteIDs: { folder: string; id: string }[];
   starterIDs: { board: string; key: string; id: string }[];
@@ -32,7 +35,26 @@ const node = (input: Input): MapNode => ({ board: 'B', rev: 1, modified: 0, coll
 test('layout constants and the branch palette match the shared fixtures', () => {
   assert.deepEqual(layoutSpec, fixtures.layout);
   assert.deepEqual([...palette], fixtures.palette);
-  assert.deepEqual({ snapRadius, mainNodeGap }, fixtures.position);
+  assert.deepEqual({ mainNodeGap, edgeScrollMargin, edgeScrollSpeed, revealPadding, minZoom }, fixtures.position);
+});
+
+const near = (actual: number, expected: number, label: string) => assert.ok(Math.abs(actual - expected) < 1e-9, `${label}: ${actual} != ${expected}`);
+
+test('a drag near the edge scrolls the view with the shared curve', () => {
+  for (const item of fixtures.edgeScroll) {
+    const got = edgeScroll(item.x, item.y, item.width, item.height);
+    near(got.dx, item.expected.dx, `dx at ${item.x},${item.y}`);
+    near(got.dy, item.expected.dy, `dy at ${item.x},${item.y}`);
+  }
+});
+
+test('revealing a node pans just enough, and zooms out only when it cannot fit', () => {
+  for (const item of fixtures.reveal) {
+    const got = revealRect(item.rect, item.view, item.width, item.height);
+    near(got.x, item.expected.x, `${item.name} x`);
+    near(got.y, item.expected.y, `${item.name} y`);
+    near(got.zoom, item.expected.zoom, `${item.name} zoom`);
+  }
 });
 
 test('every client uses the same note id for one map and the same ids for its starter nodes', async () => {
@@ -120,7 +142,7 @@ test('a new node with an automatic position sends no position fields, so maps ke
   const plain = node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' });
   assert.deepEqual(changedFields(undefined, plain), ['placement', 'title', 'collapsed', 'color', 'trashed']);
   assert.ok(changedFields(undefined, { ...plain, floating: true, dy: 200 }).includes('position'));
-  const moved = moveNode([plain], layoutMap('Map', [plain]), 'A', 300, 100, false, 9)!;
+  const moved = moveNode([plain], layoutMap('Map', [plain]), 'A', 300, 100, 9)!;
   assert.deepEqual(changedFields(plain, moved), ['position']);
   const server = { ...plain, title: 'Renamed', rev: 2 };
   const merged = mergeNode(server, moved, new Set(['position']));
@@ -129,25 +151,65 @@ test('a new node with an automatic position sends no position fields, so maps ke
   assert.equal(merged.dy, moved.dy);
 });
 
-test('a drop near the slot snaps back, a drop farther away keeps an offset, and Option always free-positions', () => {
-  const nodes = [node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }), node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step' })];
+test('a node drops exactly where it is let go, even next to its slot, and its subtree keeps its place relative to it', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }), node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step' }),
+    node({ id: 'A1a', parent: 'A1', rank: 'a0', title: 'Detail' }),
+  ];
   const layout = layoutMap('Map', nodes);
   const slot = nodeSlot(nodes, layout, 'A1')!;
-  const far = moveNode(nodes, layout, 'A1', slot.x + 120, slot.y + 90, false, 5)!;
-  assert.equal(far.dx, 120);
-  assert.equal(far.dy, 90);
-  assert.equal(far.rev, 2);
-  const placed = [nodes[0], far];
-  const drawn = layoutMap('Map', placed).nodes.find(item => item.id === 'A1')!;
-  assert.deepEqual([drawn.x, drawn.y], [slot.x + 120, slot.y + 90], 'the branch is drawn to the new position');
-  assert.ok(snapsBack(slot, slot.x + snapRadius - 1, slot.y));
-  const back = moveNode(placed, layoutMap('Map', placed), 'A1', slot.x + 10, slot.y - 12, false, 6)!;
-  assert.equal(back.dx, undefined);
-  assert.equal(back.dy, undefined);
-  const free = moveNode(nodes, layout, 'A1', slot.x + 10, slot.y - 12, true, 6)!;
-  assert.deepEqual([free.dx, free.dy], [10, -12]);
-  assert.equal(moveNode(nodes, layout, 'A1', slot.x + 5, slot.y, false, 6), undefined, 'a small drop at the slot changes nothing');
-  assert.equal(moveNode(nodes, layout, rootID, 10, 10, false, 6), undefined, 'the map name stays at the center');
+  const childBefore = layout.nodes.find(item => item.id === 'A1a')!;
+  const far = moveNode(nodes, layout, 'A1', slot.x + 120, slot.y + 90, 5)!;
+  assert.deepEqual([far.dx, far.dy, far.rev], [120, 90, 2]);
+  const placed = [nodes[0], far, nodes[2]];
+  const drawn = layoutMap('Map', placed);
+  const moved = drawn.nodes.find(item => item.id === 'A1')!;
+  const child = drawn.nodes.find(item => item.id === 'A1a')!;
+  assert.deepEqual([moved.x, moved.y], [slot.x + 120, slot.y + 90], 'the branch is drawn to the new position');
+  assert.deepEqual([child.x - childBefore.x, child.y - childBefore.y], [120, 90], 'the subtree moves with it');
+  const close = moveNode(nodes, layout, 'A1', slot.x + 10, slot.y - 12, 6)!;
+  assert.deepEqual([close.dx, close.dy], [10, -12], 'a drop next to the slot does not snap back');
+  assert.equal(moveNode(nodes, layout, 'A1', slot.x, slot.y, 6), undefined, 'a drop on its own spot changes nothing');
+  assert.equal(moveNode(nodes, layout, rootID, 10, 10, 6), undefined, 'the map name moves with moveRoot instead');
+});
+
+test('dragging the map name moves its branches, keeps main nodes of their own in place, and is one undo step', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan', dx: 5 }), node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step' }),
+    node({ id: 'M', parent: '', rank: 'a1', title: 'Side', floating: true, dx: 100, dy: 300 }), node({ id: 'M1', parent: 'M', rank: 'a0', title: 'Under' }),
+  ];
+  const layout = layoutMap('Map', nodes);
+  assert.deepEqual([...dragSet(layout, rootID)].sort(), ['A', 'A1', rootID].sort(), 'main nodes of their own stay put');
+  assert.deepEqual([...dragSet(layout, 'M')].sort(), ['M', 'M1']);
+  const preview = dragPreview(layout, rootID, 40, -20);
+  const at = (l: typeof layout, id: string) => l.nodes.find(item => item.id === id)!;
+  assert.deepEqual([at(preview, 'A1').x - at(layout, 'A1').x, at(preview, 'A1').y - at(layout, 'A1').y], [40, -20]);
+  assert.deepEqual([at(preview, 'M1').x, at(preview, 'M1').y], [at(layout, 'M1').x, at(layout, 'M1').y]);
+
+  const result = moveRoot(nodes, 40.4, -19.6, 8);
+  assert.deepEqual([result.dx, result.dy], [40, -20]);
+  assert.deepEqual(result.nodes.map(item => [item.id, item.dx, item.dy, item.floating, item.rev]), [['M', 60, 320, true, 2]]);
+  const after = layoutMap('Map', nodes.map(item => result.nodes.find(next => next.id === item.id) ?? item));
+  const onScreen = (id: string) => [at(after, id).x + result.dx, at(after, id).y + result.dy];
+  assert.deepEqual(onScreen('M1'), [at(layout, 'M1').x, at(layout, 'M1').y], 'with the view shifted, the main node stays where it was');
+  assert.deepEqual(onScreen('A1'), [at(layout, 'A1').x + 40, at(layout, 'A1').y - 20], 'and the branches land where they were dropped');
+  assert.deepEqual(moveRoot(nodes, 0.4, -0.2, 8), { nodes: [], dx: 0, dy: 0 });
+
+  const history = new MindMapHistory();
+  history.push({ before: [nodes[2]], after: result.nodes, selectBefore: rootID, selectAfter: rootID });
+  assert.deepEqual(history.popUndo()!.before, [nodes[2]]);
+});
+
+test('the frames to reveal cover the new node and its parent', () => {
+  const nodes = [node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }), node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step' })];
+  const layout = layoutMap('Map', nodes);
+  const parent = layout.nodes.find(item => item.id === 'A')!;
+  const child = layout.nodes.find(item => item.id === 'A1')!;
+  assert.deepEqual(nodeBounds(layout, ['A1', 'A']), {
+    minX: parent.x - parent.width / 2, minY: Math.min(parent.y, child.y) - parent.height / 2,
+    maxX: child.x + child.width / 2, maxY: Math.max(parent.y, child.y) + child.height / 2,
+  });
+  assert.equal(nodeBounds(layout, ['missing']), undefined);
 });
 
 test('Option-Command-R resets offsets and leaves main nodes where they are', () => {
