@@ -185,13 +185,19 @@ class PublicDatabase:
             raise CloudKitError(code)
         return record
 
-    def delete(self, record_names: list[str]) -> list[str]:
-        """Deletes the records and returns the names CloudKit confirmed."""
+    def delete(self, record_names: list[str], missing_ok: bool = True) -> list[str]:
+        """Deletes the records and returns the names CloudKit confirmed.
+
+        With `missing_ok=False`, a record that was already gone is not confirmed, so two
+        requests racing for the same one-time record cannot both claim it.
+        """
         operations = [{"operationType": "forceDelete", "record": {"recordName": name}} for name in record_names]
         data = self.post("records/modify", {"operations": operations, "atomic": False})
         deleted = []
         for result in data.get("records") or []:
             code = result.get("serverErrorCode")
+            if code == "NOT_FOUND" and not missing_ok:
+                continue
             if code and code != "NOT_FOUND":
                 log.warning("delete refused: %s", code)
                 continue
@@ -260,7 +266,7 @@ def open_share(request: OpenRequest) -> JSONResponse:
             database.delete([request.token])
             log.info("open: %s", state)
             return JSONResponse({"state": state}, status_code=410)
-        if request.token not in database.delete([request.token]):
+        if request.token not in database.delete([request.token], missing_ok=False):
             log.error("open: could not delete before serving")
             return unavailable()
     except CloudKitError as error:
@@ -372,7 +378,7 @@ def describe_image(request: DescribeRequest, x_vercel_oidc_token: str | None = H
         if state == "denied":
             log.info("describe: not a naming ticket")
             return JSONResponse({"state": "denied"}, status_code=403)
-        removed = request.ticket in database.delete([request.ticket])
+        removed = request.ticket in database.delete([request.ticket], missing_ok=False)
         if state != "ok":
             log.info("describe: ticket %s", state)
             return JSONResponse({"state": "denied"}, status_code=403)

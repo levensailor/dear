@@ -1,0 +1,168 @@
+---
+import Layout from '~/layouts/PageLayout.astro';
+
+import Features from '~/components/widgets/Features.astro';
+import FAQs from '~/components/widgets/FAQs.astro';
+import CallToAction from '~/components/widgets/CallToAction.astro';
+import Button from '~/components/ui/Button.astro';
+
+import { DEAR } from 'astrowind:config';
+import { getPermalink } from '~/utils/permalinks';
+
+const importURL = `${DEAR.appURL}/?import=1`;
+
+const metadata = {
+  title: `Switch to ${DEAR.productName}`,
+  description: `Bring your notes from Obsidian, Notion, Evernote, Apple Notes, or any Markdown app into ${DEAR.productName}, on the Mac, iPhone, or the web.`,
+};
+
+const sources = [
+  {
+    title: 'Obsidian',
+    description:
+      'Your vault is already a folder of Markdown files. Choose the vault folder, or a ZIP of it. Pictures embedded with <code>![[photo.png]]</code> come along, and the <code>.obsidian</code> settings folder is left behind.',
+    icon: 'tabler:folders',
+  },
+  {
+    title: 'Notion',
+    description:
+      'Export a page with <strong>••• › Export</strong>, or the whole workspace from Settings, as <strong>Markdown &amp; CSV</strong> with subpages. Import the ZIP as it arrives. Dear opens the Part ZIPs inside, drops the long page IDs from names, and turns links between pages into <code>[[wiki links]]</code>.',
+    icon: 'tabler:file-zip',
+  },
+  {
+    title: 'Evernote',
+    description:
+      'Export a notebook as an <code>.enex</code> file and import it. The notebook becomes a folder, tags become <code>#tags</code>, checklists become to-dos, and pictures stay in the note.',
+    icon: 'tabler:notebook',
+  },
+  {
+    title: 'Apple Notes',
+    description:
+      'On macOS Tahoe 26 or iOS 26 and later, export a note as Markdown: <strong>File › Export as › Markdown</strong> on the Mac, or <strong>Share › Export as Markdown</strong> on iPhone. Then import the <code>.md</code> files.',
+    icon: 'tabler:brand-apple',
+  },
+  {
+    title: 'Lex and other Markdown apps',
+    description:
+      'Download your library as a ZIP of Markdown files and import the ZIP. Folders inside it become folders in Dear.',
+    icon: 'tabler:file-text',
+  },
+  {
+    title: 'Any Markdown',
+    description:
+      'Files ending in <code>.md</code>, <code>.markdown</code>, or <code>.txt</code>, on their own, in folders, or zipped. Front matter stays at the top of the note.',
+    icon: 'tabler:markdown',
+  },
+];
+
+const carried = [
+  {
+    title: 'Folders keep their names',
+    description: 'Each folder in the export becomes a folder in Dear. A folder that shares a name with an integration gets “Imported” in front, so nothing lands in the wrong place.',
+    icon: 'tabler:folder',
+  },
+  {
+    title: 'Titles from file names',
+    description: 'A note that does not start with a heading gets its file name as the title, the way Obsidian shows it.',
+    icon: 'tabler:heading',
+  },
+  {
+    title: 'Pictures inside the note',
+    description:
+      'The Mac and iPhone attach every picture and file a note embeds. The web app stores pictures in the note, up to the size one iCloud record can hold, and tells you what it left for the Mac or iPhone.',
+    icon: 'tabler:photo',
+  },
+  {
+    title: 'Links between notes',
+    description: 'Links from one exported page to another become <code>[[wiki links]]</code>, so they keep working in Dear.',
+    icon: 'tabler:link',
+  },
+  {
+    title: 'Original dates',
+    description: 'Notes keep the dates from the export, so your most recent work stays at the top of the list.',
+    icon: 'tabler:calendar',
+  },
+  {
+    title: 'Safe to run twice',
+    description: 'A note already in Dear is skipped, so importing the same export again never makes duplicates.',
+    icon: 'tabler:copy-check',
+  },
+];
+
+const faqs = [
+  {
+    title: 'Are my files uploaded anywhere?',
+    description: `No. The import runs in the app, or in your browser tab on the web. Notes go straight into the private CloudKit database of your own iCloud account. ${DEAR.publisher} never receives the files.`,
+  },
+  {
+    title: 'Where do I find Import?',
+    description:
+      'On the Mac or iPhone, open the + menu at the bottom of the sidebar and choose Import Notes. On the web, use the import button next to Folders, or the button on this page.',
+  },
+  {
+    title: 'What is left out?',
+    description:
+      'Notion database tables (CSV files) are skipped; each row that has its own page still comes in as a note. Evernote encrypted text stays encrypted and is left out. On the web, pictures too large for one iCloud record are left out, and the Mac or iPhone can import them.',
+  },
+];
+---
+
+<Layout metadata={metadata}>
+  <section class="relative overflow-hidden bg-dear-gradient">
+    <div class="relative max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24 text-center">
+      <p class="text-sm font-bold uppercase tracking-widest text-white/85">Switch to {DEAR.productName}</p>
+      <h1 class="mt-4 text-4xl md:text-6xl font-bold font-heading tracking-tight text-white text-balance">
+        Bring every note with you
+      </h1>
+      <p class="mt-5 max-w-2xl mx-auto text-lg md:text-xl text-white/90 text-balance">
+        Import from Obsidian, Notion, Evernote, Apple Notes, or any Markdown app. Folders, pictures, links, and dates come
+        along, and your notes land in your own private iCloud, not on our servers.
+      </p>
+      <div class="mt-9 flex flex-wrap justify-center gap-3">
+        <Button
+          variant="primary"
+          href={importURL}
+          text="Import on the web"
+          icon="tabler:file-import"
+          class="bg-white text-[rgb(42_40_38)] border-white hover:bg-white/90 hover:border-white hover:text-[rgb(42_40_38)] dark:bg-white dark:text-[rgb(42_40_38)] dark:border-white dark:hover:bg-white/90"
+        />
+        <Button
+          variant="secondary"
+          href={DEAR.macDownloadURL}
+          text="Download for Mac"
+          class="text-white border-white/70 hover:bg-white/15 hover:border-white dark:text-white dark:border-white/70 dark:hover:bg-white/15"
+        />
+      </div>
+    </div>
+  </section>
+
+  <Features
+    id="sources"
+    tagline="Step one"
+    title="Export from the app you are leaving"
+    subtitle="Each of these exports to a format Dear reads directly. No converter, no command line."
+    columns={3}
+    items={sources}
+  />
+
+  <Features
+    id="carried"
+    tagline="Step two"
+    title="Import, and it all comes along"
+    subtitle="Choose the files, the folder, or the ZIP. Dear does the rest on your device."
+    columns={3}
+    items={carried}
+  />
+
+  <FAQs id="faq" tagline="Questions" title="Before you switch" items={faqs} />
+
+  <CallToAction
+    layout="banner"
+    title="Your notes, in your iCloud"
+    subtitle={`Sign in with your Apple Account and import in the browser, or download ${DEAR.productName} for your Mac.`}
+    actions={[
+      { variant: 'primary', text: 'Import on the web', href: importURL, icon: 'tabler:file-import' },
+      { variant: 'secondary', text: 'See every feature', href: getPermalink('/#features') },
+    ]}
+  />
+</Layout>

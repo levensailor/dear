@@ -1,6 +1,4 @@
-Accounts tiles use larger type so each detail is easier to read.
-The newest amount found in Gmail is now labeled Last payment, and a pill at the top right shows its month.
-Click the small graph at the bottom right of a tile to see every payment by month with a larger chart.
-The typed Entered amount no longer shows on the tile.
-The add account tile now has the same shape as the other tiles.
-The Welcome to Dear guide is created only once, for a brand new library, and extra copies move to the Trash.
+Mind Map now supports full keyboard editing on Mac and web, including Return for siblings, Tab for children, arrow navigation, Space to fold, and Delete to remove branches.
+Double-click or tap a selected node to edit its title inline, and drag any branch onto another node to reparent it without creating cycles.
+iPhone and iPad now include a node action bar with Child, Sibling, Edit, Fold, Move to, and Delete controls.
+Undo and Redo work across node creation, editing, folding, reparenting, and deletion, with every change syncing through iCloud.

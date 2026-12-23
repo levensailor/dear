@@ -187,6 +187,27 @@ DEFINE SCHEMA
         GRANT READ TO "_world"
     );
 
+    RECORD TYPE MindMapNode (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        board           REFERENCE QUERYABLE,
+        collapsed       INT64,
+        color           STRING,
+        modified        TIMESTAMP,
+        parent          STRING QUERYABLE,
+        rank            STRING SORTABLE,
+        rev             INT64,
+        title           STRING,
+        trashed         INT64 QUERYABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
     RECORD TYPE Note (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,

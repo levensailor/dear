@@ -1,0 +1,17 @@
+{
+  "note": "The sample branches a new Mind Map starts with, on the Mac, iPhone, and web. `parent` is the key of the parent node, or empty for a main branch. Node ids come from the map id and `key`, so every client writes the same records.",
+  "nodes": [
+    { "key": "goals", "parent": "", "title": "Goals" },
+    { "key": "goals-now", "parent": "goals", "title": "This month" },
+    { "key": "goals-later", "parent": "goals", "title": "This year" },
+    { "key": "ideas", "parent": "", "title": "Ideas" },
+    { "key": "ideas-sketch", "parent": "ideas", "title": "Sketches" },
+    { "key": "ideas-questions", "parent": "ideas", "title": "Open questions" },
+    { "key": "people", "parent": "", "title": "People" },
+    { "key": "people-team", "parent": "people", "title": "Team" },
+    { "key": "people-partners", "parent": "people", "title": "Partners" },
+    { "key": "reading", "parent": "", "title": "Reading" },
+    { "key": "reading-links", "parent": "reading", "title": "Links" },
+    { "key": "reading-books", "parent": "reading", "title": "Books" }
+  ]
+}

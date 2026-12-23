@@ -1,0 +1,232 @@
+import Foundation
+import Observation
+import os
+
+/// Nodes for every mind map on this device. They live in Application Support so a map works offline and without
+/// iCloud. Each change marks the field groups it touched; CloudSync sends those as one MindMapNode record.
+@MainActor
+@Observable
+final class MindMapStore {
+    private(set) var nodes: [String: MindMap.Node] = [:]
+    /// A short message while nodes cannot reach iCloud, or an empty string.
+    private(set) var problem = ""
+
+    @ObservationIgnored weak var notes: NoteStore?
+    @ObservationIgnored var onSave: ((String) -> Void)?
+    @ObservationIgnored var onDelete: ((String) -> Void)?
+    @ObservationIgnored private var pending: [String: Set<MindMap.Field>] = [:]
+    @ObservationIgnored private var generation: [String: Int] = [:]
+    @ObservationIgnored private var reconcileScheduled = false
+    @ObservationIgnored private var saveScheduled = false
+    @ObservationIgnored private var mapCache: [UUID: (count: Int, hash: Int, map: Bool)] = [:]
+    @ObservationIgnored private let fileURL: URL
+
+    private static let log = Logger(subsystem: "com.levensailor.dear", category: "mindmap")
+    private static let fileName = "mindmap-nodes.json"
+
+    private struct Saved: Codable {
+        var nodes: [MindMap.Node]
+        var pending: [String: [MindMap.Field]]
+    }
+
+    init(directory: URL = NoteStore.supportDir) {
+        fileURL = directory.appendingPathComponent(Self.fileName)
+        if let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
+            nodes = Dictionary(saved.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, b in a.rev >= b.rev ? a : b })
+            pending = saved.pending.mapValues(Set.init)
+        }
+    }
+
+    // MARK: Reading
+
+    func node(_ id: String) -> MindMap.Node? { nodes[id] }
+
+    func nodes(board: UUID) -> [MindMap.Node] {
+        let key = board.uuidString
+        return nodes.values.filter { $0.board.caseInsensitiveCompare(key) == .orderedSame }
+    }
+
+    var pendingIDs: [String] { Array(pending.keys) }
+    var allIDs: [String] { Array(nodes.keys) }
+
+    func fieldsToSend(_ id: String) -> Set<MindMap.Field> {
+        let marked = pending[id] ?? []
+        return marked.isEmpty ? Set(MindMap.Field.allCases) : marked
+    }
+
+    func currentGeneration(_ id: String) -> Int { generation[id] ?? 0 }
+
+    /// Whether a note is a map, remembered per note so the sidebar does not parse every body on each render.
+    func isMap(_ note: Note, body: String) -> Bool {
+        guard body.contains(MindMap.boardMarker) else { return false }
+        let hash = body.hashValue
+        if let cached = mapCache[note.id], cached.count == body.utf8.count, cached.hash == hash { return cached.map }
+        let map = MindMap.isMap(body)
+        mapCache[note.id] = (body.utf8.count, hash, map)
+        return map
+    }
+
+    // MARK: Local changes
+
+    func change(_ next: MindMap.Node) {
+        let groups = MindMap.changedFields(nodes[next.id], next)
+        guard !groups.isEmpty else { return }
+        pending[next.id, default: []].formUnion(groups)
+        generation[next.id, default: 0] += 1
+        nodes[next.id] = next
+        persist()
+        onSave?(next.id)
+    }
+
+    func changeAll(_ list: [MindMap.Node]) {
+        var changed: [String] = []
+        for next in list {
+            let groups = MindMap.changedFields(nodes[next.id], next)
+            guard !groups.isEmpty else { continue }
+            pending[next.id, default: []].formUnion(groups)
+            generation[next.id, default: 0] += 1
+            nodes[next.id] = next
+            changed.append(next.id)
+        }
+        guard !changed.isEmpty else { return }
+        persist()
+        for id in changed { onSave?(id) }
+    }
+
+    func applySnapshots(_ snapshots: [MindMap.Node]) {
+        let now = Kanban.now()
+        changeAll(snapshots.map { snap in
+            var next = snap
+            let currentRev = nodes[snap.id]?.rev ?? 0
+            next.rev = max(snap.rev, currentRev) + 1
+            next.modified = now
+            return next
+        })
+    }
+
+    func toggle(_ id: String) {
+        guard let node = nodes[id] else { return }
+        change(MindMap.toggled(node, now: Kanban.now()))
+    }
+
+    /// The starter branches of a new map. Their ids are fixed per map, so a second device seeding the same map
+    /// writes the same records instead of a second tree.
+    func seed(board: UUID) {
+        guard nodes(board: board).isEmpty else { return }
+        for node in MindMap.seed(board: board.uuidString, now: Kanban.now(), entries: MindMap.starterEntries()) { change(node) }
+    }
+
+    // MARK: From CloudSync
+
+    func remote(_ server: MindMap.Node) {
+        let next = MindMap.merge(server: server, local: nodes[server.id], dirty: pending[server.id] ?? [])
+        guard nodes[server.id] != next else { return }
+        nodes[server.id] = next
+        persist()
+    }
+
+    func remoteDeleted(_ id: String) {
+        guard nodes[id] != nil || pending[id] != nil else { return }
+        nodes[id] = nil
+        pending[id] = nil
+        generation[id] = nil
+        persist()
+    }
+
+    /// The server refused a stale save. Its copy, with this device's unsent groups on top, is sent again.
+    func conflict(_ server: MindMap.Node) {
+        guard let local = nodes[server.id] else { remote(server); return }
+        var merged = MindMap.merge(server: server, local: local, dirty: pending[server.id] ?? [])
+        if server.rev >= local.rev { merged.rev = server.rev + 1 }
+        nodes[server.id] = merged
+        persist()
+    }
+
+    func saved(_ id: String, generation sent: Int?) {
+        if let sent, sent == generation[id] { pending[id] = nil }
+        problem = ""
+        persist()
+    }
+
+    func blocked(_ message: String) {
+        problem = message
+    }
+
+    /// The map note was deleted for good. Its nodes go too; the device that deleted it also deletes the records.
+    func boardDeleted(_ board: UUID, remote: Bool) {
+        let ids = nodes(board: board).map(\.id)
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            nodes[id] = nil
+            pending[id] = nil
+            generation[id] = nil
+            if !remote { onDelete?(id) }
+        }
+        persist()
+    }
+
+    // MARK: Upkeep
+
+    func scheduleReconcile() {
+        guard !reconcileScheduled else { return }
+        reconcileScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(500))
+            self?.reconcileScheduled = false
+            self?.reconcile()
+        }
+    }
+
+    /// Deletes nodes trashed more than thirty days ago.
+    func reconcile() {
+        let now = Kanban.now()
+        for node in MindMap.expired(nodes.values, now: now) where pending[node.id] == nil {
+            nodes[node.id] = nil
+            generation[node.id] = nil
+            onDelete?(node.id)
+        }
+        persist()
+    }
+
+    /// Every node with unsent changes is queued again, for after a sign-in or a schema deploy.
+    func resync() {
+        for id in pending.keys { onSave?(id) }
+    }
+
+    private func persist() {
+        guard !saveScheduled else { return }
+        saveScheduled = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            self?.write()
+        }
+    }
+
+    func write() {
+        saveScheduled = false
+        let snapshot = Saved(nodes: Array(nodes.values), pending: pending.mapValues { Array($0) })
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        do {
+            try data.write(to: fileURL, options: .atomic)
+            NoteStore.protect(fileURL)
+        } catch {
+            Self.log.error("Could not save mind map nodes: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}
+
+extension MindMap {
+    /// The map note in a folder: the one with the folder's map id, otherwise the lowest id among map notes inside it.
+    @MainActor
+    static func mapNote(in folder: String, store: NoteStore) -> Note? {
+        let top = folder.split(separator: "/").first.map(String.init) ?? folder
+        if let note = store.note(noteID(folder: top)), !note.isTrashed, store.mindmap.isMap(note, body: store.currentBody(note.id)) { return note }
+        let maps = store.notes.filter { note in
+            !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/")) && store.mindmap.isMap(note, body: store.currentBody(note.id))
+        }
+        return maps.min { Kanban.less($0.id.uuidString.uppercased(), $1.id.uuidString.uppercased()) }
+    }
+
+    @MainActor
+    static func containsMap(_ folder: String, store: NoteStore) -> Bool { mapNote(in: folder, store: store) != nil }
+}

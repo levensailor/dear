@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { folderName } from '../src/library.ts';
 import { noteKind } from '../src/cloudSchema.ts';
-import { fillPrompt, isPromptsFolder, promptBody, promptVariables, readPrompt } from '../src/prompts.ts';
+import { addPromptResult, clipFor, fillPrompt, isPromptsFolder, promptBody, promptResults, promptVariables, readPrompt, resultCandidate } from '../src/prompts.ts';
 
 type Fixtures = {
   variables: { template: string; names: string[] }[];
@@ -38,4 +38,33 @@ test('Prompts is an integration folder that a person cannot name by hand', () =>
   assert.equal(folderName('Prompts 2'), undefined);
   assert.equal(folderName('Prompt ideas'), 'Prompt ideas');
   assert.equal(noteKind('Prompts/Email.md', '# Email'), 'prompt');
+});
+
+type ResultFixtures = {
+  results: { body: string; results: string }[];
+  resultBodies: { title: string; template: string; results: string; body: string }[];
+  resultEntries: { previous: string; stamp: string; values: [string, string][]; text: string; results: string }[];
+  resultCandidates: { copied: string; at: number; clips: { text: string; at: number }[]; text: string | null }[];
+  clipMatches: { name: string; clips: string[]; text: string | null }[];
+};
+
+const more = fixtures as unknown as ResultFixtures;
+
+test('saved results sit under a Results heading that the template leaves out, the same as the Mac and iPhone', () => {
+  for (const row of more.results) assert.equal(promptResults(row.body), row.results, JSON.stringify(row.body));
+  for (const row of more.resultBodies) assert.equal(promptBody(row.title, row.template, row.results), row.body, JSON.stringify(row.results));
+  for (const row of more.resultEntries) assert.equal(addPromptResult(row.previous, row.stamp, row.values, row.text), row.results, row.stamp);
+  const body = promptBody('Email', 'Hi {{name}}', addPromptResult('', '2026-12-22 08:50', [['name', 'Sam']], 'Hello Sam'));
+  assert.deepEqual(readPrompt({ title: 'Email', body }), { title: 'Email', template: 'Hi {{name}}' });
+  assert.equal(promptResults(body), '### 2026-12-22 08:50\n\n- **name**: Sam\n\nHello Sam');
+});
+
+test('the next long copy within ten minutes of a prompt copy is offered as its result', () => {
+  for (const row of more.resultCandidates) {
+    assert.equal(resultCandidate({ text: row.copied, at: row.at }, row.clips) ?? null, row.text, JSON.stringify(row.clips));
+  }
+});
+
+test('a variable named for an email, link, error, or code fills from matching clipboard text', () => {
+  for (const row of more.clipMatches) assert.equal(clipFor(row.name, row.clips) ?? null, row.text, row.name);
 });

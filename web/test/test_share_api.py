@@ -48,13 +48,15 @@ class FakeDatabase:
     def lookup(self, name):
         return self.records.get(name)
 
-    def delete(self, names):
+    def delete(self, names, missing_ok=True):
         if self.refuse_delete:
             return []
+        confirmed = []
         for name in names:
-            self.records.pop(name, None)
+            if self.records.pop(name, None) is not None or missing_ok:
+                confirmed.append(name)
         self.deleted.extend(names)
-        return list(names)
+        return confirmed
 
     def expired(self, now_ms, marker):
         names = [name for name, record in self.records.items() if record["fields"]["expires"]["value"] < now_ms]
@@ -134,6 +136,38 @@ def test_delete_uses_force_delete_and_reports_refusals(configured):
     client = httpx.Client(base_url=share.CLOUDKIT_HOST, transport=httpx.MockTransport(handler))
     database = share.PublicDatabase(share.Settings.from_env(), client)
     assert database.delete([TOKEN]) == []
+
+
+def test_delete_counts_an_already_missing_record_only_when_allowed(configured):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"records": [{"recordName": TOKEN, "serverErrorCode": "NOT_FOUND"}]})
+
+    client = httpx.Client(base_url=share.CLOUDKIT_HOST, transport=httpx.MockTransport(handler))
+    database = share.PublicDatabase(share.Settings.from_env(), client)
+    assert database.delete([TOKEN]) == [TOKEN]
+    assert database.delete([TOKEN], missing_ok=False) == []
+
+
+class RacedDatabase(FakeDatabase):
+    """Another request deletes the record between this request's lookup and its delete."""
+
+    def lookup(self, name):
+        found = self.records.get(name)
+        self.records.pop(name, None)
+        return found
+
+
+def test_open_does_not_serve_a_link_another_request_already_spent(monkeypatch, configured):
+    response = use(monkeypatch, RacedDatabase({TOKEN: record(later())})).post("/api/share/open", json={"token": TOKEN})
+    assert response.status_code == 503
+    assert "body" not in response.json()
+
+
+def test_describe_does_not_spend_a_ticket_twice(monkeypatch, configured):
+    calls = []
+    client = describing(monkeypatch, RacedDatabase({TOKEN: ticket(later())}), calls=calls)
+    assert client.post("/api/inspiration/describe", json={"ticket": TOKEN, "image": IMAGE}).status_code == 503
+    assert calls == []
 
 
 def test_open_serves_once_and_deletes(monkeypatch, configured):

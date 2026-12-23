@@ -7,6 +7,8 @@ struct QuickOpenView: View {
     @Environment(\.dearTheme) private var theme
     let open: (UUID) -> Void
     let create: (String) -> Void
+    /// Text already typed when Quick Open appears, from a `dear://v1/search` link.
+    var initialQuery = ""
     @State private var query = ""
     @State private var index = 0
     @FocusState private var focused: Bool
@@ -80,7 +82,10 @@ struct QuickOpenView: View {
         }
         .background(theme.backgroundColor)
         .onChange(of: query) { _, _ in index = 0 }
-        .onAppear { focused = true }
+        .onAppear {
+            if query.isEmpty { query = initialQuery }
+            focused = true
+        }
         #if os(macOS)
         .frame(width: 520, height: 420)
         #endif

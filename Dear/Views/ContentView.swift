@@ -1,3 +1,4 @@
+import CoreSpotlight
 import SwiftUI
 import UniformTypeIdentifiers
 import ImageIO
@@ -75,9 +76,11 @@ struct ContentView: View {
     @State private var query = ""       // search text after the user pauses typing
     @State private var showSettings = false
     @State private var showImport = false
-    @State private var showAddIntegration = false
-    @State private var pendingIntegration: IntegrationKind?
+    /// The kind rides with the presentation, so the sheet never opens on the picker after a tile chose one.
+    @State private var addIntegration: AddIntegrationRequest?
     @State private var showQuickOpen = false
+    @State private var showCapture = false
+    @State private var quickOpenQuery = ""
     @State private var importMessage: String?
     @State private var namingSkill = false
     @State private var namingNote = false
@@ -89,10 +92,27 @@ struct ContentView: View {
         columns
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
-        .onChange(of: store.quickOpenTick) { _, _ in showQuickOpen = true }
-        .sheet(isPresented: $showQuickOpen) {
-            ThemedRoot { QuickOpenView(open: open, create: createNamed) }.environment(store).environment(settings)
+        .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            if let id = SpotlightIndex.noteID(activity) { AppRequest.send(.open(id)) }
         }
+        .sheet(isPresented: $showQuickOpen) {
+            ThemedRoot { QuickOpenView(open: open, create: createNamed, initialQuery: quickOpenQuery) }.environment(store).environment(settings)
+        }
+        .sheet(isPresented: $showCapture) {
+            ThemedRoot {
+                QuickCaptureSheet { text in
+                    showCapture = false
+                    Task {
+                        if let note = try? await NoteCommands.shared.capture(text) { open(note.id) }
+                    }
+                } cancel: { showCapture = false }
+            }
+            .environment(settings)
+        }
+        .modifier(DearLinkReceiver(store: store, route: followLink))
+        .onReceive(NotificationCenter.default.publisher(for: AppRequest.notification)) { _ in takeAppRequest() }
+        .onAppear { takeAppRequest() }
         .sheet(isPresented: $namingSkill) {
             ThemedRoot {
                 SkillNameSheet(taken: skillSlugs) { slug in
@@ -117,7 +137,10 @@ struct ContentView: View {
         .task { await uiBench() }
         .task { await demoOpen() }
         #endif
-        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, UTType(filenameExtension: "bear2bk") ?? .data]) { result in
+        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText,
+                                                                      UTType(filenameExtension: "md") ?? .plainText,
+                                                                      UTType(filenameExtension: "enex") ?? .xml,
+                                                                      UTType(filenameExtension: "bear2bk") ?? .data]) { result in
             guard case .success(let url) = result else { return }
             Task {
                 do {
@@ -143,8 +166,8 @@ struct ContentView: View {
         .alert("Import", isPresented: Binding(get: { importMessage != nil }, set: { if !$0 { importMessage = nil } })) {
             Button("OK") {}
         } message: { Text(importMessage ?? "") }
-        .sheet(isPresented: $showAddIntegration, onDismiss: { pendingIntegration = nil }) {
-            ThemedRoot { AddIntegrationSheet(initial: pendingIntegration) }.environment(store).environment(settings).environment(integrations)
+        .sheet(item: $addIntegration) { request in
+            ThemedRoot { AddIntegrationSheet(initial: request.kind) }.environment(store).environment(settings).environment(integrations)
         }
         // Dismissal goes through the buttons only, so closing the alert can't race the choice.
         .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from Chrome?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
@@ -273,6 +296,22 @@ struct ContentView: View {
 
     private var kanbanOpen: Bool { kanbanFolder != nil }
 
+    /// The mind map open in the sidebar. The folder holds one map note.
+    private var mindMapFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .mindmap { return config.folder }
+        case .folder(let folder):
+            let top = folder.split(separator: "/").first.map(String.init) ?? folder
+            if MindMap.containsMap(top, store: store) { return top }
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var mindMapOpen: Bool { mindMapFolder != nil }
+
     private var clipboardOpen: Bool {
         if case .clipboard = sidebar { return true }
         return false
@@ -283,11 +322,15 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
-        pendingIntegration = kind
-        showAddIntegration = true
+        addIntegration = AddIntegrationRequest(kind: kind)
+    }
+
+    /// The sidebar's Add Integration button opens the sheet on its picker.
+    private var showAddIntegration: Binding<Bool> {
+        Binding(get: { addIntegration != nil }, set: { addIntegration = $0 ? AddIntegrationRequest(kind: nil) : nil })
     }
 
     /// A board on a wide iPhone or iPad hides the note list column.
@@ -322,7 +365,7 @@ struct ContentView: View {
     @ViewBuilder private var columns: some View {
         #if os(macOS)
         HStack(spacing: 10) {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                 .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                 .frame(maxHeight: .infinity)
                 .paperCard(dark: theme.isDark)
@@ -348,7 +391,7 @@ struct ContentView: View {
         .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
         #else
         NavigationSplitView(columnVisibility: splitColumns) {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: $showAddIntegration)
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
         } content: {
             if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
@@ -365,6 +408,8 @@ struct ContentView: View {
                 InspirationBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
                 KanbanBoardView(folder: folder)
+            } else if mindMapOpen && !accountsUseDetail, let folder = mindMapFolder {
+                MindMapBoardView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if marketplaceOpen && !accountsUseDetail {
@@ -418,6 +463,8 @@ struct ContentView: View {
             InspirationBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
             KanbanBoardView(folder: folder)
+        } else if let folder = mindMapFolder, accountsUseDetail {
+            MindMapBoardView(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
@@ -437,7 +484,7 @@ struct ContentView: View {
                 onCreate: newNote,
                 onAddIntegration: { sidebar = .marketplace },
                 onDocs: openWelcome,
-                onKind: { pendingIntegration = $0; showAddIntegration = true }
+                onKind: addFromMarketplace
             )
         }
     }
@@ -535,6 +582,39 @@ struct ContentView: View {
         selection = [id]
     }
 
+    /// A control, widget, Shortcut, Spotlight result, or Quick Capture link asked for the capture sheet or a note.
+    private func takeAppRequest() {
+        switch AppRequest.take() {
+        case .capture:
+            showQuickOpen = false
+            showCapture = true
+        case .open(let id):
+            Task {
+                while !store.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
+                open(id)
+            }
+        case nil:
+            break
+        }
+    }
+
+    /// Shows what a `dear://` link did: the note, Quick Open with the query, or the board.
+    private func followLink(_ outcome: DearActions.Outcome) {
+        switch outcome {
+        case .openNote(let id):
+            open(id)
+        case .search(let query):
+            quickOpenQuery = query
+            showQuickOpen = true
+        case .openBoard(let folder):
+            if let config = integrations.configs.first(where: { $0.kind == .kanban && $0.folder == folder }) {
+                sidebar = .integration(config.id)
+            } else {
+                sidebar = .folder(folder)
+            }
+        }
+    }
+
     /// Quick Open's "create": a note with this title in the current folder.
     private func createNamed(_ title: String) {
         var folder = ""
@@ -581,12 +661,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) || MindMap.containsMap(f, store: store) { return }
             folder = f
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -815,6 +895,7 @@ struct SidebarView: View {
             let skillFolders = store.folders.filter { SkillsSync.isSkillRoot($0) && !owned.contains($0) }
             let accountFolders = store.folders.filter { Accounts.isAccountRoot($0) && !owned.contains($0) }
             let kanbanFolders = store.folders.filter { Kanban.containsBoard($0, store: store) && !owned.contains($0) }
+            let mindMapFolders = store.folders.filter { !$0.contains("/") && MindMap.containsMap($0, store: store) && !owned.contains($0) }
             Section {
                 HStack(spacing: 6) {
                     FolderIconView(iconID: "compass", size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
@@ -847,7 +928,14 @@ struct SidebarView: View {
                             Button("Remove Integration…", role: .destructive) { removingBoard = f }
                         }
                 }
-                if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty {
+                ForEach(mindMapFolders, id: \.self) { f in
+                    folderRow(mapLabel(f), iconID: settings.icon(for: f), item: .folder(f))
+                        .contextMenu {
+                            chooseIcon(for: f, defaultIcon: IntegrationKind.mindmap.icon)
+                            Button("Remove Integration…", role: .destructive) { removingBoard = f }
+                        }
+                }
+                if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty && mindMapFolders.isEmpty {
                     Button { selection = .marketplace } label: { Label("Add Integration…", systemImage: "plus") }
                         .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
                 }
@@ -912,7 +1000,7 @@ struct SidebarView: View {
                     Button("New Folder…") { askNewFolder = true }
                     Button("Add Starter Folders") { store.addStarterFolders() }
                     Divider()
-                    Button("Import Bear Backup (.bear2bk) or Folder…") { showImport = true }
+                    Button("Import Notes (Obsidian, Notion, Evernote, Bear, Markdown)…") { showImport = true }
                     if store.counts.trash > 0 { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
                 } label: { Image(systemName: "plus.circle") }
                 .menuStyle(.borderlessButton).fixedSize()
@@ -951,7 +1039,7 @@ struct SidebarView: View {
                 if let c = removing {
                     if selection == .integration(c.id) { selection = .all }
                     integrations.remove(c.id)
-                    if c.kind == .kanban, !c.folder.isEmpty { removeBoard(c.folder) }
+                    if c.kind == .kanban || c.kind == .mindmap, !c.folder.isEmpty { removeBoard(c.folder) }
                 }
                 removing = nil
             }
@@ -959,6 +1047,8 @@ struct SidebarView: View {
             if let c = removing {
                 if c.kind == .kanban {
                     Text(Self.boardRemovalMessage)
+                } else if c.kind == .mindmap {
+                    Text(Self.mapRemovalMessage)
                 } else {
                     Text(c.folder.isEmpty ? "Your notes are not changed." : "Its notes stay in the \(c.folder) folder as ordinary notes.")
                 }
@@ -970,16 +1060,23 @@ struct SidebarView: View {
                 removingBoard = nil
             }
         } message: {
-            Text(Self.boardRemovalMessage)
+            Text(removingBoard.map { MindMap.containsMap($0, store: store) } == true ? Self.mapRemovalMessage : Self.boardRemovalMessage)
         }
     }
 
     private static let boardRemovalMessage = "The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back."
+    private static let mapRemovalMessage = "The map and its branches move to the Trash on every device. Restore the map from the Trash to bring it back."
+
+    /// A map shows its own name, which a rename on any device changes, rather than its folder name.
+    private func mapLabel(_ folder: String) -> String {
+        guard let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) else { return folder }
+        return doc.name
+    }
 
     /// A board has no notes to leave behind, so removing it moves its board note, and with it the cards, to the Trash.
     private func removeBoard(_ folder: String) {
         for note in store.notes where !note.isTrashed && (note.folder == folder || note.folder.hasPrefix(folder + "/"))
-            && store.kanban.isBoard(note, body: store.currentBody(note.id)) {
+            && (store.kanban.isBoard(note, body: store.currentBody(note.id)) || store.mindmap.isMap(note, body: store.currentBody(note.id))) {
             store.trash(note.id)
         }
         settings.retireIntegrationFolder(folder)
@@ -992,7 +1089,7 @@ struct SidebarView: View {
         let iconID = c.folder.isEmpty ? c.kind.icon : (settings.folderIcons[c.folder] ?? c.kind.icon)
         HStack(spacing: 6) {
             FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
-            Text(c.displayName)
+            Text(c.kind == .mindmap && !c.folder.isEmpty ? mapLabel(c.folder) : c.displayName)
             Spacer()
             if integrations.syncing.contains(c.id) {
                 ProgressView().controlSize(.mini)
@@ -1005,7 +1102,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store) && !MindMap.containsMap(folder, store: store)
     }
 
     private func makeFolder() {
@@ -1087,7 +1184,7 @@ struct TypingCaret: View {
 func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
     let notes = notes.filter { !BookmarkSync.isMarker($0) }
     switch item {
-    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
+    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !MindMap.looksLikeMap(note.body) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
     case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }
     case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
     case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }
@@ -1463,7 +1560,7 @@ struct NoteListView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(items) { n in
-                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? integrations.links[n.id]?.externalID ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), onOpen: { choose(n.id, in: items) }, onIcon: { icon in
+                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? integrations.links[n.id]?.externalID ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), review: SkillCheck.review(store.currentBody(n.id)).count, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
                         store.flush(n.id)
                         store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
                     })
@@ -1674,6 +1771,7 @@ struct SkillTile: View {
     let title: String
     let selected: Bool
     let mark: SkillsSync.Mark?
+    var review = 0
     let onOpen: () -> Void
     let onIcon: (String) -> Void
     @State private var choosingIcon = false
@@ -1735,8 +1833,96 @@ struct SkillTile: View {
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.textColor.opacity(selected ? 0.28 : 0.1), lineWidth: 1))
                 .shadow(color: .black.opacity(0.08), radius: selected ? 10 : 6, y: 3)
         }
+        .overlay(alignment: .topTrailing) {
+            if review > 0 { SkillReviewBadge(count: review).padding(7).allowsHitTesting(false) }
+        }
         .contentShape(Rectangle())
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Amber on near-black so the badge reads the same in light and dark themes.
+struct SkillReviewBadge: View {
+    static let fill = Color(hex: "F5B400")
+    static let ink = Color(hex: "1A1A1A")
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Text("!").font(.system(size: 10, weight: .black, design: .monospaced))
+            Text("\(count)").font(.system(size: 10, weight: .heavy, design: .monospaced))
+        }
+        .foregroundStyle(Self.ink)
+        .padding(.horizontal, 5)
+        .padding(.vertical, 1)
+        .background(Capsule().fill(Self.fill).overlay(Capsule().strokeBorder(Self.ink, lineWidth: 1)))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SkillCheck.linesToReview(count))
+        .help(SkillCheck.linesToReview(count))
+    }
+}
+
+/// Lines in SKILL.md that match `shared/skill-checks.json`. It only lists them; the skill is never blocked or changed.
+struct SkillReviewPanel: View {
+    @Environment(\.dearTheme) private var theme
+    let lines: [SkillCheck.ReviewLine]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                if !lines.isEmpty {
+                    Text("!")
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundStyle(SkillReviewBadge.ink)
+                        .frame(width: 16, height: 16)
+                        .background(Circle().fill(SkillReviewBadge.fill).overlay(Circle().strokeBorder(SkillReviewBadge.ink, lineWidth: 1)))
+                        .accessibilityHidden(true)
+                }
+                Text(lines.isEmpty ? "No lines to review" : SkillCheck.linesToReview(lines.count))
+                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
+                    .textCase(.uppercase)
+                    .foregroundStyle(theme.textColor)
+            }
+            if lines.count > 4 {
+                ScrollView { rows }.frame(height: 190)
+            } else if !lines.isEmpty {
+                rows
+            }
+            Text("Dear checks only SKILL.md, on this device. Scripts inside the skill folder are not synced and are not checked.")
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(theme.secondaryColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(theme.backgroundColor)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.15)).frame(height: 1) }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(lines) { row in
+                HStack(alignment: .top, spacing: 10) {
+                    Text("Line \(row.line)")
+                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(theme.textColor)
+                        .frame(minWidth: 56, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.reasons.joined(separator: " · "))
+                            .font(.caption)
+                            .foregroundStyle(theme.secondaryColor)
+                        Text(row.text.count > 240 ? String(row.text.prefix(240)) + "…" : row.text)
+                            .font(.callout.monospaced())
+                            .foregroundStyle(theme.textColor)
+                            .lineLimit(2)
+                            .textSelection(.enabled)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -1834,6 +2020,7 @@ struct EditorPane: View {
     @State private var controller = EditorController()
     @State private var showHistory = false
     @State private var attachError: String?
+    @State private var sentMessage: String?
     @State private var copied = false
     @State private var welcomeSource = false
     @State private var titleDraft = ""
@@ -1851,6 +2038,7 @@ struct EditorPane: View {
             macEditorBar
             #endif
             if showsTitleField { titleField }
+            if isSkillDocument { SkillReviewPanel(lines: SkillCheck.review(store.currentBody(id))) }
             #if os(macOS)
             editor(style: style)
                 .overlay(alignment: .topLeading) {
@@ -1906,8 +2094,8 @@ struct EditorPane: View {
                     .help("Copy \(documentNoun)")
             }
             ToolbarItem {
-                Button { shareNote() } label: { Label("Share", systemImage: "square.and.arrow.up") }
-                    .help("Share \(documentNoun)")
+                Menu { shareMenu } label: { Label("Share", systemImage: "square.and.arrow.up") }
+                    .help("Share or export \(documentNoun)")
             }
             ToolbarItem {
                 TypingCaret(active: controller.typing)
@@ -1931,10 +2119,30 @@ struct EditorPane: View {
             }
         }
         #endif
+        .overlay(alignment: .bottom) {
+            if let sentMessage {
+                Text(sentMessage)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(theme.backgroundColor)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(theme.textColor, in: Capsule())
+                    .padding(.bottom, 72)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+        }
         .onAppear {
             stats.update(store.currentBody(id), delay: .zero)
             store.markOpened(id)
             store.editorNoteID = id
+            let notes = store
+            controller.selectionTargets = { Kanban.targets(store: notes) }
+            controller.sendSelection = { text, target in
+                guard let current = notes.editorNoteID, let note = notes.note(current) else { return }
+                let count = Kanban.send(text, from: note.title, to: target, store: notes)
+                showSent(count == 0 ? "Nothing to send" : "\(count) \(count == 1 ? "card" : "cards") sent to \(target.label)")
+            }
         }
         .onChange(of: noteID) { previous, next in
             store.snapshot(previous)
@@ -2017,9 +2225,11 @@ struct EditorPane: View {
                 Button(copied ? "Copied" : "Copy") { copyNote() }
                     .buttonStyle(.borderless)
                     .help("Copy \(documentNoun)")
-                Button("Share") { shareNote() }
-                    .buttonStyle(.borderless)
-                    .help("Share \(documentNoun)")
+                Menu("Share") { shareMenu }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Share or export \(documentNoun)")
                 Button { store.togglePin(noteID) } label: {
                     Image(systemName: isPinned ? "pin.fill" : "pin")
                 }
@@ -2093,13 +2303,21 @@ struct EditorPane: View {
     private func sourceEditor(style: EditorStyle) -> some View {
         let id = noteID
         let full = store.currentBody(id)
-        let split = showsTitleField ? Note.titleHeadingSplit(full) : (prefix: "", rest: full)
+        let hidesHeading = showsTitleField
         let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
-        return MarkdownEditor(noteID: id, text: split.rest, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
+        return MarkdownEditor(noteID: id, text: hidesHeading ? FrontMatter.sourceText(full) : full, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
                               onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
                               images: images, onAttach: attach, onChange: { edited in
-                                  changed(split.prefix.isEmpty ? edited : split.prefix + edited)
+                                  changed(hidesHeading ? FrontMatter.fromSourceText(full, edited) : edited)
                               })
+    }
+
+    private func showSent(_ message: String) {
+        withAnimation { sentMessage = message }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.8))
+            withAnimation { if sentMessage == message { sentMessage = nil } }
+        }
     }
 
     private func changed(_ text: String) {
@@ -2152,6 +2370,21 @@ struct EditorPane: View {
     private func shareNote() {
         let note = store.note(noteID)
         NoteShare.present(title: note?.title ?? "Note", body: store.currentBody(noteID), noteID: noteID)
+    }
+
+    /// One-time link first, then the note as a file to send, then (Mac) to save.
+    @ViewBuilder private var shareMenu: some View {
+        Button("Share Link and Markdown…") { shareNote() }
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Send as \(format.title)…") { NoteExporter.export(format, to: .share, noteID: noteID, store: store) }
+        }
+        #if os(macOS)
+        Divider()
+        ForEach(NoteExport.Format.allCases) { format in
+            Button("Export as \(format.title)…") { NoteExporter.export(format, to: .save, noteID: noteID, store: store) }
+        }
+        #endif
     }
 
     /// Copies pasted or dropped files into the note's attachments and puts markdown for them at the caret.

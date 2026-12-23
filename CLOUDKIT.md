@@ -39,6 +39,7 @@ Written by `CloudSync.makeRecord` and `saveNote` in `web/src/cloud.ts`. A cold w
 | Skill | YAML front matter (`name`, `icon`, `description`) in a Skills folder. |
 | GitHub or GitLab repo | `<!-- dear-repo {…} -->` plus a `<url>`. |
 | Kanban | One note per board holds the lanes as `<!-- dear-kanban2 {...} -->` JSON. Each card is a `KanbanCard` record. The note id is a UUID v5 of `kanban` and the board name. |
+| Mind map | One note per map: `# Name` and `<!-- dear-mindmap {"v":1} -->`. Each branch is a `MindMapNode` record. The note id is a UUID v5 of `mindmap` and the folder name. |
 | Account | Front matter: `provider`, `account`, `signin`, `autopay`, `bill`, `bill_history` (`YYYY-MM:amount` pairs). |
 | House | Front matter: `room`, `every`, `unit`, `done`. |
 | Bookmark, lyric, dev project | Markdown in that integration's folder. |
@@ -58,12 +59,13 @@ A missing Production `Attachment` type is remembered for 15 minutes and uploads 
 
 ### DearAppearance
 
-Private default zone. One string field, `payload`, holds JSON. Four record names share this type.
+Private default zone. One string field, `payload`, holds JSON. Five record names share this type.
 
 | Record name | JSON | Cap |
 |---|---|---|
 | `Dear-Appearance-v1` | `themeID`, `customThemes`, `fontName`, `fontSize`, `lineSpacing`, `folderIcons`, `integrationFolders`, `userFolders` | 64,000 UTF-16 units |
 | `Dear-Host-Tokens-v1` | `github` and `gitlab` slots of `{ token, modified }` | 16,000 UTF-16 units |
+| `Dear-Repo-Selection-v1` | `{ folders: { <integration folder>: { host, origin, ownership?, includeForks?, includeArchived?, autoInclude?, repos } } }`. Each option is `{ value, modified }` and each repository ID maps to `{ on, modified }`. The later `modified` wins; a tie keeps the iCloud copy. A missing option uses the default, and a missing repository follows `autoInclude`. | 500,000 UTF-16 units, 30 folders, 5,000 repositories per folder |
 | `Dear-Clipboard-v1` | `{ items: [{ id, text, at, image? }], removed, cleared }` for the last 40 copies. `image` is a data URL. | About 700 KB |
 | `Dear-Bill-Bridge-v1` | `url`, `token`, and `enabled` slots of `{ value, modified }` | The bridge read token. The Gmail refresh token stays on the bill service. |
 
@@ -87,7 +89,7 @@ Opening the link writes `used` back to `1`. This is not a `CKShare`.
 | Data | Where | Why it matters |
 |---|---|---|
 | `ExternalLink` | `integrations.json` on the device | Which note is which GitHub, GitLab, or Dev item. Other devices cannot see it, so a repository note can be created twice. |
-| Integration `known` and `selected` | Same file | Which repos are chosen. Unchoosing a repo trashes the note on that device. |
+| Integration `known` and `selected` | Same file | The working copy of which repos are chosen. `Dear-Repo-Selection-v1` is the copy the iPhone and web read. Unchoosing a repo trashes the note. |
 | Dev and Bookmarks folder grant | Security-scoped bookmark | The grant cannot move to another Mac. |
 | Keychain copy of tokens | Keychain | The private CloudKit payload is the copy other clients read. |
 | `sync-state.json` | Application Support | Sync cursor, record system fields, and body hashes. |
@@ -183,6 +185,26 @@ The card record is the only copy of a card. A move writes `lane` and `rank` on t
 The board note keeps the lanes: `{"deleted":[{id,rev}],"lanes":[{id,name,rank,rev}],"v":2}` with sorted keys, so every client writes the same bytes. A note from an older client, with cards inside it, is moved to card records by the first client that reads it; a record with a higher `rev` is kept and a tombstone keeps a deleted card deleted. `shared/kanban-fixtures.json` holds the keys, note text, and merges every client must reproduce.
 
 `rank`, `trashed`, and `modified` are in the Development schema. Until they are deployed to Production, a card save there is refused; the Mac and iPhone keep the change in `kanban-cards.json` and the web keeps it in the tab, and both retry every 15 minutes.
+
+### MindMapNode
+
+Zone `Notes`. Record name is the node id.
+
+| Field | Type | Index |
+|---|---|---|
+| `board` | Reference to the map `Note` | Queryable |
+| `parent` | String, the parent node id, or empty for a main branch | Queryable |
+| `rank` | String, a fractional index; siblings sort by `rank`, then record name | Sortable |
+| `title` | String | |
+| `collapsed` | Int64, 1 when the branch is folded | |
+| `color` | String, `#RRGGBB` or empty for the branch color | |
+| `trashed` | Int64, 0 or the removal time in ms | Queryable |
+| `modified` | Timestamp of the last change | |
+| `rev` | Int64 | |
+
+The map name is the root and lives in the note heading, not in a record. A save sends only the field groups that changed (placement, title, collapsed, color, trashed) on top of the change tag, and a stale tag merges those groups into the server copy, as cards do. A new map writes the starter branches from `shared/mindmap-starter.json` with ids every client derives from the map id, so two devices seeding the same map write the same records. Removing a map moves its note to the Trash; deleting it for good deletes its nodes. `shared/mindmap-fixtures.json` holds the ids, note text, and tidy-tree layout every client must reproduce.
+
+`MindMapNode` must be deployed to Production before node saves work there. Until then the Mac and iPhone keep changes in `mindmap-nodes.json`, the web keeps them in the tab, and both retry every 15 minutes; the web also reads notes without the type so the rest of the library still loads.
 
 ### Statement
 
@@ -287,6 +309,10 @@ Private default zone. Record name `Dear-Bill-Bridge-fields-v1`. The payload reco
 | `KanbanCard` | `order` | Sortable |
 | `KanbanCard` | `rank` | Sortable |
 | `KanbanCard` | `trashed` | Queryable |
+| `MindMapNode` | `board` | Queryable |
+| `MindMapNode` | `parent` | Queryable |
+| `MindMapNode` | `rank` | Sortable |
+| `MindMapNode` | `trashed` | Queryable |
 | `Statement` | `account` | Queryable |
 | `Statement` | `period` | Queryable, sortable |
 | `Folder` | `name` | Queryable |
