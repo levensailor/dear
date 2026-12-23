@@ -311,7 +311,7 @@ struct ContentView: View {
 
     private var kanbanOpen: Bool { kanbanFolder != nil }
 
-    /// The mind map open in the sidebar. The folder holds one map note.
+    /// The mind map integration open in the sidebar. The folder holds one note per map tab.
     private var mindMapFolder: String? {
         switch sidebar {
         case .integration(let id):
@@ -426,7 +426,7 @@ struct ContentView: View {
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
                 KanbanBoardView(folder: folder)
             } else if mindMapOpen && !accountsUseDetail, let folder = mindMapFolder {
-                MindMapBoardView(folder: folder)
+                MindMapTabsView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if marketplaceOpen && !accountsUseDetail {
@@ -483,7 +483,7 @@ struct ContentView: View {
         } else if let folder = kanbanFolder, accountsUseDetail {
             KanbanBoardView(folder: folder)
         } else if let folder = mindMapFolder, accountsUseDetail {
-            MindMapBoardView(folder: folder)
+            MindMapTabsView(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
@@ -878,6 +878,7 @@ struct SidebarView: View {
     @State private var removing: IntegrationConfig?
     @State private var removingBoard: String?
     @State private var editing: IntegrationConfig?
+    @State private var readwiseToken = false
     @State private var iconRequest: FolderIconRequest?
     @State private var skillsGrantID: UUID?
 
@@ -928,6 +929,7 @@ struct SidebarView: View {
                             if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
                             if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
+                            if c.kind == .readwise { Button("Readwise Token…") { readwiseToken = true } }
                             if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
                             Button("Remove Integration…", role: .destructive) { removing = c }
                         }
@@ -1041,6 +1043,9 @@ struct SidebarView: View {
         .sheet(item: $editing) { c in
             ThemedRoot { IntegrationOptionsSheet(config: c) }.environment(store).environment(settings).environment(integrations)
         }
+        .sheet(isPresented: $readwiseToken) {
+            ThemedRoot { ReadwiseTokenSheet() }.environment(store).environment(settings).environment(integrations)
+        }
         .popover(item: $iconRequest, arrowEdge: .trailing) { request in
             FolderIconGrid(folder: request.folder, fallback: request.fallback) { iconRequest = nil }
                 .environment(settings)
@@ -1084,9 +1089,9 @@ struct SidebarView: View {
     }
 
     private static let boardRemovalMessage = "The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back."
-    private static let mapRemovalMessage = "The map and its branches move to the Trash on every device. Restore the map from the Trash to bring it back."
+    private static let mapRemovalMessage = "Every map and its branches move to the Trash on every device. Restore a map from the Trash to bring it back."
 
-    /// A map shows its own name, which a rename on any device changes, rather than its folder name.
+    /// The integration shows its first map's name, which a rename on any device changes, rather than its folder name.
     private func mapLabel(_ folder: String) -> String {
         guard let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) else { return folder }
         return doc.name
@@ -1254,6 +1259,7 @@ struct NoteListView: View {
         var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
         excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
         excluding.formUnion(store.folders.filter(Accounts.isAccountRoot))
+        excluding = excluding.filter { !ReadwiseModel.isRoot($0) }
         excluding.formUnion(store.folders.filter(Gifts.isRoot))
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {

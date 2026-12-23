@@ -8,6 +8,7 @@
     { "id": "accounts", "kind": "accounts", "name": "Accounts", "icon": "briefcase", "tagline": "A tile for each monthly bill, with the last twelve months drawn on it.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "github", "kind": "github", "name": "GitHub", "icon": "code", "tagline": "A note for each repository you choose, from a personal access token.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "gitlab", "kind": "gitlab", "name": "GitLab", "icon": "git-branch", "tagline": "A note for each project on gitlab.com or your own server.", "platforms": ["Mac", "iPhone", "Web"] },
+    { "id": "readwise", "kind": "readwise", "name": "Readwise", "icon": "fa-quote-right", "tagline": "A note for each book, article, or podcast you highlight in Readwise.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "songs", "kind": "songs", "name": "Songs", "icon": "music", "tagline": "Write lyrics, page them for an iPhone, and drop chord pills on the screen.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "lightr", "kind": "lightr", "name": "Lightr", "icon": "flame", "tagline": "Design a lighter wrap, preview it in 3D, and print a Letter sheet.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "inspiration", "kind": "inspiration", "name": "Inspiration", "icon": "globe", "tagline": "Add a bubble, name it or fill it with a photo, and drag it on the globe.", "platforms": ["Mac", "iPhone", "Web"] },
