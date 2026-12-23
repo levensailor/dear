@@ -123,7 +123,7 @@ final class CloudSync: CKSyncEngineDelegate {
     /// The link record uses `link-` plus the note id. The note already owns the bare UUID.
     func linkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         let name = "link-\(id.uuidString)"
-        if let link, ["github", "gitlab", "dev"].contains(kind) {
+        if let link, ["github", "gitlab", "dev", "readwise"].contains(kind) {
             pendingLinks[name] = (link, kind)
             engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(name))])
         } else {
@@ -204,6 +204,11 @@ final class CloudSync: CKSyncEngineDelegate {
 
     /// Whether iCloud has sent or accepted any record, so this library is not a first sign-in.
     var knowsRecords: Bool { !p.systemFields.isEmpty }
+
+    /// Pulls server changes before an integration rewrites notes another device may have created or edited.
+    func catchUp() async throws {
+        try await engine.fetchChanges()
+    }
 
     func fetch() {
         guard store?.isLoaded == true, fetchTask == nil else { return }
@@ -817,6 +822,7 @@ enum CloudSchema {
         if body.contains(Kanban.anyMarker) { return "kanban" }
         if body.contains(MindMap.boardMarker) { return "mindmap" }
         if body.contains("<!-- dear-repo") { return "repo" }
+        if body.contains(ReadwiseModel.marker) { return "readwise" }
         let top = path.split(separator: "/").dropLast().first.map(String.init) ?? ""
         let name = top.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
         switch name {
@@ -830,6 +836,7 @@ enum CloudSchema {
         case "Lightr": return "lightr"
         case "Inspiration": return "inspiration"
         case "Prompts": return "prompt"
+        case "Readwise": return "readwise"
         default: return "note"
         }
     }
