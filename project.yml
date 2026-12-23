@@ -24,6 +24,7 @@ targets:
       - path: Dear/Integrations/Kanban/FractionalIndex.swift
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
+      - path: Dear/Integrations/ReadwiseModel.swift
       - path: Dear/Integrations/MindMap/MindMapModel.swift
       - path: Dear/Integrations/MindMap/MindMapExport.swift
       - path: Dear/Integrations/SkillCheck.swift
@@ -94,6 +95,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/note-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/readwise-fixtures.json
         type: file
         buildPhase: resources
     settings:
