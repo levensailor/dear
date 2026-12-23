@@ -182,9 +182,9 @@ private struct IntegrationSetup: View {
             }
         }
         .fileDialogDefaultDirectory(folderStart)
-        .onChange(of: token) { _, _ in if kind.usesToken { verified = nil; items = nil } }
+        .onChange(of: token) { _, _ in if kind.usesToken || kind == .readwise { verified = nil; items = nil } }
         .onChange(of: host) { _, _ in if kind == .gitlab { verified = nil; items = nil } }
-        .onAppear { if kind.usesToken { tokenFocused = true } }
+        .onAppear { if kind.usesToken || (kind == .readwise && !integrations.hasReadwiseToken) { tokenFocused = true } }
     }
 
     /// The user's home folder (in the sandbox, NSHomeDirectory() is the app's container).
@@ -203,6 +203,11 @@ private struct IntegrationSetup: View {
             }
         case .github:
             EmptyView()
+        case .readwise:
+            Section {
+                Label("Each item gets a note in the Readwise folder. Dear syncs on launch and every 15 minutes, and anything you write under My notes stays.", systemImage: "quote.bubble")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .skills:
             Section {
                 Label("Skills already in ~/.agents/skills are added automatically, named after their folder, with the default icon when a file has none. New skills start from the template and stay in step with SKILL.md.", systemImage: "doc.text")
@@ -247,7 +252,7 @@ private struct IntegrationSetup: View {
         case .mindmap:
             Section {
                 EntryField(label: "Map name", prompt: "Plans", text: $boardName)
-                Label("This name is the center of the map and shows under Integrations. You can add another map later.", systemImage: "point.3.connected.trianglepath.dotted")
+                Label("This name is the center of your first map and shows under Integrations. Add more maps with the + in the tab bar above the map.", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .bookmarks:
@@ -283,6 +288,20 @@ private struct IntegrationSetup: View {
                 draft.selected = draft.known
                 items = fetched
                 return "Signed in as \(user): \(fetched.count) repositories"
+            }
+        case .readwise:
+            if integrations.hasReadwiseToken && token.isEmpty {
+                Label("Using the Readwise token already saved in Dear.", systemImage: "checkmark.circle")
+                    .onAppear { if verified == nil { verified = "Ready" } }
+            } else {
+                EntryField(label: "Access token", prompt: "Paste your Readwise token here", text: $token, secure: true, paste: true, focused: $tokenFocused)
+                Link(destination: ReadwiseModel.tokenURL) {
+                    Label("Get a token from Readwise", systemImage: "arrow.up.forward.square")
+                }
+                verifyRow("Check Token", enabled: !token.isEmpty) {
+                    try await Readwise.checkToken(token)
+                    return "Token accepted"
+                }
             }
         case .skills:
             #if os(macOS)
@@ -412,7 +431,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .vault:
+        case .readwise, .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -425,7 +444,7 @@ private struct IntegrationSetup: View {
             c.folder = integrations.uniqueBoardFolder(base)
             c.name = c.folder
         }
-        integrations.add(c, token: kind.usesToken ? token : nil, items: items)
+        integrations.add(c, token: kind.usesToken || kind == .readwise ? token : nil, items: items)
         done()
     }
 }
@@ -552,6 +571,74 @@ struct IntegrationOptionsSheet: View {
             }
             items = fetched
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// The shared Readwise token. Once saved it is a compact control with Update and Revoke.
+struct ReadwiseTokenSheet: View {
+    @Environment(IntegrationStore.self) private var integrations
+    @Environment(\.dismiss) private var dismiss
+    @State private var saved = false
+    @State private var editing = false
+    @State private var token = ""
+    @State private var checking = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Token") {
+                    if saved && !editing {
+                        HStack {
+                            Label("Readwise token active", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                            Spacer()
+                            Button("Update") { editing = true }
+                            Button("Revoke", role: .destructive) {
+                                integrations.revokeReadwise()
+                                saved = false
+                            }
+                        }
+                    } else {
+                        EntryField(label: "Access token", prompt: "Paste your Readwise token here", text: $token, secure: true, paste: true)
+                        Link(destination: ReadwiseModel.tokenURL) {
+                            Label("Get a token from Readwise", systemImage: "arrow.up.forward.square")
+                        }
+                        HStack {
+                            if saved { Button("Cancel") { editing = false; token = "" } }
+                            Spacer()
+                            if checking { ProgressView().controlSize(.small) }
+                            Button("Save Token") { save() }
+                                .disabled(checking || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                    Text("This token is saved for the Mac, iPhone, and web app. Revoking stops syncing; your Readwise notes stay.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Readwise")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onAppear { saved = integrations.hasReadwiseToken }
+        }
+        #if os(macOS)
+        .frame(width: 480, height: 300)
+        #endif
+    }
+
+    private func save() {
+        checking = true
+        error = nil
+        Task {
+            do {
+                try await Readwise.checkToken(token)
+                integrations.setReadwiseToken(token)
+                token = ""
+                saved = true
+                editing = false
+            } catch { self.error = error.localizedDescription }
+            checking = false
+        }
     }
 }
 
