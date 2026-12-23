@@ -36,13 +36,8 @@ enum Conflict {
         SHA256.hash(data: Data(body.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    /// The same note retitled "<title> (conflict copy)", whether the title is a heading or a plain first line.
+    /// The same note retitled "<title> (conflict copy)", whether the title is a heading, a plain first line, or front matter.
     static func copyBody(_ body: String) -> String {
-        var lines = body.components(separatedBy: "\n")
-        guard let i = lines.firstIndex(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) else {
-            return "# Untitled (conflict copy)\n"
-        }
-        lines[i] = lines[i].trimmingCharacters(in: .whitespaces) + " (conflict copy)"
-        return lines.joined(separator: "\n")
+        FrontMatter.conflictCopyBody(body)
     }
 }

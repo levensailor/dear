@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { billDefaults, billSchedule, billStatus } from './bills.ts';
+import { houseBadge, houseEveryChoices, houseUnits, type HouseUnit } from './house.ts';
+import { Wheel } from './HouseTiles.tsx';
 import { accountFields, accountSignInURL, billHistoryText, chartValues, compareAccounts, lastPayment, parseBillHistory, paymentMonth, paymentSeries, sparklinePaths, type Note } from './library.ts';
 
 const chart = { width: 560, height: 200, pad: 12 };
@@ -51,13 +54,43 @@ function PaymentHistory({ note, onClose }: { note: Note; onClose: () => void }) 
   </div>;
 }
 
-export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync }: {
+/** Paid marks the bill paid today; once it has a schedule, the badge counts down to the next one and the wheels set how often it comes. */
+function BillDue({ note, onPaid, onFrequency }: { note: Note; onPaid: (note: Note) => void; onFrequency: (note: Note, every: number, unit: HouseUnit) => void }) {
+  const schedule = billSchedule(note.body);
+  const [every, setEvery] = useState(schedule?.every ?? billDefaults.every);
+  const [unit, setUnit] = useState<HouseUnit>(schedule?.unit ?? billDefaults.unit);
+  useEffect(() => { if (schedule) { setEvery(schedule.every); setUnit(schedule.unit); } }, [schedule?.every, schedule?.unit]);
+  const change = (nextEvery: number, nextUnit: HouseUnit) => {
+    setEvery(nextEvery);
+    setUnit(nextUnit);
+    onFrequency(note, nextEvery, nextUnit);
+  };
+  return <div className="bill-due">
+    <button type="button" className="house-done" aria-label={`Mark ${note.title} paid`} onClick={() => onPaid(note)}>Paid</button>
+    {schedule && <div className="house-wheels">
+      <Wheel label={`How many for ${note.title}`} className="every" values={houseEveryChoices(every)} value={every} format={String} onChange={next => change(next, unit)} />
+      <Wheel label={`Days, weeks, months, or years for ${note.title}`} className="unit" values={houseUnits.map(item => item.unit)} value={unit} format={item => houseUnits.find(entry => entry.unit === item)?.label ?? item} onChange={next => change(every, next)} />
+    </div>}
+  </div>;
+}
+
+function BillBadge({ note }: { note: Note }) {
+  const schedule = billSchedule(note.body);
+  if (!schedule) return null;
+  const status = billStatus(schedule);
+  const label = `${note.title} bill ${status.label.toLowerCase()}`;
+  return <span className="house-badge" data-tone={status.tone} role="img" aria-label={label} title={status.label}>{houseBadge(status.days)}</span>;
+}
+
+export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, onPaid, onBillFrequency }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
   onEdit: (note: Note) => void;
   onAdd: () => void;
   onRemove: (note: Note) => void;
   onSync: () => Promise<string>;
+  onPaid: (note: Note) => void;
+  onBillFrequency: (note: Note, every: number, unit: HouseUnit) => void;
 }) {
   const [searching, setSearching] = useState(false);
   const [syncNote, setSyncNote] = useState('');
@@ -78,6 +111,7 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync }: 
       return <div className="account-tile" key={note.id}>
         <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
         <div className="account-corner">
+          <BillBadge note={note} />
           {paid && <span className="account-paid" role="img" aria-label={`Last payment ${paymentMonth(paid.period)}`}>{paymentMonth(paid.period)}</span>}
           <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
         </div>
@@ -91,7 +125,10 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync }: 
             <div><dt>Last payment</dt><dd className={paid ? 'gmail-amount' : undefined}>{show(paid?.amount ?? '')}</dd></div>
           </dl>
         </div>
-        <BillSparkline body={note.body} title={note.title} onOpen={() => setHistory(note)} />
+        <div className="bill-foot">
+          {!note.partial && <BillDue note={note} onPaid={onPaid} onFrequency={onBillFrequency} />}
+          <BillSparkline body={note.body} title={note.title} onOpen={() => setHistory(note)} />
+        </div>
       </div>;
     })}
     <button type="button" className="account-add" aria-label="Add account" onClick={onAdd}>+</button>

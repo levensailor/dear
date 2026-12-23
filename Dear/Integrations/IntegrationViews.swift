@@ -9,12 +9,21 @@ import UIKit
 
 // MARK: Add integration
 
-/// Pick a type, set its options, then authenticate.
+/// One presentation of the add sheet. A nil kind opens on the picker.
+struct AddIntegrationRequest: Identifiable {
+    let id = UUID()
+    let kind: IntegrationKind?
+}
+
+/// Pick a type, set its options, then authenticate. A kind chosen in the marketplace opens straight on its setup.
 struct AddIntegrationSheet: View {
     @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dismiss) private var dismiss
-    var initial: IntegrationKind? = nil
     @State private var kind: IntegrationKind?
+
+    init(initial: IntegrationKind? = nil) {
+        _kind = State(initialValue: initial)
+    }
 
     var body: some View {
         NavigationStack {
@@ -30,7 +39,6 @@ struct AddIntegrationSheet: View {
         #if os(macOS)
         .frame(width: 560, height: 640)
         #endif
-        .onAppear { kind = initial }
     }
 
     private var picker: some View {
@@ -157,7 +165,7 @@ private struct IntegrationSetup: View {
         .navigationTitle(kind.title)
         .toolbar {
             ToolbarItem(placement: .navigation) { Button { back() } label: { Label("Back", systemImage: "chevron.left") } }
-            ToolbarItem(placement: .confirmationAction) { Button("Add") { add() }.disabled(verified == nil || (kind == .kanban && boardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)) }
+            ToolbarItem(placement: .confirmationAction) { Button("Add") { add() }.disabled(verified == nil || ((kind == .kanban || kind == .mindmap) && boardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)) }
         }
         .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
             guard case .success(let url) = result else { return }
@@ -236,6 +244,12 @@ private struct IntegrationSetup: View {
                 Label("This name replaces Kanban under Integrations. You can add another board later.", systemImage: "rectangle.split.3x1")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .mindmap:
+            Section {
+                EntryField(label: "Map name", prompt: "Plans", text: $boardName)
+                Label("This name is the center of the map and shows under Integrations. You can add another map later.", systemImage: "point.3.connected.trianglepath.dotted")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .bookmarks:
             Section {
                 Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
@@ -303,6 +317,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .kanban:
             Label("No sign-in is required. The board syncs with your other devices.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .mindmap:
+            Label("No sign-in is required. The map syncs with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .vault:
             Label("Unlocks with Touch ID, Face ID, or your device password. Nothing it finds leaves the device.", systemImage: "checkmark.circle")
@@ -400,6 +417,11 @@ private struct IntegrationSetup: View {
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
             let base = NoteStore.folderName(typed) ?? "Board"
+            c.folder = integrations.uniqueBoardFolder(base)
+            c.name = c.folder
+        case .mindmap:
+            let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let base = NoteStore.folderName(typed) ?? MindMap.defaultMapName
             c.folder = integrations.uniqueBoardFolder(base)
             c.name = c.folder
         }

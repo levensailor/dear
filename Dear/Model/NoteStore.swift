@@ -118,12 +118,16 @@ final class NoteStore {
     @ObservationIgnored var onRestore: ((UUID) -> Void)?
     /// Kanban cards, which are their own records rather than text in the board note.
     let kanban = KanbanStore()
+    /// Mind map nodes, which are their own records rather than text in the map note.
+    let mindmap = MindMapStore()
 
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
     }
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
+    /// Titles for launchers, in the real Application Support folder.
+    let titlesIndex = TitlesIndexWriter()
     #endif
 
     // MARK: Startup
@@ -168,6 +172,9 @@ final class NoteStore {
         kanban.notes = self
         kanban.onSave = { [weak self] id in self?.sync?.cardChanged(id) }
         kanban.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
+        mindmap.notes = self
+        mindmap.onSave = { [weak self] id in self?.sync?.nodeChanged(id) }
+        mindmap.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
         let fm = FileManager.default
         let root = Self.demoLibrary ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -195,6 +202,7 @@ final class NoteStore {
                 self.sync?.fetch()
                 self.resyncAttachments()
                 self.kanban.resync()
+                self.mindmap.resync()
             }
         }
     }
@@ -549,8 +557,10 @@ final class NoteStore {
         if initialLoad {
             resyncAttachments()
             kanban.resync()
+            mindmap.resync()
             sync?.fetch()
             kanban.scheduleReconcile()
+            mindmap.scheduleReconcile()
         }
         refreshStockWelcome(in: out)
         if firstRun && !hasWelcome(in: out) && out.isEmpty && folders.isEmpty {
@@ -671,7 +681,10 @@ final class NoteStore {
         keyed.sort { $0.pin != $1.pin ? $0.pin : $0.note.modified > $1.note.modified }
         let newOrdered = keyed.map(\.note)
         if abs(newOrdered.count - ordered.count) > 50 { listGeneration += 1 }
-        if newOrdered != ordered { ordered = newOrdered }
+        if newOrdered != ordered {
+            ordered = newOrdered
+            SpotlightIndex.update(newOrdered)
+        }
 
         var c = SidebarCounts()
         var tagCounts: [String: Int] = [:]
@@ -683,7 +696,7 @@ final class NoteStore {
             if n.isTrashed { c.trash += 1; continue }
             if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
-            if !Kanban.looksLikeBoard(n.body) { c.all += 1 }
+            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) { c.all += 1 }
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }
@@ -703,7 +716,21 @@ final class NoteStore {
         if c != counts { counts = c }
         titleIndex = titles
         if links != backlinks { backlinks = links }
+        #if os(macOS)
+        if isLoaded && Self.demoLibrary == nil { titlesIndex.schedule(titlesIndexSources()) }
+        #endif
     }
+
+    #if os(macOS)
+    /// A snapshot for the titles index. Kinds are worked out off the main thread.
+    func titlesIndexSources() -> @Sendable () -> [TitlesIndex.Source] {
+        let snapshot = notes
+        return {
+            snapshot.map { TitlesIndex.Source(id: $0.id, path: $0.path, title: $0.title, folder: $0.folder,
+                                              kind: CloudSchema.kind(path: $0.path, body: $0.body), modified: $0.modified) }
+        }
+    }
+    #endif
 
     // MARK: Wiki links and quick open
 
@@ -846,6 +873,16 @@ final class NoteStore {
         externalRevision[id, default: 0] += 1
     }
 
+    /// Adds text on its own line at the end of a note, keeping any unsaved typing, and reloads the open editor.
+    @discardableResult
+    func appendText(_ id: UUID, _ text: String) -> Bool {
+        guard position[id] != nil else { return false }
+        drafts[id] = DearLink.appending(text, to: currentBody(id))
+        flush(id)
+        externalRevision[id, default: 0] += 1
+        return true
+    }
+
     func flush(_ id: UUID) {
         pendingWrites[id]?.cancel()
         pendingWrites[id] = nil
@@ -874,6 +911,7 @@ final class NoteStore {
         edited.removeAll()
         flushIDs()
         kanban.write()
+        mindmap.write()
         sync?.persistNow(wait: true)
     }
 
@@ -918,7 +956,7 @@ final class NoteStore {
         movedIdentity[note.id] = newPath
     }
 
-    /// Filename follows the first line, like Bear's title. Trash and folder are preserved.
+    /// Filename follows the first line. Trash and folder are preserved.
     private func desiredPath(for note: Note) -> String {
         let current = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
         let base = Self.sanitize(note.title)
@@ -929,26 +967,12 @@ final class NoteStore {
     }
 
     /// A folder the user typed. Slashes become dashes. Integration names are refused.
-    nonisolated static func folderName(_ name: String) -> String? {
-        var s = name.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
-        let trim = CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines)
-        s = s.trimmingCharacters(in: trim)
-        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: trim) }
-        guard !s.isEmpty, !isReservedFolder(s) else { return nil }
-        return s
-    }
+    nonisolated static func folderName(_ name: String) -> String? { NotePaths.folderName(name) }
 
     /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
-    nonisolated static func isReservedFolder(_ name: String) -> Bool {
-        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
-    }
+    nonisolated static func isReservedFolder(_ name: String) -> Bool { NotePaths.isReservedFolder(name) }
 
-    private static func sanitize(_ title: String) -> String {
-        var s = title.replacingOccurrences(of: "[/:\\\\?*\"<>|]", with: "-", options: .regularExpression)
-        s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
-        if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces) }
-        return s.isEmpty ? "Untitled" : s
-    }
+    private static func sanitize(_ title: String) -> String { NotePaths.fileBase(title) }
 
     /// O(1) per candidate using the maintained path set (was O(n) per call).
     private func uniquePath(folder: String, base: String, excluding: UUID?) -> String {
@@ -1001,6 +1025,7 @@ final class NoteStore {
         guard let root = rootURL, let i = position[id] else { return }
         if remote { sync?.noteDeleted(id) }
         if kanban.isBoard(notes[i], body: currentBody(id)) { kanban.boardDeleted(id, remote: !remote) }
+        if mindmap.isMap(notes[i], body: currentBody(id)) { mindmap.boardDeleted(id, remote: !remote) }
         if let atts = attachments[id] {
             for a in atts { if remote { sync?.attachmentDeleted(a.id) }; attachmentIndex[a.id] = nil }
             lastAttachments.removeAll { $0.noteID == id }
@@ -1327,9 +1352,9 @@ final class NoteStore {
         return r
     }
 
-    // MARK: Import (Bear .bear2bk backup, Markdown/TextBundle folders)
+    // MARK: Import (Bear backups, Markdown folders and ZIPs from Obsidian, Notion, and others, Evernote .enex)
 
-    /// Imports a .bear2bk backup file or a folder of Markdown/TextBundle notes, in one batch.
+    /// Imports a folder, a ZIP or .bear2bk archive, a Markdown file, or an Evernote export, in one batch.
     func importFrom(_ source: URL) async throws -> ImportResult {
         importing = true
         defer { importing = false; reload() }
@@ -1338,7 +1363,7 @@ final class NoteStore {
         let isDir = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         // Read and parse off the main thread (Note parsing included).
         let parsed: (items: [ImportItem], notes: [Note], result: ImportResult) = try await Task.detached(priority: .userInitiated) {
-            let r = isDir ? BearImport.readFolder(source) : try BearImport.readBackup(source)
+            let r = isDir ? BearImport.readFolder(source) : try BearImport.readFile(source)
             let parsedNotes = r.items.map { Note(path: "", body: $0.body, modified: $0.modified) }
             return (r.items, parsedNotes, r.result)
         }.value

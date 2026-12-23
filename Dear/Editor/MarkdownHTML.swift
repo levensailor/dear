@@ -31,6 +31,17 @@ enum MarkdownHTML {
         return (out, end > 0 && end < lines.count ? "\n" + trailing : trailing, split.prefix)
     }
 
+    /// Front matter as one compact line above the editable document. The block itself rides in the title prefix, so it is saved exactly as written.
+    static func propertyStrip(_ markdown: String) -> String {
+        let head = FrontMatter.split(markdown).head
+        guard !head.isEmpty else { return "" }
+        let strip = FrontMatter.strip(FrontMatter.properties(head))
+        guard !strip.tags.isEmpty || !strip.rows.isEmpty else { return "" }
+        let rows = strip.rows.map { "<span class=\"front-matter-row\"><span class=\"front-matter-key\">\(escape($0.key))</span> \(escape($0.text))</span>" }
+        let tags = strip.tags.map { "<span class=\"front-matter-tag\">#\(escape($0))</span>" }
+        return "<div class=\"front-matter\" aria-label=\"Front matter\">" + (rows + tags).joined() + "</div>"
+    }
+
     // MARK: Blocks
 
     private static func re(_ p: String, _ o: NSRegularExpression.Options = []) -> NSRegularExpression { try! NSRegularExpression(pattern: p, options: o) }

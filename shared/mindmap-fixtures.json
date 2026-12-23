@@ -1,0 +1,1468 @@
+{
+  "note": "Shared Mind Map cases. web/test/mindmap.test.ts and DearTests/MindMapModelTests.swift must both reproduce every output exactly.",
+  "layout": {
+    "nodeHeight": 34,
+    "rootHeight": 48,
+    "charWidth": 8,
+    "rootCharWidth": 10,
+    "paddingX": 28,
+    "minWidth": 72,
+    "maxWidth": 240,
+    "rootMaxWidth": 280,
+    "levelGap": 56,
+    "siblingGap": 14
+  },
+  "palette": [
+    "#E8590C",
+    "#1C7ED6",
+    "#2F9E44",
+    "#AE3EC9",
+    "#F08C00",
+    "#0C8599",
+    "#D6336C",
+    "#5C7CFA"
+  ],
+  "noteIDs": [
+    {
+      "folder": "Mind Map",
+      "id": "60BA9585-1281-55D3-B225-8DA4DA695561"
+    },
+    {
+      "folder": "  Work Map ",
+      "id": "668492FD-31F3-5354-8BDA-20AB4655EA46"
+    },
+    {
+      "folder": "Ünïcode",
+      "id": "A7D0B0B1-854C-5FB1-80B4-EAB928F859EF"
+    }
+  ],
+  "starterIDs": [
+    {
+      "board": "0F3C9D6E-1A2B-5C4D-8E7F-112233445566",
+      "key": "goals",
+      "id": "C8B19F21-6B56-5EED-839F-08A3887E85AC"
+    },
+    {
+      "board": "0F3C9D6E-1A2B-5C4D-8E7F-112233445566",
+      "key": "reading-books",
+      "id": "DB7B7F7F-4FA4-5373-9FED-16B84C09EFFC"
+    }
+  ],
+  "starter": {
+    "board": "0F3C9D6E-1A2B-5C4D-8E7F-112233445566",
+    "nodes": [
+      {
+        "id": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+        "parent": "",
+        "rank": "a0",
+        "title": "Goals",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "42E92794-E282-536D-8163-D2F8E10771C2",
+        "parent": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+        "rank": "a0",
+        "title": "This month",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "26249FED-8AB8-5537-B6BF-E7EB63A4A819",
+        "parent": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+        "rank": "a1",
+        "title": "This year",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+        "parent": "",
+        "rank": "a1",
+        "title": "Ideas",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "5A90EBDD-D52F-5520-8E96-9CD3F0645515",
+        "parent": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+        "rank": "a0",
+        "title": "Sketches",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "6AE2E64A-EC44-5EE3-8115-AE74D753648C",
+        "parent": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+        "rank": "a1",
+        "title": "Open questions",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+        "parent": "",
+        "rank": "a2",
+        "title": "People",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "6899B934-A3A3-5435-80A5-53177F59C3AE",
+        "parent": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+        "rank": "a0",
+        "title": "Team",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "84270C47-0921-58E0-ADA2-20D8D60486E3",
+        "parent": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+        "rank": "a1",
+        "title": "Partners",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+        "parent": "",
+        "rank": "a3",
+        "title": "Reading",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "FFB2EF5F-FB5E-5739-A273-FEE65D3ABCB9",
+        "parent": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+        "rank": "a0",
+        "title": "Links",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      },
+      {
+        "id": "DB7B7F7F-4FA4-5373-9FED-16B84C09EFFC",
+        "parent": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+        "rank": "a1",
+        "title": "Books",
+        "collapsed": false,
+        "color": "",
+        "trashed": 0
+      }
+    ]
+  },
+  "colors": [
+    {
+      "input": "#12ab9f",
+      "clean": "#12AB9F"
+    },
+    {
+      "input": "#ABCDEF",
+      "clean": "#ABCDEF"
+    },
+    {
+      "input": "red",
+      "clean": ""
+    },
+    {
+      "input": "#12345",
+      "clean": ""
+    },
+    {
+      "input": "#1234567",
+      "clean": ""
+    },
+    {
+      "input": "",
+      "clean": ""
+    },
+    {
+      "input": "#GGGGGG",
+      "clean": ""
+    }
+  ],
+  "bodies": [
+    {
+      "input": "# Ideas\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "canonical": "# Ideas\n\n<!-- dear-mindmap {\"v\":1} -->\n"
+    },
+    {
+      "input": "# Work map\r\n\r\nSome text\r\n<!-- dear-mindmap {\"v\":3,\"extra\":true} -->",
+      "canonical": "# Work map\n\n<!-- dear-mindmap {\"v\":3} -->\n"
+    },
+    {
+      "input": "no heading\n<!-- dear-mindmap {} -->",
+      "canonical": "# Mind Map\n\n<!-- dear-mindmap {\"v\":1} -->\n"
+    },
+    {
+      "input": "#   Spaced   name  \n<!-- dear-mindmap {\"v\":0} -->\n",
+      "canonical": "# Spaced   name\n\n<!-- dear-mindmap {\"v\":1} -->\n"
+    }
+  ],
+  "notMaps": [
+    "# Just a note",
+    "<!-- dear-mindmap {bad json} -->",
+    "<!-- dear-mindmap [1] -->",
+    "<!-- dear-mindmap {\"v\":1}"
+  ],
+  "layouts": [
+    {
+      "name": "only the central topic",
+      "title": "Plan",
+      "nodes": [],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Plan",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 72,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [],
+        "bounds": {
+          "minX": -36,
+          "minY": -24,
+          "maxX": 36,
+          "maxY": 24
+        }
+      }
+    },
+    {
+      "name": "the starter map",
+      "title": "Mind Map",
+      "nodes": [
+        {
+          "id": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+          "parent": "",
+          "rank": "a0",
+          "title": "Goals",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "42E92794-E282-536D-8163-D2F8E10771C2",
+          "parent": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+          "rank": "a0",
+          "title": "This month",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "26249FED-8AB8-5537-B6BF-E7EB63A4A819",
+          "parent": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+          "rank": "a1",
+          "title": "This year",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+          "parent": "",
+          "rank": "a1",
+          "title": "Ideas",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "5A90EBDD-D52F-5520-8E96-9CD3F0645515",
+          "parent": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+          "rank": "a0",
+          "title": "Sketches",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "6AE2E64A-EC44-5EE3-8115-AE74D753648C",
+          "parent": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+          "rank": "a1",
+          "title": "Open questions",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+          "parent": "",
+          "rank": "a2",
+          "title": "People",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "6899B934-A3A3-5435-80A5-53177F59C3AE",
+          "parent": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+          "rank": "a0",
+          "title": "Team",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "84270C47-0921-58E0-ADA2-20D8D60486E3",
+          "parent": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+          "rank": "a1",
+          "title": "Partners",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+          "parent": "",
+          "rank": "a3",
+          "title": "Reading",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "FFB2EF5F-FB5E-5739-A273-FEE65D3ABCB9",
+          "parent": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+          "rank": "a0",
+          "title": "Links",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        },
+        {
+          "id": "DB7B7F7F-4FA4-5373-9FED-16B84C09EFFC",
+          "parent": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+          "rank": "a1",
+          "title": "Books",
+          "collapsed": false,
+          "color": "",
+          "trashed": 0
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Mind Map",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 108,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 4
+          },
+          {
+            "id": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+            "title": "Goals",
+            "parent": "root",
+            "x": 146,
+            "y": -48,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "42E92794-E282-536D-8163-D2F8E10771C2",
+            "title": "This month",
+            "parent": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+            "x": 292,
+            "y": -72,
+            "width": 108,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "26249FED-8AB8-5537-B6BF-E7EB63A4A819",
+            "title": "This year",
+            "parent": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+            "x": 288,
+            "y": -24,
+            "width": 100,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+            "title": "Ideas",
+            "parent": "root",
+            "x": 146,
+            "y": 48,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "5A90EBDD-D52F-5520-8E96-9CD3F0645515",
+            "title": "Sketches",
+            "parent": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+            "x": 284,
+            "y": 24,
+            "width": 92,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "6AE2E64A-EC44-5EE3-8115-AE74D753648C",
+            "title": "Open questions",
+            "parent": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+            "x": 308,
+            "y": 72,
+            "width": 140,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+            "title": "People",
+            "parent": "root",
+            "x": -148,
+            "y": -48,
+            "width": 76,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "6899B934-A3A3-5435-80A5-53177F59C3AE",
+            "title": "Team",
+            "parent": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+            "x": -278,
+            "y": -72,
+            "width": 72,
+            "height": 34,
+            "depth": 2,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "84270C47-0921-58E0-ADA2-20D8D60486E3",
+            "title": "Partners",
+            "parent": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+            "x": -288,
+            "y": -24,
+            "width": 92,
+            "height": 34,
+            "depth": 2,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+            "title": "Reading",
+            "parent": "root",
+            "x": -152,
+            "y": 48,
+            "width": 84,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 3,
+            "color": "#AE3EC9",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "FFB2EF5F-FB5E-5739-A273-FEE65D3ABCB9",
+            "title": "Links",
+            "parent": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+            "x": -286,
+            "y": 24,
+            "width": 72,
+            "height": 34,
+            "depth": 2,
+            "side": -1,
+            "branch": 3,
+            "color": "#AE3EC9",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "DB7B7F7F-4FA4-5373-9FED-16B84C09EFFC",
+            "title": "Books",
+            "parent": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+            "x": -286,
+            "y": 72,
+            "width": 72,
+            "height": 34,
+            "depth": 2,
+            "side": -1,
+            "branch": 3,
+            "color": "#AE3EC9",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+            "to": "42E92794-E282-536D-8163-D2F8E10771C2",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "C8B19F21-6B56-5EED-839F-08A3887E85AC",
+            "to": "26249FED-8AB8-5537-B6BF-E7EB63A4A819",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+            "to": "5A90EBDD-D52F-5520-8E96-9CD3F0645515",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "1FEE9CA1-E9DD-5204-8C5F-A838BF08D30C",
+            "to": "6AE2E64A-EC44-5EE3-8115-AE74D753648C",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+            "color": "#2F9E44",
+            "side": -1
+          },
+          {
+            "from": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+            "to": "6899B934-A3A3-5435-80A5-53177F59C3AE",
+            "color": "#2F9E44",
+            "side": -1
+          },
+          {
+            "from": "3B19FDC5-06D1-5EF5-A98F-DA4F0FE9B3BD",
+            "to": "84270C47-0921-58E0-ADA2-20D8D60486E3",
+            "color": "#2F9E44",
+            "side": -1
+          },
+          {
+            "from": "root",
+            "to": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+            "color": "#AE3EC9",
+            "side": -1
+          },
+          {
+            "from": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+            "to": "FFB2EF5F-FB5E-5739-A273-FEE65D3ABCB9",
+            "color": "#AE3EC9",
+            "side": -1
+          },
+          {
+            "from": "0E77F6E0-2363-5B31-8BE5-6CE6EBDFAEC5",
+            "to": "DB7B7F7F-4FA4-5373-9FED-16B84C09EFFC",
+            "color": "#AE3EC9",
+            "side": -1
+          }
+        ],
+        "bounds": {
+          "minX": -334,
+          "minY": -89,
+          "maxX": 378,
+          "maxY": 89
+        }
+      }
+    },
+    {
+      "name": "three main branches put two on the right",
+      "title": "Trip",
+      "nodes": [
+        {
+          "id": "A",
+          "parent": "",
+          "rank": "a0",
+          "title": "Flights"
+        },
+        {
+          "id": "B",
+          "parent": "",
+          "rank": "a1",
+          "title": "Hotels"
+        },
+        {
+          "id": "C",
+          "parent": "",
+          "rank": "a2",
+          "title": "Food"
+        },
+        {
+          "id": "A1",
+          "parent": "A",
+          "rank": "a0",
+          "title": "Outbound"
+        },
+        {
+          "id": "A2",
+          "parent": "A",
+          "rank": "a1",
+          "title": "Return"
+        },
+        {
+          "id": "A3",
+          "parent": "A",
+          "rank": "a2",
+          "title": "Seats"
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Trip",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 72,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 3
+          },
+          {
+            "id": "A",
+            "title": "Flights",
+            "parent": "root",
+            "x": 134,
+            "y": -24,
+            "width": 84,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 3
+          },
+          {
+            "id": "A1",
+            "title": "Outbound",
+            "parent": "A",
+            "x": 278,
+            "y": -72,
+            "width": 92,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "A2",
+            "title": "Return",
+            "parent": "A",
+            "x": 270,
+            "y": -24,
+            "width": 76,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "A3",
+            "title": "Seats",
+            "parent": "A",
+            "x": 268,
+            "y": 24,
+            "width": 72,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "B",
+            "title": "Hotels",
+            "parent": "root",
+            "x": 130,
+            "y": 72,
+            "width": 76,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "C",
+            "title": "Food",
+            "parent": "root",
+            "x": -128,
+            "y": 0,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "A",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "A1",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "A2",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "A3",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "B",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "C",
+            "color": "#2F9E44",
+            "side": -1
+          }
+        ],
+        "bounds": {
+          "minX": -164,
+          "minY": -89,
+          "maxX": 324,
+          "maxY": 89
+        }
+      }
+    },
+    {
+      "name": "a folded branch counts every hidden node and colors carry down",
+      "title": "Launch",
+      "nodes": [
+        {
+          "id": "M",
+          "parent": "",
+          "rank": "a0",
+          "title": "Marketing",
+          "color": "#12ab9f"
+        },
+        {
+          "id": "M1",
+          "parent": "M",
+          "rank": "a0",
+          "title": "Site"
+        },
+        {
+          "id": "M2",
+          "parent": "M",
+          "rank": "a1",
+          "title": "Press",
+          "collapsed": true
+        },
+        {
+          "id": "M21",
+          "parent": "M2",
+          "rank": "a0",
+          "title": "Release"
+        },
+        {
+          "id": "M22",
+          "parent": "M2",
+          "rank": "a1",
+          "title": "Interviews"
+        },
+        {
+          "id": "M221",
+          "parent": "M22",
+          "rank": "a0",
+          "title": "Podcast"
+        },
+        {
+          "id": "E",
+          "parent": "",
+          "rank": "a1",
+          "title": "Engineering",
+          "collapsed": true
+        },
+        {
+          "id": "Q",
+          "parent": "",
+          "rank": "a2",
+          "title": "QA",
+          "color": "red"
+        },
+        {
+          "id": "Q1",
+          "parent": "Q",
+          "rank": "a0",
+          "title": "Leaf folded",
+          "collapsed": true
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Launch",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 88,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 3
+          },
+          {
+            "id": "M",
+            "title": "Marketing",
+            "parent": "root",
+            "x": 150,
+            "y": -24,
+            "width": 100,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#12AB9F",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "M1",
+            "title": "Site",
+            "parent": "M",
+            "x": 292,
+            "y": -48,
+            "width": 72,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#12AB9F",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "M2",
+            "title": "Press",
+            "parent": "M",
+            "x": 292,
+            "y": 0,
+            "width": 72,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#12AB9F",
+            "collapsed": true,
+            "hidden": 3,
+            "children": 2
+          },
+          {
+            "id": "E",
+            "title": "Engineering",
+            "parent": "root",
+            "x": 158,
+            "y": 48,
+            "width": 116,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "Q",
+            "title": "QA",
+            "parent": "root",
+            "x": -136,
+            "y": 0,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 1
+          },
+          {
+            "id": "Q1",
+            "title": "Leaf folded",
+            "parent": "Q",
+            "x": -286,
+            "y": 0,
+            "width": 116,
+            "height": 34,
+            "depth": 2,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "M",
+            "color": "#12AB9F",
+            "side": 1
+          },
+          {
+            "from": "M",
+            "to": "M1",
+            "color": "#12AB9F",
+            "side": 1
+          },
+          {
+            "from": "M",
+            "to": "M2",
+            "color": "#12AB9F",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "E",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "Q",
+            "color": "#2F9E44",
+            "side": -1
+          },
+          {
+            "from": "Q",
+            "to": "Q1",
+            "color": "#2F9E44",
+            "side": -1
+          }
+        ],
+        "bounds": {
+          "minX": -344,
+          "minY": -65,
+          "maxX": 328,
+          "maxY": 65
+        }
+      }
+    },
+    {
+      "name": "missing parents, trashed nodes, and cycles still draw",
+      "title": "Messy",
+      "nodes": [
+        {
+          "id": "R",
+          "parent": "",
+          "rank": "a0",
+          "title": "Root branch"
+        },
+        {
+          "id": "O",
+          "parent": "GONE",
+          "rank": "a1",
+          "title": "Orphan"
+        },
+        {
+          "id": "T",
+          "parent": "R",
+          "rank": "a0",
+          "title": "Trashed",
+          "trashed": 5
+        },
+        {
+          "id": "TC",
+          "parent": "T",
+          "rank": "a0",
+          "title": "Child of trashed"
+        },
+        {
+          "id": "X",
+          "parent": "Y",
+          "rank": "a0",
+          "title": "Cycle X"
+        },
+        {
+          "id": "Y",
+          "parent": "X",
+          "rank": "a0",
+          "title": "Cycle Y"
+        },
+        {
+          "id": "S",
+          "parent": "S",
+          "rank": "a2",
+          "title": "Self"
+        },
+        {
+          "id": "Z",
+          "parent": "",
+          "rank": "a1",
+          "title": "Tie on rank"
+        },
+        {
+          "id": "Z0",
+          "parent": "",
+          "rank": "a1",
+          "title": "Tie on rank too"
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Messy",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 78,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 7
+          },
+          {
+            "id": "R",
+            "title": "Root branch",
+            "parent": "root",
+            "x": 153,
+            "y": -72,
+            "width": 116,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "TC",
+            "title": "Child of trashed",
+            "parent": "root",
+            "x": 173,
+            "y": -24,
+            "width": 156,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "X",
+            "title": "Cycle X",
+            "parent": "root",
+            "x": 137,
+            "y": 24,
+            "width": 84,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 1
+          },
+          {
+            "id": "Y",
+            "title": "Cycle Y",
+            "parent": "X",
+            "x": 277,
+            "y": 24,
+            "width": 84,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "O",
+            "title": "Orphan",
+            "parent": "root",
+            "x": 133,
+            "y": 72,
+            "width": 76,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 3,
+            "color": "#AE3EC9",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "Z",
+            "title": "Tie on rank",
+            "parent": "root",
+            "x": -153,
+            "y": -48,
+            "width": 116,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 4,
+            "color": "#F08C00",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "Z0",
+            "title": "Tie on rank too",
+            "parent": "root",
+            "x": -169,
+            "y": 0,
+            "width": 148,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 5,
+            "color": "#0C8599",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "S",
+            "title": "Self",
+            "parent": "root",
+            "x": -131,
+            "y": 48,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 6,
+            "color": "#D6336C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "R",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "TC",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "X",
+            "color": "#2F9E44",
+            "side": 1
+          },
+          {
+            "from": "X",
+            "to": "Y",
+            "color": "#2F9E44",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "O",
+            "color": "#AE3EC9",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "Z",
+            "color": "#F08C00",
+            "side": -1
+          },
+          {
+            "from": "root",
+            "to": "Z0",
+            "color": "#0C8599",
+            "side": -1
+          },
+          {
+            "from": "root",
+            "to": "S",
+            "color": "#D6336C",
+            "side": -1
+          }
+        ],
+        "bounds": {
+          "minX": -243,
+          "minY": -89,
+          "maxX": 319,
+          "maxY": 89
+        }
+      }
+    },
+    {
+      "name": "widths follow code points and clamp",
+      "title": "A very long central topic that keeps going and going",
+      "nodes": [
+        {
+          "id": "W1",
+          "parent": "",
+          "rank": "a0",
+          "title": "🧠"
+        },
+        {
+          "id": "W2",
+          "parent": "",
+          "rank": "a1",
+          "title": "Résumé ideas"
+        },
+        {
+          "id": "W3",
+          "parent": "W1",
+          "rank": "a0",
+          "title": "An extremely long branch title that will clamp at the maximum width"
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "A very long central topic that keeps going and going",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 280,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "W1",
+            "title": "🧠",
+            "parent": "root",
+            "x": 232,
+            "y": 0,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 1
+          },
+          {
+            "id": "W3",
+            "title": "An extremely long branch title that will clamp at the maximum width",
+            "parent": "W1",
+            "x": 444,
+            "y": 0,
+            "width": 240,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "W2",
+            "title": "Résumé ideas",
+            "parent": "root",
+            "x": -258,
+            "y": 0,
+            "width": 124,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "W1",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "W1",
+            "to": "W3",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "W2",
+            "color": "#1C7ED6",
+            "side": -1
+          }
+        ],
+        "bounds": {
+          "minX": -320,
+          "minY": -24,
+          "maxX": 564,
+          "maxY": 24
+        }
+      }
+    }
+  ]
+}

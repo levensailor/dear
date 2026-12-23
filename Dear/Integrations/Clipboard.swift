@@ -14,16 +14,45 @@ struct ClipboardEntry: Identifiable, Codable, Equatable {
     var date: Date
 }
 
+/// A filled-in prompt that was just copied, so the answer copied next can be saved under it.
+struct PromptCopy: Equatable {
+    var note: UUID
+    var names: [String]
+    var values: [String: String]
+    var text: String
+    var date: Date
+}
+
 /// The last 40 copies. macOS can read the clipboard without a prompt. iOS asks the first time.
 @MainActor
 @Observable
 final class ClipboardStore {
     static let limit = 40
+    /// How many recent copies a prompt field offers.
+    static let fillChoices = 5
     private static let allowedKey = "DearClipboardRemember"
     private static let imageCap = 1_500_000
     private static let textCap = 50_000
 
     private(set) var items: [ClipboardEntry] = []
+    /// The last prompt copied, until its result is saved or dismissed.
+    var promptCopy: PromptCopy?
+
+    /// Recent copied text, newest first, without repeats.
+    var recentTexts: [String] {
+        var seen = Set<String>()
+        return items.compactMap { item in
+            let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, seen.insert(text).inserted else { return nil }
+            return text
+        }
+    }
+
+    /// A long copy made soon after `promptCopy`, offered as that prompt's result.
+    var promptResult: String? {
+        guard let copy = promptCopy else { return nil }
+        return PromptTemplate.resultCandidate(copied: copy.text, at: copy.date, clips: items.map { (text: $0.text, date: $0.date) })
+    }
     private var removed: [ClipboardTomb] = []
     private var cleared: Double = 0
     private var lastChange = -1
@@ -94,6 +123,29 @@ final class ClipboardStore {
         lastChange = board.changeCount
         #endif
         add(text: item.text, image: item.image)
+    }
+
+    #if os(macOS)
+    /// The nspasteboard.org markers password managers set. Clipboard histories, this one included, skip these copies.
+    private static let concealedType = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+    private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    #endif
+    private static var secretChange: Int?
+
+    /// Copies a secret, such as the link write token, without adding it to the history that syncs to iCloud.
+    /// On iPhone the copy stays off Universal Clipboard and expires after a few minutes.
+    static func copySecret(_ text: String) {
+        #if os(macOS)
+        let board = NSPasteboard.general
+        board.clearContents()
+        board.setString(text, forType: .string)
+        board.setData(Data(), forType: concealedType)
+        board.setData(Data(), forType: transientType)
+        #else
+        let board = UIPasteboard.general
+        board.setItems([["public.utf8-plain-text": text]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+        #endif
+        secretChange = board.changeCount
     }
 
     func remove(_ id: UUID) {
@@ -203,6 +255,8 @@ final class ClipboardStore {
         let board = NSPasteboard.general
         guard board.changeCount != lastChange else { return }
         lastChange = board.changeCount
+        guard board.changeCount != Self.secretChange else { return }
+        if let types = board.types, types.contains(Self.concealedType) || types.contains(Self.transientType) { return }
         let text = board.string(forType: .string) ?? ""
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             add(text: text, image: nil)
@@ -214,6 +268,7 @@ final class ClipboardStore {
         let board = UIPasteboard.general
         guard board.changeCount != lastChange else { return }
         lastChange = board.changeCount
+        guard board.changeCount != Self.secretChange else { return }
         let text = board.string ?? ""
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             add(text: text, image: nil)
@@ -235,6 +290,7 @@ final class ClipboardStore {
     #endif
 
     private func add(text: String, image: Data?) {
+        load()
         let stored = String(text.prefix(Self.textCap))
         let visible = stored.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !visible.isEmpty || image != nil else { return }

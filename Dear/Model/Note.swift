@@ -1,7 +1,7 @@
 import Foundation
 
 struct Note: Identifiable, Equatable, Hashable {
-    static let trashFolder = "_Trash"
+    static let trashFolder = NotePaths.trashFolder
 
     let id: UUID
     /// Path relative to the notes root, e.g. "Recipes/Pasta.md".
@@ -33,14 +33,13 @@ struct Note: Identifiable, Equatable, Hashable {
         let dir = ns.deletingLastPathComponent
         return dir == "." ? "" : dir
     }
-    var isTrashed: Bool { path.hasPrefix(Note.trashFolder + "/") }
+    var isTrashed: Bool { NotePaths.isTrashed(path) }
 
     private static let fenceRE = try! NSRegularExpression(pattern: "```[\\s\\S]*?(```|$)|`[^`\\n]*`")
     private static let headingRE = try! NSRegularExpression(pattern: "^#{1,6}[ \\t]+.*$", options: [.anchorsMatchLines])
     private static let tagRE = try! NSRegularExpression(pattern: "(?:^|\\s)#([\\p{L}][\\p{L}\\p{N}_\\-/]*)", options: [.anchorsMatchLines])
     private static let todoRE = try! NSRegularExpression(pattern: "^\\s*[-*+]\\s\\[ \\]", options: [.anchorsMatchLines])
     private static let mdChars = CharacterSet(charactersIn: "#*_`>[]~")
-    private static let frontMatterRE = try! NSRegularExpression(pattern: "\\A---\\r?\\n[\\s\\S]*?\\r?\\n---\\r?\\n?")
     private static let imageRE = try! NSRegularExpression(pattern: "!\\[[^\\]\\n]*\\]\\([^)\\n]*\\)")
     private static let linkRE = try! NSRegularExpression(pattern: "\\[([^\\]\\n]*)\\]\\([^)\\n]*\\)")
 
@@ -54,9 +53,10 @@ struct Note: Identifiable, Equatable, Hashable {
     }
 
     private mutating func derive() {
+        let prose = FrontMatter.split(body).rest
         var first: String?
         var rest: [String] = []
-        Note.withoutFrontMatter(body).enumerateLines { line, stop in
+        prose.enumerateLines { line, stop in
             let t = line.trimmingCharacters(in: .whitespaces)
             if t.isEmpty { return }
             if first == nil { first = t; return }
@@ -65,17 +65,16 @@ struct Note: Identifiable, Equatable, Hashable {
             rest.append(p)
             if rest.count >= 3 { stop = true }
         }
-        let rawTitle = (first ?? "").replacingOccurrences(of: "^#+\\s*", with: "", options: .regularExpression)
-        title = rawTitle.isEmpty ? "Untitled" : rawTitle
+        title = FrontMatter.noteTitle(body)
         titleKey = WikiLink.key(title)
         let snip = rest.joined(separator: " ").unicodeScalars.filter { !Note.mdChars.contains($0) }
         snippet = String(String.UnicodeScalarView(snip).prefix(140))
 
         let ns = body as NSString
         let full = NSRange(location: 0, length: ns.length)
-        let fenced = Note.fenceRE.stringByReplacingMatches(in: body, range: full, withTemplate: " ")
+        let fenced = Note.fenceRE.stringByReplacingMatches(in: prose, range: NSRange(location: 0, length: (prose as NSString).length), withTemplate: " ")
         let stripped = Note.headingRE.stringByReplacingMatches(in: fenced, range: NSRange(location: 0, length: (fenced as NSString).length), withTemplate: " ") as NSString
-        var found = Set<String>()
+        var found = Set(FrontMatter.noteTags(body))
         Note.tagRE.enumerateMatches(in: stripped as String, range: NSRange(location: 0, length: stripped.length)) { m, _, _ in
             if let m, m.numberOfRanges > 1 { found.insert(stripped.substring(with: m.range(at: 1))) }
         }
@@ -93,56 +92,24 @@ struct Note: Identifiable, Equatable, Hashable {
         searchKey = Note.fold(body)
     }
 
-    private static func withoutFrontMatter(_ body: String) -> String {
-        let split = splittingFrontMatter(body)
-        return split.rest
-    }
-
-    /// The front matter fence, when the note starts with one, and everything after it.
-    private static func splittingFrontMatter(_ body: String) -> (head: String, rest: String) {
-        let ns = body as NSString
-        let full = NSRange(location: 0, length: ns.length)
-        guard let match = frontMatterRE.firstMatch(in: body, range: full), match.range.location == 0 else { return ("", body) }
-        let end = match.range.location + match.range.length
-        return (ns.substring(to: end), ns.substring(from: end))
-    }
-
-    /// The leading heading line, including the newline after it, and everything below.
-    /// The title field shows this line. The rendered note does not, and deleting body text must not remove it.
+    /// Front matter and the leading heading line, including the newline after it, then everything below.
+    /// The title field shows the heading. The rendered note does not, and deleting body text must not remove it.
     static func titleHeadingSplit(_ body: String) -> (prefix: String, rest: String) {
-        let normalized = body.replacingOccurrences(of: "\r\n", with: "\n")
-        let lines = normalized.components(separatedBy: "\n")
-        var index = 0
-        while index < lines.count, lines[index].trimmingCharacters(in: .whitespaces).isEmpty { index += 1 }
-        guard index < lines.count, lines[index].range(of: #"^ {0,3}#{1,6}[ \t]+"#, options: .regularExpression) != nil else { return ("", body) }
-        var prefix = lines[0...index].joined(separator: "\n")
-        if index + 1 < lines.count || normalized.hasSuffix("\n") { prefix += "\n" }
-        return (prefix, lines[(index + 1)...].joined(separator: "\n"))
+        let parts = FrontMatter.titleParts(body)
+        return (parts.front + parts.heading, parts.rest)
     }
 
-    /// Puts a dropped title heading back. A body edit that already has a heading is left alone, so a rename can change it.
+    /// Puts a dropped title heading back under the front matter. A body edit that already has a heading is left alone, so a rename can change it.
     static func keepingTitleHeading(previous: String, edited: String) -> String {
-        let old = titleHeadingSplit(previous)
-        guard !old.prefix.isEmpty, titleHeadingSplit(edited).prefix.isEmpty else { return edited }
-        return old.prefix + edited
+        let old = FrontMatter.titleParts(previous)
+        guard !old.heading.isEmpty, FrontMatter.titleParts(edited).heading.isEmpty else { return edited }
+        let split = FrontMatter.split(edited)
+        return split.head + old.heading + split.rest
     }
 
-    /// Puts `title` on the first line of the note. A heading keeps its level. An empty note becomes a heading.
+    /// Puts `title` where the note's title comes from. A heading keeps its level. An empty note becomes a heading.
     static func replacingTitle(_ body: String, with title: String) -> String {
-        let name = title.replacingOccurrences(of: "[\r\n]+", with: " ", options: .regularExpression)
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return body }
-        let split = splittingFrontMatter(body)
-        var lines = split.rest.components(separatedBy: "\n")
-        let index = lines.firstIndex { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard let index else { return split.head + "# \(name)\n" }
-        let trimmed = lines[index].trimmingCharacters(in: .whitespaces)
-        if let hashes = trimmed.range(of: #"^#{1,6}(?=[ \t])"#, options: .regularExpression) {
-            lines[index] = String(trimmed[hashes]) + " " + name
-        } else {
-            lines[index] = name
-        }
-        return split.head + lines.joined(separator: "\n")
+        FrontMatter.retitled(body, title)
     }
 
     static func fold(_ s: String) -> String { s.folding(options: .caseInsensitive, locale: .current) }
