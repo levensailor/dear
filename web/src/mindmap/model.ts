@@ -1,4 +1,4 @@
-import { byRank, clean, ranks } from '../kanban/model.ts';
+import { byRank, clean, rankBetween, ranks } from '../kanban/model.ts';
 import starter from '../../../shared/mindmap-starter.json' with { type: 'json' };
 
 /**
@@ -337,4 +337,168 @@ export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
     maxX: Math.max(box.maxX, node.x + node.width / 2), maxY: Math.max(box.maxY, node.y + node.height / 2),
   }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
   return { nodes: out, edges, bounds };
+}
+
+// MARK: Editing
+
+export function renameNode(node: MapNode, title: string, now: number): MapNode | undefined {
+  const next = clean(title);
+  if (!next || next === node.title) return;
+  return { ...node, title: next, rev: node.rev + 1, modified: now };
+}
+
+export function childrenOf(nodes: readonly MapNode[], parentID: string): MapNode[] {
+  const target = parentID === rootID ? '' : parentID;
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  return live.filter(node => (parents.get(node.id) ?? '') === target).sort(byRank);
+}
+
+export function descendantIDs(nodes: readonly MapNode[], id: string): Set<string> {
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  const kids = new Map<string, string[]>();
+  for (const [child, up] of parents) kids.set(up, [...(kids.get(up) ?? []), child]);
+  const out = new Set<string>();
+  const queue = [...(kids.get(id) ?? [])];
+  while (queue.length) {
+    const next = queue.shift()!;
+    if (out.has(next)) continue;
+    out.add(next);
+    for (const child of kids.get(next) ?? []) queue.push(child);
+  }
+  return out;
+}
+
+export function canReparent(nodes: readonly MapNode[], id: string, newParent: string): boolean {
+  if (!id || id === rootID) return false;
+  const target = newParent === rootID ? '' : newParent;
+  if (target === id) return false;
+  const live = nodes.filter(node => !node.trashed);
+  const byID = new Map(live.map(node => [node.id, node]));
+  if (!byID.has(id)) return false;
+  if (target && !byID.has(target)) return false;
+  const parents = effectiveParents(live);
+  if ((parents.get(id) ?? '') === target) return false;
+  if (target && descendantIDs(live, id).has(target)) return false;
+  return true;
+}
+
+export function reparentNode(nodes: readonly MapNode[], id: string, newParent: string, now: number): MapNode | undefined {
+  if (!canReparent(nodes, id, newParent)) return;
+  const target = newParent === rootID ? '' : newParent;
+  const node = nodes.find(item => item.id === id && !item.trashed);
+  if (!node) return;
+  const siblings = childrenOf(nodes, target);
+  const last = siblings[siblings.length - 1];
+  const rank = rankBetween(last?.rank ?? null, null);
+  return { ...node, parent: target, rank, rev: node.rev + 1, modified: now };
+}
+
+export function addChildNode(
+  board: string, nodes: readonly MapNode[], parentID: string, now: number, title = newNodeTitle, id = newID(),
+): { node: MapNode; unfolded?: MapNode } {
+  const target = parentID === rootID ? '' : parentID;
+  const siblings = childrenOf(nodes, target);
+  const last = siblings[siblings.length - 1];
+  const rank = rankBetween(last?.rank ?? null, null);
+  const created = newNode(board, target, rank, title, now, id);
+  const parent = target ? nodes.find(item => item.id === target && !item.trashed) : undefined;
+  const unfolded = parent?.collapsed ? { ...parent, collapsed: false, rev: parent.rev + 1, modified: now } : undefined;
+  return { node: created, unfolded };
+}
+
+export function addSiblingNode(
+  board: string, nodes: readonly MapNode[], siblingID: string, now: number, title = newNodeTitle, id = newID(),
+): MapNode {
+  if (!siblingID || siblingID === rootID) return addChildNode(board, nodes, rootID, now, title, id).node;
+  const live = nodes.filter(node => !node.trashed);
+  const parents = effectiveParents(live);
+  if (!parents.has(siblingID)) return addChildNode(board, nodes, rootID, now, title, id).node;
+  const parentID = parents.get(siblingID) ?? '';
+  const siblings = childrenOf(live, parentID);
+  const index = siblings.findIndex(item => item.id === siblingID);
+  const before = index >= 0 ? siblings[index].rank : siblings[siblings.length - 1]?.rank ?? null;
+  const after = index >= 0 && index + 1 < siblings.length ? siblings[index + 1].rank : null;
+  const rank = rankBetween(before, after);
+  return newNode(board, parentID, rank, title, now, id);
+}
+
+export function deleteSubtree(nodes: readonly MapNode[], id: string, now: number): MapNode[] {
+  if (!id || id === rootID) return [];
+  const live = nodes.filter(node => !node.trashed);
+  const target = live.find(node => node.id === id);
+  if (!target) return [];
+  const desc = descendantIDs(live, id);
+  const victims = [target, ...live.filter(node => desc.has(node.id))];
+  return victims.map(node => trashNode(node, now));
+}
+
+export type NavDirection = 'up' | 'down' | 'left' | 'right';
+
+export function navigateMap(layout: MapLayout, currentID: string, direction: NavDirection): string | undefined {
+  const current = layout.nodes.find(item => item.id === currentID);
+  if (!current) return layout.nodes[0]?.id;
+  if (direction === 'up' || direction === 'down') {
+    if (current.id === rootID) return;
+    const siblings = layout.nodes
+      .filter(item => item.parent === current.parent && item.side === current.side)
+      .sort((a, b) => a.y - b.y);
+    const index = siblings.findIndex(item => item.id === current.id);
+    const next = direction === 'up' ? index - 1 : index + 1;
+    return siblings[next]?.id;
+  }
+  const dir = direction === 'right' ? 1 : -1;
+  if (current.id === rootID) {
+    const kids = layout.nodes.filter(item => item.parent === rootID && item.side === dir).sort((a, b) => a.y - b.y);
+    return kids[0]?.id;
+  }
+  if (current.side === dir) {
+    const kids = layout.nodes.filter(item => item.parent === current.id).sort((a, b) => a.y - b.y);
+    return kids[0]?.id;
+  }
+  return current.parent || rootID;
+}
+
+export type UndoEntry = {
+  before: MapNode[];
+  after: MapNode[];
+  selectBefore: string;
+  selectAfter: string;
+};
+
+export class MindMapHistory {
+  private undoStack: UndoEntry[] = [];
+  private redoStack: UndoEntry[] = [];
+  private limit: number;
+
+  constructor(limit = 100) {
+    this.limit = limit;
+  }
+
+  get canUndo(): boolean { return this.undoStack.length > 0; }
+  get canRedo(): boolean { return this.redoStack.length > 0; }
+
+  push(entry: UndoEntry) {
+    this.undoStack.push(entry);
+    if (this.undoStack.length > this.limit) this.undoStack.shift();
+    this.redoStack = [];
+  }
+
+  popUndo(): UndoEntry | undefined {
+    const entry = this.undoStack.pop();
+    if (entry) this.redoStack.push(entry);
+    return entry;
+  }
+
+  popRedo(): UndoEntry | undefined {
+    const entry = this.redoStack.pop();
+    if (entry) this.undoStack.push(entry);
+    return entry;
+  }
+
+  clear() {
+    this.undoStack = [];
+    this.redoStack = [];
+  }
 }

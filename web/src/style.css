@@ -4199,3 +4199,35 @@ textarea::placeholder { color: var(--subtle); }
   outline: 2px solid var(--dear-accent);
   outline-offset: 2px;
 }
+
+.mindmap-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mindmap-canvas:focus {
+  outline: none;
+}
+
+.mindmap-node.mindmap-selected {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dear-accent) 45%, transparent);
+}
+
+.mindmap-node.mindmap-drop-target {
+  box-shadow: 0 0 0 4px var(--dear-accent);
+  background: color-mix(in srgb, var(--dear-accent) 20%, var(--dear-background));
+}
+
+.mindmap-inline-input {
+  width: 100%;
+  min-width: 48px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+  padding: 0;
+}

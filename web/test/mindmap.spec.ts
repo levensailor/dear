@@ -152,3 +152,64 @@ test('adding Mind Map from the marketplace creates a named map with the starter 
   expect(note.fields.path.value).toBe(`${mapName}/Mind Map.md`);
   expect(String(note.fields.body.value)).toContain('<!-- dear-mindmap ');
 });
+
+test('keyboard editing creates, renames, folds, deletes, and undoes/redoes nodes', async ({ page }) => {
+  await openMap(page);
+  const initialCount = starterNodes.length + 1;
+
+  // Click Goals to select it, then Tab to add a child
+  await page.locator('.mindmap-node', { hasText: /^Goals/ }).click();
+  await page.keyboard.press('Tab');
+  const inlineInput = page.getByRole('textbox', { name: 'Node title' });
+  await expect(inlineInput).toBeVisible();
+  await inlineInput.fill('Milestone');
+  await inlineInput.press('Enter');
+  await expect(page.locator('.react-flow__node')).toHaveCount(initialCount + 1);
+  await expect(page.locator('.mindmap-node', { hasText: /^Milestone$/ })).toBeVisible();
+
+  // Press Enter to add a sibling to Milestone
+  await page.keyboard.press('Enter');
+  await expect(inlineInput).toBeVisible();
+  await inlineInput.fill('Deliverable');
+  await inlineInput.press('Enter');
+  await expect(page.locator('.react-flow__node')).toHaveCount(initialCount + 2);
+
+  // Navigate left back to parent Goals, fold with Space, then unfold with Space
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toContainText('Goals');
+  await page.keyboard.press('Space');
+  await expect(page.locator('.mindmap-node', { hasText: /^Milestone$/ })).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(page.locator('.mindmap-node', { hasText: /^Milestone$/ })).toBeVisible();
+
+  // Delete Deliverable with Backspace, then Undo and Redo
+  await page.locator('.mindmap-node', { hasText: /^Deliverable$/ }).click();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.mindmap-node', { hasText: /^Deliverable$/ })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.mindmap-node', { hasText: /^Deliverable$/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Redo' }).click();
+  await expect(page.locator('.mindmap-node', { hasText: /^Deliverable$/ })).toHaveCount(0);
+});
+
+test('dragging a node onto another node reparents it and saves to CloudKit', async ({ page }) => {
+  await openMap(page);
+  const before = (await saves(page)).length;
+  const source = page.locator('.mindmap-node', { hasText: /^This month$/ });
+  const target = page.locator('.mindmap-node', { hasText: /^Ideas/ });
+  const sourceBox = (await source.boundingBox())!;
+  const targetBox = (await target.boundingBox())!;
+  const targetID = await target.getAttribute('data-node');
+
+  await page.mouse.move(sourceBox.x + sourceBox.width / 2, sourceBox.y + sourceBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(targetBox.x + targetBox.width / 2, targetBox.y + targetBox.height / 2, { steps: 10 });
+  await page.mouse.up();
+
+  await expect.poll(async () => {
+    const written = (await saves(page)).slice(before).find(record => record.recordType === 'MindMapNode' && record.fields.parent?.value === targetID);
+    return !!written;
+  }).toBe(true);
+});

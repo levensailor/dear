@@ -343,4 +343,186 @@ enum MindMap {
         }
         return Layout(nodes: out, edges: edges, bounds: bounds)
     }
+
+    // MARK: Editing
+
+    static func trashed(_ node: Node, now: Int64) -> Node {
+        var next = node
+        next.trashed = now
+        next.rev += 1
+        next.modified = now
+        return next
+    }
+
+    static func renamed(_ node: Node, title: String, now: Int64) -> Node? {
+        let label = Kanban.clean(title)
+        guard !label.isEmpty, label != node.title else { return nil }
+        var next = node
+        next.title = label
+        next.rev += 1
+        next.modified = now
+        return next
+    }
+
+    static func children(of parentID: String, in nodes: [Node]) -> [Node] {
+        let target = parentID == rootID ? "" : parentID
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = effectiveParents(live)
+        return live
+            .filter { (parents[$0.id] ?? "") == target }
+            .sorted { Kanban.byRank(($0.rank, $0.id), ($1.rank, $1.id)) }
+    }
+
+    static func descendantIDs(of id: String, in nodes: [Node]) -> Set<String> {
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = effectiveParents(live)
+        var kids: [String: [String]] = [:]
+        for (child, up) in parents { kids[up, default: []].append(child) }
+        var out: Set<String> = []
+        var queue = kids[id] ?? []
+        while !queue.isEmpty {
+            let next = queue.removeFirst()
+            if out.insert(next).inserted { queue.append(contentsOf: kids[next] ?? []) }
+        }
+        return out
+    }
+
+    static func canReparent(_ id: String, to newParent: String, in nodes: [Node]) -> Bool {
+        guard !id.isEmpty, id != rootID else { return false }
+        let target = newParent == rootID ? "" : newParent
+        guard target != id else { return false }
+        let live = nodes.filter { $0.trashed == 0 }
+        let byID = Dictionary(live.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard byID[id] != nil else { return false }
+        if !target.isEmpty, byID[target] == nil { return false }
+        let parents = effectiveParents(live)
+        if (parents[id] ?? "") == target { return false }
+        if !target.isEmpty, descendantIDs(of: id, in: live).contains(target) { return false }
+        return true
+    }
+
+    static func reparented(_ id: String, to newParent: String, in nodes: [Node], now: Int64) -> Node? {
+        guard canReparent(id, to: newParent, in: nodes),
+              var node = nodes.first(where: { $0.id == id && $0.trashed == 0 }) else { return nil }
+        let target = newParent == rootID ? "" : newParent
+        let siblings = children(of: target, in: nodes)
+        node.parent = target
+        node.rank = Kanban.rankBetween(siblings.last?.rank, nil)
+        node.rev += 1
+        node.modified = now
+        return node
+    }
+
+    static func addChild(board: String, nodes: [Node], parentID: String, now: Int64, title: String = newNodeTitle, id: String = Kanban.newID()) -> (node: Node, unfolded: Node?) {
+        let target = parentID == rootID ? "" : parentID
+        let siblings = children(of: target, in: nodes)
+        let rank = Kanban.rankBetween(siblings.last?.rank, nil)
+        let created = newNode(board: board, parent: target, rank: rank, title: title, now: now, id: id)
+        var unfolded: Node?
+        if !target.isEmpty, var parent = nodes.first(where: { $0.id == target && $0.trashed == 0 }), parent.collapsed {
+            parent.collapsed = false
+            parent.rev += 1
+            parent.modified = now
+            unfolded = parent
+        }
+        return (created, unfolded)
+    }
+
+    static func addSibling(board: String, nodes: [Node], siblingID: String, now: Int64, title: String = newNodeTitle, id: String = Kanban.newID()) -> Node {
+        guard !siblingID.isEmpty, siblingID != rootID else {
+            return addChild(board: board, nodes: nodes, parentID: rootID, now: now, title: title, id: id).node
+        }
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = effectiveParents(live)
+        guard let parentID = parents[siblingID] else {
+            return addChild(board: board, nodes: nodes, parentID: rootID, now: now, title: title, id: id).node
+        }
+        let siblings = children(of: parentID, in: live)
+        let index = siblings.firstIndex(where: { $0.id == siblingID })
+        let before = index.map { siblings[$0].rank } ?? siblings.last?.rank
+        let after = index.flatMap { $0 + 1 < siblings.count ? siblings[$0 + 1].rank : nil }
+        let rank = Kanban.rankBetween(before, after)
+        return newNode(board: board, parent: parentID, rank: rank, title: title, now: now, id: id)
+    }
+
+    static func trashedSubtree(of id: String, in nodes: [Node], now: Int64) -> [Node] {
+        guard !id.isEmpty, id != rootID else { return [] }
+        let live = nodes.filter { $0.trashed == 0 }
+        guard let target = live.first(where: { $0.id == id }) else { return [] }
+        let desc = descendantIDs(of: id, in: live)
+        let victims = [target] + live.filter { desc.contains($0.id) }
+        return victims.map { trashed($0, now: now) }
+    }
+
+    enum NavDirection: Sendable { case up, down, left, right }
+
+    static func navigate(in layout: Layout, from currentID: String, direction: NavDirection) -> String? {
+        guard let current = layout.nodes.first(where: { $0.id == currentID }) else { return layout.nodes.first?.id }
+        switch direction {
+        case .up, .down:
+            guard current.id != rootID else { return nil }
+            let siblings = layout.nodes
+                .filter { $0.parent == current.parent && $0.side == current.side }
+                .sorted { $0.y < $1.y }
+            guard let index = siblings.firstIndex(where: { $0.id == current.id }) else { return nil }
+            let next = direction == .up ? index - 1 : index + 1
+            return siblings.indices.contains(next) ? siblings[next].id : nil
+        case .left, .right:
+            let dir = direction == .right ? 1 : -1
+            if current.id == rootID {
+                return layout.nodes
+                    .filter { $0.parent == rootID && $0.side == dir }
+                    .sorted { $0.y < $1.y }
+                    .first?.id
+            }
+            if current.side == dir {
+                return layout.nodes
+                    .filter { $0.parent == current.id }
+                    .sorted { $0.y < $1.y }
+                    .first?.id
+            }
+            return current.parent.isEmpty ? rootID : current.parent
+        }
+    }
+
+    struct UndoEntry: Equatable, Sendable {
+        var before: [Node]
+        var after: [Node]
+        var selectBefore: String
+        var selectAfter: String
+    }
+
+    struct History: Sendable {
+        private var undoStack: [UndoEntry] = []
+        private var redoStack: [UndoEntry] = []
+        private let limit: Int
+
+        init(limit: Int = 100) { self.limit = limit }
+
+        var canUndo: Bool { !undoStack.isEmpty }
+        var canRedo: Bool { !redoStack.isEmpty }
+
+        mutating func push(_ entry: UndoEntry) {
+            undoStack.append(entry)
+            if undoStack.count > limit { undoStack.removeFirst() }
+            redoStack.removeAll()
+        }
+
+        mutating func popUndo() -> UndoEntry? {
+            guard let entry = undoStack.popLast() else { return nil }
+            redoStack.append(entry)
+            return entry
+        }
+
+        mutating func popRedo() -> UndoEntry? {
+            guard let entry = redoStack.popLast() else { return nil }
+            undoStack.append(entry)
+            return entry
+        }
+
+        mutating func clear() {
+            undoStack.removeAll()
+            redoStack.removeAll()
+        }
+    }
 }
