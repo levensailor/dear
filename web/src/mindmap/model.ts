@@ -34,9 +34,14 @@ export const layoutSpec = {
   minWidth: 72, maxWidth: 240, rootMaxWidth: 280, levelGap: 56, siblingGap: 14,
 } as const;
 
-/** A drop this close to a node's automatic slot puts it back there. A new main node sits this far below the map. */
-export const snapRadius = 40;
+/** A new main node sits this far below the map. */
 export const mainNodeGap = 48;
+/** A drag this close to the edge of the view scrolls it, up to `edgeScrollSpeed` pixels a frame (React Flow's auto-pan). */
+export const edgeScrollMargin = 40;
+export const edgeScrollSpeed = 15;
+/** Bringing a node into view leaves this much room around it, zooming out no further than `minZoom`. */
+export const revealPadding = 40;
+export const minZoom = 0.2;
 
 /** Main-branch colors, in branch order. A node's own `color` overrides it for that node and its subtree. */
 export const palette = ['#E8590C', '#1C7ED6', '#2F9E44', '#AE3EC9', '#F08C00', '#0C8599', '#D6336C', '#5C7CFA'] as const;
@@ -380,11 +385,14 @@ export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
     out.push({ id: main.id, title: main.title, parent: '', x, y, width, height: s.rootHeight, depth: 0, side: 0, branch: -1, color, collapsed: folded, hidden: folded ? descendants(main.id) : 0, children: all.length });
     if (!folded) spread(all, main.id, x, y, width, color);
   }
-  const bounds = out.reduce<Bounds>((box, node) => ({
+  return { nodes: out, edges, bounds: boundsOf(out) };
+}
+
+export function boundsOf(nodes: readonly LayoutNode[]): Bounds {
+  return nodes.reduce<Bounds>((box, node) => ({
     minX: Math.min(box.minX, node.x - node.width / 2), minY: Math.min(box.minY, node.y - node.height / 2),
     maxX: Math.max(box.maxX, node.x + node.width / 2), maxY: Math.max(box.maxY, node.y + node.height / 2),
   }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
-  return { nodes: out, edges, bounds };
 }
 
 // MARK: Editing
@@ -633,15 +641,11 @@ export function nodeSlot(nodes: readonly MapNode[], layout: MapLayout, id: strin
   return { x: item.x - finite(node.dx), y: item.y - finite(node.dy) };
 }
 
-export function snapsBack(slot: { x: number; y: number }, x: number, y: number): boolean {
-  return Math.hypot(x - slot.x, y - slot.y) <= snapRadius;
-}
-
 /**
- * Drops a node with its center at (x, y). Near its slot it returns to automatic layout unless `free` (Option) is held;
- * farther away it keeps the offset. A main node goes wherever it is dropped.
+ * Drops a node with its center exactly at (x, y); its subtree follows. A main node goes wherever it is dropped. Only
+ * Reset Position returns a node to automatic layout.
  */
-export function moveNode(nodes: readonly MapNode[], layout: MapLayout, id: string, x: number, y: number, free: boolean, now: number): MapNode | undefined {
+export function moveNode(nodes: readonly MapNode[], layout: MapLayout, id: string, x: number, y: number, now: number): MapNode | undefined {
   const node = nodes.find(entry => entry.id === id && !entry.trashed);
   const item = layout.nodes.find(entry => entry.id === id);
   if (!node || !item || id === rootID) return;
@@ -650,10 +654,88 @@ export function moveNode(nodes: readonly MapNode[], layout: MapLayout, id: strin
     next = positioned(node, Math.round(x), Math.round(y), true);
   } else {
     const slot = nodeSlot(nodes, layout, id)!;
-    next = !free && snapsBack(slot, x, y) ? positioned(node, 0, 0, false) : positioned(node, Math.round(x - slot.x), Math.round(y - slot.y), false);
+    next = positioned(node, Math.round(x - slot.x), Math.round(y - slot.y), false);
   }
   if (samePosition(node, next)) return;
   return { ...next, rev: node.rev + 1, modified: now };
+}
+
+/**
+ * Moving the map name by (dx, dy) moves every branch attached to it. The name stays at the origin, so the main nodes
+ * of their own move the other way, and the view shifts by the returned whole-pixel amount to match.
+ */
+export function moveRoot(nodes: readonly MapNode[], dx: number, dy: number, now: number): { nodes: MapNode[]; dx: number; dy: number } {
+  const x = Math.round(finite(dx)), y = Math.round(finite(dy));
+  if (!x && !y) return { nodes: [], dx: 0, dy: 0 };
+  const live = nodes.filter(node => !node.trashed);
+  const shifted = live.filter(node => isFloating(live, node.id))
+    .map(node => ({ ...positioned(node, finite(node.dx) - x, finite(node.dy) - y, true), rev: node.rev + 1, modified: now }));
+  return { nodes: shifted, dx: x, dy: y };
+}
+
+/**
+ * The drawn nodes that move with `id` while it is dragged: the node and everything drawn under it. For the map name
+ * that is every branch attached to it, but not the main nodes of their own.
+ */
+export function dragSet(layout: MapLayout, id: string): Set<string> {
+  const kids = new Map<string, string[]>();
+  for (const node of layout.nodes) if (node.id !== rootID) kids.set(node.parent, [...(kids.get(node.parent) ?? []), node.id]);
+  const out = new Set<string>(layout.nodes.some(node => node.id === id) ? [id] : []);
+  const queue = [...out];
+  while (queue.length) {
+    for (const child of kids.get(queue.shift()!) ?? []) if (!out.has(child)) { out.add(child); queue.push(child); }
+  }
+  return out;
+}
+
+/** The layout as it looks mid-drag: `id` and its subtree shifted by (dx, dy), everything else where it was. */
+export function dragPreview(layout: MapLayout, id: string, dx: number, dy: number): MapLayout {
+  const moving = dragSet(layout, id);
+  const nodes = layout.nodes.map(node => (moving.has(node.id) ? { ...node, x: node.x + dx, y: node.y + dy } : node));
+  return { nodes, edges: layout.edges, bounds: boundsOf(nodes) };
+}
+
+/**
+ * How far a drag at (x, y) in a view this size scrolls it this frame, added to the view's translation: positive near
+ * the left or top edge, negative near the right or bottom. The same curve as React Flow's auto-pan.
+ */
+export function edgeScroll(x: number, y: number, width: number, height: number): { dx: number; dy: number } {
+  const velocity = (value: number, size: number) => {
+    const margin = edgeScrollMargin;
+    if (value < margin) return Math.min(Math.max(Math.abs(value - margin), 1), margin) / margin;
+    if (value > size - margin) return -Math.min(Math.max(Math.abs(value - (size - margin)), 1), margin) / margin;
+    return 0;
+  };
+  return { dx: velocity(x, width) * edgeScrollSpeed, dy: velocity(y, height) * edgeScrollSpeed };
+}
+
+/** A view where a canvas point p is drawn at p * zoom + (x, y), as React Flow places it. */
+export type Viewport = { x: number; y: number; zoom: number };
+
+/** The frames of these drawn nodes together, or undefined when none is drawn. */
+export function nodeBounds(layout: MapLayout, ids: readonly string[]): Bounds | undefined {
+  const found = layout.nodes.filter(node => ids.includes(node.id));
+  return found.length ? boundsOf(found) : undefined;
+}
+
+/**
+ * The smallest change to `view` that shows `rect` whole with `revealPadding` around it: a pan when it fits, and a zoom
+ * out about its center first when it does not. A rect already in view leaves the view as it is.
+ */
+export function revealRect(rect: Bounds, view: Viewport, width: number, height: number): Viewport {
+  const pad = revealPadding;
+  const fitWidth = Math.max(1, width - pad * 2) / Math.max(1, rect.maxX - rect.minX);
+  const fitHeight = Math.max(1, height - pad * 2) / Math.max(1, rect.maxY - rect.minY);
+  const zoom = Math.max(Math.min(view.zoom, fitWidth, fitHeight), minZoom);
+  const centerX = (rect.minX + rect.maxX) / 2;
+  const centerY = (rect.minY + rect.maxY) / 2;
+  let x = view.x + centerX * (view.zoom - zoom);
+  let y = view.y + centerY * (view.zoom - zoom);
+  const left = rect.minX * zoom + x, right = rect.maxX * zoom + x;
+  if (left < pad) x += pad - left; else if (right > width - pad) x -= right - (width - pad);
+  const top = rect.minY * zoom + y, bottom = rect.maxY * zoom + y;
+  if (top < pad) y += pad - top; else if (bottom > height - pad) y -= bottom - (height - pad);
+  return { x, y, zoom };
 }
 
 /** Puts every chosen node back in its automatic slot. Main nodes have no slot and stay where they are. */

@@ -3,10 +3,10 @@ import { Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow,
 import '@xyflow/react/dist/style.css';
 import type { Note } from '../library.ts';
 import {
-  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, canReparent, deleteNodes, deleteSingleNode, deleteSubtree, detachNode,
-  effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap, MindMapHistory, moveNode, navigateMap, nodeSlot, parseMap,
-  renameNode, reorderNode, reparentNode, resetPositions, rootID, shiftNode, snapsBack, toggleCollapsed, trashNode, type LayoutNode, type MapNode,
-  type NavDirection,
+  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, canReparent, deleteNodes, deleteSingleNode, deleteSubtree, detachNode, dragPreview,
+  dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap, MindMapHistory, moveNode, moveRoot,
+  navigateMap, nodeBounds, parseMap, renameNode, reorderNode, reparentNode, resetPositions, revealRect, rootID, shiftNode, toggleCollapsed, trashNode,
+  type LayoutNode, type MapNode, type NavDirection,
 } from './model.ts';
 import type { MindMapStore } from './store.ts';
 import { downloadBlob, exportFileName, exportFormats, exportMap, themeOf, type ExportFormat } from './export.ts';
@@ -26,20 +26,18 @@ type MapNodeData = {
   onMenu: (id: string, x: number, y: number) => void;
 };
 type DrawnNode = Node<MapNodeData, 'mind'>;
-type ShadowNode = Node<{ color: string }, 'shadow'>;
-type CanvasNode = DrawnNode | ShadowNode;
 type MenuState = { id: string; x: number; y: number };
-/** The node being dragged, its top-left corner, and whether Space or `d` already finished the drag. */
-type DragState = { id: string; x: number; y: number; done: boolean };
+/**
+ * The node being dragged, its top-left corner, where the pointer holds it from that corner, and whether Space or `d`
+ * already finished the drag.
+ */
+type DragState = { id: string; x: number; y: number; grabX: number; grabY: number; done: boolean };
+/** A node to bring into view once it is drawn, with its parent when it was just added. */
+type RevealState = { id: string; withParent: boolean };
 
 const handleStyle = { opacity: 0, pointerEvents: 'none' as const };
 const fitOptions = { padding: 0.2, maxZoom: 1.25 };
-const snapShadowID = '__snap__';
-
-/** Where a dragged node lands if it is let go now: back in its automatic slot. */
-const SnapShadow = memo(function SnapShadow({ data }: NodeProps<ShadowNode>) {
-  return <div className="mindmap-snap" aria-hidden="true" style={{ '--branch': data.color || 'var(--dear-accent)' } as CSSProperties} />;
-});
+const revealMs = 250;
 
 const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
   const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onToggle, onAddChild, onMenu } = data;
@@ -57,7 +55,7 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
     committed.current = false;
     setDraft(item.title);
     requestAnimationFrame(() => {
-      inputRef.current?.focus();
+      inputRef.current?.focus({ preventScroll: true });
       inputRef.current?.select();
     });
   }, [editing, item.title]);
@@ -125,7 +123,7 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
   );
 });
 
-const nodeTypes = { mind: MindNode, shadow: SnapShadow };
+const nodeTypes = { mind: MindNode };
 
 type Props = { note: Note; store: MindMapStore; dark: boolean; onRename: (note: Note, name: string) => Promise<unknown> };
 
@@ -154,7 +152,9 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
   const [optionHeld, setOptionHeld] = useState(false);
   const [dragPos, setDragPos] = useState<{ id: string; x: number; y: number } | null>(null);
   const [dropTargetID, setDropTargetID] = useState<string | null>(null);
+  const [reveal, setReveal] = useState<RevealState | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const grabRef = useRef({ x: 0, y: 0 });
   const historyRef = useRef(new MindMapHistory());
   const [, setHistoryTick] = useState(0);
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -186,8 +186,25 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     setEditingID(null);
     setFocusID(null);
     setMenu(null);
+    setReveal(null);
     setHistoryTick(tick => tick + 1);
   }, [board]);
+
+  /** Pans, and zooms out only if it must, so a node that was just added or reached by keyboard is in view. */
+  useEffect(() => {
+    if (!reveal) return;
+    const item = layout.nodes.find(entry => entry.id === reveal.id);
+    if (!item) return;
+    setReveal(null);
+    const rect = nodeBounds(layout, reveal.withParent && item.parent ? [item.id, item.parent] : [item.id]);
+    const box = canvasRef.current?.querySelector('.react-flow')?.getBoundingClientRect();
+    if (!rect || !box?.width || !box.height) return;
+    const view = flow.getViewport();
+    const next = revealRect(rect, view, box.width, box.height);
+    if (next.x === view.x && next.y === view.y && next.zoom === view.zoom) return;
+    const still = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    void flow.setViewport(next, still ? undefined : { duration: revealMs });
+  }, [reveal, layout, flow]);
 
   useEffect(() => {
     if (focusID && !focused) setFocusID(null);
@@ -340,9 +357,11 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     store.changeAll(changed);
   }, [nodes, selection, real, store, record, primary]);
 
+  /** Opens a node that was just added for its title, and brings it and its parent into view. */
   const startEditing = useCallback((id: string) => {
     selectOne(drawnID(id));
     setEditingID(drawnID(id));
+    setReveal({ id: drawnID(id), withParent: true });
   }, [selectOne, drawnID]);
 
   const handleAddChild = useCallback((parentID: string) => {
@@ -366,13 +385,26 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     apply([created], created.id);
     setSelection([created.id]);
     setEditingID(created.id);
+    setReveal({ id: created.id, withParent: false });
   }, [board, nodes, fullLayout, apply]);
 
-  /** Drops a node with its center at (x, y): near its slot it snaps back unless `free`, farther away it keeps an offset. */
-  const handleMove = useCallback((id: string, x: number, y: number, free: boolean) => {
-    const moved = moveNode(nodes, layout, real(id), x, y, free, Date.now());
+  /** Drops a node with its center exactly at (x, y), with its subtree. */
+  const handleMove = useCallback((id: string, x: number, y: number) => {
+    const moved = moveNode(nodes, layout, real(id), x, y, Date.now());
     if (moved) apply([moved], moved.id);
   }, [nodes, layout, real, apply]);
+
+  /**
+   * Drops the map name (dx, dy) from where it was. Its branches go with it and the main nodes of their own stay where
+   * they are on screen. In focus mode nothing else is drawn, so only the view moves.
+   */
+  const handleMoveRoot = useCallback((dx: number, dy: number) => {
+    const result = moveRoot(focusID ? [] : nodes, dx, dy, Date.now());
+    if (!result.dx && !result.dy) return;
+    const view = flow.getViewport();
+    if (result.nodes.length) apply(result.nodes, real(rootID));
+    void flow.setViewport({ x: view.x + result.dx * view.zoom, y: view.y + result.dy * view.zoom, zoom: view.zoom });
+  }, [focusID, nodes, flow, apply, real]);
 
   /** Makes a subtree its own main node, where it is drawn now or at (x, y) while dragging. */
   const handleDetach = useCallback((id: string, at?: { x: number; y: number }) => {
@@ -565,6 +597,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       if (!next) return;
       if (event.shiftKey) setSelection(prev => [...prev.filter(item => item !== next), next]);
       else selectOne(next);
+      setReveal({ id: next, withParent: false });
       return;
     }
     if (mod) return;
@@ -599,48 +632,56 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     handleInsertParent, handleAddChild, handleAddSibling, handleAddMain, handleResetPositions, handleDetach, handleDeleteSingle, handleDeleteSelected,
     handleDelete, handleFoldSelection, handleStartEdit]);
 
+  /** The node whose frame is under the pointer at (x, y), if the dragged node can connect to it. */
   const findDropTarget = useCallback((draggedID: string, x: number, y: number): string | null => {
-    const dragged = layout.nodes.find(item => item.id === draggedID);
-    if (!dragged) return null;
-    const cx = x + dragged.width / 2;
-    const cy = y + dragged.height / 2;
-    const margin = 12;
-    for (const candidate of layout.nodes) {
-      if (candidate.id === draggedID) continue;
-      if (!canReparent(nodes, real(draggedID), real(candidate.id))) continue;
-      const halfW = candidate.width / 2 + margin;
-      const halfH = candidate.height / 2 + margin;
-      if (Math.abs(cx - candidate.x) <= halfW && Math.abs(cy - candidate.y) <= halfH) return candidate.id;
+    if (draggedID === rootID) return null;
+    const moving = dragSet(layout, draggedID);
+    for (const candidate of [...layout.nodes].reverse()) {
+      if (moving.has(candidate.id) || !canReparent(nodes, real(draggedID), real(candidate.id))) continue;
+      if (Math.abs(x - candidate.x) <= candidate.width / 2 && Math.abs(y - candidate.y) <= candidate.height / 2) return candidate.id;
     }
     return null;
   }, [layout, nodes, real]);
 
-  const handleNodesChange = useCallback((changes: NodeChange<CanvasNode>[]) => {
+  const handleNodeDragStart = useCallback((event: MouseEvent | TouchEvent, dragged: DrawnNode) => {
+    const at = 'touches' in event ? event.touches[0] ?? event.changedTouches[0] : event;
+    if (!at) return;
+    const point = flow.screenToFlowPosition({ x: at.clientX, y: at.clientY });
+    grabRef.current = { x: point.x - dragged.position.x, y: point.y - dragged.position.y };
+  }, [flow]);
+
+  const handleNodesChange = useCallback((changes: NodeChange<DrawnNode>[]) => {
     for (const change of changes) {
       if (change.type === 'position' && change.position && change.dragging) {
         if (dragRef.current?.done && dragRef.current.id === change.id) continue;
-        dragRef.current = { id: change.id, x: change.position.x, y: change.position.y, done: false };
-        setDragPos({ id: change.id, x: change.position.x, y: change.position.y });
-        setDropTargetID(findDropTarget(change.id, change.position.x, change.position.y));
+        const { x, y } = change.position;
+        const grab = grabRef.current;
+        dragRef.current = { id: change.id, x, y, grabX: grab.x, grabY: grab.y, done: false };
+        setDragPos({ id: change.id, x, y });
+        setDropTargetID(findDropTarget(change.id, x + grab.x, y + grab.y));
       }
     }
   }, [findDropTarget]);
 
   /**
-   * Over another node the drop reconnects to it, and Option or Command keeps the node's color. Anywhere else it moves
-   * the node: back to its slot when close, unless Option is held, otherwise to where it was let go.
+   * With the pointer over another node the drop reconnects to it, and Option or Command keeps the node's color.
+   * Anywhere else the node and its subtree stay exactly where they were let go.
    */
-  const handleNodeDragStop = useCallback((event: { altKey: boolean; metaKey: boolean }, dragged: CanvasNode) => {
+  const handleNodeDragStop = useCallback((event: { altKey: boolean; metaKey: boolean }, dragged: DrawnNode) => {
     const drag = dragRef.current;
     dragRef.current = null;
     setDragPos(null);
     setDropTargetID(null);
-    if (!drag || drag.done || dragged.type !== 'mind') return;
+    if (!drag || drag.done) return;
     const item = dragged.data.item;
-    const target = findDropTarget(dragged.id, dragged.position.x, dragged.position.y);
+    const home = layout.nodes.find(entry => entry.id === dragged.id) ?? item;
+    const x = dragged.position.x + item.width / 2;
+    const y = dragged.position.y + item.height / 2;
+    if (dragged.id === rootID) { handleMoveRoot(x - home.x, y - home.y); return; }
+    const target = findDropTarget(dragged.id, dragged.position.x + drag.grabX, dragged.position.y + drag.grabY);
     if (target) handleReparent(dragged.id, target, event.altKey || event.metaKey);
-    else handleMove(dragged.id, dragged.position.x + item.width / 2, dragged.position.y + item.height / 2, event.altKey);
-  }, [findDropTarget, handleReparent, handleMove]);
+    else handleMove(dragged.id, x, y);
+  }, [layout, findDropTarget, handleReparent, handleMove, handleMoveRoot]);
 
   const draggingID = dragPos?.id ?? null;
   /** While dragging, Space connects to the node under the pointer at once and `d` detaches the dragged subtree. */
@@ -658,11 +699,11 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
         setDropTargetID(null);
       };
       if (event.key === ' ') {
-        const target = findDropTarget(drag.id, drag.x, drag.y);
+        const target = findDropTarget(drag.id, drag.x + drag.grabX, drag.y + drag.grabY);
         if (!target) { event.preventDefault(); event.stopPropagation(); return; }
         finish();
         handleReparent(drag.id, target, event.altKey);
-      } else if (event.key.toLowerCase() === 'd') {
+      } else if (event.key.toLowerCase() === 'd' && drag.id !== rootID) {
         finish();
         handleDetach(drag.id, { x: drag.x + item.width / 2, y: drag.y + item.height / 2 });
       }
@@ -673,26 +714,18 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
 
   const selected = useMemo(() => new Set(selection), [selection]);
 
-  /** The dashed slot a dragged node returns to if it is let go here. */
-  const shadow = useMemo<ShadowNode | null>(() => {
-    if (!dragPos || dropTargetID || optionHeld) return null;
-    const item = layout.nodes.find(entry => entry.id === dragPos.id);
-    const slot = item && nodeSlot(nodes, layout, item.id);
-    if (!item || !slot || !snapsBack(slot, dragPos.x + item.width / 2, dragPos.y + item.height / 2)) return null;
-    return {
-      id: snapShadowID, type: 'shadow', position: { x: slot.x - item.width / 2, y: slot.y - item.height / 2 },
-      width: item.width, height: item.height, style: { width: item.width, height: item.height },
-      data: { color: item.color }, draggable: false, selectable: false, connectable: false, focusable: false,
-    };
-  }, [dragPos, dropTargetID, optionHeld, layout, nodes]);
+  /** While a node is dragged, its whole subtree follows it. */
+  const shown = useMemo(() => {
+    const item = dragPos && layout.nodes.find(entry => entry.id === dragPos.id);
+    if (!dragPos || !item) return layout;
+    return dragPreview(layout, item.id, dragPos.x - (item.x - item.width / 2), dragPos.y - (item.y - item.height / 2));
+  }, [layout, dragPos]);
 
-  const drawn = useMemo<DrawnNode[]>(() => layout.nodes.map(item => {
-    const dragging = dragPos?.id === item.id;
-    const root = item.id === rootID;
+  const drawn = useMemo<DrawnNode[]>(() => shown.nodes.map(item => {
     return {
       id: item.id,
       type: 'mind',
-      position: dragging ? { x: dragPos.x, y: dragPos.y } : { x: item.x - item.width / 2, y: item.y - item.height / 2 },
+      position: { x: item.x - item.width / 2, y: item.y - item.height / 2 },
       width: item.width,
       height: item.height,
       style: { width: item.width, height: item.height },
@@ -710,12 +743,12 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
         onAddChild: handleAddChild,
         onMenu: openMenu,
       },
-      draggable: !root && editingID !== item.id,
+      draggable: editingID !== item.id,
       connectable: false,
       selectable: false,
+      focusable: false,
     };
-  }), [layout, dragPos, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleToggle, handleAddChild, openMenu]);
-  const canvasNodes = useMemo<CanvasNode[]>(() => (shadow ? [shadow, ...drawn] : drawn), [shadow, drawn]);
+  }), [shown, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleToggle, handleAddChild, openMenu]);
 
   const edges = useMemo<Edge[]>(() => layout.edges.map(edge => ({
     id: `${edge.from}->${edge.to}`,
@@ -803,7 +836,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
         onKeyDown={handleKeyDown}
       >
         <ReactFlow
-          nodes={canvasNodes}
+          nodes={drawn}
           edges={edges}
           nodeTypes={nodeTypes}
           colorMode={dark ? 'dark' : 'light'}
@@ -817,7 +850,12 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
           selectionKeyCode={null}
           multiSelectionKeyCode={null}
           deleteKeyCode={null}
+          nodesFocusable={false}
+          edgesFocusable={false}
+          autoPanOnNodeDrag
+          autoPanSpeed={edgeScrollSpeed}
           onNodesChange={handleNodesChange}
+          onNodeDragStart={handleNodeDragStart}
           onNodeDragStop={handleNodeDragStop}
           onPaneClick={() => { setEditingID(null); setMenu(null); focusCanvas(); }}
           onPaneContextMenu={event => { event.preventDefault(); setMenu(null); }}

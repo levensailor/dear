@@ -12,6 +12,7 @@ extension MindMapColors {
 struct MindMapBoardView: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let folder: String
 
     @State private var zoom: CGFloat = 1
@@ -28,9 +29,16 @@ struct MindMapBoardView: View {
     @State private var editingNodeID: String?
     @State private var editDraft = ""
     @State private var draggingNodeID: String?
+    /// Where the dragged node's center is now, on the canvas.
     @State private var dragNodePoint: CGPoint = .zero
     /// Where the pointer took hold of the dragged node, from its center, so the node does not jump under the pointer.
     @State private var dragGrab: CGSize = .zero
+    /// The pointer during a node drag, in view points, and the view's size, for scrolling at the edge.
+    @State private var dragLocation: CGPoint = .zero
+    @State private var dragViewSize: CGSize = .zero
+    @State private var edgeScrollTask: Task<Void, Never>?
+    @State private var viewTask: Task<Void, Never>?
+    @State private var reveal: Reveal?
     @State private var dropTargetID: String?
     /// Set when Space or `d` finished a drag before the pointer was let go, so the release does nothing more.
     @State private var dragConsumed = false
@@ -43,8 +51,10 @@ struct MindMapBoardView: View {
     @FocusState private var canvasFocused: Bool
     @FocusState private var nodeFieldFocused: Bool
 
-    private static let minZoom: CGFloat = 0.2
+    private static let minZoom = CGFloat(MindMap.minZoom)
     private static let maxZoom: CGFloat = 2.5
+    private static let revealFrames = 15
+    private static let frameTime: Duration = .milliseconds(16)
     private static let fitMaxZoom: CGFloat = 1.25
     private static let fitPadding: CGFloat = 40
     private static let zoomStep: CGFloat = 1.25
@@ -57,6 +67,18 @@ struct MindMapBoardView: View {
         let name: String
         let layout: MindMap.Layout
         let nodes: [MindMap.Node]
+    }
+
+    /// A node to bring into view once it is drawn, with its parent when it was just added.
+    private struct Reveal: Equatable {
+        var id: String
+        var withParent: Bool
+        var nonce = UUID()
+    }
+
+    private struct RevealTarget: Equatable {
+        var nonce: UUID
+        var rect: MindMap.Bounds
     }
 
     private var selectedID: String { selection.last ?? MindMap.rootID }
@@ -78,8 +100,15 @@ struct MindMapBoardView: View {
             editingNodeID = nil
             focusID = nil
             pointerID = nil
+            reveal = nil
             fitted = false
         }
+    }
+
+    private func revealTarget(_ layout: MindMap.Layout) -> RevealTarget? {
+        guard let reveal, let item = layout.nodes.first(where: { $0.id == reveal.id }) else { return nil }
+        let ids = reveal.withParent && !item.parent.isEmpty ? [item.id, item.parent] : [item.id]
+        return MindMap.nodeBounds(layout, ids: ids).map { RevealTarget(nonce: reveal.nonce, rect: $0) }
     }
 
     private func map(note: Note, doc: MindMap.Doc) -> some View {
@@ -130,6 +159,11 @@ struct MindMapBoardView: View {
                 .onAppear { fitIfNeeded(layout, geometry.size) }
                 .onChange(of: geometry.size) { _, size in fitIfNeeded(layout, size) }
                 .onChange(of: focusID) { _, _ in fit(layout, geometry.size) }
+                .onChange(of: revealTarget(layout)) { _, target in
+                    guard let target else { return }
+                    reveal = nil
+                    bringIntoView(target.rect, size: geometry.size)
+                }
                 .onChange(of: focused?.id) { _, id in
                     if id == nil, focusID != nil { focusID = nil }
                 }
@@ -479,33 +513,18 @@ struct MindMapBoardView: View {
         let scale = currentZoom
         let shift = currentPan
         let selected = Set(selection)
+        let shown: MindMap.Layout = {
+            guard let dragID = draggingNodeID, let dragged = byID[dragID] else { return layout }
+            return MindMap.dragPreview(layout, id: dragID, dx: Double(dragNodePoint.x) - dragged.x, dy: Double(dragNodePoint.y) - dragged.y)
+        }()
         return Canvas { context, size in
             context.translateBy(x: size.width / 2 + shift.width, y: size.height / 2 + shift.height)
             context.scaleBy(x: scale, y: scale)
-            MindMapPainter(colors: MindMapColors(theme), selectedIDs: selected, dropTargetID: dropTargetID).draw(layout, in: &context)
-            if let dragID = draggingNodeID, let dragged = byID[dragID], let home = snapSlot(ctx, dragged) {
-                let slotRect = CGRect(x: home.x - dragged.width / 2, y: home.y - dragged.height / 2, width: dragged.width, height: dragged.height)
-                let slotShape = Path(roundedRect: slotRect, cornerRadius: 10)
-                let branch = dragged.color.isEmpty ? theme.accentColor : Color(hex: dragged.color)
-                context.fill(slotShape, with: .color(branch.opacity(0.1)))
-                context.stroke(slotShape, with: .color(branch), style: StrokeStyle(lineWidth: 2, dash: [6, 4]))
-            }
-            if let dragID = draggingNodeID, let dragged = byID[dragID] {
-                let ghostRect = CGRect(
-                    x: dragNodePoint.x - dragged.width / 2,
-                    y: dragNodePoint.y - dragged.height / 2,
-                    width: dragged.width,
-                    height: dragged.height
-                )
-                let ghost = Path(roundedRect: ghostRect, cornerRadius: 10)
-                let branch = dragged.color.isEmpty ? theme.accentColor : Color(hex: dragged.color)
-                context.fill(ghost, with: .color(theme.backgroundColor.opacity(0.9)))
-                context.stroke(ghost, with: .color(branch), style: StrokeStyle(lineWidth: 2, dash: [5, 3]))
-                context.draw(Text(dragged.title).font(.system(size: 13)).foregroundStyle(theme.textColor), in: ghostRect.insetBy(dx: 12, dy: 4))
-            }
+            MindMapPainter(colors: MindMapColors(theme), selectedIDs: selected, dropTargetID: dropTargetID).draw(shown, in: &context)
         }
         .contentShape(Rectangle())
         .focusable()
+        .focusEffectDisabled()
         .focused($canvasFocused)
         .onKeyPress { press in
             handleKeyPress(press, ctx: ctx)
@@ -517,22 +536,20 @@ struct MindMapBoardView: View {
             .onChanged { value in
                 if dragConsumed { return }
                 if draggingNodeID == nil && dragging == .zero {
+                    viewTask?.cancel()
                     let start = canvasPoint(value.startLocation, in: size)
-                    if let hit = layout.nodes.last(where: { $0.id != MindMap.rootID && frame($0).contains(start) }) {
+                    if let hit = layout.nodes.last(where: { frame($0).contains(start) }) {
                         draggingNodeID = hit.id
                         dragGrab = CGSize(width: start.x - hit.x, height: start.y - hit.y)
                         selection = [hit.id]
                         canvasFocused = true
+                        startEdgeScroll(ctx)
                     }
                 }
-                if let dragID = draggingNodeID {
-                    let pt = canvasPoint(value.location, in: size)
-                    dragNodePoint = CGPoint(x: pt.x - dragGrab.width, y: pt.y - dragGrab.height)
-                    dropTargetID = layout.nodes.last { candidate in
-                        candidate.id != dragID
-                            && MindMap.canReparent(real(dragID), to: real(candidate.id), in: ctx.nodes)
-                            && frame(candidate).insetBy(dx: -12, dy: -12).contains(pt)
-                    }?.id
+                if draggingNodeID != nil {
+                    dragLocation = value.location
+                    dragViewSize = size
+                    updateDrag(ctx)
                 } else {
                     dragging = value.translation
                 }
@@ -543,11 +560,12 @@ struct MindMapBoardView: View {
                 } else if let dragID = draggingNodeID {
                     if let target = dropTargetID {
                         reparent(ctx, dragID, to: target, keepStyle: optionHeld || commandHeld)
+                    } else if dragID == MindMap.rootID, let root = byID[dragID] {
+                        moveRoot(ctx, dx: Double(dragNodePoint.x) - root.x, dy: Double(dragNodePoint.y) - root.y)
                     } else {
-                        move(ctx, dragID, to: dragNodePoint, free: optionHeld)
+                        move(ctx, dragID, to: dragNodePoint)
                     }
-                    draggingNodeID = nil
-                    dropTargetID = nil
+                    endDrag()
                 } else {
                     pan = CGSize(width: pan.width + value.translation.width, height: pan.height + value.translation.height)
                     dragging = .zero
@@ -608,7 +626,7 @@ struct MindMapBoardView: View {
                 reparent(ctx, dragID, to: target, keepStyle: mods.contains(.option))
                 return .handled
             }
-            if letter == "d" {
+            if letter == "d", dragID != MindMap.rootID {
                 finishDrag()
                 detach(ctx, dragID, at: dragNodePoint)
                 return .handled
@@ -646,6 +664,7 @@ struct MindMapBoardView: View {
             guard mods.isEmpty || mods == [.shift] else { return .ignored }
             if let next = MindMap.navigate(in: ctx.layout, from: selectedID, direction: direction) {
                 if mods == [.shift] { selection = selection.filter { $0 != next } + [next] } else { selection = [next] }
+                reveal = Reveal(id: next, withParent: false)
             }
             return .handled
         }
@@ -695,10 +714,12 @@ struct MindMapBoardView: View {
         selection = [drawn(selectAfter)]
     }
 
+    /// Opens a node for its title, bringing it and its parent into view, since it may have just been added off screen.
     private func startEditing(_ id: String, title: String) {
         selection = [drawn(id)]
         editDraft = title
         editingNodeID = drawn(id)
+        reveal = Reveal(id: drawn(id), withParent: true)
     }
 
     private func commitNodeEdit() {
@@ -826,10 +847,19 @@ struct MindMapBoardView: View {
         startEditing(created.id, title: created.title)
     }
 
-    /// Drops a node with its center at `point`: near its slot it snaps back unless `free`, farther away it keeps an offset.
-    private func move(_ ctx: MapContext, _ id: String, to point: CGPoint, free: Bool) {
-        guard let moved = MindMap.moved(real(id), toX: Double(point.x), y: Double(point.y), free: free, in: ctx.nodes, layout: ctx.layout, now: Kanban.now()) else { return }
+    /// Drops a node with its center exactly at `point`, with its subtree.
+    private func move(_ ctx: MapContext, _ id: String, to point: CGPoint) {
+        guard let moved = MindMap.moved(real(id), toX: Double(point.x), y: Double(point.y), in: ctx.nodes, layout: ctx.layout, now: Kanban.now()) else { return }
         apply([moved], selectAfter: moved.id)
+    }
+
+    /// Drops the map name (dx, dy) from where it was. Its branches go with it and the main nodes of their own stay where
+    /// they are on screen. In focus mode nothing else is drawn, so only the view moves.
+    private func moveRoot(_ ctx: MapContext, dx: Double, dy: Double) {
+        let result = MindMap.movedRoot(dx: dx, dy: dy, in: focusID == nil ? ctx.nodes : [], now: Kanban.now())
+        guard result.dx != 0 || result.dy != 0 else { return }
+        if !result.nodes.isEmpty { apply(result.nodes, selectAfter: real(MindMap.rootID)) }
+        pan = CGSize(width: pan.width + CGFloat(result.dx) * currentZoom, height: pan.height + CGFloat(result.dy) * currentZoom)
     }
 
     /// Makes a subtree its own main node, where it is drawn now or at `point` while dragging.
@@ -861,17 +891,46 @@ struct MindMapBoardView: View {
         store.mindmap.changeAll(changed)
     }
 
-    /// The slot a dragged node returns to if it is let go now, while it is close enough and Option is not held.
-    private func snapSlot(_ ctx: MapContext, _ dragged: MindMap.Placed) -> CGPoint? {
-        guard dropTargetID == nil, !optionHeld, let home = MindMap.slot(of: dragged.id, in: ctx.nodes, layout: ctx.layout),
-              MindMap.snapsBack(home, x: Double(dragNodePoint.x), y: Double(dragNodePoint.y)) else { return nil }
-        return home
+    /// Follows the pointer: the dragged node's center, and the node whose frame is under the pointer if it can connect.
+    private func updateDrag(_ ctx: MapContext) {
+        guard let dragID = draggingNodeID else { return }
+        let point = canvasPoint(dragLocation, in: dragViewSize)
+        dragNodePoint = CGPoint(x: point.x - dragGrab.width, y: point.y - dragGrab.height)
+        guard dragID != MindMap.rootID else { dropTargetID = nil; return }
+        let moving = MindMap.dragSet(ctx.layout, id: dragID)
+        dropTargetID = ctx.layout.nodes.last { candidate in
+            !moving.contains(candidate.id)
+                && MindMap.canReparent(real(dragID), to: real(candidate.id), in: ctx.nodes)
+                && frame(candidate).contains(point)
+        }?.id
+    }
+
+    /// While a node is dragged near the edge of the view, the view keeps scrolling, even when the pointer rests.
+    private func startEdgeScroll(_ ctx: MapContext) {
+        edgeScrollTask?.cancel()
+        edgeScrollTask = Task { @MainActor in
+            while !Task.isCancelled, draggingNodeID != nil {
+                let step = MindMap.edgeScroll(x: Double(dragLocation.x), y: Double(dragLocation.y),
+                                              width: Double(dragViewSize.width), height: Double(dragViewSize.height))
+                if step.dx != 0 || step.dy != 0 {
+                    pan = CGSize(width: pan.width + CGFloat(step.dx), height: pan.height + CGFloat(step.dy))
+                    updateDrag(ctx)
+                }
+                try? await Task.sleep(for: Self.frameTime)
+            }
+        }
+    }
+
+    private func endDrag() {
+        edgeScrollTask?.cancel()
+        edgeScrollTask = nil
+        draggingNodeID = nil
+        dropTargetID = nil
     }
 
     private func finishDrag() {
         dragConsumed = true
-        draggingNodeID = nil
-        dropTargetID = nil
+        endDrag()
     }
 
     private func enterFocus(_ id: String) {
@@ -980,9 +1039,43 @@ struct MindMapBoardView: View {
         fit(layout, size)
     }
 
+    /// Pans, and zooms out only if it must, so `rect` is in view with room around it. Reduce Motion jumps there.
+    private func bringIntoView(_ rect: MindMap.Bounds, size: CGSize) {
+        guard size.width > 0, size.height > 0 else { return }
+        let view = MindMap.Viewport(x: Double(size.width / 2 + currentPan.width), y: Double(size.height / 2 + currentPan.height), zoom: Double(currentZoom))
+        let next = MindMap.revealRect(rect, in: view, width: Double(size.width), height: Double(size.height))
+        guard next != view else { return }
+        animateView(zoom: CGFloat(next.zoom), pan: CGSize(width: CGFloat(next.x) - size.width / 2, height: CGFloat(next.y) - size.height / 2))
+    }
+
+    private func animateView(zoom goalZoom: CGFloat, pan goalPan: CGSize) {
+        viewTask?.cancel()
+        let startZoom = currentZoom
+        let startPan = currentPan
+        pinch = 1
+        dragging = .zero
+        guard !reduceMotion else {
+            zoom = goalZoom
+            pan = goalPan
+            return
+        }
+        viewTask = Task { @MainActor in
+            for step in 1...Self.revealFrames {
+                try? await Task.sleep(for: Self.frameTime)
+                if Task.isCancelled { return }
+                let t = CGFloat(step) / CGFloat(Self.revealFrames)
+                let eased = t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) * (2 - 2 * t) / 2
+                zoom = startZoom + (goalZoom - startZoom) * eased
+                pan = CGSize(width: startPan.width + (goalPan.width - startPan.width) * eased,
+                             height: startPan.height + (goalPan.height - startPan.height) * eased)
+            }
+        }
+    }
+
     /// Centers the whole visible tree and scales it to the window, never past a comfortable reading size.
     private func fit(_ layout: MindMap.Layout, _ size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
+        viewTask?.cancel()
         let b = layout.bounds
         let padding = Double(Self.fitPadding) * 2
         let width = CGFloat(max(1, b.maxX - b.minX + padding))

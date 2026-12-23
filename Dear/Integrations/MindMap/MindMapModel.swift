@@ -41,9 +41,14 @@ enum MindMap {
         case placement, title, collapsed, color, trashed, position
     }
 
-    /// A drop this close to a node's automatic slot puts it back there. A new main node sits this far below the map.
-    static let snapRadius: Double = 40
+    /// A new main node sits this far below the map.
     static let mainNodeGap: Double = 48
+    /// A drag this close to the edge of the view scrolls it, up to `edgeScrollSpeed` points a frame, as React Flow does.
+    static let edgeScrollMargin: Double = 40
+    static let edgeScrollSpeed: Double = 15
+    /// Bringing a node into view leaves this much room around it, zooming out no further than `minZoom`.
+    static let revealPadding: Double = 40
+    static let minZoom: Double = 0.2
 
     struct Spec: Equatable, Codable, Sendable {
         var nodeHeight: Double, rootHeight: Double, charWidth: Double, rootCharWidth: Double, paddingX: Double
@@ -376,14 +381,18 @@ enum MindMap {
                               branch: -1, color: color, collapsed: folded, hidden: folded ? descendants(main.id) : 0, children: all.count))
             if !folded { spread(all, parentID: main.id, centerX: main.dx, centerY: main.dy, parentWidth: width, own: color) }
         }
+        return Layout(nodes: out, edges: edges, bounds: bounds(of: out))
+    }
+
+    static func bounds(of nodes: some Sequence<Placed>) -> Bounds {
         var bounds = Bounds(minX: .infinity, minY: .infinity, maxX: -.infinity, maxY: -.infinity)
-        for node in out {
+        for node in nodes {
             bounds.minX = min(bounds.minX, node.x - node.width / 2)
             bounds.minY = min(bounds.minY, node.y - node.height / 2)
             bounds.maxX = max(bounds.maxX, node.x + node.width / 2)
             bounds.maxY = max(bounds.maxY, node.y + node.height / 2)
         }
-        return Layout(nodes: out, edges: edges, bounds: bounds)
+        return bounds
     }
 
     // MARK: Editing
@@ -644,13 +653,9 @@ enum MindMap {
         return CGPoint(x: item.x - node.dx, y: item.y - node.dy)
     }
 
-    static func snapsBack(_ slot: CGPoint, x: Double, y: Double) -> Bool {
-        hypot(x - Double(slot.x), y - Double(slot.y)) <= snapRadius
-    }
-
-    /// Drops a node with its center at (x, y). Near its slot it returns to automatic layout unless `free` (Option) is
-    /// held; farther away it keeps the offset. A main node goes wherever it is dropped.
-    static func moved(_ id: String, toX x: Double, y: Double, free: Bool, in nodes: [Node], layout: Layout, now: Int64) -> Node? {
+    /// Drops a node with its center exactly at (x, y); its subtree follows. A main node goes wherever it is dropped.
+    /// Only Reset Position returns a node to automatic layout.
+    static func moved(_ id: String, toX x: Double, y: Double, in nodes: [Node], layout: Layout, now: Int64) -> Node? {
         guard id != rootID, let node = nodes.first(where: { $0.id == id && $0.trashed == 0 }),
               let item = layout.nodes.first(where: { $0.id == id }) else { return nil }
         var next: Node
@@ -658,14 +663,93 @@ enum MindMap {
             next = positioned(node, dx: roundHalfUp(x), dy: roundHalfUp(y), floating: true)
         } else {
             guard let home = slot(of: id, in: nodes, layout: layout) else { return nil }
-            next = !free && snapsBack(home, x: x, y: y)
-                ? positioned(node, dx: 0, dy: 0, floating: false)
-                : positioned(node, dx: roundHalfUp(x - Double(home.x)), dy: roundHalfUp(y - Double(home.y)), floating: false)
+            next = positioned(node, dx: roundHalfUp(x - Double(home.x)), dy: roundHalfUp(y - Double(home.y)), floating: false)
         }
         guard !samePosition(node, next) else { return nil }
         next.rev = node.rev + 1
         next.modified = now
         return next
+    }
+
+    /// Moving the map name by (dx, dy) moves every branch attached to it. The name stays at the origin, so the main
+    /// nodes of their own move the other way, and the view shifts by the returned whole-point amount to match.
+    static func movedRoot(dx: Double, dy: Double, in nodes: [Node], now: Int64) -> (nodes: [Node], dx: Double, dy: Double) {
+        let x = dx.isFinite ? roundHalfUp(dx) : 0
+        let y = dy.isFinite ? roundHalfUp(dy) : 0
+        guard x != 0 || y != 0 else { return ([], 0, 0) }
+        let live = nodes.filter { $0.trashed == 0 }
+        let shifted = live.filter { isFloating($0.id, in: live) }.map { node in
+            bumped(positioned(node, dx: node.dx - x, dy: node.dy - y, floating: true), now: now) { _ in }
+        }
+        return (shifted, x, y)
+    }
+
+    /// The drawn nodes that move with `id` while it is dragged: the node and everything drawn under it. For the map
+    /// name that is every branch attached to it, but not the main nodes of their own.
+    static func dragSet(_ layout: Layout, id: String) -> Set<String> {
+        var kids: [String: [String]] = [:]
+        for node in layout.nodes where node.id != rootID { kids[node.parent, default: []].append(node.id) }
+        var out: Set<String> = layout.nodes.contains { $0.id == id } ? [id] : []
+        var queue = Array(out)
+        while !queue.isEmpty {
+            let next = queue.removeFirst()
+            for child in kids[next] ?? [] where out.insert(child).inserted { queue.append(child) }
+        }
+        return out
+    }
+
+    /// The layout as it looks mid-drag: `id` and its subtree shifted by (dx, dy), everything else where it was.
+    static func dragPreview(_ layout: Layout, id: String, dx: Double, dy: Double) -> Layout {
+        let moving = dragSet(layout, id: id)
+        let nodes = layout.nodes.map { node -> Placed in
+            guard moving.contains(node.id) else { return node }
+            var copy = node
+            copy.x += dx
+            copy.y += dy
+            return copy
+        }
+        return Layout(nodes: nodes, edges: layout.edges, bounds: bounds(of: nodes))
+    }
+
+    /// How far a drag at (x, y) in a view this size scrolls it this frame, added to the view's translation: positive
+    /// near the left or top edge, negative near the right or bottom. The same curve as React Flow's auto-pan.
+    static func edgeScroll(x: Double, y: Double, width: Double, height: Double) -> (dx: Double, dy: Double) {
+        func velocity(_ value: Double, _ size: Double) -> Double {
+            let margin = edgeScrollMargin
+            if value < margin { return min(max(abs(value - margin), 1), margin) / margin }
+            if value > size - margin { return -min(max(abs(value - (size - margin)), 1), margin) / margin }
+            return 0
+        }
+        return (velocity(x, width) * edgeScrollSpeed, velocity(y, height) * edgeScrollSpeed)
+    }
+
+    /// A view where a canvas point p is drawn at p * zoom + (x, y), as React Flow places it.
+    struct Viewport: Equatable, Sendable {
+        var x: Double, y: Double, zoom: Double
+    }
+
+    /// The frames of these drawn nodes together, or nil when none is drawn.
+    static func nodeBounds(_ layout: Layout, ids: [String]) -> Bounds? {
+        let found = layout.nodes.filter { ids.contains($0.id) }
+        return found.isEmpty ? nil : bounds(of: found)
+    }
+
+    /// The smallest change to `view` that shows `rect` whole with `revealPadding` around it: a pan when it fits, and a
+    /// zoom out about its center first when it does not. A rect already in view leaves the view as it is.
+    static func revealRect(_ rect: Bounds, in view: Viewport, width: Double, height: Double) -> Viewport {
+        let pad = revealPadding
+        let fitWidth = max(1, width - pad * 2) / max(1, rect.maxX - rect.minX)
+        let fitHeight = max(1, height - pad * 2) / max(1, rect.maxY - rect.minY)
+        let zoom = max(min(view.zoom, fitWidth, fitHeight), minZoom)
+        let centerX = (rect.minX + rect.maxX) / 2
+        let centerY = (rect.minY + rect.maxY) / 2
+        var x = view.x + centerX * (view.zoom - zoom)
+        var y = view.y + centerY * (view.zoom - zoom)
+        let left = rect.minX * zoom + x, right = rect.maxX * zoom + x
+        if left < pad { x += pad - left } else if right > width - pad { x -= right - (width - pad) }
+        let top = rect.minY * zoom + y, bottom = rect.maxY * zoom + y
+        if top < pad { y += pad - top } else if bottom > height - pad { y -= bottom - (height - pad) }
+        return Viewport(x: x, y: y, zoom: zoom)
     }
 
     /// Puts every chosen node back in its automatic slot. Main nodes have no slot and stay where they are.
