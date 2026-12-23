@@ -78,6 +78,32 @@ final class MindMapStore {
         onSave?(next.id)
     }
 
+    func changeAll(_ list: [MindMap.Node]) {
+        var changed: [String] = []
+        for next in list {
+            let groups = MindMap.changedFields(nodes[next.id], next)
+            guard !groups.isEmpty else { continue }
+            pending[next.id, default: []].formUnion(groups)
+            generation[next.id, default: 0] += 1
+            nodes[next.id] = next
+            changed.append(next.id)
+        }
+        guard !changed.isEmpty else { return }
+        persist()
+        for id in changed { onSave?(id) }
+    }
+
+    func applySnapshots(_ snapshots: [MindMap.Node]) {
+        let now = Kanban.now()
+        changeAll(snapshots.map { snap in
+            var next = snap
+            let currentRev = nodes[snap.id]?.rev ?? 0
+            next.rev = max(snap.rev, currentRev) + 1
+            next.modified = now
+            return next
+        })
+    }
+
     func toggle(_ id: String) {
         guard let node = nodes[id] else { return }
         change(MindMap.toggled(node, now: Kanban.now()))

@@ -89,15 +89,39 @@ export class MindMapStore {
 
   /** Records a local change. Only the changed groups are sent. */
   change(next: MapNode) {
+    if (!this.stage(next)) return;
+    this.publish();
+    this.schedule(0);
+  }
+
+  /** Records several local changes at once (e.g. subtree delete or undo/redo). */
+  changeAll(list: readonly MapNode[]) {
+    let any = false;
+    for (const next of list) if (this.stage(next)) any = true;
+    if (!any) return;
+    this.publish();
+    this.schedule(0);
+  }
+
+  /** Restores node snapshots for undo/redo, advancing rev and modified so CloudKit accepts them. */
+  applySnapshots(snapshots: readonly MapNode[]) {
+    const now = this.now();
+    this.changeAll(snapshots.map(snap => {
+      const current = this.view.get(snap.id);
+      const rev = Math.max(snap.rev, current?.rev ?? 0) + 1;
+      return { ...snap, rev, modified: now };
+    }));
+  }
+
+  private stage(next: MapNode): boolean {
     const groups = changedFields(this.view.get(next.id), next);
-    if (!groups.length) return;
+    if (!groups.length) return false;
     const pending = this.pending.get(next.id) ?? { groups: new Set<NodeField>(), generation: 0 };
     for (const group of groups) pending.groups.add(group);
     pending.generation++;
     this.pending.set(next.id, pending);
     this.local.set(next.id, next);
-    this.publish();
-    this.schedule(0);
+    return true;
   }
 
   toggle(id: string) {

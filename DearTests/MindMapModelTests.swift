@@ -135,4 +135,86 @@ final class MindMapModelTests: XCTestCase {
         old.trashed = 1
         XCTAssertEqual(MindMap.expired([old, base], now: 1 + MindMap.trashRetention + 1).map(\.id), ["A"])
     }
+
+    func testAddingChildAndSiblingRanksInPlaceAndUnfoldsCollapsedParent() {
+        let a = MindMap.Node(id: "A", board: "B", parent: "", rank: "a0", title: "Alpha", collapsed: true, color: "", rev: 1, trashed: 0, modified: 0)
+        let b = MindMap.Node(id: "B", board: "B", parent: "", rank: "a1", title: "Beta", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let result = MindMap.addChild(board: "B", nodes: [a, b], parentID: "A", now: 100, title: "Child", id: "C")
+        XCTAssertEqual(result.node.parent, "A")
+        XCTAssertEqual(result.node.title, "Child")
+        XCTAssertEqual(result.unfolded?.collapsed, false)
+
+        let sib = MindMap.addSibling(board: "B", nodes: [a, b], siblingID: "A", now: 101, title: "Middle", id: "M")
+        XCTAssertEqual(sib.parent, "")
+        XCTAssertTrue(Kanban.less(a.rank, sib.rank) && Kanban.less(sib.rank, b.rank))
+
+        let fromRoot = MindMap.addSibling(board: "B", nodes: [a, b], siblingID: MindMap.rootID, now: 102, title: "Main", id: "N")
+        XCTAssertEqual(fromRoot.parent, "")
+        XCTAssertTrue(Kanban.less(b.rank, fromRoot.rank))
+    }
+
+    func testRenameReparentCyclePreventionAndSubtreeDelete() {
+        let a = MindMap.Node(id: "A", board: "B", parent: "", rank: "a0", title: "Alpha", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let b = MindMap.Node(id: "B", board: "B", parent: "A", rank: "a0", title: "Beta", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let c = MindMap.Node(id: "C", board: "B", parent: "B", rank: "a0", title: "Gamma", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let d = MindMap.Node(id: "D", board: "B", parent: "", rank: "a1", title: "Delta", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let all = [a, b, c, d]
+
+        XCTAssertEqual(MindMap.renamed(a, title: "  New Alpha  ", now: 10)?.title, "New Alpha")
+        XCTAssertNil(MindMap.renamed(a, title: "Alpha", now: 10))
+        XCTAssertNil(MindMap.renamed(a, title: "   ", now: 10))
+
+        XCTAssertFalse(MindMap.canReparent("A", to: "A", in: all))
+        XCTAssertFalse(MindMap.canReparent("A", to: "B", in: all))
+        XCTAssertFalse(MindMap.canReparent("A", to: "C", in: all))
+        XCTAssertFalse(MindMap.canReparent(MindMap.rootID, to: "D", in: all))
+        XCTAssertFalse(MindMap.canReparent("B", to: "A", in: all))
+        XCTAssertTrue(MindMap.canReparent("A", to: "D", in: all))
+        XCTAssertTrue(MindMap.canReparent("B", to: MindMap.rootID, in: all))
+
+        let moved = MindMap.reparented("A", to: "D", in: all, now: 20)
+        XCTAssertEqual(moved?.parent, "D")
+        XCTAssertNil(MindMap.reparented("A", to: "C", in: all, now: 20))
+
+        let trashed = MindMap.trashedSubtree(of: "A", in: all, now: 30)
+        XCTAssertEqual(trashed.map(\.id).sorted(), ["A", "B", "C"])
+        XCTAssertTrue(trashed.allSatisfy { $0.trashed == 30 })
+        XCTAssertTrue(MindMap.trashedSubtree(of: MindMap.rootID, in: all, now: 30).isEmpty)
+    }
+
+    func testArrowNavigationMovesThroughVisibleTree() {
+        let a = MindMap.Node(id: "A", board: "B", parent: "", rank: "a0", title: "Right 1", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let a1 = MindMap.Node(id: "A1", board: "B", parent: "A", rank: "a0", title: "Child 1", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let b = MindMap.Node(id: "B", board: "B", parent: "", rank: "a1", title: "Right 2", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let c = MindMap.Node(id: "C", board: "B", parent: "", rank: "a2", title: "Left 1", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let layout = MindMap.layoutMap(title: "Root", nodes: [a, a1, b, c])
+
+        XCTAssertEqual(MindMap.navigate(in: layout, from: MindMap.rootID, direction: .right), "A")
+        XCTAssertEqual(MindMap.navigate(in: layout, from: MindMap.rootID, direction: .left), "C")
+        XCTAssertEqual(MindMap.navigate(in: layout, from: "A", direction: .right), "A1")
+        XCTAssertEqual(MindMap.navigate(in: layout, from: "A1", direction: .left), "A")
+        XCTAssertEqual(MindMap.navigate(in: layout, from: "A", direction: .left), MindMap.rootID)
+        XCTAssertEqual(MindMap.navigate(in: layout, from: "A", direction: .down), "B")
+        XCTAssertEqual(MindMap.navigate(in: layout, from: "B", direction: .up), "A")
+        XCTAssertEqual(MindMap.navigate(in: layout, from: "C", direction: .right), MindMap.rootID)
+    }
+
+    func testHistoryUndoRedoStacks() {
+        var history = MindMap.History()
+        let base = MindMap.Node(id: "A", board: "B", parent: "", rank: "a0", title: "Plan", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)
+        let renamed = MindMap.renamed(base, title: "Goals", now: 10)!
+        history.push(MindMap.UndoEntry(before: [base], after: [renamed], selectBefore: "A", selectAfter: "A"))
+        XCTAssertTrue(history.canUndo)
+        XCTAssertFalse(history.canRedo)
+
+        let undone = history.popUndo()
+        XCTAssertEqual(undone?.before.first?.title, "Plan")
+        XCTAssertFalse(history.canUndo)
+        XCTAssertTrue(history.canRedo)
+
+        let redone = history.popRedo()
+        XCTAssertEqual(redone?.after.first?.title, "Goals")
+        XCTAssertTrue(history.canUndo)
+        XCTAssertFalse(history.canRedo)
+    }
 }
