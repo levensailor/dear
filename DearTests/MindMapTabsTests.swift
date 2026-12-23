@@ -10,6 +10,11 @@ final class MindMapTabsTests: XCTestCase {
         struct NewRank: Decodable { var entries: [Entry]; var expected: String }
         struct Reorder: Decodable { var name: String; var primary: String; var entries: [Entry]; var id: String; var index: Int; var expected: [Entry] }
         struct Home: Decodable { var input: String; var home: String; var closed: String }
+        struct MergeMap: Decodable { var id: String; var folder: String; var rank: String; var home: String; var trashed: Bool; var modified: Double }
+        struct MergeMove: Decodable { var id: String; var toFolder: String; var rank: String }
+        struct MergeRehome: Decodable { var id: String; var home: String }
+        struct MergePlan: Decodable { var primary: String; var moves: [MergeMove]; var rehomes: [MergeRehome]; var removeFolders: [String] }
+        struct Merge: Decodable { var name: String; var folders: [String]; var folderPrimaryIDs: [String: String]; var maps: [MergeMap]; var expected: MergePlan? }
         var defaultName: String
         var bodies: [Body]
         var names: [Name]
@@ -17,6 +22,7 @@ final class MindMapTabsTests: XCTestCase {
         var newRanks: [NewRank]
         var reorders: [Reorder]
         var homes: [Home]
+        var merges: [Merge]
     }
 
     private func fixtures() throws -> Fixtures {
@@ -106,5 +112,59 @@ final class MindMapTabsTests: XCTestCase {
         let added = MindMap.TabEntry(id: "NEW", rank: MindMap.newTabRank([existing]))
         XCTAssertEqual(MindMap.orderedTabs([added, existing], primary: primary).map(\.id), [primary, "NEW"])
         XCTAssertEqual(MindMap.newMapName(taken: [doc.name]), MindMap.defaultMapName)
+    }
+
+    func testMergePlansMatchSharedFixturesAndAreIdempotent() throws {
+        for c in try fixtures().merges {
+            let maps = c.maps.map { MindMap.MergeMap(id: $0.id, folder: $0.folder, rank: $0.rank, home: $0.home, trashed: $0.trashed, modified: $0.modified) }
+            let plan = MindMap.mergePlan(folders: c.folders, maps: maps, folderPrimaryIDs: c.folderPrimaryIDs)
+            if let expected = c.expected {
+                let expectedPlan = MindMap.MergePlan(
+                    primary: expected.primary,
+                    moves: expected.moves.map { MindMap.MergeMove(id: $0.id, toFolder: $0.toFolder, rank: $0.rank) },
+                    rehomes: expected.rehomes.map { MindMap.MergeRehome(id: $0.id, home: $0.home) },
+                    removeFolders: expected.removeFolders
+                )
+                XCTAssertEqual(plan, expectedPlan, c.name)
+
+                // Applying the plan and re-running must be a no-op.
+                let movedByID = Dictionary(uniqueKeysWithValues: expectedPlan.moves.map { ($0.id, $0) })
+                let rehomedByID = Dictionary(uniqueKeysWithValues: expectedPlan.rehomes.map { ($0.id, $0) })
+                let afterMaps = maps.map { m -> MindMap.MergeMap in
+                    var next = m
+                    if let mv = movedByID[m.id] {
+                        next.folder = mv.toFolder
+                        next.rank = mv.rank
+                    }
+                    if let rh = rehomedByID[m.id] {
+                        next.home = rh.home
+                    }
+                    return next
+                }
+                let remainingFolders = c.folders.filter { !expectedPlan.removeFolders.contains($0) }
+                XCTAssertNil(MindMap.mergePlan(folders: remainingFolders, maps: afterMaps, folderPrimaryIDs: c.folderPrimaryIDs), "re-run: \(c.name)")
+            } else {
+                XCTAssertNil(plan, c.name)
+            }
+        }
+    }
+
+    func testMovedOriginalMapIDOpensInPrimaryTabs() throws {
+        let plansID = MindMap.noteID(folder: "Plans").uuidString
+        let workID = MindMap.noteID(folder: "Work").uuidString
+        let maps = [
+            MindMap.MergeMap(id: plansID, folder: "Plans", rank: "", home: "", trashed: false, modified: 1000),
+            MindMap.MergeMap(id: workID, folder: "Work", rank: "", home: "", trashed: false, modified: 2000),
+        ]
+        let plan = try XCTUnwrap(MindMap.mergePlan(folders: ["Plans", "Work"], maps: maps, folderPrimaryIDs: ["Plans": plansID, "Work": workID]))
+        XCTAssertEqual(plan.primary, "Plans")
+        XCTAssertEqual(plan.moves, [MindMap.MergeMove(id: workID, toFolder: "Plans", rank: "a0")])
+
+        // After moving, the Work map keeps its deterministic id from the old folder and orders cleanly after Plans.
+        let tabs = [
+            MindMap.TabEntry(id: plansID, rank: ""),
+            MindMap.TabEntry(id: workID, rank: plan.moves[0].rank),
+        ]
+        XCTAssertEqual(MindMap.orderedTabs(tabs, primary: plansID).map(\.id), [plansID, workID])
     }
 }

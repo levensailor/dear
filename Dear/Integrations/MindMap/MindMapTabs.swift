@@ -84,4 +84,106 @@ extension MindMap {
         doc.home = ""
         return Self.body(doc)
     }
+
+    /// One map note considered when folding separate Mind Map integrations into a single integration's tabs.
+    struct MergeMap: Equatable, Sendable {
+        var id: String
+        var folder: String
+        var rank: String
+        var home: String
+        var trashed: Bool
+        var modified: Double
+    }
+
+    struct MergeMove: Equatable, Sendable {
+        var id: String
+        var toFolder: String
+        var rank: String
+    }
+
+    struct MergeRehome: Equatable, Sendable {
+        var id: String
+        var home: String
+    }
+
+    struct MergePlan: Equatable, Sendable {
+        var primary: String
+        var moves: [MergeMove]
+        var rehomes: [MergeRehome]
+        var removeFolders: [String]
+    }
+
+    /// Plans folding multiple Mind Map integrations into one primary integration's tabs.
+    ///
+    /// Primary selection rule (deterministic across all devices with no coordination):
+    /// 1. Folders that currently hold at least one active (non-trashed) map beat empty folders (including folders
+    ///    emptied remotely by another device). If no folder has active maps, folders referenced by trashed maps'
+    ///    `home` beat completely empty folders.
+    /// 2. Among candidates, the folder with the earliest `modified` timestamp among its maps wins.
+    /// 3. Ties break by folder name case-insensitively (`lowercased()`), then exact lexicographical order.
+    ///
+    /// Moved maps keep their note ids (so nodes and connections need no rewrite) and receive ranks after the primary's
+    /// existing tabs in the old sidebar order. Trashed maps stay in Trash and have their `home` updated to `primary`.
+    static func mergePlan(folders: [String], maps: [MergeMap], folderPrimaryIDs: [String: String] = [:]) -> MergePlan? {
+        var seen = Set<String>()
+        var ordered: [String] = []
+        let addFolder = { (raw: String) in
+            let top = topFolder(raw)
+            guard !top.isEmpty, top != Note.trashFolder, seen.insert(top).inserted else { return }
+            ordered.append(top)
+        }
+        for f in folders { addFolder(f) }
+        var extra = Set<String>()
+        for m in maps {
+            let f = m.trashed ? topFolder(m.home) : topFolder(m.folder)
+            if !f.isEmpty, f != Note.trashFolder, !seen.contains(f) { extra.insert(f) }
+        }
+        for f in extra.sorted() { addFolder(f) }
+        guard ordered.count > 1 else { return nil }
+
+        let activeByFolder = Dictionary(grouping: maps.filter { !$0.trashed }) { topFolder($0.folder) }
+        let trashedByHome = Dictionary(grouping: maps.filter { $0.trashed && !topFolder($0.home).isEmpty }) { topFolder($0.home) }
+
+        let withActive = ordered.filter { !(activeByFolder[$0] ?? []).isEmpty }
+        let withTrashed = ordered.filter { !(trashedByHome[$0] ?? []).isEmpty }
+        let candidates = !withActive.isEmpty ? withActive : (!withTrashed.isEmpty ? withTrashed : ordered)
+        let useActive = !withActive.isEmpty
+
+        let primary = candidates.min { a, b in
+            let aList = useActive ? (activeByFolder[a] ?? []) : (trashedByHome[a] ?? [])
+            let bList = useActive ? (activeByFolder[b] ?? []) : (trashedByHome[b] ?? [])
+            let aOldest = aList.map(\.modified).min() ?? .infinity
+            let bOldest = bList.map(\.modified).min() ?? .infinity
+            if aOldest != bOldest { return aOldest < bOldest }
+            let aLow = a.lowercased(), bLow = b.lowercased()
+            if aLow != bLow { return aLow < bLow }
+            return a < b
+        }!
+
+        let removeFolders = ordered.filter { $0 != primary }
+        let removedSet = Set(removeFolders)
+
+        var lastRank = (activeByFolder[primary] ?? [])
+            .filter { Kanban.validRank($0.rank) }
+            .max { Kanban.byRank(($0.rank, $0.id.uppercased()), ($1.rank, $1.id.uppercased())) }?
+            .rank
+
+        var moves: [MergeMove] = []
+        for folder in removeFolders {
+            let folderMaps = activeByFolder[folder] ?? []
+            let tabOrder = orderedTabs(folderMaps.map { TabEntry(id: $0.id, rank: $0.rank) }, primary: folderPrimaryIDs[folder] ?? "")
+            for entry in tabOrder {
+                let nextRank = Kanban.rankBetween(lastRank, nil)
+                moves.append(MergeMove(id: entry.id, toFolder: primary, rank: nextRank))
+                lastRank = nextRank
+            }
+        }
+
+        let rehomes = maps
+            .filter { $0.trashed && removedSet.contains(topFolder($0.home)) }
+            .sorted { Kanban.less($0.id.uppercased(), $1.id.uppercased()) }
+            .map { MergeRehome(id: $0.id, home: primary) }
+
+        return MergePlan(primary: primary, moves: moves, rehomes: rehomes, removeFolders: removeFolders)
+    }
 }
