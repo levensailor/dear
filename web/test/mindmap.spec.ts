@@ -315,7 +315,7 @@ test('the context menu offers node actions and focus mode shows one subtree with
   await openMap(page);
   await mapNode(page, 'Ideas').click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Actions for Ideas' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Add Child', 'Add Sibling', 'Detach', 'Fold', 'Enter Focus', 'Delete Node', 'Delete Single Node']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Add Child', 'Add Sibling', 'Detach', 'Fold', 'Create Connection', 'Enter Focus', 'Delete Node', 'Delete Single Node']);
   await menu.getByRole('menuitem', { name: 'Enter Focus' }).click();
   await expect(page.locator('.react-flow__node')).toHaveCount(3);
   await expect(page.locator('.mindmap-root')).toHaveText('Ideas');
@@ -572,4 +572,102 @@ test('Shift-click and Shift-arrow extend the selection, and Backspace deletes it
   await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length - 2);
   await page.getByRole('button', { name: 'Undo' }).click();
   for (const title of ['Links', 'Books', 'Sketches']) await expect(mapNode(page, title)).toBeVisible();
+});
+
+const linkSaves = async (page: Page, from: number) => (await saves(page)).slice(from).filter(record => record.recordType === 'MindMapConnection');
+const lastLinkField = async (page: Page, from: number, field: string) => (await linkSaves(page, from)).filter(record => field in record.fields).at(-1)?.fields[field]?.value;
+
+test('Command-L connects two nodes, and the line is selected, styled, titled, bent, deleted, and undone', async ({ page }) => {
+  await openMap(page);
+  const goals = (await mapNode(page, 'Goals').getAttribute('data-node'))!;
+  const ideas = (await mapNode(page, 'Ideas').getAttribute('data-node'))!;
+  await mapNode(page, 'Goals').click();
+  let before = (await saves(page)).length;
+  await page.keyboard.press('ControlOrMeta+l');
+  await expect(page.getByText('Choose a node to connect to Goals.')).toBeVisible();
+  await mapNode(page, 'Ideas').click();
+  await expect(page.locator('.mindmap-link')).toHaveCount(1);
+  await expect.poll(async () => (await linkSaves(page, before)).length).toBeGreaterThan(0);
+  const created = (await linkSaves(page, before))[0];
+  expect(created.fields.fromNode?.value).toBe(goals);
+  expect(created.fields.toNode?.value).toBe(ideas);
+  expect(created.fields.endMarker?.value).toBe('arrow');
+  expect((created.fields.board?.value as { recordName: string }).recordName).toBe(await mapNoteID(mapName));
+
+  const bar = page.getByRole('toolbar', { name: 'Connection' });
+  await expect(bar).toBeVisible();
+  before = (await saves(page)).length;
+  await bar.getByRole('combobox', { name: /^End/ }).selectOption('dot');
+  await expect.poll(() => lastLinkField(page, before, 'endMarker')).toBe('dot');
+  await bar.getByRole('combobox', { name: /^Width/ }).selectOption('4');
+  await expect.poll(() => lastLinkField(page, before, 'lineWidth')).toBe(4);
+  await bar.getByRole('checkbox', { name: 'Dashed' }).uncheck();
+  await expect.poll(() => lastLinkField(page, before, 'dashed')).toBe(0);
+  await expect(page.locator('.mindmap-link-line')).not.toHaveAttribute('style', /dasharray/);
+
+  await bar.getByRole('button', { name: 'Add Title' }).click();
+  await page.getByRole('textbox', { name: 'Connection title' }).fill('feeds');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.mindmap-link-title')).toHaveText('feeds');
+  await expect.poll(() => lastLinkField(page, before, 'title')).toBe('feeds');
+
+  const handle = page.getByRole('button', { name: 'Bend connection' });
+  const at = (await handle.boundingBox())!;
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width / 2 + 80, at.y + at.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect.poll(async () => Number(await lastLinkField(page, before, 'curveX'))).toBeGreaterThan(40);
+  await handle.dblclick();
+  await expect.poll(() => lastLinkField(page, before, 'curveX')).toBe(0);
+  const middle = (await handle.boundingBox())!;
+
+  await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
+  await expect(bar).toHaveCount(0);
+  await page.mouse.click(middle.x + middle.width / 2, middle.y + middle.height / 2);
+  await expect(bar).toBeVisible();
+  await page.keyboard.press('Backspace');
+  await expect(page.locator('.mindmap-link')).toHaveCount(0);
+  await expect.poll(async () => Number(await lastLinkField(page, before, 'trashed'))).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.mindmap-link')).toHaveCount(1);
+  await expect(page.locator('.mindmap-link-title')).toHaveText('feeds');
+  await expect.poll(() => lastLinkField(page, before, 'trashed')).toBe(0);
+});
+
+test('Shift-drag from one node to another connects them, and deleting a node takes its lines with it until undo', async ({ page }) => {
+  await openMap(page);
+  const start = await box(page, 'This year');
+  const end = await box(page, 'Books');
+  const before = (await saves(page)).length;
+  await page.keyboard.down('Shift');
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 30 });
+  await page.mouse.up();
+  await page.keyboard.up('Shift');
+  await expect(page.locator('.mindmap-link')).toHaveCount(1);
+  await expect.poll(async () => (await linkSaves(page, before)).length).toBeGreaterThan(0);
+  expect(Math.abs((await box(page, 'This year')).x - start.x)).toBeLessThan(1);
+
+  await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
+  await mapNode(page, 'Books').click();
+  await page.keyboard.press('Backspace');
+  await expect(mapNode(page, 'Books')).toHaveCount(0);
+  await expect(page.locator('.mindmap-link')).toHaveCount(0);
+  await expect.poll(async () => Number(await lastLinkField(page, before, 'trashed'))).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(mapNode(page, 'Books')).toBeVisible();
+  await expect(page.locator('.mindmap-link')).toHaveCount(1);
+});
+
+test('the node menu offers Create Connection, and a line to a parent or child is refused', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Goals').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Create Connection' }).click();
+  await mapNode(page, 'This month').click();
+  await expect(page.locator('.mindmap-link')).toHaveCount(0);
+  await expect(page.getByText('Choose a node to connect to Goals.')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Choose a node to connect to Goals.')).toHaveCount(0);
 });
