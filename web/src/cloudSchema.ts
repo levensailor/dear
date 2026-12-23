@@ -4,7 +4,7 @@
 import type { Appearance } from './appearance.ts';
 import { billHistoryText, enteredBill, noteFromFields, parseBillHistory, repoFromNote, type Note } from './library.ts';
 import { cardFields as cardFieldGroups, validRank, type Card, type CardField } from './kanban/model.ts';
-import { boardMarker as mapMarker, cleanColor, newNodeTitle, nodeFields as nodeFieldGroups, type MapNode, type NodeField } from './mindmap/model.ts';
+import { boardMarker as mapMarker, cleanColor, newNodeTitle, nodeFields as nodeFieldGroups, positioned, type MapNode, type NodeField } from './mindmap/model.ts';
 
 export const notesZone = 'Notes';
 export const nodeRecordType = 'MindMapNode';
@@ -227,16 +227,21 @@ export function nodeFields(node: MapNode, groups: readonly NodeField[] = nodeFie
   if (groups.includes('collapsed')) fields.collapsed = { value: node.collapsed ? 1 : 0, type: 'INT64' };
   if (groups.includes('color')) fields.color = { value: node.color };
   if (groups.includes('trashed')) fields.trashed = { value: node.trashed, type: 'INT64' };
+  if (groups.includes('position')) {
+    fields.offsetX = { value: node.dx ?? 0, type: 'DOUBLE' };
+    fields.offsetY = { value: node.dy ?? 0, type: 'DOUBLE' };
+    fields.floating = { value: node.floating ? 1 : 0, type: 'INT64' };
+  }
   return fields;
 }
 
-/** A node record from iCloud. A record without a board reference is not drawn. */
+/** A node record from iCloud. A record without a board reference is not drawn. A record with no offset is laid out automatically. */
 export function nodeFromFields(recordName: string, fields: FieldBag | undefined, tag?: string): CloudNode | undefined {
   const board = fields?.board?.value;
   const boardId = board && typeof board === 'object' && 'recordName' in board ? String((board as { recordName?: string }).recordName ?? '') : '';
   if (!boardId) return;
   const rank = typeof fields?.rank?.value === 'string' && validRank(fields.rank.value) ? fields.rank.value : '';
-  return {
+  const node: MapNode = {
     id: recordName,
     board: boardId.toUpperCase(),
     parent: typeof fields?.parent?.value === 'string' ? fields.parent.value : '',
@@ -247,8 +252,9 @@ export function nodeFromFields(recordName: string, fields: FieldBag | undefined,
     rev: fieldNumber(fields?.rev?.value, 1),
     trashed: fieldNumber(fields?.trashed?.value, 0),
     modified: fieldNumber(fields?.modified?.value, 0),
-    ...(tag ? { tag } : {}),
   };
+  const placed = positioned(node, fieldNumber(fields?.offsetX?.value, 0), fieldNumber(fields?.offsetY?.value, 0), fieldNumber(fields?.floating?.value, 0) !== 0);
+  return { ...placed, ...(tag ? { tag } : {}) };
 }
 
 export function appearanceRecord(value: Appearance): { recordName: string; recordType: string; fields: Record<string, CloudValue> } {

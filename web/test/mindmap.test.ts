@@ -4,15 +4,18 @@ import test from 'node:test';
 import { fetchNotes, emptySnapshot, refusesOptionalType, type Database } from '../src/cloud.ts';
 import { nodeFields, nodeFromFields, noteKind, noteRecordTypes } from '../src/cloudSchema.ts';
 import {
-  addChildNode, addSiblingNode, canReparent, changedFields, cleanColor, deleteSubtree, expiredNodes, isMapListing, isMindMapFolder,
+  addChildNode, addSiblingAboveNode, addSiblingNode, canReparent, childrenOf, deleteNodes, deleteSingleNode, focusNodes, foldNodes,
+  insertParentNode, reorderNode, shiftNode, changedFields, cleanColor, deleteSubtree, expiredNodes, isMapListing, isMindMapFolder,
   layoutMap, layoutSpec, mapBody, mapNoteID, mapNoteIn, mergeNode, MindMapHistory, mindMapRoots, navigateMap, palette, parseMap,
   renameMap, renameNode, reparentNode, rootID, seedNodes, starterNodeID, toggleCollapsed, trashNode, trashRetentionMs, type MapNode,
+  addMainNode, detachNode, isFloating, mainNodeGap, moveNode, nodeSlot, resetPositions, snapRadius, snapsBack,
 } from '../src/mindmap/model.ts';
 import { MindMapStore, type NodeSave, type NodeWriter } from '../src/mindmap/store.ts';
 
-type Input = { id: string; parent: string; rank: string; title: string; collapsed?: boolean; color?: string; trashed?: number };
+type Input = { id: string; parent: string; rank: string; title: string; collapsed?: boolean; color?: string; trashed?: number; dx?: number; dy?: number; floating?: boolean };
 type Fixtures = {
   layout: typeof layoutSpec;
+  position: { snapRadius: number; mainNodeGap: number };
   palette: string[];
   noteIDs: { folder: string; id: string }[];
   starterIDs: { board: string; key: string; id: string }[];
@@ -29,6 +32,7 @@ const node = (input: Input): MapNode => ({ board: 'B', rev: 1, modified: 0, coll
 test('layout constants and the branch palette match the shared fixtures', () => {
   assert.deepEqual(layoutSpec, fixtures.layout);
   assert.deepEqual([...palette], fixtures.palette);
+  assert.deepEqual({ snapRadius, mainNodeGap }, fixtures.position);
 });
 
 test('every client uses the same note id for one map and the same ids for its starter nodes', async () => {
@@ -94,6 +98,151 @@ test('node records round-trip through CloudKit fields', () => {
   assert.equal(nodeFromFields('N2', { title: { value: 'x' } }), undefined, 'a node without a board is not drawn');
   assert.equal(nodeFromFields('N3', { board: { value: { recordName: 'b' } }, color: { value: 'red' }, rank: { value: '!!' } })?.color, '');
   assert.ok(noteRecordTypes.includes('MindMapNode'));
+});
+
+test('an offset and a main node round-trip through CloudKit fields, and an old record lays out automatically', () => {
+  const moved: MapNode = { id: 'N1', board: 'BOARD', parent: 'P', rank: 'a0', title: 'Goals', collapsed: false, color: '', rev: 3, trashed: 0, modified: 42, dx: 36.5, dy: -80 };
+  const fields = nodeFields(moved);
+  assert.deepEqual(fields.offsetX, { value: 36.5, type: 'DOUBLE' });
+  assert.deepEqual(fields.offsetY, { value: -80, type: 'DOUBLE' });
+  assert.deepEqual(fields.floating, { value: 0, type: 'INT64' });
+  assert.deepEqual(nodeFromFields('N1', fields as never, 'tag'), { ...moved, tag: 'tag' });
+  const main: MapNode = { ...moved, id: 'N2', parent: '', dx: 0, dy: 240, floating: true };
+  const { dx: _dx, ...mainBack } = main;
+  assert.deepEqual(nodeFromFields('N2', nodeFields(main) as never), mainBack, 'a zero offset is left out like an automatic one');
+  assert.deepEqual(Object.keys(nodeFields(moved, ['position'])).sort(), ['board', 'floating', 'modified', 'offsetX', 'offsetY', 'rev']);
+  const old = nodeFromFields('OLD', { board: { value: { recordName: 'b' } }, parent: { value: '' }, rank: { value: 'a0' }, title: { value: 'Old' }, collapsed: { value: 0 }, color: { value: '' }, rev: { value: 1 }, trashed: { value: 0 }, modified: { value: 5 } })!;
+  assert.deepEqual(old, { id: 'OLD', board: 'B', parent: '', rank: 'a0', title: 'Old', collapsed: false, color: '', rev: 1, trashed: 0, modified: 5 });
+  assert.equal(layoutMap('Map', [old]).nodes[1].x, nodeSlot([old], layoutMap('Map', [old]), 'OLD')!.x, 'no offset means the automatic slot');
+});
+
+test('a new node with an automatic position sends no position fields, so maps keep saving before the schema is deployed', () => {
+  const plain = node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' });
+  assert.deepEqual(changedFields(undefined, plain), ['placement', 'title', 'collapsed', 'color', 'trashed']);
+  assert.ok(changedFields(undefined, { ...plain, floating: true, dy: 200 }).includes('position'));
+  const moved = moveNode([plain], layoutMap('Map', [plain]), 'A', 300, 100, false, 9)!;
+  assert.deepEqual(changedFields(plain, moved), ['position']);
+  const server = { ...plain, title: 'Renamed', rev: 2 };
+  const merged = mergeNode(server, moved, new Set(['position']));
+  assert.equal(merged.title, 'Renamed');
+  assert.equal(merged.dx, moved.dx);
+  assert.equal(merged.dy, moved.dy);
+});
+
+test('a drop near the slot snaps back, a drop farther away keeps an offset, and Option always free-positions', () => {
+  const nodes = [node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }), node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step' })];
+  const layout = layoutMap('Map', nodes);
+  const slot = nodeSlot(nodes, layout, 'A1')!;
+  const far = moveNode(nodes, layout, 'A1', slot.x + 120, slot.y + 90, false, 5)!;
+  assert.equal(far.dx, 120);
+  assert.equal(far.dy, 90);
+  assert.equal(far.rev, 2);
+  const placed = [nodes[0], far];
+  const drawn = layoutMap('Map', placed).nodes.find(item => item.id === 'A1')!;
+  assert.deepEqual([drawn.x, drawn.y], [slot.x + 120, slot.y + 90], 'the branch is drawn to the new position');
+  assert.ok(snapsBack(slot, slot.x + snapRadius - 1, slot.y));
+  const back = moveNode(placed, layoutMap('Map', placed), 'A1', slot.x + 10, slot.y - 12, false, 6)!;
+  assert.equal(back.dx, undefined);
+  assert.equal(back.dy, undefined);
+  const free = moveNode(nodes, layout, 'A1', slot.x + 10, slot.y - 12, true, 6)!;
+  assert.deepEqual([free.dx, free.dy], [10, -12]);
+  assert.equal(moveNode(nodes, layout, 'A1', slot.x + 5, slot.y, false, 6), undefined, 'a small drop at the slot changes nothing');
+  assert.equal(moveNode(nodes, layout, rootID, 10, 10, false, 6), undefined, 'the map name stays at the center');
+});
+
+test('Option-Command-R resets offsets and leaves main nodes where they are', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan', dx: 20, dy: 40 }),
+    node({ id: 'B', parent: '', rank: 'a1', title: 'Auto' }),
+    node({ id: 'M', parent: '', rank: 'a2', title: 'Main', floating: true, dy: 200 }),
+  ];
+  const reset = resetPositions(nodes, ['A', 'B', 'M'], 7);
+  assert.deepEqual(reset.map(item => item.id), ['A']);
+  assert.equal(reset[0].dx, undefined);
+  assert.equal(reset[0].rev, 2);
+});
+
+test('Shift-Return adds a main node below the map, and layout, fit, and export bounds include every main node', () => {
+  const nodes = [node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' })];
+  const layout = layoutMap('Map', nodes);
+  const main = addMainNode('B', nodes, layout, 3, 'Idea', 'M');
+  assert.equal(main.parent, '');
+  assert.equal(main.floating, true);
+  assert.equal(main.dy, Math.round(layout.bounds.maxY + mainNodeGap + layoutSpec.rootHeight / 2));
+  const next = layoutMap('Map', [...nodes, main]);
+  const drawn = next.nodes.find(item => item.id === 'M')!;
+  assert.deepEqual([drawn.depth, drawn.side, drawn.parent, drawn.height], [0, 0, '', layoutSpec.rootHeight]);
+  assert.ok(next.bounds.maxY >= drawn.y + drawn.height / 2);
+  assert.equal(next.nodes[0].children, 1, 'a main node is not a branch of the map name');
+  assert.ok(isFloating([...nodes, main], 'M'));
+  const child = addChildNode('B', [...nodes, main], 'M', 4, 'Under', 'M1').node;
+  const withChild = layoutMap('Map', [...nodes, main, child]);
+  assert.equal(withChild.nodes.find(item => item.id === 'M1')!.parent, 'M');
+  assert.deepEqual(childrenOf([...nodes, main, child], rootID).map(item => item.id), ['A']);
+});
+
+test('arrow keys move between main nodes and into their branches', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }),
+    node({ id: 'M', parent: '', rank: 'a1', title: 'Main', floating: true, dy: 300 }),
+    node({ id: 'M1', parent: 'M', rank: 'a0', title: 'Under' }),
+  ];
+  const layout = layoutMap('Map', nodes);
+  assert.equal(navigateMap(layout, rootID, 'down'), 'M');
+  assert.equal(navigateMap(layout, 'M', 'up'), rootID);
+  assert.equal(navigateMap(layout, 'M', 'right'), 'M1');
+  assert.equal(navigateMap(layout, 'M1', 'left'), 'M');
+  assert.equal(navigateMap(layout, 'M', 'down'), undefined);
+});
+
+test('detach makes a subtree its own main node in place, and undo puts it back', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }),
+    node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step', dx: 15 }),
+    node({ id: 'A1a', parent: 'A1', rank: 'a0', title: 'Detail' }),
+  ];
+  const layout = layoutMap('Map', nodes);
+  const at = layout.nodes.find(item => item.id === 'A1')!;
+  const detached = detachNode(nodes, 'A1', at.x, at.y, 9)!;
+  assert.equal(detached.parent, '');
+  assert.equal(detached.floating, true);
+  assert.deepEqual([detached.dx ?? 0, detached.dy ?? 0], [Math.round(at.x), Math.round(at.y)]);
+  const after = [nodes[0], detached, nodes[2]];
+  const drawn = layoutMap('Map', after);
+  assert.equal(drawn.nodes.find(item => item.id === 'A1a')!.parent, 'A1', 'the subtree comes along');
+  assert.equal(drawn.nodes.find(item => item.id === 'A1')!.depth, 0);
+  assert.equal(detachNode(after, 'A1', 0, 0, 10), undefined, 'a main node is already detached');
+
+  const store = new MindMapStore(() => 50);
+  store.receive(new Map(nodes.map(item => [item.id, item])));
+  const history = new MindMapHistory();
+  history.push({ before: [store.node('A1')!], after: [detached], selectBefore: 'A1', selectAfter: 'A1' });
+  store.change(detached);
+  assert.equal(store.node('A1')?.floating, true);
+  store.applySnapshots(history.popUndo()!.before);
+  const undone = store.node('A1')!;
+  assert.equal(undone.parent, 'A');
+  assert.equal(undone.floating, undefined);
+  assert.equal(undone.dx, 15);
+  store.applySnapshots(history.popRedo()!.after);
+  assert.equal(store.node('A1')?.floating, true);
+});
+
+test('reconnecting a node clears its offset, attaches a main node, and Option or Command keeps its color', () => {
+  const nodes = [
+    node({ id: 'A', parent: '', rank: 'a0', title: 'Plan' }),
+    node({ id: 'B', parent: '', rank: 'a1', title: 'Other' }),
+    node({ id: 'A1', parent: 'A', rank: 'a0', title: 'Step', dx: 40, dy: 10 }),
+    node({ id: 'M', parent: '', rank: 'a2', title: 'Main', floating: true, dy: 300 }),
+  ];
+  const moved = reparentNode(nodes, 'A1', 'B', 5)!;
+  assert.deepEqual([moved.parent, moved.dx, moved.dy, moved.color], ['B', undefined, undefined, '']);
+  const kept = reparentNode(nodes, 'A1', 'B', 5, '#E8590C')!;
+  assert.equal(kept.color, '#E8590C', 'the node keeps the color it showed');
+  assert.ok(canReparent(nodes, 'M', rootID), 'a main node can join the map name');
+  const attached = reparentNode(nodes, 'M', rootID, 6)!;
+  assert.deepEqual([attached.parent, attached.floating, attached.dy], ['', undefined, undefined]);
+  assert.equal(canReparent(nodes, 'A', rootID), false);
 });
 
 test('folding, merging, and expiry keep the fields another device changed', () => {
@@ -283,4 +432,134 @@ test('undo and redo restore snapshots and advance revisions in the store', async
   assert.equal(store.node('NEW')?.trashed, 0);
   store.applySnapshots(history.popUndo()!.before);
   assert.ok((store.node('NEW')?.trashed ?? 0) > 0);
+});
+
+const order = (nodes: readonly MapNode[], parent: string) => childrenOf(nodes, parent).map(item => item.id);
+const withChanges = (nodes: readonly MapNode[], changed: readonly MapNode[]) => {
+  const next = new Map(nodes.map(item => [item.id, item]));
+  for (const item of changed) next.set(item.id, item);
+  return [...next.values()];
+};
+
+test('Option-Return adds a sibling above, and Option-Tab inserts a new parent in the node\'s place', () => {
+  const a = node({ id: 'A', parent: '', rank: 'a0', title: 'Alpha' });
+  const a1 = node({ id: 'A1', parent: 'A', rank: 'a0', title: 'One' });
+  const a2 = node({ id: 'A2', parent: 'A', rank: 'a1', title: 'Two' });
+  const all = [a, a1, a2];
+  const above = addSiblingAboveNode('B', all, 'A2', 10, 'Between', 'M');
+  assert.equal(above.parent, 'A');
+  assert.deepEqual(order([...all, above], 'A'), ['A1', 'M', 'A2']);
+  const first = addSiblingAboveNode('B', all, 'A1', 10, 'First', 'F');
+  assert.deepEqual(order([...all, first], 'A'), ['F', 'A1', 'A2']);
+
+  const inserted = insertParentNode('B', all, 'A2', 20, 'Group', 'G')!;
+  assert.equal(inserted.node.parent, 'A');
+  assert.equal(inserted.moved.parent, 'G');
+  assert.equal(inserted.moved.rev, a2.rev + 1);
+  const after = withChanges(all, [inserted.node, inserted.moved]);
+  assert.deepEqual(order(after, 'A'), ['A1', 'G']);
+  assert.deepEqual(order(after, 'G'), ['A2']);
+  assert.equal(insertParentNode('B', all, rootID, 20), undefined);
+});
+
+test('Command-Up and Down reorder among siblings with fractional ranks, keeping a main branch on its side', () => {
+  const kids = ['C1', 'C2', 'C3'].map((id, index) => node({ id, parent: 'P', rank: `a${index}`, title: id }));
+  const p = node({ id: 'P', parent: '', rank: 'a0', title: 'Parent' });
+  const all = [p, ...kids];
+  const up = reorderNode(all, 'C3', -1, 10)!;
+  assert.deepEqual(order(withChanges(all, [up]), 'P'), ['C1', 'C3', 'C2']);
+  const down = reorderNode(all, 'C1', 1, 10)!;
+  assert.deepEqual(order(withChanges(all, [down]), 'P'), ['C2', 'C1', 'C3']);
+  assert.equal(reorderNode(all, 'C1', -1, 10), undefined);
+  assert.equal(reorderNode(all, 'C3', 1, 10), undefined);
+
+  const mains = ['R1', 'R2', 'L1', 'L2'].map((id, index) => node({ id, parent: '', rank: `a${index}`, title: id }));
+  assert.equal(reorderNode(mains, 'R2', 1, 10), undefined, 'the last right branch does not cross to the left');
+  assert.equal(reorderNode(mains, 'L1', -1, 10), undefined, 'the first left branch does not cross to the right');
+  const swapped = reorderNode(mains, 'L2', -1, 10)!;
+  assert.deepEqual(order(withChanges(mains, [swapped]), ''), ['R1', 'R2', 'L2', 'L1']);
+});
+
+test('Command-Left and Right cross the root, promote, and demote', () => {
+  const mains = ['R1', 'R2', 'L1', 'L2'].map((id, index) => node({ id, parent: '', rank: `a${index}`, title: id }));
+  const crossed = shiftNode(mains, 'R1', 1, -1, 10)!;
+  const crossedLayout = layoutMap('Root', withChanges(mains, [crossed.node]));
+  assert.equal(crossedLayout.nodes.find(item => item.id === 'R1')?.side, -1);
+  const back = shiftNode(mains, 'L2', -1, 1, 10)!;
+  assert.equal(layoutMap('Root', withChanges(mains, [back.node])).nodes.find(item => item.id === 'L2')?.side, 1);
+
+  const folded = { ...mains[0], collapsed: true };
+  const kid = node({ id: 'K', parent: 'R1', rank: 'a0', title: 'Kid' });
+  const tree = [folded, mains[1], mains[2], mains[3], kid];
+  const demoted = shiftNode(tree, 'R2', 1, 1, 20)!;
+  assert.equal(demoted.node.parent, 'R1');
+  assert.equal(demoted.unfolded?.collapsed, false);
+  assert.deepEqual(order(withChanges(tree, [demoted.node]), 'R1'), ['K', 'R2']);
+  assert.equal(shiftNode(tree, 'R1', 1, 1, 20), undefined, 'nothing above to demote under');
+
+  const promoted = shiftNode(tree, 'K', 1, -1, 30)!;
+  assert.equal(promoted.node.parent, '');
+  assert.deepEqual(order(withChanges(tree, [promoted.node]), ''), ['R1', 'K', 'R2', 'L1', 'L2']);
+});
+
+test('Option-Backspace deletes only the node and reattaches its children in its place', () => {
+  const a = node({ id: 'A', parent: '', rank: 'a0', title: 'Alpha' });
+  const b = node({ id: 'B', parent: 'A', rank: 'a0', title: 'Before' });
+  const m = node({ id: 'M', parent: 'A', rank: 'a1', title: 'Middle' });
+  const m1 = node({ id: 'M1', parent: 'M', rank: 'a0', title: 'Kid 1' });
+  const m2 = node({ id: 'M2', parent: 'M', rank: 'a1', title: 'Kid 2' });
+  const m2a = node({ id: 'M2A', parent: 'M2', rank: 'a0', title: 'Grandkid' });
+  const z = node({ id: 'Z', parent: 'A', rank: 'a2', title: 'After' });
+  const all = [a, b, m, m1, m2, m2a, z];
+  const changed = deleteSingleNode(all, 'M', 40);
+  assert.equal(changed[0].id, 'M');
+  assert.equal(changed[0].trashed, 40);
+  assert.deepEqual(changed.slice(1).map(item => item.id), ['M1', 'M2']);
+  const after = withChanges(all, changed);
+  assert.deepEqual(order(after, 'A'), ['B', 'M1', 'M2', 'Z']);
+  assert.deepEqual(order(after, 'M2'), ['M2A'], 'grandchildren stay with their parent');
+  assert.deepEqual(deleteSingleNode(all, rootID, 40), []);
+});
+
+test('deleting a selection trashes every selected subtree once, and undo restores it in one step', async () => {
+  const a = { ...node({ id: 'A', parent: '', rank: 'a0', title: 'Alpha' }), board: 'BOARD' };
+  const a1 = { ...node({ id: 'A1', parent: 'A', rank: 'a0', title: 'One' }), board: 'BOARD' };
+  const b = { ...node({ id: 'B', parent: '', rank: 'a1', title: 'Beta' }), board: 'BOARD' };
+  const c = { ...node({ id: 'C', parent: '', rank: 'a2', title: 'Gamma' }), board: 'BOARD' };
+  const all = [a, a1, b, c];
+  const trashed = deleteNodes(all, ['A', 'A1', 'B'], 50);
+  assert.deepEqual(trashed.map(item => item.id).sort(), ['A', 'A1', 'B']);
+
+  const store = new MindMapStore();
+  store.connect(memoryWriter().writer);
+  store.receive(new Map(all.map(item => [item.id, item])));
+  const history = new MindMapHistory();
+  history.push({ before: trashed.map(item => store.node(item.id)!), after: trashed, selectBefore: 'B', selectAfter: rootID });
+  store.changeAll(trashed);
+  assert.ok(['A', 'A1', 'B'].every(id => (store.node(id)?.trashed ?? 0) > 0));
+  store.applySnapshots(history.popUndo()!.before);
+  assert.ok(['A', 'A1', 'B', 'C'].every(id => store.node(id)?.trashed === 0));
+  store.applySnapshots(history.popRedo()!.after);
+  assert.ok(['A', 'A1', 'B'].every(id => (store.node(id)?.trashed ?? 0) > 0));
+  await settle();
+});
+
+test('folding a selection folds every open branch, then unfolds them all, and focus lays out one subtree', () => {
+  const a = node({ id: 'A', parent: '', rank: 'a0', title: 'Alpha', collapsed: true });
+  const a1 = node({ id: 'A1', parent: 'A', rank: 'a0', title: 'One' });
+  const b = node({ id: 'B', parent: '', rank: 'a1', title: 'Beta' });
+  const b1 = node({ id: 'B1', parent: 'B', rank: 'a0', title: 'Two' });
+  const b1x = node({ id: 'B1X', parent: 'B1', rank: 'a0', title: 'Deep' });
+  const leaf = node({ id: 'L', parent: '', rank: 'a2', title: 'Leaf' });
+  const all = [a, a1, b, b1, b1x, leaf];
+  const folded = foldNodes(all, ['A', 'B', 'L'], 60);
+  assert.deepEqual(folded.map(item => [item.id, item.collapsed]), [['B', true]]);
+  const unfolded = foldNodes(withChanges(all, folded), ['A', 'B'], 61);
+  assert.deepEqual(unfolded.map(item => [item.id, item.collapsed]).sort(), [['A', false], ['B', false]]);
+
+  const focus = focusNodes(all, 'B', '#1C7ED6');
+  assert.deepEqual(focus.map(item => [item.id, item.parent]), [['B1', ''], ['B1X', 'B1']]);
+  const layout = layoutMap('Beta', focus);
+  assert.deepEqual(layout.nodes.map(item => item.id), [rootID, 'B1', 'B1X']);
+  assert.equal(layout.nodes[1].color, '#1C7ED6');
 });
