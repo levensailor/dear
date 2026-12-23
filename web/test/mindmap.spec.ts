@@ -247,3 +247,78 @@ test('dragging a node onto another node reparents it and saves to CloudKit', asy
     return !!written;
   }).toBe(true);
 });
+
+const mapNode = (page: Page, title: string) => page.locator('.mindmap-node', { hasText: new RegExp(`^${title}`) });
+const box = async (page: Page, title: string) => (await mapNode(page, title).boundingBox())!;
+
+test('the node well adds a child in edit mode, and holding Option turns it into a fold arrow', async ({ page }) => {
+  await openMap(page);
+  const goals = mapNode(page, 'Goals');
+  await goals.hover();
+  await goals.getByRole('button', { name: 'Add child to Goals' }).click();
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toBeVisible();
+  await input.fill('Step');
+  await input.press('Enter');
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 2);
+  expect(await mapNode(page, 'Step').evaluate(element => getComputedStyle(element).getPropertyValue('--branch').trim())).toBe(palette[0]);
+
+  await goals.click();
+  await page.keyboard.down('Alt');
+  await goals.hover();
+  await goals.getByRole('button', { name: 'Fold Goals' }).click();
+  await page.keyboard.up('Alt');
+  await expect(mapNode(page, 'Step')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Expand Goals, 3 hidden' })).toBeVisible();
+});
+
+test('the context menu offers node actions and focus mode shows one subtree with a way back', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Ideas').click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Actions for Ideas' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Add Child', 'Add Sibling', 'Fold', 'Enter Focus', 'Delete Node', 'Delete Single Node']);
+  await menu.getByRole('menuitem', { name: 'Enter Focus' }).click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(3);
+  await expect(page.locator('.mindmap-root')).toHaveText('Ideas');
+  await expect(page.getByRole('navigation', { name: 'Focus path' })).toContainText(mapName);
+  await page.getByRole('button', { name: 'Exit Focus' }).click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 1);
+  await expect(page.locator('.mindmap-root')).toHaveText(mapName);
+});
+
+test('Command-Down reorders, Option-Tab inserts a parent, and Option-Backspace deletes only that node', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'This month').click();
+  await page.keyboard.press('ControlOrMeta+ArrowDown');
+  await expect.poll(async () => (await box(page, 'This month')).y > (await box(page, 'This year')).y).toBe(true);
+
+  await page.keyboard.press('Alt+Tab');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await input.fill('Soon');
+  await input.press('Enter');
+  await expect.poll(async () => (await box(page, 'This month')).x > (await box(page, 'Soon')).x + 40).toBe(true);
+
+  await mapNode(page, 'Soon').click();
+  await page.keyboard.press('Alt+Backspace');
+  await expect(mapNode(page, 'Soon')).toHaveCount(0);
+  await expect(mapNode(page, 'This month')).toBeVisible();
+  await expect.poll(async () => Math.abs((await box(page, 'This month')).x - (await box(page, 'This year')).x) < 1).toBe(true);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(mapNode(page, 'Soon')).toBeVisible();
+  await expect.poll(async () => (await box(page, 'This month')).x > (await box(page, 'Soon')).x + 40).toBe(true);
+});
+
+test('Shift-click and Shift-arrow extend the selection, and Backspace deletes it as one undo step', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Links').click();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveCount(2);
+  await mapNode(page, 'Sketches').click({ modifiers: ['Shift'] });
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveCount(3);
+  await page.keyboard.press('Backspace');
+  for (const title of ['Links', 'Books', 'Sketches']) await expect(mapNode(page, title)).toHaveCount(0);
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length - 2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  for (const title of ['Links', 'Books', 'Sketches']) await expect(mapNode(page, title)).toBeVisible();
+});

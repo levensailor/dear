@@ -2,6 +2,7 @@
 
 ## 2026-12-23
 
+- Mind Map editing on the Mac, iPhone, and web: a plus on each node's outer side adds a child (beside the selected node on iPhone), and Option turns it into a fold arrow. Option-Return adds a sibling above, Option-Tab inserts a parent, Command-Up/Down reorders siblings, Command-Left/Right crosses the center or moves a node a level, and Option-Backspace deletes one node and keeps its children. Shift-click and Shift-arrow select several nodes to fold or delete together, a context menu (right-click, Control-click, or long-press) lists the node actions, and Focus shows one branch with a breadcrumb back. Every action undoes in one step, with no change to synced records.
 - Export a Mind Map as PNG or PDF on the Mac, iPhone, and web. The file holds the whole tree whatever the zoom, in the current theme with branch colors, connectors, and fold badges. The Mac uses a save panel, the iPhone the share sheet, and the web downloads the file.
 - Add Mind Map on the Mac, iPhone, and web: add a named map from the Marketplace, rename it, and remove it to the Trash like a Kanban board. Each map opens on a starter tree laid out the same way on every client, with a color for each main branch, zoom, pan, fit to screen, and folding with a count of hidden branches. Each branch syncs through iCloud as its own record, and map notes stay out of All Notes.
 

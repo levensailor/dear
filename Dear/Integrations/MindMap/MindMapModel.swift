@@ -454,6 +454,149 @@ enum MindMap {
         return victims.map { trashed($0, now: now) }
     }
 
+    private static func bumped(_ node: Node, now: Int64, _ change: (inout Node) -> Void) -> Node {
+        var next = node
+        change(&next)
+        next.rev += 1
+        next.modified = now
+        return next
+    }
+
+    /// The siblings a node moves among: its parent's children, or for a main branch only the ones on its side of the root.
+    private static func sideSiblings(_ live: [Node], parentID: String, id: String) -> [Node] {
+        let siblings = children(of: parentID, in: live)
+        guard parentID.isEmpty else { return siblings }
+        let right = (siblings.count + 1) / 2
+        let index = siblings.firstIndex(where: { $0.id == id }) ?? 0
+        return index < right ? Array(siblings.prefix(right)) : Array(siblings.dropFirst(right))
+    }
+
+    /// A new sibling ranked just above `siblingID`.
+    static func addSiblingAbove(board: String, nodes: [Node], siblingID: String, now: Int64, title: String = newNodeTitle, id: String = Kanban.newID()) -> Node {
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = effectiveParents(live)
+        guard !siblingID.isEmpty, siblingID != rootID, let parentID = parents[siblingID] else {
+            return addChild(board: board, nodes: nodes, parentID: rootID, now: now, title: title, id: id).node
+        }
+        let siblings = children(of: parentID, in: live)
+        let index = siblings.firstIndex(where: { $0.id == siblingID }) ?? 0
+        let before = index > 0 ? siblings[index - 1].rank : nil
+        return newNode(board: board, parent: parentID, rank: Kanban.rankBetween(before, siblings[index].rank), title: title, now: now, id: id)
+    }
+
+    /// A new node takes `id`'s place, and `id` becomes its only child.
+    static func insertParent(board: String, nodes: [Node], of id: String, now: Int64, title: String = newNodeTitle, newID: String = Kanban.newID()) -> (node: Node, moved: Node)? {
+        guard !id.isEmpty, id != rootID else { return nil }
+        let live = nodes.filter { $0.trashed == 0 }
+        guard let target = live.first(where: { $0.id == id }) else { return nil }
+        let parentID = effectiveParents(live)[id] ?? ""
+        let created = newNode(board: board, parent: parentID, rank: target.rank, title: title, now: now, id: newID)
+        let moved = bumped(target, now: now) { $0.parent = created.id; $0.rank = Kanban.rankBetween(nil, nil) }
+        return (created, moved)
+    }
+
+    /// Moves a node one place up (-1) or down (1) among its siblings. A main branch stays on its side of the root.
+    static func reordered(_ id: String, direction: Int, in nodes: [Node], now: Int64) -> Node? {
+        let live = nodes.filter { $0.trashed == 0 }
+        guard let parentID = effectiveParents(live)[id] else { return nil }
+        let group = sideSiblings(live, parentID: parentID, id: id)
+        guard let index = group.firstIndex(where: { $0.id == id }), group.indices.contains(index + direction) else { return nil }
+        let neighbor = group[index + direction]
+        let all = children(of: parentID, in: live)
+        guard let at = all.firstIndex(where: { $0.id == neighbor.id }) else { return nil }
+        let rank = direction < 0
+            ? Kanban.rankBetween(at > 0 ? all[at - 1].rank : nil, neighbor.rank)
+            : Kanban.rankBetween(neighbor.rank, at + 1 < all.count ? all[at + 1].rank : nil)
+        return bumped(group[index], now: now) { $0.rank = rank }
+    }
+
+    /// Command-Left or Right. Toward the root, a main branch crosses to the other side and a deeper node moves up a
+    /// level, just after its parent. Away from the root, a node becomes the last child of the sibling above it.
+    static func shifted(_ id: String, side: Int, direction: Int, in nodes: [Node], now: Int64) -> (node: Node, unfolded: Node?)? {
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = effectiveParents(live)
+        guard let node = live.first(where: { $0.id == id }), let parentID = parents[id] else { return nil }
+        if direction == side {
+            let group = sideSiblings(live, parentID: parentID, id: id)
+            guard let index = group.firstIndex(where: { $0.id == id }), index > 0 else { return nil }
+            let above = group[index - 1]
+            let kids = children(of: above.id, in: live)
+            let moved = bumped(node, now: now) { $0.parent = above.id; $0.rank = Kanban.rankBetween(kids.last?.rank, nil) }
+            let unfolded: Node? = above.collapsed ? bumped(above, now: now, { $0.collapsed = false }) : nil
+            return (moved, unfolded)
+        }
+        if parentID.isEmpty {
+            let others = children(of: "", in: live).filter { $0.id != id }
+            guard let first = others.first, let last = others.last else { return nil }
+            let rank = side > 0 ? Kanban.rankBetween(last.rank, nil) : Kanban.rankBetween(nil, first.rank)
+            return (bumped(node, now: now) { $0.rank = rank }, nil)
+        }
+        let grand = parents[parentID] ?? ""
+        let uncles = children(of: grand, in: live)
+        guard let at = uncles.firstIndex(where: { $0.id == parentID }) else { return nil }
+        let rank = Kanban.rankBetween(uncles[at].rank, at + 1 < uncles.count ? uncles[at + 1].rank : nil)
+        return (bumped(node, now: now) { $0.parent = grand; $0.rank = rank }, nil)
+    }
+
+    /// Removes only `id`. Its children move up to its parent, in its place and in their order.
+    static func trashedSingle(_ id: String, in nodes: [Node], now: Int64) -> [Node] {
+        guard !id.isEmpty, id != rootID else { return [] }
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = effectiveParents(live)
+        guard let target = live.first(where: { $0.id == id }) else { return [] }
+        let parentID = parents[id] ?? ""
+        let siblings = children(of: parentID, in: live)
+        let index = siblings.firstIndex(where: { $0.id == id }) ?? 0
+        let after = index + 1 < siblings.count ? siblings[index + 1].rank : nil
+        var low = index > 0 ? siblings[index - 1].rank : nil
+        let moved = children(of: id, in: live).map { kid -> Node in
+            let rank = Kanban.rankBetween(low, after)
+            low = rank
+            return bumped(kid, now: now) { $0.parent = parentID; $0.rank = rank }
+        }
+        return [trashed(target, now: now)] + moved
+    }
+
+    /// Every selected node and everything under it, each once.
+    static func trashedNodes(_ ids: [String], in nodes: [Node], now: Int64) -> [Node] {
+        var seen: Set<String> = []
+        var out: [Node] = []
+        for id in ids {
+            for node in trashedSubtree(of: id, in: nodes, now: now) where seen.insert(node.id).inserted { out.append(node) }
+        }
+        return out
+    }
+
+    /// Folds every selected branch when any is open, otherwise unfolds them all. Nodes without children are left alone.
+    static func folded(_ ids: [String], in nodes: [Node], now: Int64) -> [Node] {
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = Set(effectiveParents(live).values)
+        let wanted = Set(ids)
+        let targets = live.filter { wanted.contains($0.id) && parents.contains($0.id) }
+        guard !targets.isEmpty else { return [] }
+        let collapse = targets.contains { !$0.collapsed }
+        return targets.filter { $0.collapsed != collapse }.map { bumped($0, now: now) { $0.collapsed = collapse } }
+    }
+
+    /// The nodes under `focusID`, with its children as main branches, so focus mode lays out only that subtree.
+    static func focusNodes(_ nodes: [Node], focusID: String, color: String = "") -> [Node] {
+        let live = nodes.filter { $0.trashed == 0 }
+        let parents = effectiveParents(live)
+        let inside = descendantIDs(of: focusID, in: live)
+        return live.filter { inside.contains($0.id) }.map { node in
+            var copy = node
+            let up = parents[node.id] ?? ""
+            if up == focusID {
+                copy.parent = ""
+                let own = cleanColor(node.color)
+                copy.color = own.isEmpty ? cleanColor(color) : own
+            } else {
+                copy.parent = up
+            }
+            return copy
+        }
+    }
+
     enum NavDirection: Sendable { case up, down, left, right }
 
     static func navigate(in layout: Layout, from currentID: String, direction: NavDirection) -> String? {
