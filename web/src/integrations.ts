@@ -7,6 +7,7 @@ export type CatalogEntry = { id: IntegrationID; kind: string; name: string; icon
 /** The marketplace list. `shared/integrations.json` holds the same entries for the Mac and iPhone. */
 export const integrationCatalog: CatalogEntry[] = [
   { id: 'kanban', kind: 'kanban', name: 'Kanban', icon: 'file-text', tagline: 'Named boards of lanes and cards that sync on every device.', platforms: ['Mac', 'iPhone', 'Web'] },
+  { id: 'mindmap', kind: 'mindmap', name: 'Mind Map', icon: 'lightbulb', tagline: 'Mind maps of branches you fold, zoom, and pan, synced on every device.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'house', kind: 'house', name: 'House', icon: 'home', tagline: 'A small tile for each chore, with a countdown and wheels for how often.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'accounts', kind: 'accounts', name: 'Accounts', icon: 'briefcase', tagline: 'A tile for each monthly bill, with the last twelve months drawn on it.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'github', kind: 'github', name: 'GitHub', icon: 'code', tagline: 'A note for each repository you choose, from a personal access token.', platforms: ['Mac', 'iPhone', 'Web'] },

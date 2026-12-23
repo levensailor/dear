@@ -296,6 +296,22 @@ struct ContentView: View {
 
     private var kanbanOpen: Bool { kanbanFolder != nil }
 
+    /// The mind map open in the sidebar. The folder holds one map note.
+    private var mindMapFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .mindmap { return config.folder }
+        case .folder(let folder):
+            let top = folder.split(separator: "/").first.map(String.init) ?? folder
+            if MindMap.containsMap(top, store: store) { return top }
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var mindMapOpen: Bool { mindMapFolder != nil }
+
     private var clipboardOpen: Bool {
         if case .clipboard = sidebar { return true }
         return false
@@ -306,7 +322,7 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
         addIntegration = AddIntegrationRequest(kind: kind)
@@ -392,6 +408,8 @@ struct ContentView: View {
                 InspirationBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
                 KanbanBoardView(folder: folder)
+            } else if mindMapOpen && !accountsUseDetail, let folder = mindMapFolder {
+                MindMapBoardView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if marketplaceOpen && !accountsUseDetail {
@@ -445,6 +463,8 @@ struct ContentView: View {
             InspirationBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
             KanbanBoardView(folder: folder)
+        } else if let folder = mindMapFolder, accountsUseDetail {
+            MindMapBoardView(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
@@ -641,12 +661,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) || MindMap.containsMap(f, store: store) { return }
             folder = f
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -875,6 +895,7 @@ struct SidebarView: View {
             let skillFolders = store.folders.filter { SkillsSync.isSkillRoot($0) && !owned.contains($0) }
             let accountFolders = store.folders.filter { Accounts.isAccountRoot($0) && !owned.contains($0) }
             let kanbanFolders = store.folders.filter { Kanban.containsBoard($0, store: store) && !owned.contains($0) }
+            let mindMapFolders = store.folders.filter { !$0.contains("/") && MindMap.containsMap($0, store: store) && !owned.contains($0) }
             Section {
                 HStack(spacing: 6) {
                     FolderIconView(iconID: "compass", size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
@@ -907,7 +928,14 @@ struct SidebarView: View {
                             Button("Remove Integration…", role: .destructive) { removingBoard = f }
                         }
                 }
-                if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty {
+                ForEach(mindMapFolders, id: \.self) { f in
+                    folderRow(mapLabel(f), iconID: settings.icon(for: f), item: .folder(f))
+                        .contextMenu {
+                            chooseIcon(for: f, defaultIcon: IntegrationKind.mindmap.icon)
+                            Button("Remove Integration…", role: .destructive) { removingBoard = f }
+                        }
+                }
+                if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty && mindMapFolders.isEmpty {
                     Button { selection = .marketplace } label: { Label("Add Integration…", systemImage: "plus") }
                         .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
                 }
@@ -1011,7 +1039,7 @@ struct SidebarView: View {
                 if let c = removing {
                     if selection == .integration(c.id) { selection = .all }
                     integrations.remove(c.id)
-                    if c.kind == .kanban, !c.folder.isEmpty { removeBoard(c.folder) }
+                    if c.kind == .kanban || c.kind == .mindmap, !c.folder.isEmpty { removeBoard(c.folder) }
                 }
                 removing = nil
             }
@@ -1019,6 +1047,8 @@ struct SidebarView: View {
             if let c = removing {
                 if c.kind == .kanban {
                     Text(Self.boardRemovalMessage)
+                } else if c.kind == .mindmap {
+                    Text(Self.mapRemovalMessage)
                 } else {
                     Text(c.folder.isEmpty ? "Your notes are not changed." : "Its notes stay in the \(c.folder) folder as ordinary notes.")
                 }
@@ -1030,16 +1060,23 @@ struct SidebarView: View {
                 removingBoard = nil
             }
         } message: {
-            Text(Self.boardRemovalMessage)
+            Text(removingBoard.map { MindMap.containsMap($0, store: store) } == true ? Self.mapRemovalMessage : Self.boardRemovalMessage)
         }
     }
 
     private static let boardRemovalMessage = "The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back."
+    private static let mapRemovalMessage = "The map and its branches move to the Trash on every device. Restore the map from the Trash to bring it back."
+
+    /// A map shows its own name, which a rename on any device changes, rather than its folder name.
+    private func mapLabel(_ folder: String) -> String {
+        guard let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) else { return folder }
+        return doc.name
+    }
 
     /// A board has no notes to leave behind, so removing it moves its board note, and with it the cards, to the Trash.
     private func removeBoard(_ folder: String) {
         for note in store.notes where !note.isTrashed && (note.folder == folder || note.folder.hasPrefix(folder + "/"))
-            && store.kanban.isBoard(note, body: store.currentBody(note.id)) {
+            && (store.kanban.isBoard(note, body: store.currentBody(note.id)) || store.mindmap.isMap(note, body: store.currentBody(note.id))) {
             store.trash(note.id)
         }
         settings.retireIntegrationFolder(folder)
@@ -1052,7 +1089,7 @@ struct SidebarView: View {
         let iconID = c.folder.isEmpty ? c.kind.icon : (settings.folderIcons[c.folder] ?? c.kind.icon)
         HStack(spacing: 6) {
             FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
-            Text(c.displayName)
+            Text(c.kind == .mindmap && !c.folder.isEmpty ? mapLabel(c.folder) : c.displayName)
             Spacer()
             if integrations.syncing.contains(c.id) {
                 ProgressView().controlSize(.mini)
@@ -1065,7 +1102,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store) && !MindMap.containsMap(folder, store: store)
     }
 
     private func makeFolder() {
@@ -1147,7 +1184,7 @@ struct TypingCaret: View {
 func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
     let notes = notes.filter { !BookmarkSync.isMarker($0) }
     switch item {
-    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
+    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !MindMap.looksLikeMap(note.body) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
     case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }
     case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
     case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }

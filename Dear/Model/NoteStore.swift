@@ -118,6 +118,8 @@ final class NoteStore {
     @ObservationIgnored var onRestore: ((UUID) -> Void)?
     /// Kanban cards, which are their own records rather than text in the board note.
     let kanban = KanbanStore()
+    /// Mind map nodes, which are their own records rather than text in the map note.
+    let mindmap = MindMapStore()
 
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
@@ -170,6 +172,9 @@ final class NoteStore {
         kanban.notes = self
         kanban.onSave = { [weak self] id in self?.sync?.cardChanged(id) }
         kanban.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
+        mindmap.notes = self
+        mindmap.onSave = { [weak self] id in self?.sync?.nodeChanged(id) }
+        mindmap.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
         let fm = FileManager.default
         let root = Self.demoLibrary ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -197,6 +202,7 @@ final class NoteStore {
                 self.sync?.fetch()
                 self.resyncAttachments()
                 self.kanban.resync()
+                self.mindmap.resync()
             }
         }
     }
@@ -551,8 +557,10 @@ final class NoteStore {
         if initialLoad {
             resyncAttachments()
             kanban.resync()
+            mindmap.resync()
             sync?.fetch()
             kanban.scheduleReconcile()
+            mindmap.scheduleReconcile()
         }
         refreshStockWelcome(in: out)
         if firstRun && !hasWelcome(in: out) && out.isEmpty && folders.isEmpty {
@@ -688,7 +696,7 @@ final class NoteStore {
             if n.isTrashed { c.trash += 1; continue }
             if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
-            if !Kanban.looksLikeBoard(n.body) { c.all += 1 }
+            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) { c.all += 1 }
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }
@@ -903,6 +911,7 @@ final class NoteStore {
         edited.removeAll()
         flushIDs()
         kanban.write()
+        mindmap.write()
         sync?.persistNow(wait: true)
     }
 
@@ -1016,6 +1025,7 @@ final class NoteStore {
         guard let root = rootURL, let i = position[id] else { return }
         if remote { sync?.noteDeleted(id) }
         if kanban.isBoard(notes[i], body: currentBody(id)) { kanban.boardDeleted(id, remote: !remote) }
+        if mindmap.isMap(notes[i], body: currentBody(id)) { mindmap.boardDeleted(id, remote: !remote) }
         if let atts = attachments[id] {
             for a in atts { if remote { sync?.attachmentDeleted(a.id) }; attachmentIndex[a.id] = nil }
             lastAttachments.removeAll { $0.noteID == id }

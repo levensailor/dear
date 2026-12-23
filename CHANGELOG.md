@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-23
+
+- Add Mind Map on the Mac, iPhone, and web: add a named map from the Marketplace, rename it, and remove it to the Trash like a Kanban board. Each map opens on a starter tree laid out the same way on every client, with a color for each main branch, zoom, pan, fit to screen, and folding with a count of hidden branches. Each branch syncs through iCloud as its own record, and map notes stay out of All Notes.
+
 ## 2026-12-22
 
 - Vault, the MCP server's secret masking, and note export on the Mac and iPhone recognize about a hundred key and token formats adapted from the gitleaks rules (MIT), from GitLab, Slack, Anthropic, and OpenAI keys to Vercel tokens and age keys. Each rule runs only when its prefix appears in a note, inline images are skipped, and a key matched by several patterns is listed once.

@@ -40,7 +40,7 @@ struct DearActions {
     func append(_ text: String, to id: UUID) -> Result<UUID, DearLink.Failure> {
         guard let note = store.note(id) else { return .failure(.noteNotFound) }
         guard !note.isTrashed else { return .failure(.noteTrashed) }
-        guard !Kanban.looksLikeBoard(store.currentBody(id)) else { return .failure(.notAppendable) }
+        guard !Kanban.looksLikeBoard(store.currentBody(id)), !MindMap.looksLikeMap(store.currentBody(id)) else { return .failure(.notAppendable) }
         return store.appendText(id, text) ? .success(id) : .failure(.noteNotFound)
     }
 

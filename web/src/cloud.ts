@@ -1,7 +1,8 @@
 import { changedFields, mergeCard, type Card, type CardField } from './kanban/model.ts';
 import { mergeBodies } from './kanban/model.ts';
 import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
-import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudLink, type CloudStatement, type CloudValue } from './cloudSchema.ts';
+import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, nodeFields, nodeFromFields, nodeRecordType, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudLink, type CloudNode, type CloudStatement, type CloudValue } from './cloudSchema.ts';
+import { changedFields as changedNodeFields, mergeNode, type MapNode, type NodeField } from './mindmap/model.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
@@ -131,8 +132,8 @@ export function signInAttemptFinished(error: unknown): boolean {
   return (error as { ckErrorCode?: unknown }).ckErrorCode === 'SIGN_IN_FAILED';
 }
 
-export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean; links?: Map<string, CloudLink>; cards?: Map<string, CloudCard>; statements?: Map<string, CloudStatement> };
-export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), statements: new Map() });
+export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean; links?: Map<string, CloudLink>; cards?: Map<string, CloudCard>; nodes?: Map<string, CloudNode>; statements?: Map<string, CloudStatement> };
+export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), nodes: new Map(), statements: new Map() });
 export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; desiredKeys?: string[]; allowPartial?: boolean };
 
 const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName'];
@@ -140,7 +141,21 @@ const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 
  * The first read skips note bodies but must bring links, cards, and statements whole: the sync token it ends on only
  * returns later changes, so a companion left out here would never arrive. desiredKeys applies to every record type.
  */
-const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'account', 'period', 'amount', 'source'];
+const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'parent', 'collapsed', 'color', 'account', 'period', 'amount', 'source'];
+/**
+ * Record types an environment may not have yet, because the schema reaches Production only when it is deployed. A
+ * zone read refused for one of them is read again without it, so notes keep loading.
+ */
+const optionalRecordTypes = new Set([nodeRecordType]);
+const refusedTypeCodes = new Set(['BAD_REQUEST', 'INVALID_ARGUMENTS']);
+let skipOptionalTypes = false;
+
+/** True when CloudKit refused a zone read because its reason names a record type this environment lacks. */
+export function refusesOptionalType(error: unknown): boolean {
+  if (!refusedTypeCodes.has(errorCode(error)) || !error || typeof error !== 'object') return false;
+  const detail = ['reason', 'message', 'serverErrorMessage'].map(key => (error as Record<string, unknown>)[key]).filter(item => typeof item === 'string').join(' ');
+  return [...optionalRecordTypes].some(type => detail.includes(type));
+}
 const shellKeys = [...noteShellKeys, ...companionKeys.filter(key => !noteShellKeys.includes(key))];
 const shellRecordTypes = noteRecordTypes.filter(type => type !== 'Attachment');
 
@@ -508,6 +523,62 @@ export async function saveCards(database: PrivateDatabase, writes: readonly Card
   return results;
 }
 
+async function fetchNode(database: PrivateDatabase, id: string): Promise<CloudNode | undefined> {
+  const result = await database.fetchRecords(id, { zoneID: { zoneName: notesZone } });
+  const record = result.records?.find(item => item.recordName === id);
+  if (!record || record.serverErrorCode) return undefined;
+  return nodeFromFields(record.recordName, record.fields, record.recordChangeTag);
+}
+
+export type NodeSaveResult = { node: CloudNode } | { failed: string };
+
+/**
+ * Writes the changed groups of one mind map node, the same way `saveCard` writes a card: a stale tag reads the server
+ * copy, lays this device's changed groups over it, and saves again.
+ */
+export async function saveNode(database: PrivateDatabase, node: MapNode, groups: readonly NodeField[], tag?: string): Promise<NodeSaveResult> {
+  let local = node;
+  let send = groups;
+  let base = tag;
+  for (let attempt = 1; attempt <= companionAttempts; attempt++) {
+    const payload: RecordData = { recordName: node.id, recordType: nodeRecordType, fields: nodeFields(local, send), ...(base ? { recordChangeTag: base } : {}) };
+    let failure: unknown;
+    try {
+      const result = await database.saveRecords(payload, { zoneID: { zoneName: notesZone } });
+      failure = recordFailure(result, node.id);
+      if (!failure) {
+        const saved = result.records?.find(item => item.recordName === node.id);
+        const full = saved?.fields ? nodeFromFields(node.id, saved.fields, saved.recordChangeTag) : undefined;
+        return { node: full ?? { ...local, ...(saved?.recordChangeTag ? { tag: saved.recordChangeTag } : {}) } };
+      }
+    } catch (error) {
+      failure = error;
+    }
+    const code = errorCode(failure);
+    if (!staleWriteCodes.has(code) || attempt === companionAttempts) {
+      console.error(`Dear could not save mind map node ${node.id} to iCloud: ${code || 'UNKNOWN'}`);
+      return { failed: code || 'UNKNOWN' };
+    }
+    let server: CloudNode | undefined;
+    try { server = await fetchNode(database, node.id); } catch { server = undefined; }
+    if (!server) {
+      base = undefined;
+      send = changedNodeFields(undefined, local);
+      continue;
+    }
+    local = { ...mergeNode(server, local, new Set(send)), rev: Math.max(server.rev + 1, node.rev) };
+    send = [...new Set([...send, ...changedNodeFields(server, local)])];
+    base = server.tag;
+  }
+  return { failed: 'UNKNOWN' };
+}
+
+export async function saveNodes(database: PrivateDatabase, writes: readonly { node: MapNode; groups: readonly NodeField[]; tag?: string }[]): Promise<Map<string, NodeSaveResult>> {
+  const results = new Map<string, NodeSaveResult>();
+  for (const write of writes) results.set(write.node.id, await saveNode(database, write.node, write.groups, write.tag));
+  return results;
+}
+
 /** Deletes card records for good. Returns the ids that are gone. */
 export async function deleteCards(database: PrivateDatabase, ids: readonly string[]): Promise<string[]> {
   const gone: string[] = [];
@@ -622,6 +693,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const notes = new Map(previous.notes);
   const links = new Map(previous.links);
   const cards = new Map(previous.cards);
+  const nodes = new Map(previous.nodes);
   const statements = new Map(previous.statements);
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
@@ -636,16 +708,25 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const publish = async (complete: boolean, pageToken = token) => {
     applyExtras();
     collapseRepoCopies(notes);
-    await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: pageToken, complete });
+    await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), statements: new Map(statements), token: pageToken, complete });
   };
   for (;;) {
     signal.throwIfAborted();
-    const result = await database.fetchRecordZoneChanges([
-      { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: options?.desiredKeys ? shellRecordTypes : noteRecordTypes, ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
-    ]);
+    const types = (options?.desiredKeys ? shellRecordTypes : noteRecordTypes).filter(type => !skipOptionalTypes || !optionalRecordTypes.has(type));
+    let result: Changes;
+    try {
+      result = await database.fetchRecordZoneChanges([
+        { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: types, ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
+      ]);
+    } catch (error) {
+      if (skipOptionalTypes || !refusesOptionalType(error)) throw error;
+      skipOptionalTypes = true;
+      continue;
+    }
     signal.throwIfAborted();
     const zone = result.zones?.[0];
     const failure = result.errors?.[0] ?? zone?.errors?.[0];
+    if (failure && !skipOptionalTypes && refusesOptionalType(failure)) { skipOptionalTypes = true; continue; }
     if (failure) throw failure;
     if (zone?.serverErrorCode) throw zone;
     if (result.hasErrors || !zone || !Array.isArray(zone.records)) throw new Error('Invalid CloudKit zone response');
@@ -656,7 +737,13 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
         notes.delete(record.recordName);
         links.delete(record.recordName);
         cards.delete(record.recordName);
+        nodes.delete(record.recordName);
         statements.delete(record.recordName);
+        continue;
+      }
+      if (record.recordType === nodeRecordType) {
+        const node = nodeFromFields(record.recordName, record.fields, record.recordChangeTag);
+        if (node) nodes.set(record.recordName, node);
         continue;
       }
       if (record.recordType === 'ExternalLink') {
@@ -691,7 +778,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
     if (!zone.moreComing) {
       applyExtras();
       collapseRepoCopies(notes);
-      const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), statements: new Map(statements), token: zone.syncToken, complete: true };
+      const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), statements: new Map(statements), token: zone.syncToken, complete: true };
       await options?.onPage?.(done);
       return done;
     }

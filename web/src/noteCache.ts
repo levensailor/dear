@@ -1,11 +1,14 @@
 import { catalogNote, noteFromFields, type Note } from './library.ts';
 import { type Snapshot } from './cloud.ts';
-import type { CloudCard } from './cloudSchema.ts';
+import type { CloudCard, CloudNode } from './cloudSchema.ts';
 
 type StoredNote = { id: string; path: string; body: string; modified: number; pinned: boolean; changeTag?: string; partial?: boolean };
-/** Version 2 carries card records. A version 1 cache has a sync token but no cards, so it is read again from the start. */
-const cacheVersion = 2;
-type StoredLibrary = { v: typeof cacheVersion; token: string; notes: StoredNote[]; cards: CloudCard[] };
+/**
+ * Version 3 carries mind map node records next to the cards. An older cache has a sync token but no nodes, so it is
+ * read again from the start.
+ */
+const cacheVersion = 3;
+type StoredLibrary = { v: typeof cacheVersion; token: string; notes: StoredNote[]; cards: CloudCard[]; nodes: CloudNode[] };
 
 export type LibraryCache = {
   read(containerID: string, user: string): Promise<Snapshot | undefined>;
@@ -50,6 +53,17 @@ function unpackCard(value: unknown): CloudCard | undefined {
   return { id, board, lane, rank, title, text: body, rev, trashed, modified, ...(text(card.tag) ? { tag: card.tag } : {}) };
 }
 
+function unpackNode(value: unknown): CloudNode | undefined {
+  if (!value || typeof value !== 'object') return;
+  const node = value as Partial<CloudNode>;
+  const text = (item: unknown) => typeof item === 'string' ? item : undefined;
+  const number = (item: unknown) => typeof item === 'number' && Number.isFinite(item) ? item : undefined;
+  const id = text(node.id), board = text(node.board), parent = text(node.parent), rank = text(node.rank), title = text(node.title), color = text(node.color);
+  const rev = number(node.rev), trashed = number(node.trashed), modified = number(node.modified);
+  if (!id || !board || parent === undefined || rank === undefined || title === undefined || color === undefined || typeof node.collapsed !== 'boolean' || rev === undefined || trashed === undefined || modified === undefined) return;
+  return { id, board, parent, rank, title, collapsed: node.collapsed, color, rev, trashed, modified, ...(text(node.tag) ? { tag: node.tag } : {}) };
+}
+
 export function encodeLibrary(snapshot: Snapshot): string | undefined {
   if (!snapshot.complete || !snapshot.token) return;
   const notes: StoredNote[] = [];
@@ -57,7 +71,7 @@ export function encodeLibrary(snapshot: Snapshot): string | undefined {
     const stored = pack(note);
     if (stored) notes.push(stored);
   }
-  return JSON.stringify({ v: cacheVersion, token: snapshot.token, notes, cards: [...(snapshot.cards?.values() ?? [])] } satisfies StoredLibrary);
+  return JSON.stringify({ v: cacheVersion, token: snapshot.token, notes, cards: [...(snapshot.cards?.values() ?? [])], nodes: [...(snapshot.nodes?.values() ?? [])] } satisfies StoredLibrary);
 }
 
 export function decodeLibrary(raw: string): Snapshot | undefined {
@@ -74,7 +88,12 @@ export function decodeLibrary(raw: string): Snapshot | undefined {
       const restored = unpackCard(card);
       if (restored) cards.set(restored.id, restored);
     }
-    return { notes, cards, token: parsed.token, complete: true };
+    const nodes = new Map<string, CloudNode>();
+    for (const node of Array.isArray(parsed.nodes) ? parsed.nodes : []) {
+      const restored = unpackNode(node);
+      if (restored) nodes.set(restored.id, restored);
+    }
+    return { notes, cards, nodes, token: parsed.token, complete: true };
   } catch { return; }
 }
 
