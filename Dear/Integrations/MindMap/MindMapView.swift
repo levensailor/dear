@@ -28,6 +28,7 @@ struct MindMapBoardView: View {
     @State private var selection: [String] = [MindMap.rootID]
     @State private var editingNodeID: String?
     @State private var editDraft = ""
+    @State private var editSelection: TextSelection?
     @State private var draggingNodeID: String?
     /// Where the dragged node's center is now, on the canvas.
     @State private var dragNodePoint: CGPoint = .zero
@@ -169,13 +170,15 @@ struct MindMapBoardView: View {
     private func map(note: Note, doc: MindMap.Doc) -> some View {
         let boardNodes = store.mindmap.nodes(board: note.id)
         let fullLayout = MindMap.layoutMap(title: doc.name, nodes: boardNodes)
-        let focused = focusID.flatMap { id in boardNodes.first { $0.id == id && $0.trashed == 0 } }
+        let shapedNodes = draftNodes(boardNodes)
+        let shapedFull = editingNodeID == nil ? fullLayout : MindMap.layoutMap(title: doc.name, nodes: shapedNodes)
+        let focused = focusID.flatMap { id in shapedNodes.first { $0.id == id && $0.trashed == 0 } }
         let layout: MindMap.Layout
         if let focused {
-            let color = fullLayout.nodes.first { $0.id == focused.id }?.color ?? ""
-            layout = MindMap.layoutMap(title: focused.title, nodes: MindMap.focusNodes(boardNodes, focusID: focused.id, color: color))
+            let color = shapedFull.nodes.first { $0.id == focused.id }?.color ?? ""
+            layout = MindMap.layoutMap(title: focused.title, nodes: MindMap.focusNodes(shapedNodes, focusID: focused.id, color: color))
         } else {
-            layout = fullLayout
+            layout = shapedFull
         }
         let boardLinks = store.mindmap.connections(board: note.id)
         let ctx = MapContext(board: note.id, name: doc.name, layout: layout, nodes: boardNodes, links: boardLinks,
@@ -608,16 +611,38 @@ struct MindMapBoardView: View {
 
     // MARK: Inline Editor
 
+    /// The board's nodes with the open title as typed, so the edited node grows by the layout's width rules.
+    private func draftNodes(_ nodes: [MindMap.Node]) -> [MindMap.Node] {
+        guard let id = editingNodeID.map(real) else { return nodes }
+        return nodes.map { node in
+            guard node.id == id else { return node }
+            var next = node
+            next.title = editDraft
+            return next
+        }
+    }
+
+    /// A borderless field over the node's title, in the painter's font, color and inset at the current zoom, so the
+    /// title reads once and edits in place. The painter leaves this node's title out while it is open.
     private func inlineEditor(for node: MindMap.Placed, in size: CGSize) -> some View {
         let scale = currentZoom
+        let root = node.depth == 0
+        let inset = MindMapPainter.titleInset
         let center = screenPoint(CGPoint(x: node.x, y: node.y), in: size)
-        let width = max(120, CGFloat(node.width) * scale)
-        let height = max(34, CGFloat(node.height) * scale)
+        let width = max(1, (CGFloat(node.width) - inset.width * 2) * scale)
+        let height = max(1, (CGFloat(node.height) - inset.height * 2) * scale)
+        let color = root ? theme.backgroundColor : theme.textColor
 
-        return TextField("Node title", text: $editDraft)
-            .textFieldStyle(.roundedBorder)
-            .font(.system(size: max(12, 13 * scale)))
+        return TextField("Node title", text: $editDraft, selection: $editSelection,
+                         prompt: Text(MindMap.newNodeTitle).foregroundStyle(color.opacity(0.5)))
+            .textFieldStyle(.plain)
+            .font(.system(size: MindMapPainter.titleSize(root: root) * scale, weight: MindMapPainter.titleWeight(root: root)))
+            .foregroundStyle(color)
+            .tint(color)
             .multilineTextAlignment(.center)
+            .lineLimit(1)
+            .background(Color.clear)
+            .focusEffectDisabled()
             .frame(width: width, height: height)
             .position(center)
             .focused($nodeFieldFocused)
@@ -679,7 +704,8 @@ struct MindMapBoardView: View {
         return Canvas { context, size in
             context.translateBy(x: size.width / 2 + shift.width, y: size.height / 2 + shift.height)
             context.scaleBy(x: scale, y: scale)
-            MindMapPainter(colors: MindMapColors(theme), selectedIDs: selected, dropTargetID: dropTargetID, links: links, selectedLinkID: selectedLinkID)
+            MindMapPainter(colors: MindMapColors(theme), selectedIDs: selected, dropTargetID: dropTargetID, links: links, selectedLinkID: selectedLinkID,
+                           editingID: editingNodeID)
                 .draw(shown, in: &context)
             if let connectLine {
                 var line = Path()
@@ -1086,6 +1112,7 @@ struct MindMapBoardView: View {
     private func startEditing(_ id: String, title: String) {
         selection = [drawn(id)]
         editDraft = title
+        editSelection = TextSelection(range: title.startIndex..<title.endIndex)
         editingNodeID = drawn(id)
         reveal = Reveal(id: drawn(id), withParent: true)
     }

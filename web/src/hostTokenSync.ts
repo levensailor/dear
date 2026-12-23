@@ -1,4 +1,4 @@
-// GitHub and GitLab tokens entered on any Dear app. The record is the private DearAppearance type
+// GitHub, GitLab, and Readwise tokens entered on any Dear app. The record is the private DearAppearance type
 // so it uses the payload field that already exists. The token is not a note.
 
 import { errorCode, saveCompanion, type PrivateDatabase } from './cloud.ts';
@@ -44,6 +44,10 @@ export function mergeBooks(local: HostTokenBook, remote: HostTokenBook | undefin
   if (github.slot) book.github = github.slot;
   writeLocal = writeLocal || github.writeLocal;
   writeRemote = writeRemote || github.writeRemote;
+  const readwise = mergeSlot(local.readwise, remote?.readwise, now, localIsSource);
+  if (readwise.slot) book.readwise = readwise.slot;
+  writeLocal = writeLocal || readwise.writeLocal;
+  writeRemote = writeRemote || readwise.writeRemote;
   const origins = new Set([...Object.keys(local.gitlab), ...Object.keys(remote?.gitlab ?? {})]);
   for (const origin of origins) {
     const merged = mergeSlot(local.gitlab[origin], remote?.gitlab[origin], now, localIsSource);
@@ -67,12 +71,16 @@ function cloudSlot(value: unknown): TokenSlot | undefined {
 
 export function parseHostTokenBook(payload: string): HostTokenBook {
   if (payload.length > 16_000) throw new Error('Oversized host tokens');
-  const value = JSON.parse(payload) as { github?: unknown; gitlab?: unknown };
+  const value = JSON.parse(payload) as { github?: unknown; gitlab?: unknown; readwise?: unknown };
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid host token');
   const book: HostTokenBook = { gitlab: {} };
   if (value.github !== undefined) {
     const github = cloudSlot(value.github);
     if (github) book.github = github;
+  }
+  if (value.readwise !== undefined) {
+    const readwise = cloudSlot(value.readwise);
+    if (readwise) book.readwise = readwise;
   }
   if (value.gitlab !== undefined) {
     if (!value.gitlab || typeof value.gitlab !== 'object' || Array.isArray(value.gitlab)) throw new Error('Invalid host token');
@@ -89,13 +97,14 @@ export function parseHostTokenBook(payload: string): HostTokenBook {
 }
 
 export function encodeHostTokenBook(book: HostTokenBook): string {
-  const payload: { github?: TokenSlot; gitlab?: Record<string, TokenSlot> } = {};
+  const payload: { github?: TokenSlot; gitlab?: Record<string, TokenSlot>; readwise?: TokenSlot } = {};
   if (book.github) payload.github = { token: book.github.token, modified: book.github.modified };
   const origins = Object.keys(book.gitlab).sort();
   if (origins.length) {
     payload.gitlab = {};
     for (const origin of origins) payload.gitlab[origin] = { token: book.gitlab[origin].token, modified: book.gitlab[origin].modified };
   }
+  if (book.readwise) payload.readwise = { token: book.readwise.token, modified: book.readwise.modified };
   return JSON.stringify(payload);
 }
 
@@ -144,5 +153,8 @@ async function syncOnce(database: PrivateDatabase, now: number) {
   for (const [origin, slot] of Object.entries(merged.book.gitlab)) {
     if (!slot.token) continue;
     await saveCompanion(database, hostTokenRecord('gitlab', origin, slot.token, slot.modified));
+  }
+  if (merged.book.readwise?.token) {
+    await saveCompanion(database, hostTokenRecord('readwise', '', merged.book.readwise.token, merged.book.readwise.modified));
   }
 }

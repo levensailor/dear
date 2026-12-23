@@ -196,6 +196,45 @@ test('keyboard editing creates, renames, folds, deletes, and undoes/redoes nodes
   await expect(page.locator('.mindmap-node', { hasText: /^Deliverable$/ })).toHaveCount(0);
 });
 
+test('adding and renaming a node edits its title in place, shown once in the node style', async ({ page }) => {
+  await openMap(page);
+  await page.locator('.mindmap-node', { hasText: /^Goals/ }).click();
+  await page.keyboard.press('Tab');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toBeVisible();
+  await expect(input).toHaveValue('Idea');
+  const editing = page.locator('.mindmap-node', { has: input });
+  await expect(editing.locator('.mindmap-title')).toHaveCount(0);
+  await expect(page.locator('.mindmap-title:visible', { hasText: /^Idea$/ })).toHaveCount(0);
+  await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
+  const style = await input.evaluate(element => {
+    const own = getComputedStyle(element);
+    const node = getComputedStyle(element.closest('.mindmap-node')!);
+    return { size: own.fontSize, nodeSize: node.fontSize, weight: own.fontWeight, nodeWeight: node.fontWeight, outline: own.outlineStyle, border: own.borderStyle, background: own.backgroundColor };
+  });
+  expect(style.size).toBe(style.nodeSize);
+  expect(style.weight).toBe(style.nodeWeight);
+  expect(style.outline).toBe('none');
+  expect(style.border).toBe('none');
+  expect(style.background).toBe('rgba(0, 0, 0, 0)');
+
+  const before = (await editing.boundingBox())!.width;
+  await page.keyboard.type('A much longer milestone title');
+  await expect.poll(async () => (await editing.boundingBox())!.width).toBeGreaterThan(before);
+  await expect(editing.locator('.mindmap-title')).toHaveCount(0);
+  await input.press('Enter');
+  const renamed = page.locator('.mindmap-node', { hasText: /^A much longer milestone title$/ });
+  await expect(renamed).toBeVisible();
+  await expect(renamed.locator('.mindmap-title')).toHaveCount(1);
+
+  await renamed.dblclick();
+  await expect(input).toHaveValue('A much longer milestone title');
+  await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
+  await expect(editing.locator('.mindmap-title')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(renamed.locator('.mindmap-title')).toHaveCount(1);
+});
+
 test('Export downloads a PNG and a PDF of the whole map, not just the visible view', async ({ page }) => {
   await openMap(page);
   await page.locator('.react-flow__controls-zoomin').click();

@@ -8,7 +8,7 @@ import type { Note } from '../library.ts';
 import {
   addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, arrowHead, canConnect, canReparent, curveLink, deleteNodes, deleteSingleNode, deleteSubtree,
   detachNode, dotRadius, dragPreview, dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap,
-  linkDash, linkHandleRadius, linkMarkers, linkPaths, maxLinkWidth, minLinkWidth, MindMapHistory, moveNode, moveRoot, navigateMap, newConnection, nodeBounds,
+  linkDash, linkHandleRadius, linkMarkers, linkPaths, maxLinkWidth, minLinkWidth, MindMapHistory, moveNode, moveRoot, navigateMap, newConnection, newNodeTitle, nodeBounds,
   palette, parseMap, renameNode, reorderNode, reparentNode, resetPositions, restyleLink, retitleLink, revealRect, rootID, shiftNode, textLinkColor,
   toggleCollapsed, trashLink, trashLinksTouching, trashNode,
   type LayoutNode, type LinkPath, type LinkStyle, type MapConnection, type MapNode, type NavDirection,
@@ -26,6 +26,7 @@ type MapNodeData = {
   onStartEdit: (id: string) => void;
   onCommitEdit: (id: string, title: string) => void;
   onCancelEdit: () => void;
+  onDraft: (id: string, title: string) => void;
   onToggle: (id: string) => void;
   onAddChild: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
@@ -45,7 +46,7 @@ const fitOptions = { padding: 0.2, maxZoom: 1.25 };
 const revealMs = 250;
 
 const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
-  const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onToggle, onAddChild, onMenu } = data;
+  const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onDraft, onToggle, onAddChild, onMenu } = data;
   const root = item.depth === 0;
   const foldable = item.id !== rootID && item.children > 0;
   const label = item.collapsed ? `Expand ${item.title}, ${item.hidden} hidden` : `Collapse ${item.title}`;
@@ -54,16 +55,19 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
   const committed = useRef(false);
   const wellFolds = optionHeld && selected && foldable;
   const left = item.side < 0;
+  /** While editing, the layout draws this node with the draft title, so the title it opened with is kept apart. */
+  const openTitle = useRef(item.title);
+  if (!editing) openTitle.current = item.title;
 
   useEffect(() => {
     if (!editing) return;
     committed.current = false;
-    setDraft(item.title);
+    setDraft(openTitle.current);
     requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true });
       inputRef.current?.select();
     });
-  }, [editing, item.title]);
+  }, [editing]);
 
   const commit = () => {
     if (committed.current) return;
@@ -101,7 +105,9 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
           className="mindmap-inline-input nodrag nopan"
           aria-label="Node title"
           value={draft}
-          onChange={event => setDraft(event.target.value)}
+          placeholder={newNodeTitle}
+          spellCheck={false}
+          onChange={event => { setDraft(event.target.value); onDraft(item.id, event.target.value); }}
           onBlur={commit}
           onClick={event => event.stopPropagation()}
           onKeyDown={event => {
@@ -258,6 +264,8 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
   /** Drawn node ids; the last one is where keyboard actions start. In focus mode the drawn root stands for the focused node. */
   const [selection, setSelection] = useState<string[]>([rootID]);
   const [editingID, setEditingID] = useState<string | null>(null);
+  /** The open title as typed, so the edited node grows by the layout's width rules. */
+  const [editDraft, setEditDraft] = useState<{ id: string; title: string } | null>(null);
   const [focusID, setFocusID] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [optionHeld, setOptionHeld] = useState(false);
@@ -292,15 +300,24 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
   const nodes = useMemo(() => [...all.values()].filter(node => node.board.toUpperCase() === board), [all, board]);
   const boardLinks = useMemo(() => [...allLinks.values()].filter(link => link.board.toUpperCase() === board), [allLinks, board]);
   const fullLayout = useMemo(() => layoutMap(name, nodes), [name, nodes]);
-  const focused = focusID ? nodes.find(node => node.id === focusID && !node.trashed) : undefined;
+  const real = useCallback((id: string) => (id === rootID && focusID ? focusID : id), [focusID]);
+  const shapedNodes = useMemo(() => {
+    if (!editingID || editDraft?.id !== editingID) return nodes;
+    const target = real(editingID);
+    return nodes.map(node => (node.id === target ? { ...node, title: editDraft.title } : node));
+  }, [nodes, editingID, editDraft, real]);
+  const shapedFull = useMemo(() => (shapedNodes === nodes ? fullLayout : layoutMap(name, shapedNodes)), [shapedNodes, nodes, fullLayout, name]);
+  const focused = focusID ? shapedNodes.find(node => node.id === focusID && !node.trashed) : undefined;
   const layout = useMemo(() => {
-    if (!focused) return fullLayout;
-    const color = fullLayout.nodes.find(item => item.id === focused.id)?.color ?? '';
-    return layoutMap(focused.title, focusNodes(nodes, focused.id, color));
-  }, [focused, fullLayout, nodes]);
+    if (!focused) return shapedFull;
+    const color = shapedFull.nodes.find(item => item.id === focused.id)?.color ?? '';
+    return layoutMap(focused.title, focusNodes(shapedNodes, focused.id, color));
+  }, [focused, shapedFull, shapedNodes]);
   const primary = selection[selection.length - 1] ?? rootID;
 
-  const real = useCallback((id: string) => (id === rootID && focusID ? focusID : id), [focusID]);
+  useEffect(() => { setEditDraft(null); }, [editingID]);
+  const handleDraft = useCallback((id: string, title: string) => setEditDraft({ id, title }), []);
+
   const drawnID = useCallback((id: string) => (focusID && id === focusID ? rootID : id), [focusID]);
   const selectOne = useCallback((id: string) => setSelection([id]), []);
 
@@ -1068,6 +1085,7 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
         onStartEdit: handleStartEdit,
         onCommitEdit: handleCommitEdit,
         onCancelEdit: handleCancelEdit,
+        onDraft: handleDraft,
         onToggle: handleToggle,
         onAddChild: handleAddChild,
         onMenu: openMenu,
@@ -1077,7 +1095,7 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
       selectable: false,
       focusable: false,
     };
-  }), [shown, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleToggle, handleAddChild, openMenu]);
+  }), [shown, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleDraft, handleToggle, handleAddChild, openMenu]);
 
   /** The connections drawn on the shown layout, following a dragged node and a midpoint being bent. */
   const paths = useMemo(() => {

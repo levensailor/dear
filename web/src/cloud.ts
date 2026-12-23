@@ -4,6 +4,7 @@ import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note
 import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, connectionFields, connectionFromFields, connectionRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, nodeFields, nodeFromFields, nodeRecordType, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudConnection, type CloudLink, type CloudNode, type CloudStatement, type CloudValue } from './cloudSchema.ts';
 import { changedFields as changedNodeFields, changedLinkFields, mergeLink, mergeNode, type ConnectionField, type MapConnection, type MapNode, type NodeField } from './mindmap/model.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
+import { readwiseID } from './readwise.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
 type Zone = { records?: RecordData[]; errors?: unknown[]; moreComing?: boolean; syncToken?: string; serverErrorCode?: string };
@@ -674,6 +675,16 @@ export async function saveNoteCompanions(database: PrivateDatabase, note: Note, 
           kind: kind === 'repo' ? (stamp.host === 'gitlab' ? 'gitlab' : 'github') : kind,
           externalID: stamp.fullName || note.id,
         }),
+      }, zone);
+    }
+  }
+  if (kind === 'readwise') {
+    const id = readwiseID(body);
+    if (id !== undefined) {
+      await saveCompanion(database, {
+        recordName: linkRecordName(note.id),
+        recordType: 'ExternalLink',
+        fields: linkFields({ noteId: note.id, host: 'readwise', fullName: `readwise/${id}`, hidden: note.path.startsWith('_Trash/'), kind: 'readwise', externalID: String(id) }),
       }, zone);
     }
   }

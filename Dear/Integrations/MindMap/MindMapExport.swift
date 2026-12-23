@@ -21,9 +21,18 @@ struct MindMapPainter {
     var dropTargetID: String?
     var links: [MindMap.LinkPath] = []
     var selectedLinkID: String?
+    /// The node whose title is open in the inline editor; its box and branch are drawn, its title is not.
+    var editingID: String?
 
     static let badgeRadius: CGFloat = 10
     static let handleRadius: CGFloat = 6
+    /// The title's room inside a node's box, on each side.
+    static let titleInset = CGSize(width: 12, height: 4)
+
+    static func titleSize(root: Bool) -> CGFloat { root ? 16 : 13 }
+    static func titleWeight(root: Bool) -> Font.Weight { root ? .bold : .regular }
+
+    func drawsTitle(_ node: MindMap.Placed) -> Bool { node.id != editingID }
 
     var backgroundColor: Color { Self.color(colors.background) }
     var textColor: Color { Self.color(colors.text) }
@@ -139,10 +148,15 @@ struct MindMapPainter {
             let ring = Path(roundedRect: rect.insetBy(dx: -3, dy: -3), cornerRadius: root ? 17 : 13)
             context.stroke(ring, with: .color(accentColor.opacity(0.6)), lineWidth: 2.5)
         }
-        let label = Text(node.title)
-            .font(.system(size: root ? 16 : 13, weight: root ? .bold : .regular))
-            .foregroundStyle(root ? backgroundColor : textColor)
-        context.draw(label, in: rect.insetBy(dx: 12, dy: 4))
+        if drawsTitle(node) {
+            let label = Text(node.title)
+                .font(.system(size: Self.titleSize(root: root), weight: Self.titleWeight(root: root)))
+                .foregroundStyle(root ? backgroundColor : textColor)
+            let inner = rect.insetBy(dx: Self.titleInset.width, dy: Self.titleInset.height)
+            let resolved = context.resolve(label)
+            let size = resolved.measure(in: inner.size)
+            context.draw(resolved, in: CGRect(x: inner.midX - size.width / 2, y: inner.midY - size.height / 2, width: size.width, height: size.height))
+        }
         guard Self.foldable(node) else { return }
         let center = Self.badgeCenter(node)
         let r = Self.badgeRadius
