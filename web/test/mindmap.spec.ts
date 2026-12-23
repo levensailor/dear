@@ -247,3 +247,290 @@ test('dragging a node onto another node reparents it and saves to CloudKit', asy
     return !!written;
   }).toBe(true);
 });
+
+const mapNode = (page: Page, title: string) => page.locator('.mindmap-node', { hasText: new RegExp(`^${title}`) });
+const box = async (page: Page, title: string) => (await mapNode(page, title).boundingBox())!;
+
+test('the node well adds a child in edit mode, and holding Option turns it into a fold arrow', async ({ page }) => {
+  await openMap(page);
+  const goals = mapNode(page, 'Goals');
+  await goals.hover();
+  await goals.getByRole('button', { name: 'Add child to Goals' }).click();
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toBeVisible();
+  await input.fill('Step');
+  await input.press('Enter');
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 2);
+  expect(await mapNode(page, 'Step').evaluate(element => getComputedStyle(element).getPropertyValue('--branch').trim())).toBe(palette[0]);
+
+  await goals.click();
+  await page.keyboard.down('Alt');
+  await goals.hover();
+  await goals.getByRole('button', { name: 'Fold Goals' }).click();
+  await page.keyboard.up('Alt');
+  await expect(mapNode(page, 'Step')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Expand Goals, 3 hidden' })).toBeVisible();
+});
+
+test('the context menu offers node actions and focus mode shows one subtree with a way back', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Ideas').click({ button: 'right' });
+  const menu = page.getByRole('menu', { name: 'Actions for Ideas' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['Add Child', 'Add Sibling', 'Detach', 'Fold', 'Enter Focus', 'Delete Node', 'Delete Single Node']);
+  await menu.getByRole('menuitem', { name: 'Enter Focus' }).click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(3);
+  await expect(page.locator('.mindmap-root')).toHaveText('Ideas');
+  await expect(page.getByRole('navigation', { name: 'Focus path' })).toContainText(mapName);
+  await page.getByRole('button', { name: 'Exit Focus' }).click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 1);
+  await expect(page.locator('.mindmap-root')).toHaveText(mapName);
+});
+
+test('Command-Down reorders, Option-Tab inserts a parent, and Option-Backspace deletes only that node', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'This month').click();
+  await page.keyboard.press('ControlOrMeta+ArrowDown');
+  await expect.poll(async () => (await box(page, 'This month')).y > (await box(page, 'This year')).y).toBe(true);
+
+  await page.keyboard.press('Alt+Tab');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await input.fill('Soon');
+  await input.press('Enter');
+  await expect.poll(async () => (await box(page, 'This month')).x > (await box(page, 'Soon')).x + 40).toBe(true);
+
+  await mapNode(page, 'Soon').click();
+  await page.keyboard.press('Alt+Backspace');
+  await expect(mapNode(page, 'Soon')).toHaveCount(0);
+  await expect(mapNode(page, 'This month')).toBeVisible();
+  await expect.poll(async () => Math.abs((await box(page, 'This month')).x - (await box(page, 'This year')).x) < 1).toBe(true);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(mapNode(page, 'Soon')).toBeVisible();
+  await expect.poll(async () => (await box(page, 'This month')).x > (await box(page, 'Soon')).x + 40).toBe(true);
+});
+
+const nodeSaves = async (page: Page, from: number, id: string) => (await saves(page)).slice(from).filter(record => record.recordType === 'MindMapNode' && record.recordName === id);
+
+async function dragBy(page: Page, title: string, dx: number, dy: number, during?: () => Promise<void>) {
+  const start = await box(page, title);
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + dx, start.y + start.height / 2 + dy, { steps: 30 });
+  if (during) await during();
+  await page.mouse.up();
+}
+
+test('a node stays exactly where it is dropped, even next to its slot, and Option-Command-R resets it', async ({ page }) => {
+  await openMap(page);
+  const id = (await mapNode(page, 'This month').getAttribute('data-node'))!;
+  const home = await box(page, 'This month');
+
+  let before = (await saves(page)).length;
+  await dragBy(page, 'This month', 12, 8);
+  await expect.poll(async () => (await nodeSaves(page, before, id)).length).toBe(1);
+  expect(Math.abs((await box(page, 'This month')).x - home.x - 12)).toBeLessThan(3);
+  expect(Math.abs((await box(page, 'This month')).y - home.y - 8)).toBeLessThan(3);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => Math.abs((await box(page, 'This month')).x - home.x)).toBeLessThan(1);
+  await expect.poll(async () => (await nodeSaves(page, before, id)).length).toBe(2);
+
+  before = (await saves(page)).length;
+  await dragBy(page, 'This month', 110, -60);
+  await expect.poll(async () => (await box(page, 'This month')).x - home.x).toBeGreaterThan(60);
+  await expect.poll(async () => (await nodeSaves(page, before, id)).length).toBe(1);
+  const moved = (await nodeSaves(page, before, id))[0];
+  expect(Object.keys(moved.fields).sort()).toEqual(['board', 'floating', 'modified', 'offsetX', 'offsetY', 'rev']);
+  expect(Number(moved.fields.offsetX.value)).toBeGreaterThan(40);
+  expect(Number(moved.fields.offsetY.value)).toBeLessThan(-20);
+  expect(moved.fields.floating.value).toBe(0);
+
+  before = (await saves(page)).length;
+  await mapNode(page, 'This month').click();
+  await page.keyboard.press('ControlOrMeta+Alt+r');
+  await expect.poll(async () => Math.abs((await box(page, 'This month')).x - home.x)).toBeLessThan(1);
+  await expect.poll(async () => (await nodeSaves(page, before, id))[0]?.fields.offsetX?.value).toBe(0);
+
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await box(page, 'This month')).x - home.x).toBeGreaterThan(60);
+});
+
+test('dragging the map name moves its branches with it and leaves a main node of its own in place', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Goals').click();
+  await page.keyboard.press('Shift+Enter');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await input.fill('Side project');
+  await input.press('Enter');
+  const sideID = (await page.locator('.mindmap-root', { hasText: 'Side project' }).getAttribute('data-node'))!;
+  await page.locator('.react-flow__controls-fitview').click();
+  await page.waitForTimeout(300);
+  const goals = await box(page, 'Goals');
+  const side = await box(page, 'Side project');
+  const before = (await saves(page)).length;
+
+  await dragBy(page, mapName, 60, -30, async () => {
+    await expect.poll(async () => (await box(page, 'Goals')).x - goals.x).toBeGreaterThan(50);
+  });
+  await expect.poll(async () => (await nodeSaves(page, before, sideID)).length).toBe(1);
+  expect(Math.abs((await box(page, 'Goals')).x - goals.x - 60)).toBeLessThan(3);
+  expect(Math.abs((await box(page, 'Goals')).y - goals.y + 30)).toBeLessThan(3);
+  expect(Math.abs((await box(page, 'Side project')).x - side.x)).toBeLessThan(2);
+  expect(Math.abs((await box(page, 'Side project')).y - side.y)).toBeLessThan(2);
+  const moved = (await nodeSaves(page, before, sideID))[0];
+  expect(Object.keys(moved.fields).sort()).toEqual(['board', 'floating', 'modified', 'offsetX', 'offsetY', 'rev']);
+  expect(Number(moved.fields.offsetX.value)).toBeLessThan(0);
+});
+
+test('a drop just outside another node moves the node instead of reconnecting it', async ({ page }) => {
+  await openMap(page);
+  const id = (await mapNode(page, 'This month').getAttribute('data-node'))!;
+  const source = await box(page, 'This month');
+  const target = await box(page, 'Ideas');
+  const before = (await saves(page)).length;
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height + 6, { steps: 30 });
+  await expect(page.locator('.mindmap-drop-target')).toHaveCount(0);
+  await page.mouse.up();
+  await expect.poll(async () => (await nodeSaves(page, before, id)).length).toBe(1);
+  const saved = (await nodeSaves(page, before, id))[0];
+  expect(saved.fields.parent).toBeUndefined();
+  expect(Object.keys(saved.fields)).toContain('offsetX');
+});
+
+test('dragging a node to the edge scrolls the view, and the node lands beyond the first view', async ({ page }) => {
+  await openMap(page);
+  const id = (await mapNode(page, 'This month').getAttribute('data-node'))!;
+  const pane = (await page.locator('.react-flow__pane').boundingBox())!;
+  const start = await box(page, 'This month');
+  const view = await viewport(page);
+  const before = (await saves(page)).length;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pane.x + pane.width - 8, start.y + start.height / 2, { steps: 12 });
+  await expect.poll(() => viewport(page)).not.toBe(view);
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  await expect.poll(async () => (await nodeSaves(page, before, id)).length).toBe(1);
+  const saved = (await nodeSaves(page, before, id))[0];
+  const zoom = Number(/scale\(([\d.]+)\)/.exec((await viewport(page)) ?? '')?.[1] ?? 1);
+  const pointerTravel = pane.x + pane.width - 8 - (start.x + start.width / 2);
+  expect(Number(saved.fields.offsetX.value) * zoom).toBeGreaterThan(pointerTravel + 40);
+  expect(saved.fields.parent).toBeUndefined();
+});
+
+test('a new node or a node reached by keyboard outside the view is brought into view', async ({ page }) => {
+  await openMap(page);
+  const pane = (await page.locator('.react-flow__pane').boundingBox())!;
+  await page.mouse.move(pane.x + 20, pane.y + pane.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(pane.x + pane.width - 20, pane.y + pane.height / 2, { steps: 8 });
+  await page.mouse.up();
+  const inView = async (title: string) => {
+    const item = await mapNode(page, title).boundingBox();
+    return !!item && item.x >= pane.x && item.y >= pane.y && item.x + item.width <= pane.x + pane.width && item.y + item.height <= pane.y + pane.height;
+  };
+  expect(await inView('Goals')).toBe(false);
+
+  await page.locator('.mindmap-canvas').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toContainText('Goals');
+  await expect.poll(() => inView('Goals')).toBe(true);
+
+  await page.keyboard.press('Tab');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toBeVisible();
+  await expect.poll(async () => {
+    const item = await input.boundingBox();
+    return !!item && item.x >= pane.x && item.x + item.width <= pane.x + pane.width;
+  }).toBe(true);
+  await expect.poll(() => inView('Goals')).toBe(true);
+});
+
+test('the canvas and its nodes draw no focus ring, and the selected node keeps its highlight', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Goals').click();
+  await page.keyboard.press('ArrowDown');
+  const canvas = page.locator('.mindmap-canvas');
+  await expect(canvas).toBeFocused();
+  expect(await canvas.evaluate(element => getComputedStyle(element).outlineStyle)).toBe('none');
+  const wrappers = await page.locator('.react-flow__node').evaluateAll(list => list.map(element => [element.getAttribute('tabindex'), getComputedStyle(element).outlineStyle]));
+  expect(wrappers.every(([tabindex, outline]) => tabindex === null && outline === 'none')).toBe(true);
+  const selected = page.locator('.mindmap-node[data-selected="true"]');
+  expect(await selected.evaluate(element => getComputedStyle(element).boxShadow)).not.toBe('none');
+});
+
+test('Shift-Return adds a main node of its own, and arrow keys move between main nodes', async ({ page }) => {
+  await openMap(page);
+  const before = (await saves(page)).length;
+  await mapNode(page, 'Goals').click();
+  await page.keyboard.press('Shift+Enter');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toBeVisible();
+  await input.fill('Side project');
+  await input.press('Enter');
+  await expect(page.locator('.mindmap-root')).toHaveCount(2);
+  await expect(page.locator('.mindmap-root', { hasText: 'Side project' })).toBeVisible();
+  await expect(page.locator('.react-flow__edge')).toHaveCount(starterNodes.length);
+  await expect.poll(async () => (await saves(page)).slice(before).find(record => record.recordType === 'MindMapNode' && record.fields.floating?.value === 1)?.fields.parent?.value).toBe('');
+  expect((await box(page, 'Side project')).y).toBeGreaterThan((await box(page, 'Reading')).y);
+
+  await page.keyboard.press('Tab');
+  await input.fill('First step');
+  await input.press('Enter');
+  await expect(page.locator('.react-flow__edge')).toHaveCount(starterNodes.length + 1);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toContainText('Side project');
+  await page.keyboard.press('ArrowUp');
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveText(mapName);
+});
+
+test('Shift-Command-D and pressing d while dragging detach a subtree into its own main node, and undo reattaches it', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Ideas').click();
+  await page.keyboard.press('ControlOrMeta+Shift+d');
+  await expect(page.locator('.mindmap-root', { hasText: 'Ideas' })).toBeVisible();
+  await expect(page.locator('.react-flow__edge')).toHaveCount(starterNodes.length - 1);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.mindmap-root')).toHaveCount(1);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(starterNodes.length);
+
+  const id = (await mapNode(page, 'Team').getAttribute('data-node'))!;
+  const before = (await saves(page)).length;
+  await dragBy(page, 'Team', -40, 120, () => page.keyboard.press('d'));
+  await expect(page.locator('.mindmap-root', { hasText: 'Team' })).toBeVisible();
+  await expect.poll(async () => (await nodeSaves(page, before, id))[0]?.fields.floating?.value).toBe(1);
+  expect((await nodeSaves(page, before, id))[0].fields.parent.value).toBe('');
+});
+
+test('Space while dragging connects to the node under the pointer at once', async ({ page }) => {
+  await openMap(page);
+  const id = (await mapNode(page, 'Books').getAttribute('data-node'))!;
+  const targetID = await mapNode(page, 'Goals').getAttribute('data-node');
+  const target = await box(page, 'Goals');
+  const source = await box(page, 'Books');
+  const before = (await saves(page)).length;
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await nodeSaves(page, before, id))[0]?.fields.parent?.value).toBe(targetID);
+  await page.mouse.move(target.x + 300, target.y + 200, { steps: 4 });
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  expect(await nodeSaves(page, before, id)).toHaveLength(1);
+});
+
+test('Shift-click and Shift-arrow extend the selection, and Backspace deletes it as one undo step', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Links').click();
+  await page.keyboard.press('Shift+ArrowDown');
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveCount(2);
+  await mapNode(page, 'Sketches').click({ modifiers: ['Shift'] });
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveCount(3);
+  await page.keyboard.press('Backspace');
+  for (const title of ['Links', 'Books', 'Sketches']) await expect(mapNode(page, title)).toHaveCount(0);
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length - 2);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  for (const title of ['Links', 'Books', 'Sketches']) await expect(mapNode(page, title)).toBeVisible();
+});

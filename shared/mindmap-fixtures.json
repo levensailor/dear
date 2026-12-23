@@ -1463,6 +1463,521 @@
           "maxY": 24
         }
       }
+    },
+    {
+      "name": "an offset moves a branch with its subtree and leaves its siblings in their slots",
+      "title": "Trip",
+      "nodes": [
+        {
+          "id": "A",
+          "parent": "",
+          "rank": "a0",
+          "title": "Flights",
+          "dx": 30,
+          "dy": 60
+        },
+        {
+          "id": "B",
+          "parent": "",
+          "rank": "a1",
+          "title": "Hotels"
+        },
+        {
+          "id": "C",
+          "parent": "",
+          "rank": "a2",
+          "title": "Food",
+          "dy": -20
+        },
+        {
+          "id": "A1",
+          "parent": "A",
+          "rank": "a0",
+          "title": "Outbound"
+        },
+        {
+          "id": "A2",
+          "parent": "A",
+          "rank": "a1",
+          "title": "Return",
+          "dx": -12.5
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Trip",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 72,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 3
+          },
+          {
+            "id": "A",
+            "title": "Flights",
+            "parent": "root",
+            "x": 164,
+            "y": 36,
+            "width": 84,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "A1",
+            "title": "Outbound",
+            "parent": "A",
+            "x": 308,
+            "y": 12,
+            "width": 92,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "A2",
+            "title": "Return",
+            "parent": "A",
+            "x": 287.5,
+            "y": 60,
+            "width": 76,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "B",
+            "title": "Hotels",
+            "parent": "root",
+            "x": 130,
+            "y": 48,
+            "width": 76,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "C",
+            "title": "Food",
+            "parent": "root",
+            "x": -128,
+            "y": -20,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "A",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "A1",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "A2",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "B",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "C",
+            "color": "#2F9E44",
+            "side": -1
+          }
+        ],
+        "bounds": {
+          "minX": -164,
+          "minY": -37,
+          "maxX": 354,
+          "maxY": 77
+        }
+      }
+    },
+    {
+      "name": "floating main nodes lay out their own branches and a stale floating flag under a parent is ignored",
+      "title": "Plan",
+      "nodes": [
+        {
+          "id": "A",
+          "parent": "",
+          "rank": "a0",
+          "title": "Goals"
+        },
+        {
+          "id": "S",
+          "parent": "A",
+          "rank": "a0",
+          "title": "Stale",
+          "floating": true,
+          "dx": 10
+        },
+        {
+          "id": "M",
+          "parent": "",
+          "rank": "a1",
+          "title": "Side project",
+          "floating": true,
+          "dy": 200
+        },
+        {
+          "id": "M1",
+          "parent": "M",
+          "rank": "a0",
+          "title": "Design"
+        },
+        {
+          "id": "M2",
+          "parent": "M",
+          "rank": "a1",
+          "title": "Build"
+        },
+        {
+          "id": "M3",
+          "parent": "M",
+          "rank": "a2",
+          "title": "Ship",
+          "dy": 18
+        },
+        {
+          "id": "N",
+          "parent": "",
+          "rank": "a2",
+          "title": "Errands",
+          "floating": true,
+          "color": "#2F9E44",
+          "dx": -300,
+          "dy": -150
+        },
+        {
+          "id": "N1",
+          "parent": "N",
+          "rank": "a0",
+          "title": "Groceries"
+        },
+        {
+          "id": "F",
+          "parent": "",
+          "rank": "a3",
+          "title": "Folded",
+          "floating": true,
+          "collapsed": true,
+          "dx": 320,
+          "dy": -150
+        },
+        {
+          "id": "F1",
+          "parent": "F",
+          "rank": "a0",
+          "title": "Hidden"
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Plan",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 72,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 1
+          },
+          {
+            "id": "A",
+            "title": "Goals",
+            "parent": "root",
+            "x": 128,
+            "y": 0,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 1
+          },
+          {
+            "id": "S",
+            "title": "Stale",
+            "parent": "A",
+            "x": 266,
+            "y": 0,
+            "width": 72,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "M",
+            "title": "Side project",
+            "parent": "",
+            "x": 0,
+            "y": 200,
+            "width": 148,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 3
+          },
+          {
+            "id": "M1",
+            "title": "Design",
+            "parent": "M",
+            "x": 168,
+            "y": 176,
+            "width": 76,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "M2",
+            "title": "Build",
+            "parent": "M",
+            "x": 166,
+            "y": 224,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "M3",
+            "title": "Ship",
+            "parent": "M",
+            "x": -166,
+            "y": 218,
+            "width": 72,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "N",
+            "title": "Errands",
+            "parent": "",
+            "x": -300,
+            "y": -150,
+            "width": 98,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 1
+          },
+          {
+            "id": "N1",
+            "title": "Groceries",
+            "parent": "N",
+            "x": -145,
+            "y": -150,
+            "width": 100,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "F",
+            "title": "Folded",
+            "parent": "",
+            "x": 320,
+            "y": -150,
+            "width": 88,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": true,
+            "hidden": 1,
+            "children": 1
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "A",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "S",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "M",
+            "to": "M1",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "M",
+            "to": "M2",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "M",
+            "to": "M3",
+            "color": "#2F9E44",
+            "side": -1
+          },
+          {
+            "from": "N",
+            "to": "N1",
+            "color": "#2F9E44",
+            "side": 1
+          }
+        ],
+        "bounds": {
+          "minX": -349,
+          "minY": -174,
+          "maxX": 364,
+          "maxY": 241
+        }
+      }
+    }
+  ],
+  "position": {
+    "mainNodeGap": 48,
+    "edgeScrollMargin": 40,
+    "edgeScrollSpeed": 15,
+    "revealPadding": 40,
+    "minZoom": 0.2
+  },
+  "edgeScroll": [
+    { "x": 10, "y": 300, "width": 800, "height": 600, "expected": { "dx": 11.25, "dy": 0 } },
+    { "x": 790, "y": 590, "width": 800, "height": 600, "expected": { "dx": -11.25, "dy": -11.25 } },
+    { "x": 400, "y": 300, "width": 800, "height": 600, "expected": { "dx": 0, "dy": 0 } },
+    { "x": -50, "y": 39.5, "width": 800, "height": 600, "expected": { "dx": 15, "dy": 0.375 } }
+  ],
+  "reveal": [
+    {
+      "name": "already in view",
+      "rect": { "minX": -50, "minY": -20, "maxX": 50, "maxY": 20 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 400, "y": 300, "zoom": 1 }
+    },
+    {
+      "name": "off the right edge pans left",
+      "rect": { "minX": 500, "minY": -17, "maxX": 600, "maxY": 17 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 160, "y": 300, "zoom": 1 }
+    },
+    {
+      "name": "too wide zooms out about its center",
+      "rect": { "minX": -1440, "minY": -100, "maxX": 1440, "maxY": 100 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 400, "y": 300, "zoom": 0.25 }
+    },
+    {
+      "name": "off the top left at 2x pans right and down",
+      "rect": { "minX": -300, "minY": -200, "maxX": -200, "maxY": -166 },
+      "view": { "x": 400, "y": 300, "zoom": 2 },
+      "width": 800, "height": 600,
+      "expected": { "x": 640, "y": 440, "zoom": 2 }
+    },
+    {
+      "name": "never zooms out past the minimum",
+      "rect": { "minX": -5120, "minY": -10, "maxX": 5120, "maxY": 10 },
+      "view": { "x": 400, "y": 300, "zoom": 1 },
+      "width": 800, "height": 600,
+      "expected": { "x": 1064, "y": 300, "zoom": 0.2 }
     }
   ]
 }

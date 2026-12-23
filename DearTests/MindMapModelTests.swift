@@ -9,6 +9,9 @@ final class MindMapModelTests: XCTestCase {
         var collapsed: Bool?
         var color: String?
         var trashed: Int64?
+        var dx: Double?
+        var dy: Double?
+        var floating: Bool?
     }
 
     private struct ExpectedNode: Decodable {
@@ -29,7 +32,23 @@ final class MindMapModelTests: XCTestCase {
         struct Color: Decodable { var input: String; var clean: String }
         struct Body: Decodable { var input: String; var canonical: String }
         struct Case: Decodable { var name: String; var title: String; var nodes: [Input]; var expected: Expected }
+        struct Position: Decodable {
+            var mainNodeGap: Double, edgeScrollMargin: Double, edgeScrollSpeed: Double, revealPadding: Double, minZoom: Double
+        }
+        struct Delta: Decodable { var dx: Double; var dy: Double }
+        struct EdgeScroll: Decodable { var x: Double; var y: Double; var width: Double; var height: Double; var expected: Delta }
+        struct View: Decodable { var x: Double; var y: Double; var zoom: Double }
+        struct Reveal: Decodable {
+            var name: String
+            var rect: ExpectedBounds
+            var view: View
+            var width: Double, height: Double
+            var expected: View
+        }
         var layout: MindMap.Spec
+        var position: Position
+        var edgeScroll: [EdgeScroll]
+        var reveal: [Reveal]
         var palette: [String]
         var noteIDs: [NoteID]
         var starterIDs: [StarterID]
@@ -47,13 +66,37 @@ final class MindMapModelTests: XCTestCase {
 
     private func node(_ input: Input) -> MindMap.Node {
         MindMap.Node(id: input.id, board: "B", parent: input.parent, rank: input.rank, title: input.title, collapsed: input.collapsed ?? false,
-                     color: input.color ?? "", rev: 1, trashed: input.trashed ?? 0, modified: 0)
+                     color: input.color ?? "", rev: 1, trashed: input.trashed ?? 0, modified: 0,
+                     dx: input.dx ?? 0, dy: input.dy ?? 0, floating: input.floating ?? false)
     }
 
     func testLayoutConstantsAndPaletteMatchTheWeb() throws {
         let f = try fixtures()
         XCTAssertEqual(MindMap.layout, f.layout)
         XCTAssertEqual(MindMap.palette, f.palette)
+        XCTAssertEqual(MindMap.mainNodeGap, f.position.mainNodeGap)
+        XCTAssertEqual(MindMap.edgeScrollMargin, f.position.edgeScrollMargin)
+        XCTAssertEqual(MindMap.edgeScrollSpeed, f.position.edgeScrollSpeed)
+        XCTAssertEqual(MindMap.revealPadding, f.position.revealPadding)
+        XCTAssertEqual(MindMap.minZoom, f.position.minZoom)
+    }
+
+    func testADragNearTheEdgeScrollsTheViewWithTheSharedCurve() throws {
+        for c in try fixtures().edgeScroll {
+            let step = MindMap.edgeScroll(x: c.x, y: c.y, width: c.width, height: c.height)
+            XCTAssertEqual(step.dx, c.expected.dx, accuracy: 1e-9, "dx at \(c.x),\(c.y)")
+            XCTAssertEqual(step.dy, c.expected.dy, accuracy: 1e-9, "dy at \(c.x),\(c.y)")
+        }
+    }
+
+    func testRevealingANodePansJustEnoughAndZoomsOutOnlyWhenItCannotFit() throws {
+        for c in try fixtures().reveal {
+            let rect = MindMap.Bounds(minX: c.rect.minX, minY: c.rect.minY, maxX: c.rect.maxX, maxY: c.rect.maxY)
+            let got = MindMap.revealRect(rect, in: MindMap.Viewport(x: c.view.x, y: c.view.y, zoom: c.view.zoom), width: c.width, height: c.height)
+            XCTAssertEqual(got.x, c.expected.x, accuracy: 1e-9, c.name)
+            XCTAssertEqual(got.y, c.expected.y, accuracy: 1e-9, c.name)
+            XCTAssertEqual(got.zoom, c.expected.zoom, accuracy: 1e-9, c.name)
+        }
     }
 
     func testEveryClientUsesTheSameIDs() throws {
@@ -216,5 +259,282 @@ final class MindMapModelTests: XCTestCase {
         XCTAssertEqual(redone?.after.first?.title, "Goals")
         XCTAssertTrue(history.canUndo)
         XCTAssertFalse(history.canRedo)
+    }
+
+    // MARK: MindNode interactions
+
+    private func make(_ id: String, _ parent: String, _ rank: String, collapsed: Bool = false) -> MindMap.Node {
+        MindMap.Node(id: id, board: "B", parent: parent, rank: rank, title: id, collapsed: collapsed, color: "", rev: 1, trashed: 0, modified: 0)
+    }
+
+    private func order(_ nodes: [MindMap.Node], _ parent: String) -> [String] { MindMap.children(of: parent, in: nodes).map(\.id) }
+
+    private func applying(_ changed: [MindMap.Node], to nodes: [MindMap.Node]) -> [MindMap.Node] {
+        var byID = Dictionary(nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for node in changed { byID[node.id] = node }
+        let known = nodes.map(\.id)
+        return known.compactMap { byID[$0] } + changed.filter { !known.contains($0.id) }
+    }
+
+    func testSiblingAboveAndInsertParent() throws {
+        let all = [make("A", "", "a0"), make("A1", "A", "a0"), make("A2", "A", "a1")]
+        let above = MindMap.addSiblingAbove(board: "B", nodes: all, siblingID: "A2", now: 10, title: "Between", id: "M")
+        XCTAssertEqual(above.parent, "A")
+        XCTAssertEqual(order(all + [above], "A"), ["A1", "M", "A2"])
+        let first = MindMap.addSiblingAbove(board: "B", nodes: all, siblingID: "A1", now: 10, title: "First", id: "F")
+        XCTAssertEqual(order(all + [first], "A"), ["F", "A1", "A2"])
+
+        let inserted = try XCTUnwrap(MindMap.insertParent(board: "B", nodes: all, of: "A2", now: 20, title: "Group", newID: "G"))
+        XCTAssertEqual(inserted.node.parent, "A")
+        XCTAssertEqual(inserted.moved.parent, "G")
+        XCTAssertEqual(inserted.moved.rev, 2)
+        let after = applying([inserted.node, inserted.moved], to: all)
+        XCTAssertEqual(order(after, "A"), ["A1", "G"])
+        XCTAssertEqual(order(after, "G"), ["A2"])
+        XCTAssertNil(MindMap.insertParent(board: "B", nodes: all, of: MindMap.rootID, now: 20))
+    }
+
+    func testReorderKeepsMainBranchesOnTheirSide() throws {
+        let all = [make("P", "", "a0"), make("C1", "P", "a0"), make("C2", "P", "a1"), make("C3", "P", "a2")]
+        let up = try XCTUnwrap(MindMap.reordered("C3", direction: -1, in: all, now: 10))
+        XCTAssertEqual(order(applying([up], to: all), "P"), ["C1", "C3", "C2"])
+        let down = try XCTUnwrap(MindMap.reordered("C1", direction: 1, in: all, now: 10))
+        XCTAssertEqual(order(applying([down], to: all), "P"), ["C2", "C1", "C3"])
+        XCTAssertNil(MindMap.reordered("C1", direction: -1, in: all, now: 10))
+        XCTAssertNil(MindMap.reordered("C3", direction: 1, in: all, now: 10))
+
+        let mains = [make("R1", "", "a0"), make("R2", "", "a1"), make("L1", "", "a2"), make("L2", "", "a3")]
+        XCTAssertNil(MindMap.reordered("R2", direction: 1, in: mains, now: 10))
+        XCTAssertNil(MindMap.reordered("L1", direction: -1, in: mains, now: 10))
+        let swapped = try XCTUnwrap(MindMap.reordered("L2", direction: -1, in: mains, now: 10))
+        XCTAssertEqual(order(applying([swapped], to: mains), ""), ["R1", "R2", "L2", "L1"])
+    }
+
+    func testShiftCrossesTheRootPromotesAndDemotes() throws {
+        let mains = [make("R1", "", "a0"), make("R2", "", "a1"), make("L1", "", "a2"), make("L2", "", "a3")]
+        let crossed = try XCTUnwrap(MindMap.shifted("R1", side: 1, direction: -1, in: mains, now: 10))
+        XCTAssertEqual(MindMap.layoutMap(title: "Root", nodes: applying([crossed.node], to: mains)).nodes.first { $0.id == "R1" }?.side, -1)
+        let back = try XCTUnwrap(MindMap.shifted("L2", side: -1, direction: 1, in: mains, now: 10))
+        XCTAssertEqual(MindMap.layoutMap(title: "Root", nodes: applying([back.node], to: mains)).nodes.first { $0.id == "L2" }?.side, 1)
+
+        let tree = [make("R1", "", "a0", collapsed: true), mains[1], mains[2], mains[3], make("K", "R1", "a0")]
+        let demoted = try XCTUnwrap(MindMap.shifted("R2", side: 1, direction: 1, in: tree, now: 20))
+        XCTAssertEqual(demoted.node.parent, "R1")
+        XCTAssertEqual(demoted.unfolded?.collapsed, false)
+        XCTAssertEqual(order(applying([demoted.node], to: tree), "R1"), ["K", "R2"])
+        XCTAssertNil(MindMap.shifted("R1", side: 1, direction: 1, in: tree, now: 20))
+
+        let promoted = try XCTUnwrap(MindMap.shifted("K", side: 1, direction: -1, in: tree, now: 30))
+        XCTAssertEqual(promoted.node.parent, "")
+        XCTAssertEqual(order(applying([promoted.node], to: tree), ""), ["R1", "K", "R2", "L1", "L2"])
+    }
+
+    func testDeleteSingleReattachesChildrenInPlace() throws {
+        let all = [make("A", "", "a0"), make("B", "A", "a0"), make("M", "A", "a1"), make("M1", "M", "a0"), make("M2", "M", "a1"),
+                   make("M2A", "M2", "a0"), make("Z", "A", "a2")]
+        let changed = MindMap.trashedSingle("M", in: all, now: 40)
+        XCTAssertEqual(changed.first?.id, "M")
+        XCTAssertEqual(changed.first?.trashed, 40)
+        XCTAssertEqual(changed.dropFirst().map(\.id), ["M1", "M2"])
+        let after = applying(changed, to: all)
+        XCTAssertEqual(order(after, "A"), ["B", "M1", "M2", "Z"])
+        XCTAssertEqual(order(after, "M2"), ["M2A"])
+        XCTAssertTrue(MindMap.trashedSingle(MindMap.rootID, in: all, now: 40).isEmpty)
+
+        var history = MindMap.History()
+        history.push(MindMap.UndoEntry(before: changed.map { node in all.first { $0.id == node.id }! }, after: changed, selectBefore: "M", selectAfter: "A"))
+        let restored = applying(try XCTUnwrap(history.popUndo()).before, to: after)
+        XCTAssertEqual(order(restored, "A"), ["B", "M", "Z"])
+        XCTAssertEqual(order(restored, "M"), ["M1", "M2"])
+    }
+
+    func testDeletingASelectionIsOneUndoStep() throws {
+        let all = [make("A", "", "a0"), make("A1", "A", "a0"), make("B", "", "a1"), make("C", "", "a2")]
+        let trashed = MindMap.trashedNodes(["A", "A1", "B"], in: all, now: 50)
+        XCTAssertEqual(trashed.map(\.id).sorted(), ["A", "A1", "B"])
+        XCTAssertTrue(trashed.allSatisfy { $0.trashed == 50 })
+        var history = MindMap.History()
+        history.push(MindMap.UndoEntry(before: trashed.map { node in all.first { $0.id == node.id }! }, after: trashed, selectBefore: "B", selectAfter: MindMap.rootID))
+        let gone = applying(trashed, to: all)
+        XCTAssertEqual(order(gone, ""), ["C"])
+        let back = applying(try XCTUnwrap(history.popUndo()).before, to: gone)
+        XCTAssertEqual(order(back, ""), ["A", "B", "C"])
+        XCTAssertEqual(order(back, "A"), ["A1"])
+    }
+
+    func testFoldingASelectionAndFocusMode() {
+        let all = [make("A", "", "a0", collapsed: true), make("A1", "A", "a0"), make("B", "", "a1"), make("B1", "B", "a0"),
+                   make("B1X", "B1", "a0"), make("L", "", "a2")]
+        let folded = MindMap.folded(["A", "B", "L"], in: all, now: 60)
+        XCTAssertEqual(folded.map(\.id), ["B"])
+        XCTAssertEqual(folded.first?.collapsed, true)
+        let unfolded = MindMap.folded(["A", "B"], in: applying(folded, to: all), now: 61)
+        XCTAssertEqual(unfolded.map(\.id).sorted(), ["A", "B"])
+        XCTAssertTrue(unfolded.allSatisfy { !$0.collapsed })
+
+        let focus = MindMap.focusNodes(all, focusID: "B", color: "#1C7ED6")
+        XCTAssertEqual(focus.map { [$0.id, $0.parent] }, [["B1", ""], ["B1X", "B1"]])
+        let layout = MindMap.layoutMap(title: "Beta", nodes: focus)
+        XCTAssertEqual(layout.nodes.map(\.id), [MindMap.rootID, "B1", "B1X"])
+        XCTAssertEqual(layout.nodes[1].color, "#1C7ED6")
+    }
+
+    // MARK: Offsets, main nodes, and detach
+
+    func testAnOldSavedNodeDecodesInAutomaticLayoutAndAPositionRoundTrips() throws {
+        let old = Data(#"{"id":"A","board":"B","parent":"","rank":"a0","title":"Plan","collapsed":false,"color":"","rev":1,"trashed":0,"modified":5}"#.utf8)
+        let decoded = try JSONDecoder().decode(MindMap.Node.self, from: old)
+        XCTAssertEqual(decoded, make("A", "", "a0").renamedForTest("Plan", modified: 5))
+        XCTAssertFalse(MindMap.hasPosition(decoded))
+
+        let moved = MindMap.positioned(decoded, dx: 36.5, dy: -80, floating: false)
+        let back = try JSONDecoder().decode(MindMap.Node.self, from: JSONEncoder().encode(moved))
+        XCTAssertEqual(back, moved)
+        let main = MindMap.positioned(decoded, dx: 0, dy: 240, floating: true)
+        XCTAssertEqual(try JSONDecoder().decode(MindMap.Node.self, from: JSONEncoder().encode(main)), main)
+    }
+
+    func testANewNodeWithAnAutomaticPositionSendsNoPositionFields() {
+        let plain = make("A", "", "a0")
+        XCTAssertEqual(MindMap.changedFields(nil, plain), [.placement, .title, .collapsed, .color, .trashed])
+        XCTAssertTrue(MindMap.changedFields(nil, MindMap.positioned(plain, dx: 0, dy: 200, floating: true)).contains(.position))
+        let moved = MindMap.positioned(plain, dx: 12, dy: 0, floating: false)
+        XCTAssertEqual(MindMap.changedFields(plain, moved), [.position])
+        var server = plain
+        server.title = "Renamed"
+        let merged = MindMap.merge(server: server, local: moved, dirty: [.position])
+        XCTAssertEqual(merged.title, "Renamed")
+        XCTAssertEqual(merged.dx, 12)
+    }
+
+    func testANodeDropsExactlyWhereItIsLetGoAndItsSubtreeFollows() throws {
+        let all = [make("A", "", "a0"), make("A1", "A", "a0"), make("A1a", "A1", "a0")]
+        let layout = MindMap.layoutMap(title: "Map", nodes: all)
+        let home = try XCTUnwrap(MindMap.slot(of: "A1", in: all, layout: layout))
+        let childBefore = try XCTUnwrap(layout.nodes.first { $0.id == "A1a" })
+        let far = try XCTUnwrap(MindMap.moved("A1", toX: home.x + 120, y: home.y + 90, in: all, layout: layout, now: 5))
+        XCTAssertEqual([far.dx, far.dy], [120, 90])
+        XCTAssertEqual(far.rev, 2)
+        let drawn = MindMap.layoutMap(title: "Map", nodes: applying([far], to: all))
+        let moved = try XCTUnwrap(drawn.nodes.first { $0.id == "A1" })
+        let child = try XCTUnwrap(drawn.nodes.first { $0.id == "A1a" })
+        XCTAssertEqual([moved.x, moved.y], [home.x + 120, home.y + 90])
+        XCTAssertEqual([child.x - childBefore.x, child.y - childBefore.y], [120, 90], "the subtree moves with it")
+        let close = try XCTUnwrap(MindMap.moved("A1", toX: home.x + 10, y: home.y - 12, in: all, layout: layout, now: 6))
+        XCTAssertEqual([close.dx, close.dy], [10, -12], "a drop next to the slot does not snap back")
+        XCTAssertNil(MindMap.moved("A1", toX: home.x, y: home.y, in: all, layout: layout, now: 6))
+        XCTAssertNil(MindMap.moved(MindMap.rootID, toX: 10, y: 10, in: all, layout: layout, now: 6))
+    }
+
+    func testDraggingTheMapNameMovesItsBranchesAndKeepsMainNodesOfTheirOwnInPlace() throws {
+        let all = [MindMap.positioned(make("A", "", "a0"), dx: 5, dy: 0, floating: false), make("A1", "A", "a0"),
+                   MindMap.positioned(make("M", "", "a1"), dx: 100, dy: 300, floating: true), make("M1", "M", "a0")]
+        let layout = MindMap.layoutMap(title: "Map", nodes: all)
+        XCTAssertEqual(MindMap.dragSet(layout, id: MindMap.rootID), [MindMap.rootID, "A", "A1"])
+        XCTAssertEqual(MindMap.dragSet(layout, id: "M"), ["M", "M1"])
+        func at(_ l: MindMap.Layout, _ id: String) throws -> MindMap.Placed { try XCTUnwrap(l.nodes.first { $0.id == id }) }
+        let preview = MindMap.dragPreview(layout, id: MindMap.rootID, dx: 40, dy: -20)
+        XCTAssertEqual(try at(preview, "A1").x - at(layout, "A1").x, 40)
+        XCTAssertEqual(try at(preview, "A1").y - at(layout, "A1").y, -20)
+        XCTAssertEqual(try at(preview, "M1"), try at(layout, "M1"))
+
+        let result = MindMap.movedRoot(dx: 40.4, dy: -19.6, in: all, now: 8)
+        XCTAssertEqual([result.dx, result.dy], [40, -20])
+        XCTAssertEqual(result.nodes.map(\.id), ["M"])
+        XCTAssertEqual([result.nodes[0].dx, result.nodes[0].dy], [60, 320])
+        XCTAssertTrue(result.nodes[0].floating)
+        XCTAssertEqual(result.nodes[0].rev, 2)
+        let after = MindMap.layoutMap(title: "Map", nodes: applying(result.nodes, to: all))
+        XCTAssertEqual(try at(after, "M1").x + result.dx, try at(layout, "M1").x, "with the view shifted, the main node stays where it was")
+        XCTAssertEqual(try at(after, "M1").y + result.dy, try at(layout, "M1").y)
+        XCTAssertEqual(try at(after, "A1").x + result.dx, try at(layout, "A1").x + 40, "and the branches land where they were dropped")
+        XCTAssertTrue(MindMap.movedRoot(dx: 0.4, dy: -0.2, in: all, now: 8).nodes.isEmpty)
+    }
+
+    func testTheFramesToRevealCoverTheNewNodeAndItsParent() throws {
+        let all = [make("A", "", "a0"), make("A1", "A", "a0")]
+        let layout = MindMap.layoutMap(title: "Map", nodes: all)
+        let parent = try XCTUnwrap(layout.nodes.first { $0.id == "A" })
+        let child = try XCTUnwrap(layout.nodes.first { $0.id == "A1" })
+        XCTAssertEqual(MindMap.nodeBounds(layout, ids: ["A1", "A"]),
+                       MindMap.Bounds(minX: parent.x - parent.width / 2, minY: min(parent.y, child.y) - parent.height / 2,
+                                      maxX: child.x + child.width / 2, maxY: max(parent.y, child.y) + child.height / 2))
+        XCTAssertNil(MindMap.nodeBounds(layout, ids: ["missing"]))
+    }
+
+    func testResetPositionsLeavesMainNodesWhereTheyAre() {
+        let all = [MindMap.positioned(make("A", "", "a0"), dx: 20, dy: 40, floating: false), make("B", "", "a1"),
+                   MindMap.positioned(make("M", "", "a2"), dx: 0, dy: 200, floating: true)]
+        let reset = MindMap.resetPositions(["A", "B", "M"], in: all, now: 7)
+        XCTAssertEqual(reset.map(\.id), ["A"])
+        XCTAssertFalse(MindMap.hasPosition(reset[0]))
+        XCTAssertEqual(reset[0].rev, 2)
+    }
+
+    func testShiftReturnAddsAMainNodeBelowTheMapAndArrowsMoveBetweenMainNodes() throws {
+        let all = [make("A", "", "a0")]
+        let layout = MindMap.layoutMap(title: "Map", nodes: all)
+        let main = MindMap.addMain(board: "B", nodes: all, layout: layout, now: 3, title: "Idea", id: "M")
+        XCTAssertEqual(main.parent, "")
+        XCTAssertTrue(main.floating)
+        XCTAssertEqual(main.dy, (layout.bounds.maxY + MindMap.mainNodeGap + MindMap.layout.rootHeight / 2 + 0.5).rounded(.down))
+        let child = MindMap.addChild(board: "B", nodes: all + [main], parentID: "M", now: 4, title: "Under", id: "M1").node
+        let next = MindMap.layoutMap(title: "Map", nodes: all + [main, child])
+        let drawn = try XCTUnwrap(next.nodes.first { $0.id == "M" })
+        XCTAssertEqual([drawn.depth, drawn.side], [0, 0])
+        XCTAssertEqual(next.nodes[0].children, 1)
+        XCTAssertGreaterThanOrEqual(next.bounds.maxY, drawn.y + drawn.height / 2)
+        XCTAssertEqual(order(all + [main, child], MindMap.rootID), ["A"])
+        XCTAssertEqual(MindMap.navigate(in: next, from: MindMap.rootID, direction: .down), "M")
+        XCTAssertEqual(MindMap.navigate(in: next, from: "M", direction: .up), MindMap.rootID)
+        XCTAssertEqual(MindMap.navigate(in: next, from: "M", direction: .right), "M1")
+        XCTAssertEqual(MindMap.navigate(in: next, from: "M1", direction: .left), "M")
+    }
+
+    func testDetachMakesASubtreeItsOwnMainNodeAndUndoPutsItBack() throws {
+        let step = MindMap.positioned(make("A1", "A", "a0"), dx: 15, dy: 0, floating: false)
+        let all = [make("A", "", "a0"), step, make("A1a", "A1", "a0")]
+        let at = try XCTUnwrap(MindMap.layoutMap(title: "Map", nodes: all).nodes.first { $0.id == "A1" })
+        let detached = try XCTUnwrap(MindMap.detached("A1", x: at.x, y: at.y, in: all, now: 9))
+        XCTAssertEqual(detached.parent, "")
+        XCTAssertTrue(detached.floating)
+        let after = applying([detached], to: all)
+        let drawn = MindMap.layoutMap(title: "Map", nodes: after)
+        XCTAssertEqual(drawn.nodes.first { $0.id == "A1a" }?.parent, "A1")
+        XCTAssertEqual(drawn.nodes.first { $0.id == "A1" }?.depth, 0)
+        XCTAssertNil(MindMap.detached("A1", x: 0, y: 0, in: after, now: 10))
+
+        var history = MindMap.History()
+        history.push(MindMap.UndoEntry(before: [step], after: [detached], selectBefore: "A1", selectAfter: "A1"))
+        let undone = applying(try XCTUnwrap(history.popUndo()).before, to: after)
+        let restored = try XCTUnwrap(undone.first { $0.id == "A1" })
+        XCTAssertEqual(restored.parent, "A")
+        XCTAssertFalse(restored.floating)
+        XCTAssertEqual(restored.dx, 15)
+        XCTAssertEqual(applying(try XCTUnwrap(history.popRedo()).after, to: undone).first { $0.id == "A1" }?.floating, true)
+    }
+
+    func testReconnectingClearsTheOffsetAttachesAMainNodeAndCanKeepItsColor() throws {
+        let all = [make("A", "", "a0"), make("B", "", "a1"), MindMap.positioned(make("A1", "A", "a0"), dx: 40, dy: 10, floating: false),
+                   MindMap.positioned(make("M", "", "a2"), dx: 0, dy: 300, floating: true)]
+        let moved = try XCTUnwrap(MindMap.reparented("A1", to: "B", in: all, now: 5))
+        XCTAssertEqual(moved.parent, "B")
+        XCTAssertFalse(MindMap.hasPosition(moved))
+        XCTAssertEqual(moved.color, "")
+        XCTAssertEqual(MindMap.reparented("A1", to: "B", in: all, now: 5, keepColor: "#E8590C")?.color, "#E8590C")
+        XCTAssertTrue(MindMap.canReparent("M", to: MindMap.rootID, in: all))
+        let attached = try XCTUnwrap(MindMap.reparented("M", to: MindMap.rootID, in: all, now: 6))
+        XCTAssertEqual(attached.parent, "")
+        XCTAssertFalse(MindMap.hasPosition(attached))
+        XCTAssertFalse(MindMap.canReparent("A", to: MindMap.rootID, in: all))
+    }
+}
+
+private extension MindMap.Node {
+    func renamedForTest(_ title: String, modified: Int64) -> MindMap.Node {
+        var copy = self
+        copy.title = title
+        copy.modified = modified
+        return copy
     }
 }

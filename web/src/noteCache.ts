@@ -1,13 +1,14 @@
 import { catalogNote, noteFromFields, type Note } from './library.ts';
 import { type Snapshot } from './cloud.ts';
 import type { CloudCard, CloudNode } from './cloudSchema.ts';
+import { positioned } from './mindmap/model.ts';
 
 type StoredNote = { id: string; path: string; body: string; modified: number; pinned: boolean; changeTag?: string; partial?: boolean };
 /**
- * Version 3 carries mind map node records next to the cards. An older cache has a sync token but no nodes, so it is
- * read again from the start.
+ * Version 3 carries mind map node records next to the cards; version 4 adds their position fields. An older cache has
+ * a sync token that would not return those fields again, so it is read again from the start.
  */
-const cacheVersion = 3;
+const cacheVersion = 4;
 type StoredLibrary = { v: typeof cacheVersion; token: string; notes: StoredNote[]; cards: CloudCard[]; nodes: CloudNode[] };
 
 export type LibraryCache = {
@@ -61,7 +62,8 @@ function unpackNode(value: unknown): CloudNode | undefined {
   const id = text(node.id), board = text(node.board), parent = text(node.parent), rank = text(node.rank), title = text(node.title), color = text(node.color);
   const rev = number(node.rev), trashed = number(node.trashed), modified = number(node.modified);
   if (!id || !board || parent === undefined || rank === undefined || title === undefined || color === undefined || typeof node.collapsed !== 'boolean' || rev === undefined || trashed === undefined || modified === undefined) return;
-  return { id, board, parent, rank, title, collapsed: node.collapsed, color, rev, trashed, modified, ...(text(node.tag) ? { tag: node.tag } : {}) };
+  const placed = positioned({ id, board, parent, rank, title, collapsed: node.collapsed, color, rev, trashed, modified }, number(node.dx) ?? 0, number(node.dy) ?? 0, node.floating === true);
+  return { ...placed, ...(text(node.tag) ? { tag: node.tag } : {}) };
 }
 
 export function encodeLibrary(snapshot: Snapshot): string | undefined {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Note } from './library.ts';
-import { bleed, bodyColors, bodyHex, designBody, emptyDesign, fullBleed, layerContains, layerCorners, letter, readDesign, seam, sheetSlots, solidBackgroundMask, subjectMask, trim, type Design, type Layer } from './lightr.ts';
+import { bodyColors, bodyHex, designBody, emptyDesign, fullBleed, layerContains, layerCorners, letter, readDesign, seam, sheetSlots, solidBackgroundMask, subjectMask, trim, type Design, type Layer } from './lightr.ts';
 import { mountLighter, startingPose, type LighterHandle, type LighterPose } from './lightrPreview.ts';
 
 type Props = {
