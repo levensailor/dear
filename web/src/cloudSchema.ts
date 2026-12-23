@@ -89,7 +89,10 @@ export function listedNote(note: Note, fields: FieldBag | undefined): Note {
   return { ...note, title: note.body && !note.partial ? note.title : title, folder: note.body && !note.partial ? note.folder : folder, tags: note.body && !note.partial ? note.tags : tags, ...(kind ? { kind } : {}), ...(repoHost ? { repoHost } : {}), ...(repoFullName ? { repoFullName } : {}), ...(snippet ? { snippet } : {}) };
 }
 
-export type CloudLink = { noteId: string; host: string; fullName: string; hidden: boolean; kind: string; externalID: string };
+/** `created` and `updated` are the repository's dates the Mac writes, in milliseconds. The web never writes them. */
+export type CloudLink = { noteId: string; host: string; fullName: string; hidden: boolean; kind: string; externalID: string; created?: number; updated?: number };
+
+const timestamp = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 
 export function linkFields(link: CloudLink): Record<string, CloudValue> {
   return {
@@ -108,7 +111,11 @@ export function linkFromFields(recordName: string, fields: FieldBag | undefined)
   if (!fullName.includes('/')) return;
   const note = fields?.note?.value;
   const noteId = note && typeof note === 'object' && 'recordName' in note ? String((note as { recordName?: string }).recordName ?? '') : recordName.replace(/^link-/, '');
+  const created = timestamp(fields?.created?.value);
+  const updated = timestamp(fields?.updated?.value);
   return {
+    ...(created ? { created } : {}),
+    ...(updated ? { updated } : {}),
     noteId: noteId.toUpperCase(),
     host: typeof fields?.host?.value === 'string' ? fields.host.value : 'github',
     fullName,

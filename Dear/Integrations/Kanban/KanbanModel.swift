@@ -127,8 +127,11 @@ enum Kanban {
 
     // MARK: Board note
 
-    static func noteID(folder: String) -> UUID {
-        let name = "kanban\u{0}\(folder.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
+    static func noteID(folder: String) -> UUID { noteID(kind: "kanban", folder: folder) }
+
+    /// A version 5 UUID of `kind` and the folder name, matching `namedNoteID` on the web.
+    static func noteID(kind: String, folder: String) -> UUID {
+        let name = "\(kind)\u{0}\(folder.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())"
         var data = withUnsafeBytes(of: namespace.uuid) { Data($0) }
         data.append(Data(name.utf8))
         var digest = Array(Insecure.SHA1.hash(data: data).prefix(16))
@@ -429,6 +432,46 @@ enum Kanban {
 
     static func newCard(board: String, lane: String, after: String?, now: Int64, id: String = newID()) -> Card {
         Card(id: id, board: board, lane: lane, rank: rankBetween(after, nil), title: newCardTitle, text: "", rev: 1, trashed: 0, modified: now)
+    }
+
+    /// At most this many cards come from one selection.
+    static let selectionLimit = 50
+
+    /// One card title per selected line, without list, task, quote, or heading marks. Blank lines and rules are skipped.
+    static func selectionTitles(_ selection: String) -> [String] {
+        var titles: [String] = []
+        for raw in selection.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
+            var line = trim(String(raw))
+            if line.range(of: #"^([-*_])(?:\s*\1){2,}$"#, options: .regularExpression) != nil { continue }
+            for pattern in [#"^(?:>\s*)+"#, #"^(?:[-*+]|[0-9]{1,9}[.)])\s+"#, #"^\[[ xX]\]\s+"#, #"^#{1,6}\s+"#] {
+                line = line.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
+            }
+            let title = clean(line)
+            if !title.isEmpty { titles.append(title) }
+            if titles.count == selectionLimit { break }
+        }
+        return titles
+    }
+
+    /// Card text that links back to the note a selection came from.
+    static func sourceLink(_ noteTitle: String) -> String {
+        let name = trim(clean(noteTitle).replacingOccurrences(of: #"[\[\]|]"#, with: "", options: .regularExpression))
+        return "From [[\(name.isEmpty ? "Untitled" : name)]]"
+    }
+
+    /// Cards for each title at the end of a lane, in order, each linking to the source note.
+    static func selectionCards(board: String, lane: String, after: String?, titles: [String], text: String, now: Int64) -> [Card] {
+        var cards: [Card] = []
+        var previous = after
+        for title in titles {
+            var card = newCard(board: board, lane: lane, after: previous, now: now)
+            let name = clean(title)
+            card.title = name.isEmpty ? newCardTitle : name
+            card.text = cleanText(text)
+            cards.append(card)
+            previous = card.rank
+        }
+        return cards
     }
 
     /// The card after a move, or nil when it would not change. `index` is its place among the other live cards in

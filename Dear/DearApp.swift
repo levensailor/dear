@@ -22,15 +22,25 @@ struct ThemedRoot<Content: View>: View {
 
 @main
 struct DearApp: App {
-    @State private var store = NoteStore()
+    @State private var store: NoteStore
     @State private var settings = AppSettings()
     @State private var appearanceSync = AppearanceSync()
-    @State private var integrations = IntegrationStore()
-    @State private var clipboard = ClipboardStore()
+    @State private var integrations: IntegrationStore
+    @State private var clipboard = DearRuntime.clipboard
     #if os(macOS)
     @State private var updater = Updater()
     #endif
     @Environment(\.scenePhase) private var phase
+
+    /// App Intents can run before any window opens, so the stores they use exist from launch.
+    init() {
+        let store = DearRuntime.store
+        let integrations = IntegrationStore()
+        _store = State(initialValue: store)
+        _integrations = State(initialValue: integrations)
+        NoteCommands.shared.store = store
+        NoteCommands.shared.integrations = integrations
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -44,6 +54,7 @@ struct DearApp: App {
                     while !Task.isCancelled {
                         await appearanceSync.refresh(settings)
                         await HostTokenSync.refresh(integrations)
+                        await RepoSelectionSync.refresh(integrations)
                         await Statements.refresh()
                         await clipboard.refreshCloud()
                         try? await Task.sleep(for: .seconds(5))
@@ -67,6 +78,10 @@ struct DearApp: App {
                     guard NoteStore.demoLibrary == nil else { return }
                     clipboard.start()
                     integrations.start(notes: store, settings: settings)
+                    #if os(macOS)
+                    AgentServer.shared.library = StoreLibrary(store: store, integrations: integrations)
+                    AgentServer.shared.startIfEnabled()
+                    #endif
                     if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {
                         Task {
                             while !store.isLoaded { try? await Task.sleep(for: .milliseconds(250)) }
@@ -118,8 +133,19 @@ struct DearApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Note") { store.newNoteTick += 1 }.keyboardShortcut("n", modifiers: .command)
                 Button("Quick Open…") { store.quickOpenTick += 1 }.keyboardShortcut("o", modifiers: .command)
+                Button("Quick Capture…") { AppRequest.send(.capture) }.keyboardShortcut("n", modifiers: [.command, .control])
             }
             #if os(macOS)
+            CommandGroup(replacing: .importExport) {
+                Menu("Export") {
+                    ForEach(NoteExport.Format.allCases) { format in
+                        Button("\(format.title)…") {
+                            if let id = store.editorNoteID { NoteExporter.export(format, to: .save, noteID: id, store: store) }
+                        }
+                    }
+                }
+                .disabled(store.editorNoteID == nil)
+            }
             CommandGroup(after: .sidebar) {
                 if !sourceOnly { RenderMarkdownToggle() }
             }

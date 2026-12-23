@@ -481,6 +481,10 @@ final class IntegrationStore {
                 HostTokenSync.markSaved(kind: config.kind, host: host)
             }
         }
+        if config.kind.isRepoHost {
+            RepoSelectionSync.forget(config.folder)
+            RepoSelectionSync.recordChange(from: IntegrationConfig(kind: config.kind, name: config.name, folder: config.folder), to: config)
+        }
         configs.append(config)
         if !config.folder.isEmpty { settings?.setFolderIcon(config.kind.icon, for: config.folder) }
         if let fetched { items[config.id] = fetched }
@@ -600,7 +604,10 @@ final class IntegrationStore {
 
     /// Notes stay where they are (they become ordinary notes); only the links and the token go.
     func remove(_ id: UUID) {
-        if let folder = config(id)?.folder { settings?.retireIntegrationFolder(folder) }
+        if let c = config(id) {
+            settings?.retireIntegrationFolder(c.folder)
+            if c.kind.isRepoHost { RepoSelectionSync.forget(c.folder) }
+        }
         configs.removeAll { $0.id == id }
         links = links.filter { $0.value.integration != id }
         items[id] = nil
@@ -614,17 +621,21 @@ final class IntegrationStore {
         settings?.setLocalIntegrationFolders(configs.map(\.folder))
     }
 
-    func update(_ id: UUID, _ change: (inout IntegrationConfig) -> Void) {
+    /// `stamp: false` is for choices that arrived from iCloud with their own times.
+    func update(_ id: UUID, stamp: Bool = true, _ change: (inout IntegrationConfig) -> Void) {
         guard let i = configs.firstIndex(where: { $0.id == id }) else { return }
         var c = configs[i]
         change(&c)
-        if c != configs[i] { configs[i] = c; save() }
+        guard c != configs[i] else { return }
+        if stamp { RepoSelectionSync.recordChange(from: configs[i], to: c) }
+        configs[i] = c
+        save()
     }
 
     /// Options or chosen repositories changed: apply them now.
-    func apply(_ config: IntegrationConfig) {
+    func apply(_ config: IntegrationConfig, shared: Bool = false) {
         let before = self.config(config.id)?.selected ?? []
-        update(config.id) { $0 = config }
+        update(config.id, stamp: !shared) { $0 = config }
         // Repositories checked again bring their notes back from the Trash.
         let rechosen = config.selected.subtracting(before)
         for (id, l) in links where l.integration == config.id && rechosen.contains(l.externalID) {
@@ -637,6 +648,12 @@ final class IntegrationStore {
         }
         lastRun[config.id] = nil
         sync(config.id)
+    }
+
+    /// Options and choices made on another device or the web app. Applied like Save in the options sheet.
+    func applySharedSelection(_ config: IntegrationConfig) {
+        guard let current = self.config(config.id), current != config else { return }
+        apply(config, shared: true)
     }
 
     func setLink(_ noteID: UUID, _ link: ExternalLink?) {
