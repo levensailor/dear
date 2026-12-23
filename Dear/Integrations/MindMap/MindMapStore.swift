@@ -310,16 +310,45 @@ final class MindMapStore {
 }
 
 extension MindMap {
-    /// The map note in a folder: the one with the folder's map id, otherwise the lowest id among map notes inside it.
-    @MainActor
-    static func mapNote(in folder: String, store: NoteStore) -> Note? {
-        let top = folder.split(separator: "/").first.map(String.init) ?? folder
-        if let note = store.note(noteID(folder: top)), !note.isTrashed, store.mindmap.isMap(note, body: store.currentBody(note.id)) { return note }
-        let maps = store.notes.filter { note in
-            !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/")) && store.mindmap.isMap(note, body: store.currentBody(note.id))
-        }
-        return maps.min { Kanban.less($0.id.uuidString.uppercased(), $1.id.uuidString.uppercased()) }
+    /// One open map: its note and what the note says.
+    struct Tab: Identifiable {
+        var note: Note
+        var doc: Doc
+        var id: UUID { note.id }
     }
+
+    static func topFolder(_ folder: String) -> String { folder.split(separator: "/").first.map(String.init) ?? folder }
+
+    /// The open maps in a folder, in tab order.
+    @MainActor
+    static func tabs(in folder: String, store: NoteStore) -> [Tab] {
+        let top = topFolder(folder)
+        var found: [String: Tab] = [:]
+        for note in store.notes where !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/")) {
+            let body = store.currentBody(note.id)
+            guard store.mindmap.isMap(note, body: body), let doc = parse(body) else { continue }
+            found[note.id.uuidString] = Tab(note: note, doc: doc)
+        }
+        let order = orderedTabs(found.values.map { TabEntry(id: $0.note.id.uuidString, rank: $0.doc.rank) }, primary: noteID(folder: top).uuidString)
+        return order.compactMap { found[$0.id] }
+    }
+
+    /// Maps closed from this folder's tabs and still in the Trash, most recently closed first.
+    @MainActor
+    static func closedTabs(in folder: String, store: NoteStore) -> [Tab] {
+        let top = topFolder(folder)
+        return store.notes.compactMap { note -> Tab? in
+            guard note.isTrashed else { return nil }
+            let body = store.currentBody(note.id)
+            guard store.mindmap.isMap(note, body: body), let doc = parse(body), doc.home == top else { return nil }
+            return Tab(note: note, doc: doc)
+        }
+        .sorted { $0.note.modified > $1.note.modified }
+    }
+
+    /// The map that speaks for a folder, such as its name under Integrations: the first tab.
+    @MainActor
+    static func mapNote(in folder: String, store: NoteStore) -> Note? { tabs(in: folder, store: store).first?.note }
 
     @MainActor
     static func containsMap(_ folder: String, store: NoteStore) -> Bool { mapNote(in: folder, store: store) != nil }

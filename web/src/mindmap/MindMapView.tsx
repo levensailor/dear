@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal,
-  type Edge, type EdgeProps, type Node, type NodeChange, type NodeProps,
+  type Edge, type EdgeProps, type Node, type NodeChange, type NodeProps, type Viewport,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { Note } from '../library.ts';
@@ -239,14 +239,35 @@ const LinkEdge = memo(function LinkEdge({ data }: EdgeProps<DrawnLink>) {
 
 const edgeTypes = { link: LinkEdge };
 
-type Props = { note: Note; store: MindMapStore; links: MindMapLinkStore; dark: boolean; onRename: (note: Note, name: string) => Promise<unknown> };
+/** `editRoot` opens the map name for typing once, for a map just made with the tab bar's plus; `onEditRoot` clears it. */
+type Props = {
+  note: Note; store: MindMapStore; links: MindMapLinkStore; dark: boolean; onRename: (note: Note, name: string) => Promise<unknown>;
+  editRoot?: boolean; onEditRoot?: () => void;
+};
+
+const viewKey = (board: string) => `dear.mindmap.view.${board}`;
+
+/** Where this browser last left a map's zoom and pan, so switching tabs comes back to the same view. */
+function savedView(board: string): Viewport | undefined {
+  try {
+    const raw = JSON.parse(localStorage.getItem(viewKey(board)) ?? 'null') as Partial<Viewport> | null;
+    if (!raw || ![raw.x, raw.y, raw.zoom].every(value => typeof value === 'number' && Number.isFinite(value)) || raw.zoom! <= 0) return;
+    return { x: raw.x!, y: raw.y!, zoom: raw.zoom! };
+  } catch {
+    return;
+  }
+}
+
+function saveView(board: string, view: Viewport) {
+  try { localStorage.setItem(viewKey(board), JSON.stringify({ x: view.x, y: view.y, zoom: view.zoom })); } catch { /* private mode keeps no view */ }
+}
 
 /** One mind map: the map name at the center and its branches drawn with the shared tidy-tree layout. */
 export function MindMapView(props: Props) {
   return <ReactFlowProvider><MindMapCanvas {...props} /></ReactFlowProvider>;
 }
 
-function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
+function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoot }: Props) {
   const all = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const allLinks = useSyncExternalStore(links.subscribe, links.getSnapshot);
   const nodeStatus = useSyncExternalStore(store.subscribe, () => store.status());
@@ -301,12 +322,14 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
   const boardLinks = useMemo(() => [...allLinks.values()].filter(link => link.board.toUpperCase() === board), [allLinks, board]);
   const fullLayout = useMemo(() => layoutMap(name, nodes), [name, nodes]);
   const real = useCallback((id: string) => (id === rootID && focusID ? focusID : id), [focusID]);
+  const editingRoot = editingID === rootID && !focusID;
+  const shapedName = editingRoot && editDraft?.id === rootID ? editDraft.title : name;
   const shapedNodes = useMemo(() => {
-    if (!editingID || editDraft?.id !== editingID) return nodes;
+    if (!editingID || editDraft?.id !== editingID || editingRoot) return nodes;
     const target = real(editingID);
     return nodes.map(node => (node.id === target ? { ...node, title: editDraft.title } : node));
-  }, [nodes, editingID, editDraft, real]);
-  const shapedFull = useMemo(() => (shapedNodes === nodes ? fullLayout : layoutMap(name, shapedNodes)), [shapedNodes, nodes, fullLayout, name]);
+  }, [nodes, editingID, editDraft, real, editingRoot]);
+  const shapedFull = useMemo(() => (shapedNodes === nodes && shapedName === name ? fullLayout : layoutMap(shapedName, shapedNodes)), [shapedNodes, nodes, fullLayout, name, shapedName]);
   const focused = focusID ? shapedNodes.find(node => node.id === focusID && !node.trashed) : undefined;
   const layout = useMemo(() => {
     if (!focused) return shapedFull;
@@ -336,6 +359,14 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
     setCurving(null);
     setHistoryTick(tick => tick + 1);
   }, [board]);
+
+  useEffect(() => {
+    if (!editRoot) return;
+    onEditRoot?.();
+    setSelection([rootID]);
+    setEditingID(rootID);
+  }, [board, editRoot, onEditRoot]);
+  const [initialView] = useState(() => savedView(board));
 
   useEffect(() => {
     if (!linkMenu) return;
@@ -607,18 +638,21 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
 
   const handleStartEdit = useCallback((id: string) => {
     setMenu(null);
-    if (id === rootID && !focusID) {
-      editingHeader.current = true;
-      setDraft(name);
-      setRenaming(true);
-      return;
-    }
     selectOne(id);
     setEditingID(id);
-  }, [name, focusID, selectOne]);
+  }, [selectOne]);
 
   const handleCommitEdit = useCallback((id: string, title: string) => {
     setEditingID(null);
+    if (id === rootID && !focusID) {
+      const next = title.trim().replace(/\s+/g, ' ');
+      if (next && next !== name) {
+        setShownName(next);
+        void Promise.resolve(onRename(note, next)).catch(() => setShownName(null));
+      }
+      focusCanvas();
+      return;
+    }
     const target = real(id);
     const current = store.node(target);
     if (current) {
@@ -629,7 +663,7 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
       }
     }
     focusCanvas();
-  }, [store, record, focusCanvas, real]);
+  }, [store, record, focusCanvas, real, focusID, name, note, onRename]);
 
   const handleCancelEdit = useCallback(() => {
     setEditingID(null);
@@ -1286,7 +1320,9 @@ function MindMapCanvas({ note, store, links, dark, onRename }: Props) {
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           colorMode={dark ? 'dark' : 'light'}
-          fitView
+          fitView={!initialView}
+          defaultViewport={initialView}
+          onMoveEnd={(_, view) => saveView(board, view)}
           fitViewOptions={fitOptions}
           minZoom={0.2}
           maxZoom={2.5}

@@ -7,7 +7,9 @@ type Saved = { recordName: string; recordType?: string; fields: Record<string, {
 
 const mapName = 'Plans';
 
-async function mockCloud(page: Page, withMap: boolean) {
+type ExtraMap = { id: string; path: string; body: string };
+
+async function mockCloud(page: Page, withMap: boolean, extra: ExtraMap[] = []) {
   const mapID = await mapNoteID(mapName);
   const nodes = withMap ? await seedNodes(mapID, 1000) : [];
   const body = mapBody({ name: mapName, version: 1 });
@@ -16,6 +18,10 @@ async function mockCloud(page: Page, withMap: boolean) {
     let version = 1;
     const changed = new Set();
     const records = {};
+    for (const map of ${JSON.stringify(extra)}) {
+      records[map.id] = { recordName: map.id, recordType: 'Note', recordChangeTag: 'x1', fields: {
+        path: { value: map.path }, body: { value: map.body }, modified: { value: 1000 }, pinned: { value: 0 } } };
+    }
     if (${withMap}) {
       records[mapID] = { recordName: mapID, recordType: 'Note', recordChangeTag: 't1', fields: {
         path: { value: ${JSON.stringify(`${mapName}/Mind Map.md`)} }, body: { value: ${JSON.stringify(body)} }, modified: { value: 1000 }, pinned: { value: 0 } } };
@@ -63,8 +69,8 @@ async function mockCloud(page: Page, withMap: boolean) {
   ` }));
 }
 
-async function openMap(page: Page) {
-  await mockCloud(page, true);
+async function openMap(page: Page, extra: ExtraMap[] = []) {
+  await mockCloud(page, true, extra);
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: new RegExp(`^${mapName}`) }).first().click();
   await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 1);
@@ -153,6 +159,112 @@ test('adding Mind Map from the marketplace creates a named map with the starter 
   const note = (await saves(page)).find(record => record.recordName === id)!;
   expect(note.fields.path.value).toBe(`${mapName}/Mind Map.md`);
   expect(String(note.fields.body.value)).toContain('<!-- dear-mindmap ');
+});
+
+const tabs = (page: Page) => page.getByRole('tablist', { name: 'Mind maps' }).getByRole('tab');
+const noteSaves = async (page: Page, from = 0) => (await saves(page)).slice(from).filter(record => record.recordType === 'Note');
+const extraMaps: ExtraMap[] = [
+  { id: 'MAP-WORK', path: `${mapName}/Work.md`, body: mapBody({ name: 'Work', version: 1, rank: 'a0' }) },
+  { id: 'MAP-TRIPS', path: `${mapName}/Trips.md`, body: mapBody({ name: 'Trips', version: 1, rank: 'a1' }) },
+];
+
+test('an existing map opens as the only tab and nothing is rewritten', async ({ page }) => {
+  await openMap(page);
+  await expect(tabs(page)).toHaveText([mapName]);
+  await expect(tabs(page).first()).toHaveAttribute('aria-selected', 'true');
+  await page.waitForTimeout(300);
+  expect(await noteSaves(page)).toHaveLength(0);
+});
+
+test('the plus adds a blank map named Mind Map with its name open, and renaming it in place renames its tab', async ({ page }) => {
+  await openMap(page);
+  await page.getByRole('button', { name: 'New map' }).click();
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toHaveValue('Mind Map');
+  await expect(tabs(page)).toHaveText([mapName, 'Mind Map']);
+  await expect(tabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.react-flow__node')).toHaveCount(1);
+  const created = (await noteSaves(page)).find(record => String(record.fields.path?.value).startsWith(`${mapName}/`))!;
+  expect(created.fields.body.value).toBe('# Mind Map\n\n<!-- dear-mindmap {"v":1,"rank":"a0"} -->\n');
+
+  await input.fill('Trips');
+  await input.press('Enter');
+  await expect(tabs(page)).toHaveText([mapName, 'Trips']);
+  await expect(page.locator('.mindmap-name')).toHaveText('Trips');
+  await expect.poll(async () => (await noteSaves(page)).some(record => record.recordName === created.recordName && String(record.fields.body?.value).startsWith('# Trips\n'))).toBe(true);
+
+  await tabs(page).first().click();
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 1);
+  await page.keyboard.press('Alt+Digit2');
+  await expect(tabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('.mindmap-root')).toHaveText('Trips');
+});
+
+test('double-clicking a tab renames its map, and the header follows', async ({ page }) => {
+  await openMap(page);
+  await tabs(page).first().dblclick();
+  const input = page.getByRole('textbox', { name: 'Map name' });
+  await input.fill('Goals for 2027');
+  await input.press('Enter');
+  await expect(tabs(page)).toHaveText(['Goals for 2027']);
+  await expect(page.locator('.mindmap-root')).toHaveText('Goals for 2027');
+  await expect(page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: /^Goals for 2027/ })).toBeVisible();
+});
+
+test('tabs reorder by keyboard and by drag, saving ranks only for the maps that move', async ({ page }) => {
+  await openMap(page, extraMaps);
+  await expect(tabs(page)).toHaveText([mapName, 'Work', 'Trips']);
+  let before = (await saves(page)).length;
+  await tabs(page).nth(2).click();
+  await page.keyboard.press('Alt+Shift+ArrowLeft');
+  await expect(tabs(page)).toHaveText([mapName, 'Trips', 'Work']);
+  await expect.poll(async () => (await noteSaves(page, before)).map(record => String(record.fields.body?.value).match(/"rank":"(\w+)"/)?.[1]).sort()).toEqual(['a0', 'a2']);
+
+  before = (await saves(page)).length;
+  await tabs(page).nth(2).dragTo(tabs(page).first(), { targetPosition: { x: 4, y: 10 } });
+  await expect(tabs(page)).toHaveText(['Work', mapName, 'Trips']);
+  await expect.poll(async () => (await noteSaves(page, before)).length).toBe(1);
+  expect((await noteSaves(page, before))[0].recordName).toBe('MAP-WORK');
+});
+
+test('closing a tab asks first, moves the map to the Trash, and Undo or Reopen brings it back', async ({ page }) => {
+  await openMap(page, extraMaps.slice(0, 1));
+  const work = page.locator('.mindmap-tab', { hasText: 'Work' });
+  page.once('dialog', dialog => dialog.dismiss());
+  await work.getByRole('button', { name: 'Close Work' }).click();
+  await expect(tabs(page)).toHaveText([mapName, 'Work']);
+
+  let before = (await saves(page)).length;
+  page.once('dialog', dialog => dialog.accept());
+  await work.getByRole('button', { name: 'Close Work' }).click();
+  await expect(tabs(page)).toHaveText([mapName]);
+  await expect.poll(async () => (await noteSaves(page, before)).find(record => record.recordName === 'MAP-WORK')?.fields.path?.value).toMatch(/^_Trash\//);
+  expect(String((await noteSaves(page, before))[0].fields.body.value)).toContain(`"home":"${mapName}"`);
+
+  before = (await saves(page)).length;
+  await page.locator('.mindmap-tab-toast').getByRole('button', { name: 'Undo' }).click();
+  await expect(tabs(page)).toHaveText([mapName, 'Work']);
+  await expect.poll(async () => (await noteSaves(page, before)).find(record => record.recordName === 'MAP-WORK')?.fields.path?.value).toBe(`${mapName}/Work.md`);
+  expect(String((await noteSaves(page, before))[0].fields.body.value)).not.toContain('"home"');
+
+  for (const name of ['Work', mapName]) {
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('.mindmap-tab', { hasText: name }).getByRole('button', { name: `Close ${name}` }).click();
+    await expect(page.locator('.mindmap-tab', { hasText: name })).toHaveCount(0);
+  }
+  await expect(page.getByRole('heading', { name: 'No maps open' })).toBeVisible();
+  await page.getByRole('button', { name: 'Reopen', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Work' }).click();
+  await expect(tabs(page)).toHaveText(['Work']);
+});
+
+test('adding Mind Map from the marketplace when a map exists opens it instead of making another', async ({ page }) => {
+  await mockCloud(page, true);
+  await page.goto('/?add=mindmap');
+  await expect(page.getByRole('button', { name: 'Create map' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect(tabs(page)).toHaveText([mapName]);
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 1);
 });
 
 test('keyboard editing creates, renames, folds, deletes, and undoes/redoes nodes', async ({ page }) => {

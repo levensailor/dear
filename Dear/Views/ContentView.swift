@@ -296,7 +296,7 @@ struct ContentView: View {
 
     private var kanbanOpen: Bool { kanbanFolder != nil }
 
-    /// The mind map open in the sidebar. The folder holds one map note.
+    /// The mind map integration open in the sidebar. The folder holds one note per map tab.
     private var mindMapFolder: String? {
         switch sidebar {
         case .integration(let id):
@@ -409,7 +409,7 @@ struct ContentView: View {
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
                 KanbanBoardView(folder: folder)
             } else if mindMapOpen && !accountsUseDetail, let folder = mindMapFolder {
-                MindMapBoardView(folder: folder)
+                MindMapTabsView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if marketplaceOpen && !accountsUseDetail {
@@ -464,7 +464,7 @@ struct ContentView: View {
         } else if let folder = kanbanFolder, accountsUseDetail {
             KanbanBoardView(folder: folder)
         } else if let folder = mindMapFolder, accountsUseDetail {
-            MindMapBoardView(folder: folder)
+            MindMapTabsView(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
@@ -1070,9 +1070,9 @@ struct SidebarView: View {
     }
 
     private static let boardRemovalMessage = "The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back."
-    private static let mapRemovalMessage = "The map and its branches move to the Trash on every device. Restore the map from the Trash to bring it back."
+    private static let mapRemovalMessage = "Every map and its branches move to the Trash on every device. Restore a map from the Trash to bring it back."
 
-    /// A map shows its own name, which a rename on any device changes, rather than its folder name.
+    /// The integration shows its first map's name, which a rename on any device changes, rather than its folder name.
     private func mapLabel(_ folder: String) -> String {
         guard let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) else { return folder }
         return doc.name

@@ -64,7 +64,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
         case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
-        case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
+        case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Keep more maps as tabs above the canvas. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
         case .vault: "Passwords, PINs, keys, tokens, and card or account numbers found in your notes on this device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password."
         }
     }
@@ -144,7 +144,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .house && self != .vault && self != .readwise }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .house && self != .vault && self != .readwise && self != .mindmap }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }

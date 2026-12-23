@@ -27,6 +27,7 @@ targets:
       - path: Dear/Integrations/ReadwiseModel.swift
       - path: Dear/Integrations/MindMap/MindMapModel.swift
       - path: Dear/Integrations/MindMap/MindMapExport.swift
+      - path: Dear/Integrations/MindMap/MindMapTabs.swift
       - path: Dear/Integrations/SkillCheck.swift
       - path: Dear/Editor/CodeBlocks.swift
       - path: Dear/Editor/CodeDetect.swift
@@ -62,6 +63,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/mindmap-starter.json
+        type: file
+        buildPhase: resources
+      - path: shared/mindmap-tabs-fixtures.json
         type: file
         buildPhase: resources
       - path: shared/prompt-fixtures.json

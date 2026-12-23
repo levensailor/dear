@@ -1,4 +1,4 @@
-import { byRank, clean, rankBetween, ranks } from '../kanban/model.ts';
+import { byRank, clean, rankBetween, ranks, validRank } from '../kanban/model.ts';
 import starter from '../../../shared/mindmap-starter.json' with { type: 'json' };
 
 /**
@@ -14,7 +14,11 @@ export const rootID = 'root';
 export const trashRetentionMs = 30 * 24 * 60 * 60 * 1000;
 const mapNamespace = '6d1f4a2b-8c3e-4b5a-9f60-7a8b9c0d1e2f';
 
-export type MapDoc = { name: string; version: number };
+/**
+ * `rank` orders the map among its integration's tabs and is empty for a map saved before tabs. `home` is the folder a
+ * closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open.
+ */
+export type MapDoc = { name: string; version: number; rank?: string; home?: string };
 
 /**
  * One MindMapNode record. `parent` is empty for a main branch. `trashed` is 0 or the removal time in ms.
@@ -94,13 +98,27 @@ export function parseMap(body: string): MapDoc | undefined {
   let raw: unknown;
   try { raw = JSON.parse(body.slice(start + boardMarker.length, end)); } catch { return; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-  const v = (raw as { v?: unknown }).v;
-  return { name: heading(body), version: typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1 };
+  const { v, rank, home } = raw as { v?: unknown; rank?: unknown; home?: unknown };
+  return {
+    name: heading(body),
+    version: typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1,
+    rank: typeof rank === 'string' && validRank(rank) ? rank : '',
+    home: typeof home === 'string' ? clean(home) : '',
+  };
+}
+
+/** A JSON string that cannot end the marker: quotes and backslashes are escaped, and so is every `>`. */
+function jsonString(value: string): string {
+  return `"${value.replace(/["\\>]/g, ch => (ch === '>' ? '\\u003e' : `\\${ch}`))}"`;
 }
 
 /** The one canonical text for a map note, the same bytes on every client. */
 export function mapBody(doc: MapDoc): string {
-  return `# ${clean(doc.name) || defaultMapName}\n\n${boardMarker}{"v":${Math.max(1, doc.version)}}${markerEnd}\n`;
+  let fields = `"v":${Math.max(1, doc.version)}`;
+  if (doc.rank && validRank(doc.rank)) fields += `,"rank":"${doc.rank}"`;
+  const home = clean(doc.home ?? '');
+  if (home) fields += `,"home":${jsonString(home)}`;
+  return `# ${clean(doc.name) || defaultMapName}\n\n${boardMarker}{${fields}}${markerEnd}\n`;
 }
 
 export function renameMap(body: string, name: string): string | undefined {
@@ -145,21 +163,71 @@ export function mindMapRoots(notes: readonly FolderNote[]): string[] {
   return [...found].sort();
 }
 
+/**
+ * A mind map folder holds at least one open map, or had its last tab closed: a map in the Trash that remembers this
+ * folder keeps it a mind map, so the empty tab bar stays.
+ */
 export function isMindMapFolder(folder: string | undefined, notes: readonly FolderNote[]): boolean {
   if (!folder) return false;
   const top = folder.split('/')[0];
   if (top === trashFolder) return false;
-  return notes.some(note => !inTrash(note) && (note.folder === top || note.folder.startsWith(`${top}/`)) && isMapNote(note));
+  return notes.some(note => inTrash(note)
+    ? isMapNote(note) && parseMap(note.body)?.home === top
+    : (note.folder === top || note.folder.startsWith(`${top}/`)) && isMapNote(note));
 }
 
-/** The map note a folder shows: the one with the folder's map id, otherwise the lowest id. */
-export function mapNoteIn<T extends FolderNote & { id: string; kind?: string }>(notes: readonly T[], folder: string, preferred?: string): T | undefined {
+/** A map as the tab bar orders it: its note id and its rank, empty for a map saved before tabs. */
+export type TabEntry = { id: string; rank: string };
+
+/**
+ * Tab order. Maps from before tabs have no rank and come first, the folder's original map leading; ranked maps follow
+ * by rank, then by id, so every client shows the same order. `web/src/mindmap/tabs.ts` holds the rest of the tab model.
+ */
+export function compareTabs(a: TabEntry, b: TabEntry, primary: string): number {
+  const aRanked = validRank(a.rank), bRanked = validRank(b.rank);
+  if (aRanked !== bRanked) return aRanked ? 1 : -1;
+  const aID = a.id.toUpperCase(), bID = b.id.toUpperCase();
+  if (!aRanked) {
+    const key = primary.toUpperCase();
+    if ((aID === key) !== (bID === key)) return aID === key ? -1 : 1;
+  } else if (a.rank !== b.rank) {
+    return a.rank < b.rank ? -1 : 1;
+  }
+  return aID === bID ? 0 : aID < bID ? -1 : 1;
+}
+
+export function orderedTabs<T extends TabEntry>(entries: readonly T[], primary: string): T[] {
+  return [...entries].sort((a, b) => compareTabs(a, b, primary));
+}
+
+type ListedNote = FolderNote & { id: string; kind?: string; title?: string; modified?: number };
+export type MapTab<T> = { id: string; rank: string; name: string; note: T };
+
+function tab<T extends ListedNote>(note: T): MapTab<T> {
+  const doc = note.partial ? undefined : parseMap(note.body);
+  return { id: note.id, rank: doc?.rank ?? '', name: doc?.name ?? (clean(note.title ?? '') || defaultMapName), note };
+}
+
+/** The open maps in a folder, in tab order. A map whose body has not loaded yet shows its note title. */
+export function mapTabsIn<T extends ListedNote>(notes: readonly T[], folder: string, primary = ''): MapTab<T>[] {
   const top = folder.split('/')[0];
-  if (!top) return;
+  if (!top || top === trashFolder) return [];
   const maps = notes.filter(note => !inTrash(note) && (note.folder === top || note.folder.startsWith(`${top}/`)) && (isMapNote(note) || (!!note.partial && note.kind === 'mindmap')));
-  const match = preferred ? maps.find(note => note.id.toUpperCase() === preferred.toUpperCase()) : undefined;
-  if (match) return match;
-  return [...maps].sort((a, b) => (a.id.toUpperCase() < b.id.toUpperCase() ? -1 : 1))[0];
+  return orderedTabs(maps.map(tab), primary);
+}
+
+/** Maps closed from this folder's tab bar and still in the Trash, the most recent first. */
+export function closedMapsIn<T extends ListedNote>(notes: readonly T[], folder: string): MapTab<T>[] {
+  const top = folder.split('/')[0];
+  if (!top || top === trashFolder) return [];
+  return notes.filter(note => inTrash(note) && isMapNote(note) && parseMap(note.body)?.home === top)
+    .sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
+    .map(tab);
+}
+
+/** The map a folder leads with: its first tab. */
+export function mapNoteIn<T extends ListedNote>(notes: readonly T[], folder: string, preferred?: string): T | undefined {
+  return mapTabsIn(notes, folder, preferred ?? '')[0]?.note;
 }
 
 // MARK: Nodes

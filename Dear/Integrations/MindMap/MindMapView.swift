@@ -7,13 +7,16 @@ extension MindMapColors {
     init(_ theme: Theme) { self.init(background: theme.background, text: theme.text, accent: theme.accent) }
 }
 
-/// A mind map fills the middle and right panes, the way a Kanban board does. The map name sits at the center and the
-/// branches follow the shared tidy-tree layout, so the Mac, iPhone, and web draw the same tree.
+/// One mind map, shown under its tab. The map name sits at the center and the branches follow the shared tidy-tree
+/// layout, so the Mac, iPhone, and web draw the same tree.
 struct MindMapBoardView: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let folder: String
+    let noteID: UUID
+    /// A map just added from the tab bar opens with its name ready to type.
+    var editRoot = false
+    var onEditRoot: () -> Void = {}
 
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
@@ -39,6 +42,7 @@ struct MindMapBoardView: View {
     @State private var dragViewSize: CGSize = .zero
     @State private var edgeScrollTask: Task<Void, Never>?
     @State private var viewTask: Task<Void, Never>?
+    @State private var saveViewTask: Task<Void, Never>?
     @State private var reveal: Reveal?
     @State private var dropTargetID: String?
     /// Set when Space or `d` finished a drag before the pointer was let go, so the release does nothing more.
@@ -116,7 +120,7 @@ struct MindMapBoardView: View {
 
     var body: some View {
         Group {
-            if let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) {
+            if let note = store.note(noteID), !note.isTrashed, let doc = MindMap.parse(store.currentBody(noteID)) {
                 map(note: note, doc: doc)
             } else {
                 Text("Loading map…")
@@ -125,28 +129,35 @@ struct MindMapBoardView: View {
             }
         }
         .background(theme.backgroundColor)
-        .onChange(of: folder) { _, _ in
-            history.clear()
-            selection = [MindMap.rootID]
-            editingNodeID = nil
-            focusID = nil
-            pointerID = nil
-            reveal = nil
-            fitted = false
-            clearLinkState()
-        }
         .onChange(of: selection) { _, _ in
             if selectedLinkID != nil { selectedLinkID = nil }
         }
+        .onChange(of: zoom) { _, _ in rememberView() }
+        .onChange(of: pan) { _, _ in rememberView() }
     }
 
-    private func clearLinkState() {
-        selectedLinkID = nil
-        pointerLinkID = nil
-        connectFromID = nil
-        connectDragFrom = nil
-        curvingLinkID = nil
-        editingLinkID = nil
+    // MARK: Saved View
+
+    private var viewKey: String { "MindMapView.\(noteID.uuidString)" }
+
+    /// This map's zoom and pan on this device, kept a moment after it stops changing.
+    private func rememberView() {
+        guard fitted else { return }
+        saveViewTask?.cancel()
+        let key = viewKey, value = [Double(zoom), Double(pan.width), Double(pan.height)]
+        saveViewTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            UserDefaults.standard.set(value, forKey: key)
+        }
+    }
+
+    private func restoreView() -> Bool {
+        guard let saved = UserDefaults.standard.array(forKey: viewKey) as? [Double], saved.count == 3,
+              saved.allSatisfy(\.isFinite), saved[0] > 0 else { return false }
+        zoom = clamp(CGFloat(saved[0]))
+        pan = CGSize(width: saved[1], height: saved[2])
+        return true
     }
 
     /// Connections as this layout draws them: in focus mode the focused node is the drawn root, and the map name is not drawn.
@@ -171,7 +182,7 @@ struct MindMapBoardView: View {
         let boardNodes = store.mindmap.nodes(board: note.id)
         let fullLayout = MindMap.layoutMap(title: doc.name, nodes: boardNodes)
         let shapedNodes = draftNodes(boardNodes)
-        let shapedFull = editingNodeID == nil ? fullLayout : MindMap.layoutMap(title: doc.name, nodes: shapedNodes)
+        let shapedFull = editingNodeID == nil ? fullLayout : MindMap.layoutMap(title: editingRoot ? editDraft : doc.name, nodes: shapedNodes)
         let focused = focusID.flatMap { id in shapedNodes.first { $0.id == id && $0.trashed == 0 } }
         let layout: MindMap.Layout
         if let focused {
@@ -227,7 +238,13 @@ struct MindMapBoardView: View {
                 }
                 .onModifierKeysChanged(mask: .option) { _, keys in optionHeld = keys.contains(.option) }
                 #endif
-                .onAppear { fitIfNeeded(layout, geometry.size) }
+                .onAppear {
+                    fitIfNeeded(layout, geometry.size)
+                    if editRoot {
+                        onEditRoot()
+                        startEditing(MindMap.rootID, title: doc.name)
+                    }
+                }
                 .onChange(of: geometry.size) { _, size in fitIfNeeded(layout, size) }
                 .onChange(of: focusID) { _, _ in fit(layout, geometry.size) }
                 .onChange(of: revealTarget(layout)) { _, target in
@@ -461,12 +478,7 @@ struct MindMapBoardView: View {
             }
             Menu {
                 Button {
-                    if isRoot && focusID == nil {
-                        draft = ctx.name
-                        renaming = true
-                    } else if let current {
-                        startEditing(current.id, title: current.title)
-                    }
+                    if let current { startEditing(current.id, title: current.title) }
                 } label: {
                     Label("Edit Title", systemImage: "pencil")
                 }
@@ -1117,8 +1129,17 @@ struct MindMapBoardView: View {
         reveal = Reveal(id: drawn(id), withParent: true)
     }
 
+    /// The map name is open in place: renaming it renames the map and its tab.
+    private var editingRoot: Bool { editingNodeID == MindMap.rootID && focusID == nil }
+
     private func commitNodeEdit() {
         guard let id = editingNodeID else { return }
+        if editingRoot {
+            editingNodeID = nil
+            if let next = MindMap.rename(store.currentBody(noteID), to: editDraft) { store.replaceBody(noteID, with: next) }
+            canvasFocused = true
+            return
+        }
         editingNodeID = nil
         let target = real(id)
         if let current = store.mindmap.node(target), let updated = MindMap.renamed(current, title: editDraft, now: Kanban.now()) {
@@ -1444,12 +1465,7 @@ struct MindMapBoardView: View {
                     selection.removeAll { $0 == nodeHit.id }
                 }
             } else if selection == [nodeHit.id] {
-                if nodeHit.id == MindMap.rootID && focusID == nil {
-                    draft = ctx.name
-                    renaming = true
-                } else {
-                    startEditing(nodeHit.id, title: nodeHit.title)
-                }
+                startEditing(nodeHit.id, title: nodeHit.title)
             } else {
                 selection = [nodeHit.id]
             }
@@ -1461,11 +1477,12 @@ struct MindMapBoardView: View {
 
     // MARK: Fit
 
+    /// The first time the map has a size it opens where it was left on this device, or fitted to the window.
     private func fitIfNeeded(_ layout: MindMap.Layout, _ size: CGSize) {
         lastSize = size
         guard !fitted, size.width > 0, size.height > 0 else { return }
+        if !restoreView() { fit(layout, size) }
         fitted = true
-        fit(layout, size)
     }
 
     /// Pans, and zooms out only if it must, so `rect` is in view with room around it. Reduce Motion jumps there.
