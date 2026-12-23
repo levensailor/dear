@@ -1259,8 +1259,8 @@ struct NoteListView: View {
         var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
         excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
         excluding.formUnion(store.folders.filter(Accounts.isAccountRoot))
-        excluding = excluding.filter { !ReadwiseModel.isRoot($0) }
         excluding.formUnion(store.folders.filter(Gifts.isRoot))
+        excluding = excluding.filter { !ReadwiseModel.isRoot($0) }
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {
             let q = Note.fold(search)
