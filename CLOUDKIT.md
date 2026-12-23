@@ -39,6 +39,7 @@ Written by `CloudSync.makeRecord` and `saveNote` in `web/src/cloud.ts`. A cold w
 | Skill | YAML front matter (`name`, `icon`, `description`) in a Skills folder. |
 | GitHub or GitLab repo | `<!-- dear-repo {…} -->` plus a `<url>`. |
 | Kanban | One note per board holds the lanes as `<!-- dear-kanban2 {...} -->` JSON. Each card is a `KanbanCard` record. The note id is a UUID v5 of `kanban` and the board name. |
+| Mind map | One note per map: `# Name` and `<!-- dear-mindmap {"v":1} -->`. Each branch is a `MindMapNode` record. The note id is a UUID v5 of `mindmap` and the folder name. |
 | Account | Front matter: `provider`, `account`, `signin`, `autopay`, `bill`, `bill_history` (`YYYY-MM:amount` pairs). |
 | House | Front matter: `room`, `every`, `unit`, `done`. |
 | Bookmark, lyric, dev project | Markdown in that integration's folder. |
@@ -184,6 +185,26 @@ The board note keeps the lanes: `{"deleted":[{id,rev}],"lanes":[{id,name,rank,re
 
 `rank`, `trashed`, and `modified` are in the Development schema. Until they are deployed to Production, a card save there is refused; the Mac and iPhone keep the change in `kanban-cards.json` and the web keeps it in the tab, and both retry every 15 minutes.
 
+### MindMapNode
+
+Zone `Notes`. Record name is the node id.
+
+| Field | Type | Index |
+|---|---|---|
+| `board` | Reference to the map `Note` | Queryable |
+| `parent` | String, the parent node id, or empty for a main branch | Queryable |
+| `rank` | String, a fractional index; siblings sort by `rank`, then record name | Sortable |
+| `title` | String | |
+| `collapsed` | Int64, 1 when the branch is folded | |
+| `color` | String, `#RRGGBB` or empty for the branch color | |
+| `trashed` | Int64, 0 or the removal time in ms | Queryable |
+| `modified` | Timestamp of the last change | |
+| `rev` | Int64 | |
+
+The map name is the root and lives in the note heading, not in a record. A save sends only the field groups that changed (placement, title, collapsed, color, trashed) on top of the change tag, and a stale tag merges those groups into the server copy, as cards do. A new map writes the starter branches from `shared/mindmap-starter.json` with ids every client derives from the map id, so two devices seeding the same map write the same records. Removing a map moves its note to the Trash; deleting it for good deletes its nodes. `shared/mindmap-fixtures.json` holds the ids, note text, and tidy-tree layout every client must reproduce.
+
+`MindMapNode` must be deployed to Production before node saves work there. Until then the Mac and iPhone keep changes in `mindmap-nodes.json`, the web keeps them in the tab, and both retry every 15 minutes; the web also reads notes without the type so the rest of the library still loads.
+
 ### Statement
 
 Zone `Notes`. Record name is `<account note UUID>:<YYYY-MM>`.
@@ -287,6 +308,10 @@ Private default zone. Record name `Dear-Bill-Bridge-fields-v1`. The payload reco
 | `KanbanCard` | `order` | Sortable |
 | `KanbanCard` | `rank` | Sortable |
 | `KanbanCard` | `trashed` | Queryable |
+| `MindMapNode` | `board` | Queryable |
+| `MindMapNode` | `parent` | Queryable |
+| `MindMapNode` | `rank` | Sortable |
+| `MindMapNode` | `trashed` | Queryable |
 | `Statement` | `account` | Queryable |
 | `Statement` | `period` | Queryable, sortable |
 | `Folder` | `name` | Queryable |

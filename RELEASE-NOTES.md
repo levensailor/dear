@@ -1,6 +1,6 @@
-Accounts tiles use larger type so each detail is easier to read.
-The newest amount found in Gmail is now labeled Last payment, and a pill at the top right shows its month.
-Click the small graph at the bottom right of a tile to see every payment by month with a larger chart.
-The typed Entered amount no longer shows on the tile.
-The add account tile now has the same shape as the other tiles.
-The Welcome to Dear guide is created only once, for a brand new library, and extra copies move to the Trash.
+Mind Map is a new integration on the Mac, iPhone, and web, added from the Marketplace.
+You can keep several named maps, rename them, and remove a map to the Trash like a Kanban board.
+Each map opens on a starter tree laid out the same way on every device, with a color for each main branch.
+Zoom, pan, and fit to screen work on every map, in light and dark themes.
+Fold a branch to hide what is under it, and a badge shows how many branches are hidden.
+Every branch syncs through iCloud on its own and keeps working offline on the Mac and iPhone.

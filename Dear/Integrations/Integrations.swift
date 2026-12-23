@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, house, kanban, vault
+    case github, gitlab, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, house, kanban, mindmap, vault
 
     var id: String { rawValue }
     var title: String {
@@ -24,6 +24,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .bookmarks: "Bookmarks"
         case .house: "House"
         case .kanban: "Kanban"
+        case .mindmap: "Mind Map"
         case .vault: "Vault"
         }
     }
@@ -42,6 +43,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .bookmarks: "bookmark"
         case .house: "home"
         case .kanban: "file-text"
+        case .mindmap: "lightbulb"
         case .vault: "fa-key"
         }
     }
@@ -59,6 +61,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
         case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
+        case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
         case .vault: "Passwords, PINs, keys, tokens, and card or account numbers found in your notes on this device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password."
         }
     }
@@ -77,6 +80,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .bookmarks: "Bookmarks"
         case .house: "House"
         case .kanban: "Board"
+        case .mindmap: "Mind Map"
         case .vault: ""
         }
     }
@@ -94,6 +98,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .bookmarks: "Open bookmark"
         case .house: "Mark the chore done"
         case .kanban: "Open board"
+        case .mindmap: "Open map"
         case .vault: "Open the note"
         }
     }
@@ -101,6 +106,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     var tagline: String {
         switch self {
         case .kanban: "Named boards of lanes and cards that sync on every device."
+        case .mindmap: "Mind maps of branches you fold, zoom, and pan, synced on every device."
         case .house: "A small tile for each chore, with a countdown and wheels for how often."
         case .accounts: "A tile for each monthly bill, with the last twelve months drawn on it."
         case .github: "A note for each repository you choose, from a personal access token."
@@ -118,13 +124,13 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     /// Where it can be added, in the marketplace's order.
     var platforms: [String] {
         switch self {
-        case .kanban, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts: ["Mac", "iPhone", "Web"]
+        case .kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts: ["Mac", "iPhone", "Web"]
         case .skills, .bookmarks, .vault: ["Mac", "iPhone"]
         case .dev: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .vault, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .vault, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -395,12 +401,12 @@ final class IntegrationStore {
     private func tick() {
         adoptPrompts()
         for c in configs {
-            if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
+            if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
-            case .accounts, .house, .kanban, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
+            case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
             case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -485,6 +491,7 @@ final class IntegrationStore {
         else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault { }
         else if config.kind == .inspiration { seedInspiration(config) }
         else if config.kind == .kanban { seedKanban(config) }
+        else if config.kind == .mindmap { seedMindMap(config) }
         else { sync(config.id) }
         if config.kind.usesToken { Task { await HostTokenSync.refresh(self) } }
         #if os(macOS)
@@ -519,6 +526,17 @@ final class IntegrationStore {
         let occupied = notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
         if occupied { return }
         notes.createNamed(in: folder, body: Kanban.body(Kanban.fresh(name: config.name)), name: config.name, id: Kanban.noteID(folder: folder))
+    }
+
+    /// A new map is one note holding its name, with the starter branches as node records every device shares.
+    private func seedMindMap(_ config: IntegrationConfig) {
+        guard let notes else { return }
+        let folder = config.folder
+        let occupied = notes.notes.contains { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+        if occupied { return }
+        let id = MindMap.noteID(folder: folder)
+        guard notes.createNamed(in: folder, body: MindMap.body(MindMap.fresh(name: config.name)), name: MindMap.defaultMapName, id: id) != nil else { return }
+        notes.mindmap.seed(board: id)
     }
 
     /// Lyrics, retired for Songs, mirrored a lyrics site into a folder. Those copies go to the Trash, the folder leaves
@@ -700,7 +718,7 @@ final class IntegrationStore {
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
-                case .accounts, .house, .kanban, .songs, .lightr, .inspiration, .prompts, .vault:
+                case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault:
                     break
                 case .bookmarks:
                     #if os(macOS)
