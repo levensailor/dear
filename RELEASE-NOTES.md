@@ -1,7 +1,8 @@
-Gifts is now a wish list first: new boards start with My wish list instead of a holiday.
+Gifts is now a wish list first: new boards start with My wish list instead of a holiday, and existing gifts, occasions, and budgets carry over unchanged.
 Paste a product link anywhere on the board, or choose Add item, to add a card with its picture, store, price, and stock.
-Mark each item Wanted, Purchased, or Received, and set Must have or Nice to have, a quantity, and who it is for.
-Sort by priority, price, date added, or status, and hide purchased items with one switch.
-Lists can have an optional date and budget, and the budget meter appears only when you set one.
-Duplicate list, CSV import and export, rename, and delete now live in the list's ⋯ menu.
-Your existing gifts, occasions, and budgets carry over unchanged.
+Mark items Wanted, Purchased, or Received, set priority, quantity, and recipient, sort by priority, price, date, or status, and hide purchased items with one switch.
+Lists support an optional date and budget, with Duplicate list, CSV import/export, rename, and delete in the list's ⋯ menu.
+The bill service now uses patched libraries for statement PDFs, web requests, and encryption.
+Crafted statement PDFs can no longer exhaust bill service memory, and sign-in requests now enforce size limits.
+One-time share links and Inspiration image naming on the web now run on the patched encryption library.
+The marketing site and marketplace build with patched parsing libraries that cannot be stalled by deeply nested input.
