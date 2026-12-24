@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { giftBody, readGift, type GiftFields } from '../src/gifts.ts';
+import { emptyGift, giftBody, readGift, type GiftFields } from '../src/gifts.ts';
 import {
   escapeCsvFormula, exportGiftsCsv, giftCsvColumns, parseCsv, planCsvImport, suggestCsvMapping,
   type CsvMapping,
@@ -13,7 +13,7 @@ type CsvFixtures = {
   export_cases: {
     name: string;
     gifts: GiftFields[];
-    occasion_filter: string;
+    list_filter: string;
     filtered_csv: string;
     all_csv: string;
   }[];
@@ -25,7 +25,7 @@ type CsvFixtures = {
   import_cases: {
     name: string;
     csv: string;
-    target_occasion: string;
+    target_list: string;
     default_currency: string;
     ready: GiftFields[];
     skipped_lines: number[];
@@ -33,7 +33,7 @@ type CsvFixtures = {
 };
 
 const fixtures = JSON.parse(readFileSync(new URL('../../shared/gifts-csv-fixtures.json', import.meta.url), 'utf8')) as CsvFixtures;
-const noProduct = { availability: '', checkedAt: '', image: '' };
+const blank = emptyGift('');
 
 test('CSV export escapes formula-like cells, quotes, commas, and embedded newlines', () => {
   assert.deepEqual([...giftCsvColumns], fixtures.columns);
@@ -41,7 +41,7 @@ test('CSV export escapes formula-like cells, quotes, commas, and embedded newlin
     assert.equal(escapeCsvFormula(input), expected, `formula ${JSON.stringify(input)}`);
   }
   for (const item of fixtures.export_cases) {
-    assert.equal(exportGiftsCsv(item.gifts, item.occasion_filter), item.filtered_csv, `${item.name} (filtered)`);
+    assert.equal(exportGiftsCsv(item.gifts, item.list_filter), item.filtered_csv, `${item.name} (filtered)`);
     assert.equal(exportGiftsCsv(item.gifts), item.all_csv, `${item.name} (all)`);
   }
 });
@@ -70,6 +70,8 @@ test('export then import round-trips recipients, items, prices, statuses, URLs, 
     assert.equal(roundTripped.store, original[i].store);
     assert.equal(roundTripped.url, original[i].url);
     assert.equal(roundTripped.notes, original[i].notes);
+    assert.equal(roundTripped.priority, original[i].priority ?? 'nice');
+    assert.equal(roundTripped.quantity, original[i].quantity ?? 1);
   }
   assert.equal(plan.ready[0].title, '=SUM(A1) "Deluxe", Set');
   assert.equal(plan.ready[0].hiddenWhere, '@closet top shelf');
@@ -87,8 +89,8 @@ test('import parses Google Sheets, ThingsToGetMe, and skips malformed rows with 
   for (const item of fixtures.import_cases) {
     const parsed = parseCsv(item.csv);
     const mapping = suggestCsvMapping(parsed.headers);
-    const plan = planCsvImport(parsed, mapping, item.target_occasion, item.default_currency);
-    assert.deepEqual(plan.ready, item.ready.map(gift => ({ ...noProduct, ...gift })), item.name);
+    const plan = planCsvImport(parsed, mapping, item.target_list, item.default_currency);
+    assert.deepEqual(plan.ready, item.ready.map(gift => ({ ...blank, ...gift })), item.name);
     assert.deepEqual(plan.skipped.map(row => row.line), item.skipped_lines, item.name);
   }
 });

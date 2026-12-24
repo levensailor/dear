@@ -4,7 +4,8 @@
 
 import { ticketRecord, type TicketDB } from './describe.ts';
 import {
-  cleanAvailability, cleanImage, cleanLine, cleanMoney, cleanURL, giftCurrencies, giftLimits, type GiftAvailability, type GiftFields,
+  cleanAvailability, cleanCurrency, cleanImage, cleanLine, cleanMoney, cleanURL, emptyGift, giftCurrencies, giftLimits, titleFromURL,
+  type GiftAvailability, type GiftFields,
 } from './gifts.ts';
 
 export const unfurlPath = '/api/unfurl';
@@ -122,6 +123,16 @@ export function applyProduct(fields: GiftFields, result: UnfurlResult, now: Date
     image: product.image || fields.image || '',
     checkedAt: checkedStamp(now),
   };
+}
+
+/**
+ * A pasted link as a new item on `list`, filled in from the product page when the store shares it. A store that
+ * doesn't still gets an item, named from the address, so the paste is never lost.
+ */
+export function pastedGift(url: string, list: string, currency: string, result: UnfurlResult, now: Date): GiftFields {
+  const filled = applyProduct({ ...emptyGift(list), url: stripTracking(cleanURL(url)), currency: cleanCurrency(currency), added: checkedStamp(now) }, result, now);
+  const store = filled.store || storeFromURL(filled.url);
+  return { ...filled, store, title: filled.title || titleFromURL(filled.url) || (store ? `Item from ${store}` : 'New item') };
 }
 
 /** Milliseconds until the gift's page may be read again, or 0 now. Amazon and Target are read only when pasted, so never. */

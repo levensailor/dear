@@ -1,5 +1,5 @@
 {
-  "columns": ["recipient", "occasion", "title", "status", "price", "currency", "store", "url", "hidden_where", "notes"],
+  "columns": ["recipient", "list", "title", "status", "price", "currency", "store", "url", "hidden_where", "notes", "priority", "quantity"],
   "formula_escape": [
     ["=SUM(A1:A2)", "'=SUM(A1:A2)"],
     ["+1-800-555-0199", "'+1-800-555-0199"],
@@ -35,21 +35,41 @@
           "price": "25.00",
           "currency": "EUR",
           "hiddenWhere": "-drawer",
-          "notes": ""
+          "notes": "",
+          "priority": "must",
+          "quantity": 3
         }
       ],
-      "occasion_filter": "Holiday 2026",
-      "filtered_csv": "recipient,occasion,title,status,price,currency,store,url,hidden_where,notes\nMom,Holiday 2026,\"'=SUM(A1) \"\"Deluxe\"\", Set\",ordered,49.99,USD,\"Toy, Barn\",https://example.com/set?a=1,'@closet top shelf,\"Line one\nLine two\n---\nstatus: given\"\n",
-      "all_csv": "recipient,occasion,title,status,price,currency,store,url,hidden_where,notes\nMom,Holiday 2026,\"'=SUM(A1) \"\"Deluxe\"\", Set\",ordered,49.99,USD,\"Toy, Barn\",https://example.com/set?a=1,'@closet top shelf,\"Line one\nLine two\n---\nstatus: given\"\nSam,Birthday,'+Gift Card,to_buy,25.00,EUR,Shop,,'-drawer,\n"
+      "list_filter": "Holiday 2026",
+      "filtered_csv": "recipient,list,title,status,price,currency,store,url,hidden_where,notes,priority,quantity\nMom,Holiday 2026,\"'=SUM(A1) \"\"Deluxe\"\", Set\",ordered,49.99,USD,\"Toy, Barn\",https://example.com/set?a=1,'@closet top shelf,\"Line one\nLine two\n---\nstatus: given\",nice,1\n",
+      "all_csv": "recipient,list,title,status,price,currency,store,url,hidden_where,notes,priority,quantity\nMom,Holiday 2026,\"'=SUM(A1) \"\"Deluxe\"\", Set\",ordered,49.99,USD,\"Toy, Barn\",https://example.com/set?a=1,'@closet top shelf,\"Line one\nLine two\n---\nstatus: given\",nice,1\nSam,Birthday,'+Gift Card,to_buy,25.00,EUR,Shop,,'-drawer,,must,3\n"
     }
   ],
   "mapping_cases": [
     {
       "name": "Dear export headers",
+      "headers": ["recipient", "list", "title", "status", "price", "currency", "store", "url", "hidden_where", "notes", "priority", "quantity"],
+      "expected": {
+        "recipient": 0,
+        "list": 1,
+        "title": 2,
+        "status": 3,
+        "price": 4,
+        "currency": 5,
+        "store": 6,
+        "url": 7,
+        "hidden_where": 8,
+        "notes": 9,
+        "priority": 10,
+        "quantity": 11
+      }
+    },
+    {
+      "name": "an earlier Dear export with an occasion column maps it to the list",
       "headers": ["recipient", "occasion", "title", "status", "price", "currency", "store", "url", "hidden_where", "notes"],
       "expected": {
         "recipient": 0,
-        "occasion": 1,
+        "list": 1,
         "title": 2,
         "status": 3,
         "price": 4,
@@ -78,7 +98,7 @@
       "name": "ThingsToGetMe export headers",
       "headers": ["List Name", "Item Name", "Link", "Price", "Claimed", "Notes"],
       "expected": {
-        "occasion": 0,
+        "list": 0,
         "title": 1,
         "url": 2,
         "price": 3,
@@ -91,7 +111,7 @@
     {
       "name": "Google Sheets with embedded newlines and friendly statuses",
       "csv": "For,Gift Idea,Cost,Purchased,Link,Notes\nMom,Wool Scarf,$45.5,Yes,https://shop.test/scarf,\"Soft blue\nWrap in red paper\"\nSam,Board Game,30,No,,Needs batteries\n",
-      "target_occasion": "Holiday 2026",
+      "target_list": "Holiday 2026",
       "default_currency": "USD",
       "ready": [
         {
@@ -124,7 +144,7 @@
     {
       "name": "malformed rows are skipped with reasons while valid rows remain",
       "csv": "recipient,title,price,url\nMom,,10.00,\nDad,Watch,not-a-price,\nSam,Book,15.00,javascript:alert(1)\nKim,Mug,12.50,https://mug.test/1\n",
-      "target_occasion": "Holiday 2026",
+      "target_list": "Holiday 2026",
       "default_currency": "USD",
       "ready": [
         {
@@ -141,6 +161,27 @@
         }
       ],
       "skipped_lines": [2, 3, 4]
+    },
+    {
+      "name": "a wish list with list, priority, quantity, and the new status names",
+      "csv": "list,title,priority,quantity,status\nMy wish list,Espresso machine,Must have,2,Wanted\nMom,Scarf,,,Received / Given\n",
+      "target_list": "Fallback",
+      "default_currency": "USD",
+      "ready": [
+        { "title": "Espresso machine", "recipient": "", "occasion": "My wish list", "status": "idea", "store": "", "url": "", "price": "", "currency": "USD", "hiddenWhere": "", "notes": "", "priority": "must", "quantity": 2 },
+        { "title": "Scarf", "recipient": "", "occasion": "Mom", "status": "given", "store": "", "url": "", "price": "", "currency": "USD", "hiddenWhere": "", "notes": "" }
+      ],
+      "skipped_lines": []
+    },
+    {
+      "name": "an occasion column from an earlier export still picks the list",
+      "csv": "recipient,occasion,title,status\nMom,Holiday 2026,Scarf,wrapped\n",
+      "target_list": "My wish list",
+      "default_currency": "USD",
+      "ready": [
+        { "title": "Scarf", "recipient": "Mom", "occasion": "Holiday 2026", "status": "wrapped", "store": "", "url": "", "price": "", "currency": "USD", "hiddenWhere": "", "notes": "" }
+      ],
+      "skipped_lines": []
     }
   ]
 }

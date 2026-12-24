@@ -4,7 +4,7 @@ import Foundation
 enum GiftsCSV {
     enum Column: String, CaseIterable, Identifiable, Hashable, Codable {
         case recipient
-        case occasion
+        case list
         case title
         case status
         case price
@@ -13,14 +13,16 @@ enum GiftsCSV {
         case url
         case hidden_where
         case notes
+        case priority
+        case quantity
 
         var id: String { rawValue }
 
         var label: String {
             switch self {
-            case .recipient: "Recipient"
-            case .occasion: "Occasion"
-            case .title: "Gift title (required)"
+            case .recipient: "For"
+            case .list: "List"
+            case .title: "Item name (required)"
             case .status: "Status"
             case .price: "Price"
             case .currency: "Currency"
@@ -28,6 +30,8 @@ enum GiftsCSV {
             case .url: "Link"
             case .hidden_where: "Hidden where"
             case .notes: "Notes"
+            case .priority: "Priority"
+            case .quantity: "Quantity"
             }
         }
     }
@@ -85,16 +89,16 @@ enum GiftsCSV {
         return safe
     }
 
-    /// Exports either one occasion (when `occasion` is non-nil and non-empty) or all gifts to a safe CSV string.
-    static func export(_ gifts: [Gifts.Fields], occasion: String? = nil) -> String {
-        let list: [Gifts.Fields]
-        if let occasion, !occasion.isEmpty {
-            list = gifts.filter { $0.occasion.lowercased() == occasion.lowercased() }
+    /// Exports either one list (when `list` is non-nil and non-empty) or every item to a safe CSV string.
+    static func export(_ gifts: [Gifts.Fields], list: String? = nil) -> String {
+        let items: [Gifts.Fields]
+        if let list, !list.isEmpty {
+            items = gifts.filter { Gifts.same($0.occasion, list) }
         } else {
-            list = gifts
+            items = gifts
         }
         var lines = [Column.allCases.map(\.rawValue).joined(separator: ",")]
-        for raw in list {
+        for raw in items {
             let gift = Gifts.clean(raw)
             let cells = [
                 gift.recipient,
@@ -107,6 +111,8 @@ enum GiftsCSV {
                 gift.url,
                 gift.hiddenWhere,
                 gift.notes,
+                gift.priority.rawValue,
+                String(gift.quantity),
             ]
             lines.append(cells.map(escapeCell).joined(separator: ","))
         }
@@ -239,7 +245,7 @@ enum GiftsCSV {
 
     private static let headerAliases: [Column: [String]] = [
         .recipient: ["recipient", "for", "person", "who", "to", "giftee", "recipient name", "owner"],
-        .occasion: ["occasion", "event", "holiday", "list", "wishlist", "list name"],
+        .list: ["list", "list name", "wishlist", "wish list", "registry", "occasion", "event", "holiday"],
         .title: ["title", "gift", "item", "gift idea", "item name", "product", "product name", "name"],
         .status: ["status", "state", "stage", "purchased", "bought", "claimed", "wrapped", "given"],
         .price: ["price", "cost", "amount", "est. price", "estimated price", "unit price"],
@@ -248,6 +254,8 @@ enum GiftsCSV {
         .url: ["url", "link", "product url", "product link", "website", "web link", "buy link"],
         .hidden_where: ["hidden_where", "hidden where", "hidden", "hiding spot", "hiding place", "location", "stored"],
         .notes: ["notes", "note", "comments", "comment", "details", "memo", "description"],
+        .priority: ["priority", "must have", "importance"],
+        .quantity: ["quantity", "qty", "count", "desired quantity"],
     ]
 
     private static func normalizeHeader(_ text: String) -> String {
@@ -279,29 +287,34 @@ enum GiftsCSV {
         switch value {
         case "yes", "true", "purchased", "bought", "claimed": return .ordered
         case "no", "false", "unclaimed", "open", "need_to_buy": return .toBuy
-        case "delivered", "done", "gifted": return .given
+        case "wanted", "want", "wish": return .idea
+        case "delivered", "done", "gifted", "received", "received/given", "received_/_given": return .given
         case "arrived": return .toWrap
         default: return Gifts.cleanStatus(value)
         }
+    }
+
+    private static func importPriority(_ raw: String) -> Gifts.Priority {
+        ["must", "must have", "high", "yes", "true"].contains(raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()) ? .must : .nice
     }
 
     /// Validates and converts parsed CSV rows into cleaned `Gifts.Fields`, collecting skipped rows with reasons.
     static func planImport(
         parsed: Parsed,
         mapping: [Column: Int],
-        targetOccasion: String,
+        targetList: String,
         defaultCurrency: String
     ) -> ImportPlan {
         if let err = parsed.fileError {
             return ImportPlan(ready: [], skipped: [], fileError: err)
         }
         guard mapping[.title] != nil else {
-            return ImportPlan(ready: [], skipped: [], fileError: "Choose a column for Gift title before importing.")
+            return ImportPlan(ready: [], skipped: [], fileError: "Choose a column for Item name before importing.")
         }
 
         var ready: [Gifts.Fields] = []
         var skipped: [SkippedRow] = []
-        let fallbackOccasion = Gifts.cleanName(targetOccasion)
+        let fallbackList = Gifts.cleanName(targetList)
         let fallbackCurrency = Gifts.cleanCurrency(defaultCurrency)
 
         func cellAt(_ cells: [String], _ column: Column) -> String {
@@ -324,7 +337,7 @@ enum GiftsCSV {
 
             let title = Gifts.cleanLine(cellAt(row.cells, .title), max: Gifts.Limit.title)
             if title.isEmpty {
-                skipped.append(SkippedRow(line: row.line, reason: "Missing gift title"))
+                skipped.append(SkippedRow(line: row.line, reason: "Missing item name"))
                 continue
             }
 
@@ -342,20 +355,22 @@ enum GiftsCSV {
                 continue
             }
 
-            let rawOccasion = Gifts.cleanName(cellAt(row.cells, .occasion))
+            let rawList = Gifts.cleanName(cellAt(row.cells, .list))
             let rawCurrency = cellAt(row.cells, .currency).trimmingCharacters(in: .whitespacesAndNewlines)
 
             ready.append(Gifts.clean(Gifts.Fields(
                 title: title,
                 recipient: cellAt(row.cells, .recipient),
-                occasion: rawOccasion.isEmpty ? fallbackOccasion : rawOccasion,
+                occasion: rawList.isEmpty ? fallbackList : rawList,
                 status: importStatus(cellAt(row.cells, .status)),
                 store: cellAt(row.cells, .store),
                 url: url,
                 price: price,
                 currency: rawCurrency.isEmpty ? fallbackCurrency : Gifts.cleanCurrency(rawCurrency),
                 hiddenWhere: cellAt(row.cells, .hidden_where),
-                notes: cellAt(row.cells, .notes)
+                notes: cellAt(row.cells, .notes),
+                priority: importPriority(cellAt(row.cells, .priority)),
+                quantity: Gifts.cleanQuantity(cellAt(row.cells, .quantity))
             )))
         }
 

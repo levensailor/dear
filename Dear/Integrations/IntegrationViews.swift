@@ -225,7 +225,7 @@ private struct IntegrationSetup: View {
             }
         case .gifts:
             Section {
-                Label("Dear starts with this year's holiday. Add the people you buy for, give each a budget, and move each gift from Idea to Given. Gift notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
+                Label("Dear starts with My wish list. Paste a product link or choose Add item, then mark each item Wanted, Purchased, or Received. Item notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .songs:
