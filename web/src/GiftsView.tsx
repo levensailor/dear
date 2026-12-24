@@ -12,7 +12,7 @@ import {
 } from './giftsCsv.ts';
 import { carriesFiles, photoFromTransfer, photoThumbnail } from './giftPhoto.ts';
 import type { Note } from './library.ts';
-import { applyProduct, asOf, checkedStamp, hostOf, isManualOnlyHost, pastedGift, refreshWait, storeFromURL, type UnfurlResult } from './unfurl.ts';
+import { applyProduct, asOf, checkedStamp, hostOf, isManualOnlyHost, pastedGift, pasteNotice, refreshWait, storeFromURL, type UnfurlResult } from './unfurl.ts';
 
 type Lookup = '' | 'loading' | 'ready' | 'manual';
 type ItemForm = { note?: Note; fields: GiftFields; error: string; lookup?: Lookup; source?: string; photo?: string };
@@ -180,9 +180,7 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
       const result = await onUnfurl(url);
       const item = pastedGift(url, target, config.currency, result, new Date());
       await onSaveGift(undefined, item);
-      setNotice(result.state === 'ready'
-        ? `Added ${item.title} to ${target}.`
-        : `Added ${item.title} to ${target}. ${item.store || 'This store'} doesn't share details, so open the item to add its price.`);
+      setNotice(pasteNotice(item, target, result));
     } finally {
       setPending(rows => rows.filter(row => row.id !== id));
     }

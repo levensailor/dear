@@ -580,7 +580,8 @@ def merge(primary: Product, fallback: Product) -> Product:
 
 
 def is_ready(product: Product, blocked: bool) -> bool:
-    return bool(product.title) and not (blocked and not product.price)
+    """A robot check's own title ("Robot Check") is never a product, even when the page also carries a price."""
+    return bool(product.title) and not looks_blocked(product.title) and not (blocked and not product.price)
 
 
 # MARK: Thumbnail

@@ -1,11 +1,46 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import LinkPresentation
 import UniformTypeIdentifiers
+
+/// What the system link preview (the one Messages shows) found for a page: its title and image bytes.
+struct LinkPreview: Equatable {
+    var title = ""
+    var image = Data()
+}
+
+protocol LinkPreviewSource {
+    func preview(for url: URL) async -> LinkPreview?
+}
+
+/// Apple's LinkPresentation, which loads the page on this device the way Safari does. One attempt, no retry.
+struct SystemLinkPreview: LinkPreviewSource {
+    func preview(for url: URL) async -> LinkPreview? {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                let provider = LPMetadataProvider()
+                provider.timeout = ProductUnfurl.timeout
+                provider.startFetchingMetadata(for: url) { metadata, error in
+                    _ = provider
+                    guard let metadata, error == nil else { return continuation.resume(returning: nil) }
+                    let title = metadata.title ?? ""
+                    guard let item = metadata.imageProvider ?? metadata.iconProvider else {
+                        return continuation.resume(returning: LinkPreview(title: title))
+                    }
+                    _ = item.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                        continuation.resume(returning: LinkPreview(title: title, image: data ?? Data()))
+                    }
+                }
+            }
+        }
+    }
+}
 
 /// Product details for a pasted gift link, fetched straight from this device.
 /// Reading order: Shopify's `/products/<handle>.js`, then the page's Schema.org `Product` JSON-LD, then OpenGraph.
-/// An Amazon page, read only when a person pastes a link or asks for its photo, also gives its title and photo from its own markup.
+/// An Amazon page, read only when a person pastes a link or asks for its photo, also gives its title, photo, and price from its own markup.
+/// When a person pastes a link and the page gives no title or photo, the system link preview fills them in.
 /// Pages are read as text only: nothing in them is run or loaded, and the session keeps no cookies, cache, or referrer.
 /// Matches `web/api/unfurl.py` and `web/src/unfurl.ts`; all three check shared/unfurl-fixtures.json.
 enum ProductUnfurl {
@@ -42,6 +77,9 @@ enum ProductUnfurl {
     private static let amazonImageIDs: Set<String> = ["landingimage", "imgblkfront", "ebooksimgblkfront"]
     private static let trackingKeys: Set<String> = ["gclid", "dclid", "fbclid", "msclkid", "mc_eid", "mc_cid", "igshid", "_ga", "_gl", "ref", "ref_", "tag", "si", "yclid", "twclid", "gbraid", "wbraid"]
     private static let blockedMarkers = ["captcha", "robot check", "are you a robot", "not a robot", "access denied", "unusual traffic"]
+    private static let errorTitles = ["something went wrong", "page not found"]
+    private static let amazonStore = "Amazon"
+    private static let amazonCurrencies = ["com": "USD", "ca": "CAD", "co.uk": "GBP", "com.au": "AUD", "de": "EUR", "fr": "EUR", "it": "EUR", "es": "EUR", "nl": "EUR", "ie": "EUR"]
     private static let productTypes: Set<String> = ["product", "productgroup"]
     private static let inStock: Set<String> = ["instock", "instoreonly", "onlineonly", "limitedavailability", "available"]
     private static let outOfStock: Set<String> = ["outofstock", "soldout", "discontinued", "oos", "unavailable"]
@@ -64,6 +102,9 @@ enum ProductUnfurl {
     private static let metaTag = re(#"<meta\b[^>]*>"#, [.caseInsensitive])
     private static let imgTag = re(#"<img\b[^>]*>"#, [.caseInsensitive])
     private static let amazonTitle = re(#"<span\b[^>]*\bid\s*=\s*["']productTitle["'][^>]*>(.*?)</span\s*>"#, [.caseInsensitive, .dotMatchesLineSeparators])
+    private static let amazonPriceData = re(#"<div\b[^>]*\bclass\s*=\s*["'][^"']*\btwister-plus-buying-options-price-data\b[^"']*["'][^>]*>(.*?)</div\s*>"#, [.caseInsensitive, .dotMatchesLineSeparators])
+    private static let amazonTLD = re(#"(?:^|\.)amazon\.([a-z.]+)$"#)
+    private static let amazonTitlePrefix = re(#"^amazon(?:\.[a-z]{2,3}){1,2}\s*:\s*"#, [.caseInsensitive])
     private static let anyTag = re(#"<[^>]*>"#)
     private static let scriptTag = re(#"<script\b([^>]*)>(.*?)</script\s*>"#, [.caseInsensitive, .dotMatchesLineSeparators])
     private static let attribute = re(#"([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#)
@@ -335,8 +376,30 @@ enum ProductUnfurl {
         return (found.first { $0.edge >= thumbEdge } ?? found.last)?.url ?? ""
     }
 
-    /// The title and photo from Amazon's own markup: `#productTitle`, and `#landingImage` (or a book cover's
-    /// `#imgBlkFront`) through `data-a-dynamic-image`, `data-old-hires`, then `src`. Empty for any other store.
+    /// The buy box price from the JSON Amazon keeps in its `twister-plus-buying-options-price-data` block, or "".
+    static func amazonPrice(html: String) -> String {
+        guard let block = groups(amazonPriceData, html)?[1],
+              let data = try? JSONSerialization.jsonObject(with: Data(decodeEntities(block).utf8)) as? [String: Any] else { return "" }
+        for key in data.keys.sorted() {
+            guard let offers = data[key] as? [Any] else { continue }
+            for case let offer as [String: Any] in offers {
+                let price = parsePrice(offer["priceAmount"])
+                if !price.isEmpty { return price }
+            }
+        }
+        return ""
+    }
+
+    /// The currency an Amazon country site prices in, or "" when it isn't one Dear maps.
+    static func amazonCurrency(host: String) -> String {
+        var name = host.lowercased()
+        if name.hasSuffix(".") { name.removeLast() }
+        return groups(amazonTLD, name).flatMap { amazonCurrencies[$0[1]] } ?? ""
+    }
+
+    /// The title, photo, and price from Amazon's own markup: `#productTitle`, `#landingImage` (or a book cover's
+    /// `#imgBlkFront`) through `data-a-dynamic-image`, `data-old-hires`, then `src`, and the buy box price.
+    /// The store is "Amazon" once the page shows a product. Empty for any other store.
     static func amazonMarkup(html: String, url: String) -> Product {
         guard isAmazon(host: host(of: url)) else { return Product() }
         var image = ""
@@ -354,7 +417,9 @@ enum ProductUnfurl {
             let bare = span[1].replacingOccurrences(of: anyTag.pattern, with: " ", options: .regularExpression)
             title = Gifts.cleanLine(decodeEntities(bare), max: Gifts.Limit.title)
         }
-        return Product(title: title, image: image)
+        guard !title.isEmpty || !image.isEmpty else { return Product() }
+        let price = amazonPrice(html: html)
+        return Product(title: title, image: image, price: price, currency: price.isEmpty ? "" : amazonCurrency(host: host(of: url)), store: amazonStore)
     }
 
     /// JSON-LD `Product` first, then OpenGraph for anything it lacks.
@@ -430,8 +495,60 @@ enum ProductUnfurl {
                        store: pick(primary.store, fallback.store))
     }
 
+    /// A robot check's own title ("Robot Check") is never a product, even when the page also carries a price.
     static func isReady(_ product: Product, blocked: Bool) -> Bool {
-        !product.title.isEmpty && !(blocked && product.price.isEmpty)
+        !product.title.isEmpty && !looksBlocked(product.title) && !(blocked && product.price.isEmpty)
+    }
+
+    // MARK: The system link preview
+
+    /// A title that names the site, a robot check, or an error page rather than a product.
+    static func isPlaceholderTitle(_ title: String, url: String) -> Bool {
+        let lowered = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !lowered.isEmpty else { return true }
+        let site = store(for: url).lowercased()
+        let brand = site.components(separatedBy: ".").first ?? site
+        if [site, brand, "www." + site].contains(lowered) { return true }
+        if isAmazon(host: host(of: url)), lowered.range(of: #"^(www\.)?amazon(\.[a-z]{2,3}){0,2}$"#, options: .regularExpression) != nil { return true }
+        return looksBlocked(lowered) || errorTitles.contains { lowered.contains($0) }
+    }
+
+    /// A preview title as a product name. Amazon's page title reads "Amazon.com : <name> : <department>", so both ends go.
+    static func previewTitle(_ raw: String, url: String) -> String {
+        var title = Gifts.cleanLine(decodeEntities(raw), max: 1000)
+        if isAmazon(host: host(of: url)), let prefix = groups(amazonTitlePrefix, title)?[0] {
+            title = String(title.dropFirst(prefix.count))
+            if let cut = title.range(of: " : ", options: .backwards) { title = String(title[..<cut.lowerBound]) }
+        }
+        title = Gifts.cleanLine(title, max: Gifts.Limit.title)
+        return isPlaceholderTitle(title, url: url) ? "" : title
+    }
+
+    /// The preview as product fields: its title, its image as a stored thumbnail (never the address it came from), and the store.
+    static func product(from preview: LinkPreview, url: String) -> Product {
+        Product(title: previewTitle(preview.title, url: url), image: preview.image.isEmpty ? "" : userPhoto(preview.image),
+                store: isAmazon(host: host(of: url)) ? amazonStore : store(for: url))
+    }
+
+    /// The page lookup with the preview filling what it lacks. Price and availability only ever come from the page.
+    static func combine(_ result: Result, with preview: Product) -> Result {
+        switch result {
+        case .ready(let url, var product):
+            if product.image.isEmpty { product.image = preview.image }
+            return .ready(url: url, product: product)
+        case .manual(let url, let store):
+            guard !preview.title.isEmpty else { return result }
+            var product = Product(title: preview.title, image: preview.image, store: preview.store)
+            if product.store.isEmpty { product.store = store }
+            return .ready(url: url, product: product)
+        }
+    }
+
+    static func needsPreview(_ result: Result) -> Bool {
+        switch result {
+        case .ready(_, let product): return product.image.isEmpty
+        case .manual(let url, _): return !url.isEmpty
+        }
     }
 
     // MARK: Applying a lookup
@@ -533,7 +650,9 @@ enum ProductUnfurl {
 
     private static let gate = HostGate()
 
-    private static func fetch(_ address: String, accept: [String]) async throws -> Fetched {
+    /// `truncate` keeps the first `bodyLimit` bytes of a longer body instead of failing. Pages use it: an Amazon product page
+    /// runs past 2 MB, but its title, photo, and price come well before that. An image past the limit still fails.
+    private static func fetch(_ address: String, accept: [String], truncate: Bool = false) async throws -> Fetched {
         guard var parts = URLComponents(string: address), let scheme = parts.scheme?.lowercased(), scheme == "https" || scheme == "http",
               let host = parts.host, !host.isEmpty else { throw Failure.url }
         parts.scheme = "https"
@@ -544,18 +663,32 @@ enum ProductUnfurl {
         let (bytes, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw Failure.status }
         guard let mime = http.mimeType?.lowercased(), accept.contains(mime) else { throw Failure.type }
-        if http.expectedContentLength > Int64(bodyLimit) { throw Failure.tooLarge }
+        if !truncate, http.expectedContentLength > Int64(bodyLimit) { throw Failure.tooLarge }
         var data = Data()
         for try await byte in bytes {
+            if data.count == bodyLimit {
+                if truncate { break }
+                throw Failure.tooLarge
+            }
             data.append(byte)
-            if data.count > bodyLimit { throw Failure.tooLarge }
         }
         return Fetched(data: data, url: http.url?.absoluteString ?? address)
     }
 
-    /// Looks up a pasted link. `refresh` is a re-read of a saved gift, which never touches Amazon or Target. Get photo is
-    /// started by a person, like a paste, so it passes `refresh: false`.
-    static func lookup(_ input: String, refresh: Bool) async -> Result {
+    /// Looks up a pasted link. `refresh` is a re-read of a saved gift, which never touches Amazon or Target and never asks
+    /// for a link preview. Get photo is started by a person, like a paste, so it passes `refresh: false`.
+    static func lookup(_ input: String, refresh: Bool, previews: LinkPreviewSource = SystemLinkPreview()) async -> Result {
+        let found = await readPage(input, refresh: refresh)
+        guard !refresh, needsPreview(found) else { return found }
+        let url: String
+        switch found {
+        case .ready(let address, _), .manual(let address, _): url = address
+        }
+        guard let address = URL(string: url), let preview = await previews.preview(for: address) else { return found }
+        return combine(found, with: product(from: preview, url: url))
+    }
+
+    private static func readPage(_ input: String, refresh: Bool) async -> Result {
         let url = stripTracking(Gifts.cleanURL(input))
         let storeName = Self.store(for: url)
         let manual = Result.manual(url: url, store: storeName)
@@ -569,7 +702,7 @@ enum ProductUnfurl {
         var fromPage = Product(store: storeName)
         var blocked = false
         do {
-            let fetched = try await fetch(url, accept: pageTypes)
+            let fetched = try await fetch(url, accept: pageTypes, truncate: true)
             let html = String(decoding: fetched.data, as: UTF8.self)
             fromPage = extractPage(html: html, url: fetched.url)
             blocked = pageBlocked(html: html, url: fetched.url)
@@ -586,8 +719,8 @@ enum ProductUnfurl {
     }
 
     /// Reads the product page again for its photo only, as a stored thumbnail, or "" when the store doesn't share one.
-    static func photo(for url: String) async -> String {
-        guard case .ready(_, let product) = await lookup(url, refresh: false) else { return "" }
+    static func photo(for url: String, previews: LinkPreviewSource = SystemLinkPreview()) async -> String {
+        guard case .ready(_, let product) = await lookup(url, refresh: false, previews: previews) else { return "" }
         return product.image
     }
 
