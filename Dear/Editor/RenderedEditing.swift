@@ -33,6 +33,8 @@ enum RenderedEditing {
         if (node.nodeType === Node.TEXT_NODE) return literal(node.data);
         if (node.nodeType !== Node.ELEMENT_NODE) return '';
         const name = tag(node), text = () => inlineNodes(children(node));
+        // Math keeps the Markdown it came from, drawn or not.
+        if (node.dataset.markdown) return node.dataset.markdown;
         if (name === 'br') return '\n';
         if (name === 'strong' || name === 'b') return marks('**', text());
         if (name === 'em' || name === 'i') return marks('*', text());
@@ -74,6 +76,7 @@ enum RenderedEditing {
       const paragraph = nodes => inlineNodes(nodes).split('\n').map(protectLine).join('\n');
       function block(node, depth = 0) {
         const name = tag(node);
+        if (node.dataset.markdown) return node.dataset.markdown;
         if (/^h[1-6]$/.test(name)) {
           const value = inlineNodes(children(node)).replace(/\s+(#+)\s*$/, part => part.replace(/#/g, '\\' + '#'));
           return value ? '#'.repeat(Number(name[1])) + ' ' + value : '';
@@ -147,6 +150,13 @@ enum RenderedEditing {
         return (doc.dataset.titlePrefix || '') + flow(children(doc), true) + doc.dataset.trailing;
       }
 
+      // RichRender draws math and diagrams after this runs. A block untouched before drawing stays untouched.
+      window.dearRenderedBlocks = drawn => {
+        for (const [node, html] of drawn) {
+          const original = originals.get(node.dataset.block);
+          if (original && original.html === html) original.html = node.outerHTML;
+        }
+      };
       let last = source(), composing = false;
       function commit() {
         const text = source();

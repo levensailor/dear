@@ -58,6 +58,8 @@ enum NoteEdits {
         let title: String
         /// Line index of the heading.
         let line: Int
+        /// Line index of the heading's last line. A setext heading ends on its `===` or `---` line.
+        let lastLine: Int
     }
 
     private static let headingRE = try! NSRegularExpression(pattern: #"^ {0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$"#)
@@ -74,22 +76,24 @@ enum NoteEdits {
         lines.joined(separator: "\n") + (trailingNewline ? "\n" : "")
     }
 
-    /// Headings outside fenced code, top to bottom.
+    /// Top-level headings, top to bottom. Front matter, code, quotes, lists, and HTML hold none.
     static func headings(_ body: String) -> [Heading] {
-        var out: [Heading] = []
-        var fence: String?
-        for (i, line) in lines(body).lines.enumerated() {
-            let t = line.trimmingCharacters(in: .whitespaces)
-            if let open = fence {
-                if t.hasPrefix(open) { fence = nil }
-                continue
+        let all = lines(body).lines
+        let head = FrontMatter.split(body.replacingOccurrences(of: "\r\n", with: "\n")).head
+        let skipped = head.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+        let prose = all.dropFirst(skipped).joined(separator: "\n")
+        return MarkdownTree.headings(prose).compactMap { found in
+            let first = found.lines.lowerBound + skipped, last = found.lines.upperBound + skipped
+            guard last < all.count else { return nil }
+            let title: String
+            if first == last {
+                let ns = all[first] as NSString
+                title = headingRE.firstMatch(in: all[first], range: NSRange(location: 0, length: ns.length)).map { ns.substring(with: $0.range(at: 2)) } ?? ""
+            } else {
+                title = all[first..<last].map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: " ")
             }
-            if t.hasPrefix("```") || t.hasPrefix("~~~") { fence = String(t.prefix(3)); continue }
-            let ns = line as NSString
-            guard let m = headingRE.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)) else { continue }
-            out.append(Heading(level: m.range(at: 1).length, title: ns.substring(with: m.range(at: 2)), line: i))
+            return Heading(level: found.level, title: title, line: first, lastLine: last)
         }
-        return out
     }
 
     private static func key(_ heading: String) -> String {
@@ -99,15 +103,15 @@ enum NoteEdits {
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 
-    /// The heading's line and the line where its section ends (the next heading at the same or a higher level).
-    private static func section(_ heading: String, in body: String) throws -> (start: Int, end: Int) {
+    /// The heading's first and last lines and the line where its section ends (the next heading at the same or a higher level).
+    private static func section(_ heading: String, in body: String) throws -> (start: Int, headingEnd: Int, end: Int) {
         let all = headings(body)
         let wanted = key(heading)
         let found = all.filter { key($0.title) == wanted }
         guard let match = found.first else { throw NoteEditError.noSection(heading) }
         guard found.count == 1 else { throw NoteEditError.ambiguousSection(heading, found.count) }
         let end = all.first { $0.line > match.line && $0.level <= match.level }?.line ?? lines(body).lines.count
-        return (match.line, end)
+        return (match.line, match.lastLine, end)
     }
 
     /// The heading line and everything under it.
@@ -117,13 +121,13 @@ enum NoteEdits {
         return all[r.start..<r.end].joined(separator: "\n").trimmingCharacters(in: .newlines)
     }
 
-    /// Keeps the heading line and replaces what is under it, up to the next heading at its level or above.
+    /// Keeps the heading and replaces what is under it, up to the next heading at its level or above.
     static func replaceSection(_ heading: String, in body: String, with content: String) throws -> String {
         let r = try section(heading, in: body)
         let split = lines(body)
-        let old = split.lines[(r.start + 1)..<r.end].joined(separator: "\n")
+        let old = split.lines[(r.headingEnd + 1)..<r.end].joined(separator: "\n")
         if holdsSecret(old) { throw NoteEditError.holdsSecret }
-        var out = Array(split.lines[...r.start])
+        var out = Array(split.lines[...r.headingEnd])
         let text = content.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .newlines)
         if !text.isEmpty {
             out.append("")

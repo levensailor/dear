@@ -212,23 +212,32 @@ def exchange_code(*, client_id: str, code: str, redirect_uri: str, verifier: str
             raise ValueError("invalid code")
         if create_s256_code_challenge(verifier) != row["code_challenge"]:
             raise ValueError("invalid code_verifier")
-        db.execute("UPDATE oauth_codes SET used=1 WHERE code_hash=?", (_hash(code),))
+        claimed = db.execute("UPDATE oauth_codes SET used=1 WHERE code_hash=? AND used=0", (_hash(code),))
+        if claimed.rowcount != 1:
+            raise ValueError("invalid code")
         scope = row["scope"]
     return _issue_pair(client_id, scope, resource)
 
 
 def exchange_refresh(*, client_id: str, refresh_token: str, resource: str) -> dict[str, Any]:
     digest = _hash(refresh_token)
+    revoked = False
     with store.open_db() as db:
         row = db.fetchone("SELECT * FROM oauth_tokens WHERE token_hash=? AND kind='refresh'", (digest,))
         if row is None or row["client_id"] != client_id or row["resource"] != resource:
             raise ValueError("invalid refresh token")
         if row["rotated"] or _expired(row["expires_at"]):
-            db.execute("UPDATE oauth_tokens SET rotated=1 WHERE family=? AND kind='refresh'", (row["family"],))
-            raise ValueError("invalid refresh token")
-        db.execute("UPDATE oauth_tokens SET rotated=1 WHERE token_hash=?", (digest,))
+            # A raise inside this block rolls back, so the family revocation must commit first.
+            db.execute("UPDATE oauth_tokens SET rotated=1 WHERE family=?", (row["family"],))
+            revoked = True
+        else:
+            claimed = db.execute("UPDATE oauth_tokens SET rotated=1 WHERE token_hash=? AND rotated=0", (digest,))
+            if claimed.rowcount != 1:
+                raise ValueError("invalid refresh token")
         scope = row["scope"]
         family = row["family"]
+    if revoked:
+        raise ValueError("invalid refresh token")
     return _issue_pair(client_id, scope, resource, family)
 
 
