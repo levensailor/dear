@@ -27,7 +27,7 @@ enum AmazonWishListImport {
         var imageURL: String = ""
         var requested: Int = 1
         var purchased: Int = 0
-        var priority: Gifts.Priority = .medium
+        var priority: Gifts.Priority = .nice
         var comment: String = ""
         var productURL: String = ""
     }
@@ -170,9 +170,8 @@ enum AmazonWishListImport {
 
     private static func parsePriority(_ raw: String) -> Gifts.Priority {
         let lower = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if lower.contains("high") { return .high }
-        if lower.contains("low") { return .low }
-        return .medium
+        if lower.contains("high") { return .must }
+        return .nice
     }
 
     private static func currencyFromSymbol(_ symbol: String) -> String {
@@ -375,19 +374,19 @@ enum AmazonWishListImport {
             let safeThumb = thumb.hasPrefix("data:image/jpeg;base64,") ? thumb : ""
             return Gifts.clean(Gifts.Fields(
                 title: item.title,
-                list: list,
                 recipient: "",
+                occasion: list,
+                status: .idea,
+                store: item.productURL.isEmpty ? "amazon.com" : ProductUnfurl.store(for: item.productURL),
+                url: item.productURL,
                 price: item.price,
                 currency: item.currency.isEmpty ? defaultCurrency : item.currency,
-                status: .idea,
-                priority: item.priority,
-                quantity: remaining,
-                url: item.productURL,
-                store: item.productURL.isEmpty ? "amazon.com" : ProductUnfurl.store(for: item.productURL),
+                notes: item.comment,
                 availability: "",
                 checkedAt: "",
                 image: safeThumb,
-                notes: item.comment
+                priority: item.priority,
+                quantity: remaining
             ))
         }
     }
