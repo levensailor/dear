@@ -7,13 +7,16 @@ extension MindMapColors {
     init(_ theme: Theme) { self.init(background: theme.background, text: theme.text, accent: theme.accent) }
 }
 
-/// A mind map fills the middle and right panes, the way a Kanban board does. The map name sits at the center and the
-/// branches follow the shared tidy-tree layout, so the Mac, iPhone, and web draw the same tree.
+/// One mind map, shown under its tab. The map name sits at the center and the branches follow the shared tidy-tree
+/// layout, so the Mac, iPhone, and web draw the same tree.
 struct MindMapBoardView: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let folder: String
+    let noteID: UUID
+    /// A map just added from the tab bar opens with its name ready to type.
+    var editRoot = false
+    var onEditRoot: () -> Void = {}
 
     @State private var zoom: CGFloat = 1
     @State private var pinch: CGFloat = 1
@@ -28,6 +31,7 @@ struct MindMapBoardView: View {
     @State private var selection: [String] = [MindMap.rootID]
     @State private var editingNodeID: String?
     @State private var editDraft = ""
+    @State private var editSelection: TextSelection?
     @State private var draggingNodeID: String?
     /// Where the dragged node's center is now, on the canvas.
     @State private var dragNodePoint: CGPoint = .zero
@@ -38,6 +42,7 @@ struct MindMapBoardView: View {
     @State private var dragViewSize: CGSize = .zero
     @State private var edgeScrollTask: Task<Void, Never>?
     @State private var viewTask: Task<Void, Never>?
+    @State private var saveViewTask: Task<Void, Never>?
     @State private var reveal: Reveal?
     @State private var dropTargetID: String?
     /// Set when Space or `d` finished a drag before the pointer was let go, so the release does nothing more.
@@ -47,6 +52,21 @@ struct MindMapBoardView: View {
     /// The node under the pointer on the Mac, or under the last touch on iPhone, for the node well and context menu.
     @State private var pointerID: String?
     @State private var optionHeld = false
+    /// The selected cross connection. Selecting a node clears it.
+    @State private var selectedLinkID: String?
+    /// The connection under the pointer on the Mac, or under the last touch on iPhone, for the context menu.
+    @State private var pointerLinkID: String?
+    /// Set by Command-L or Create Connection: the next node clicked becomes the other end.
+    @State private var connectFromID: String?
+    /// A Shift-drag from this node draws a new connection to wherever the pointer is.
+    @State private var connectDragFrom: String?
+    @State private var connectDragPoint: CGPoint = .zero
+    /// The connection whose midpoint is being dragged, and where that midpoint is now.
+    @State private var curvingLinkID: String?
+    @State private var curvePoint: CGPoint = .zero
+    @State private var editingLinkID: String?
+    @State private var linkDraft = ""
+    @State private var lastLinkTap: (id: String, at: Date)?
 
     @FocusState private var canvasFocused: Bool
     @FocusState private var nodeFieldFocused: Bool
@@ -60,6 +80,18 @@ struct MindMapBoardView: View {
     private static let zoomStep: CGFloat = 1.25
     private static let badgeRadius = MindMapPainter.badgeRadius
     private static let wellSize: CGFloat = 22
+    private static let removeSize: CGFloat = 18
+    private static let doubleTap: TimeInterval = 0.4
+    private struct Choice: Hashable {
+        let value: String
+        let name: String
+    }
+
+    /// Names for the connection colors: the theme's own two, then the branch palette in order.
+    private static let linkColorNames: [Choice] = zip(["", MindMap.textLinkColor] + MindMap.palette,
+                                                      ["Accent", "Text", "Orange", "Blue", "Green", "Purple", "Amber", "Teal", "Pink", "Indigo"])
+        .map { Choice(value: $0, name: $1) }
+    private static let markerNames: [Choice] = zip(MindMap.linkMarkers, ["None", "Arrow", "Dot"]).map { Choice(value: $0, name: $1) }
 
     /// What one render of the board works from.
     private struct MapContext {
@@ -67,6 +99,10 @@ struct MindMapBoardView: View {
         let name: String
         let layout: MindMap.Layout
         let nodes: [MindMap.Node]
+        /// Every connection on this map, with their real node ids.
+        let links: [MindMap.Connection]
+        /// The connections drawn on this layout. In focus mode their ends use drawn ids.
+        let paths: [MindMap.LinkPath]
     }
 
     /// A node to bring into view once it is drawn, with its parent when it was just added.
@@ -85,7 +121,7 @@ struct MindMapBoardView: View {
 
     var body: some View {
         Group {
-            if let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) {
+            if let note = store.note(noteID), !note.isTrashed, let doc = MindMap.parse(store.currentBody(noteID)) {
                 map(note: note, doc: doc)
             } else {
                 Text("Loading map…")
@@ -94,14 +130,46 @@ struct MindMapBoardView: View {
             }
         }
         .background(theme.backgroundColor)
-        .onChange(of: folder) { _, _ in
-            history.clear()
-            selection = [MindMap.rootID]
-            editingNodeID = nil
-            focusID = nil
-            pointerID = nil
-            reveal = nil
-            fitted = false
+        .onChange(of: selection) { _, _ in
+            if selectedLinkID != nil { selectedLinkID = nil }
+        }
+        .onChange(of: zoom) { _, _ in rememberView() }
+        .onChange(of: pan) { _, _ in rememberView() }
+    }
+
+    // MARK: Saved View
+
+    private var viewKey: String { "MindMapView.\(noteID.uuidString)" }
+
+    /// This map's zoom and pan on this device, kept a moment after it stops changing.
+    private func rememberView() {
+        guard fitted else { return }
+        saveViewTask?.cancel()
+        let key = viewKey, value = [Double(zoom), Double(pan.width), Double(pan.height)]
+        saveViewTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            UserDefaults.standard.set(value, forKey: key)
+        }
+    }
+
+    private func restoreView() -> Bool {
+        guard let saved = UserDefaults.standard.array(forKey: viewKey) as? [Double], saved.count == 3,
+              saved.allSatisfy(\.isFinite), saved[0] > 0 else { return false }
+        zoom = clamp(CGFloat(saved[0]))
+        pan = CGSize(width: saved[1], height: saved[2])
+        return true
+    }
+
+    /// Connections as this layout draws them: in focus mode the focused node is the drawn root, and the map name is not drawn.
+    private func drawnLinks(_ links: [MindMap.Connection]) -> [MindMap.Connection] {
+        guard focusID != nil else { return links }
+        return links.compactMap { link in
+            guard link.from != MindMap.rootID, link.to != MindMap.rootID else { return nil }
+            var copy = link
+            copy.from = drawn(link.from)
+            copy.to = drawn(link.to)
+            return copy
         }
     }
 
@@ -114,17 +182,22 @@ struct MindMapBoardView: View {
     private func map(note: Note, doc: MindMap.Doc) -> some View {
         let boardNodes = store.mindmap.nodes(board: note.id)
         let fullLayout = MindMap.layoutMap(title: doc.name, nodes: boardNodes)
-        let focused = focusID.flatMap { id in boardNodes.first { $0.id == id && $0.trashed == 0 } }
+        let shapedNodes = draftNodes(boardNodes)
+        let shapedFull = editingNodeID == nil ? fullLayout : MindMap.layoutMap(title: editingRoot ? editDraft : doc.name, nodes: shapedNodes)
+        let focused = focusID.flatMap { id in shapedNodes.first { $0.id == id && $0.trashed == 0 } }
         let layout: MindMap.Layout
         if let focused {
-            let color = fullLayout.nodes.first { $0.id == focused.id }?.color ?? ""
-            layout = MindMap.layoutMap(title: focused.title, nodes: MindMap.focusNodes(boardNodes, focusID: focused.id, color: color))
+            let color = shapedFull.nodes.first { $0.id == focused.id }?.color ?? ""
+            layout = MindMap.layoutMap(title: focused.title, nodes: MindMap.focusNodes(shapedNodes, focusID: focused.id, color: color))
         } else {
-            layout = fullLayout
+            layout = shapedFull
         }
-        let ctx = MapContext(board: note.id, name: doc.name, layout: layout, nodes: boardNodes)
+        let boardLinks = store.mindmap.connections(board: note.id)
+        let ctx = MapContext(board: note.id, name: doc.name, layout: layout, nodes: boardNodes, links: boardLinks,
+                             paths: MindMap.linkPaths(layout, connections: drawnLinks(boardLinks)))
+        let exportLinks = MindMap.linkPaths(fullLayout, connections: boardLinks)
         return VStack(spacing: 0) {
-            header(note: note, doc: doc, fullLayout: fullLayout, layout: layout)
+            header(note: note, doc: doc, fullLayout: fullLayout, layout: layout, exportLinks: exportLinks)
             if let focused { focusBar(name: doc.name, focused: focused, nodes: boardNodes) }
             if !store.mindmap.problem.isEmpty {
                 Text(store.mindmap.problem)
@@ -139,9 +212,18 @@ struct MindMapBoardView: View {
                     canvas(ctx, size: geometry.size)
                     if editingNodeID == nil, draggingNodeID == nil, let wellNode = wellTarget(ctx) {
                         well(for: wellNode, ctx: ctx, size: geometry.size)
+                        if wellNode.id != MindMap.rootID {
+                            removeBadge(for: wellNode, ctx: ctx, size: geometry.size)
+                        }
                     }
                     if let editID = editingNodeID, let placed = layout.nodes.first(where: { $0.id == editID }) {
                         inlineEditor(for: placed, in: geometry.size)
+                    }
+                    if let linkID = editingLinkID, let path = ctx.paths.first(where: { $0.id == linkID }) {
+                        linkTitleEditor(for: path, in: geometry.size)
+                    }
+                    if let from = connectFromID {
+                        connectHint(from: ctx.layout.nodes.first { $0.id == from }?.title ?? ctx.name)
                     }
                 }
                 #if os(macOS)
@@ -150,13 +232,23 @@ struct MindMapBoardView: View {
                     case .active(let location):
                         let hit = hoverTarget(location, layout: layout, size: geometry.size)
                         if hit != pointerID { pointerID = hit }
+                        let point = canvasPoint(location, in: geometry.size)
+                        let link = hit == nil ? MindMap.linkHit(ctx.paths, x: point.x, y: point.y, tolerance: linkTolerance) : nil
+                        if link != pointerLinkID { pointerLinkID = link }
                     case .ended:
                         if pointerID != nil { pointerID = nil }
+                        if pointerLinkID != nil { pointerLinkID = nil }
                     }
                 }
                 .onModifierKeysChanged(mask: .option) { _, keys in optionHeld = keys.contains(.option) }
                 #endif
-                .onAppear { fitIfNeeded(layout, geometry.size) }
+                .onAppear {
+                    fitIfNeeded(layout, geometry.size)
+                    if editRoot {
+                        onEditRoot()
+                        startEditing(MindMap.rootID, title: doc.name)
+                    }
+                }
                 .onChange(of: geometry.size) { _, size in fitIfNeeded(layout, size) }
                 .onChange(of: focusID) { _, _ in fit(layout, geometry.size) }
                 .onChange(of: revealTarget(layout)) { _, target in
@@ -175,7 +267,7 @@ struct MindMapBoardView: View {
 
     // MARK: Header
 
-    private func header(note: Note, doc: MindMap.Doc, fullLayout: MindMap.Layout, layout: MindMap.Layout) -> some View {
+    private func header(note: Note, doc: MindMap.Doc, fullLayout: MindMap.Layout, layout: MindMap.Layout, exportLinks: [MindMap.LinkPath]) -> some View {
         HStack(spacing: 10) {
             if renaming {
                 TextField("Mind map name", text: $draft)
@@ -195,6 +287,11 @@ struct MindMapBoardView: View {
                 }
             }
             Spacer()
+            Button { toggleConnect() } label: {
+                Image(systemName: connectFromID == nil ? "point.topleft.down.to.point.bottomright.curvepath" : "xmark.circle")
+            }
+            .help(connectFromID == nil ? "Create Connection (⌘L)" : "Cancel Connection")
+            .accessibilityLabel(connectFromID == nil ? "Create Connection" : "Cancel Connection")
             Button { undo() } label: { Image(systemName: "arrow.uturn.backward") }
                 .disabled(!history.canUndo)
                 .accessibilityLabel("Undo")
@@ -209,7 +306,7 @@ struct MindMapBoardView: View {
                 .accessibilityLabel("Fit to screen")
             Menu {
                 ForEach(MindMapExport.Format.allCases) { format in
-                    Button("Export as \(format.title)…") { export(format, name: doc.name, layout: fullLayout) }
+                    Button("Export as \(format.title)…") { export(format, name: doc.name, layout: fullLayout, links: exportLinks) }
                 }
             } label: {
                 Image(systemName: "square.and.arrow.up")
@@ -264,8 +361,8 @@ struct MindMapBoardView: View {
     }
 
     /// Exports what the board shows, folds included, but always the whole tree rather than the zoomed or focused view.
-    private func export(_ format: MindMapExport.Format, name: String, layout: MindMap.Layout) {
-        let data = MindMapExport.data(format, layout: layout, colors: MindMapColors(theme))
+    private func export(_ format: MindMapExport.Format, name: String, layout: MindMap.Layout, links: [MindMap.LinkPath]) {
+        let data = MindMapExport.data(format, layout: layout, links: links, colors: MindMapColors(theme))
         NoteExporter.deliver(data, name: MindMapExport.fileName(name, format), type: format.contentType)
     }
 
@@ -276,7 +373,76 @@ struct MindMapBoardView: View {
 
     // MARK: Visible Node Action Menu (iOS & macOS)
 
+    /// The selected connection's bar when one is selected, otherwise the selected node's.
+    @ViewBuilder
     private func nodeActionBar(_ ctx: MapContext) -> some View {
+        if let id = selectedLinkID, let link = ctx.links.first(where: { $0.id == id && $0.trashed == 0 }) {
+            linkBar(link)
+        } else {
+            nodeBar(ctx)
+        }
+    }
+
+    private func linkBar(_ link: MindMap.Connection) -> some View {
+        HStack(spacing: 12) {
+            Text(link.title.isEmpty ? "Connection" : link.title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(theme.secondaryColor)
+                .lineLimit(1)
+            Spacer()
+            Button { startLinkTitle(link) } label: { Label("Title", systemImage: "character.cursor.ibeam") }
+            Menu { linkActions(link) } label: { Label("Style", systemImage: "paintbrush") }
+                .accessibilityLabel("Connection style")
+            Button(role: .destructive) { deleteLink(link.id) } label: { Label("Delete Connection", systemImage: "trash") }
+        }
+        .font(.caption)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+        .background(theme.backgroundColor)
+        .overlay(alignment: .top) { Divider() }
+    }
+
+    @ViewBuilder
+    private func choice(_ name: String, chosen: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            if chosen { Label(name, systemImage: "checkmark") } else { Text(name) }
+        }
+    }
+
+    /// A connection's actions, shared by the context menu, the connection bar, and VoiceOver.
+    @ViewBuilder
+    private func linkActions(_ link: MindMap.Connection) -> some View {
+        Button { startLinkTitle(link) } label: { Label(link.title.isEmpty ? "Add Title" : "Edit Title", systemImage: "character.cursor.ibeam") }
+        if link.curveX != 0 || link.curveY != 0 {
+            Button { straighten(link.id) } label: { Label("Straighten", systemImage: "line.diagonal") }
+        }
+        Menu("Start") {
+            ForEach(Self.markerNames, id: \.value) { item in
+                choice(item.name, chosen: link.startMarker == item.value) { restyle(link.id) { MindMap.restyled($0, startMarker: item.value, now: $1) } }
+            }
+        }
+        Menu("End") {
+            ForEach(Self.markerNames, id: \.value) { item in
+                choice(item.name, chosen: link.endMarker == item.value) { restyle(link.id) { MindMap.restyled($0, endMarker: item.value, now: $1) } }
+            }
+        }
+        Menu("Width") {
+            ForEach(Array(MindMap.linkWidths), id: \.self) { width in
+                choice("\(width) pt", chosen: link.width == width) { restyle(link.id) { MindMap.restyled($0, width: width, now: $1) } }
+            }
+        }
+        choice("Dashed", chosen: link.dashed) { restyle(link.id) { MindMap.restyled($0, dashed: !link.dashed, now: $1) } }
+        Menu("Color") {
+            ForEach(Self.linkColorNames, id: \.value) { item in
+                choice(item.name, chosen: link.color == item.value) { restyle(link.id) { MindMap.restyled($0, color: item.value, now: $1) } }
+            }
+        }
+        Divider()
+        Button(role: .destructive) { deleteLink(link.id) } label: { Label("Delete Connection", systemImage: "trash") }
+    }
+
+    private func nodeBar(_ ctx: MapContext) -> some View {
         let current = ctx.layout.nodes.first(where: { $0.id == selectedID })
         let isRoot = selectedID == MindMap.rootID
         let source = real(selectedID)
@@ -316,12 +482,7 @@ struct MindMapBoardView: View {
             }
             Menu {
                 Button {
-                    if isRoot && focusID == nil {
-                        draft = ctx.name
-                        renaming = true
-                    } else if let current {
-                        startEditing(current.id, title: current.title)
-                    }
+                    if let current { startEditing(current.id, title: current.title) }
                 } label: {
                     Label("Edit Title", systemImage: "pencil")
                 }
@@ -379,6 +540,7 @@ struct MindMapBoardView: View {
                 Label(node.collapsed ? "Unfold" : "Fold", systemImage: node.collapsed ? "chevron.right.circle" : "chevron.down.circle")
             }
         }
+        Button { startConnect(from: node.id) } label: { Label("Create Connection", systemImage: "point.topleft.down.to.point.bottomright.curvepath") }
         if !isRoot {
             Button { enterFocus(node.id) } label: { Label("Enter Focus", systemImage: "scope") }
         } else if focusID != nil {
@@ -398,6 +560,8 @@ struct MindMapBoardView: View {
     private func contextMenuItems(_ ctx: MapContext) -> some View {
         if let id = pointerID, let node = ctx.layout.nodes.first(where: { $0.id == id }) {
             nodeActions(for: node, ctx: ctx)
+        } else if let id = pointerLinkID ?? selectedLinkID, let link = ctx.links.first(where: { $0.id == id && $0.trashed == 0 }) {
+            linkActions(link)
         }
     }
 
@@ -448,7 +612,36 @@ struct MindMapBoardView: View {
         .accessibilityLabel(folds ? "\(node.collapsed ? "Unfold" : "Fold") \(node.title)" : "Add child to \(node.title)")
     }
 
-    /// The node under the pointer, counting the strip on its outward side where the well sits.
+    /// The remove badge sits on the node's top corner toward its parent, clear of the well and the fold badge.
+    private func removeCenter(_ node: MindMap.Placed) -> CGPoint {
+        let inward: CGFloat = node.side < 0 ? 1 : -1
+        return CGPoint(x: CGFloat(node.x) + inward * CGFloat(node.width) / 2, y: CGFloat(node.y) - CGFloat(node.height) / 2)
+    }
+
+    /// A minus that deletes the node and every subnode, as one undo step. The map name has none.
+    private func removeBadge(for node: MindMap.Placed, ctx: MapContext, size: CGSize) -> some View {
+        let branch = node.color.isEmpty ? theme.accentColor : MindMapPainter.color(node.color)
+        return Button {
+            deleteNode(ctx, node.id)
+            pointerID = nil
+            canvasFocused = true
+        } label: {
+            Image(systemName: "minus")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(theme.textColor)
+                .frame(width: Self.removeSize, height: Self.removeSize)
+                .background(Circle().fill(theme.backgroundColor))
+                .overlay(Circle().stroke(branch, lineWidth: 2))
+                .frame(width: Self.removeSize + 10, height: Self.removeSize + 10)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .position(screenPoint(removeCenter(node), in: size))
+        .accessibilityLabel(node.children > 0 ? "Delete \(node.title) and its subnodes" : "Delete \(node.title)")
+    }
+
+    /// The node under the pointer, counting the strip on its outward side where the well sits and the corner where
+    /// the remove badge sits.
     private func hoverTarget(_ location: CGPoint, layout: MindMap.Layout, size: CGSize) -> String? {
         let point = canvasPoint(location, in: size)
         return layout.nodes.last { node in
@@ -457,22 +650,47 @@ struct MindMapBoardView: View {
             let zone = node.side < 0
                 ? CGRect(x: rect.minX - reach, y: rect.minY, width: rect.width + reach, height: rect.height)
                 : CGRect(x: rect.minX, y: rect.minY, width: rect.width + reach, height: rect.height)
-            return zone.contains(point)
+            if zone.contains(point) { return true }
+            guard node.id != MindMap.rootID else { return false }
+            let corner = removeCenter(node)
+            return hypot(point.x - corner.x, point.y - corner.y) <= Self.removeSize
         }?.id
     }
 
     // MARK: Inline Editor
 
+    /// The board's nodes with the open title as typed, so the edited node grows by the layout's width rules.
+    private func draftNodes(_ nodes: [MindMap.Node]) -> [MindMap.Node] {
+        guard let id = editingNodeID.map(real) else { return nodes }
+        return nodes.map { node in
+            guard node.id == id else { return node }
+            var next = node
+            next.title = editDraft
+            return next
+        }
+    }
+
+    /// A borderless field over the node's title, in the painter's font, color and inset at the current zoom, so the
+    /// title reads once and edits in place. The painter leaves this node's title out while it is open.
     private func inlineEditor(for node: MindMap.Placed, in size: CGSize) -> some View {
         let scale = currentZoom
+        let root = node.depth == 0
+        let inset = MindMapPainter.titleInset
         let center = screenPoint(CGPoint(x: node.x, y: node.y), in: size)
-        let width = max(120, CGFloat(node.width) * scale)
-        let height = max(34, CGFloat(node.height) * scale)
+        let width = max(1, (CGFloat(node.width) - inset.width * 2) * scale)
+        let height = max(1, (CGFloat(node.height) - inset.height * 2) * scale)
+        let color = root ? theme.backgroundColor : theme.textColor
 
-        return TextField("Node title", text: $editDraft)
-            .textFieldStyle(.roundedBorder)
-            .font(.system(size: max(12, 13 * scale)))
+        return TextField("Node title", text: $editDraft, selection: $editSelection,
+                         prompt: Text(MindMap.newNodeTitle).foregroundStyle(color.opacity(0.5)))
+            .textFieldStyle(.plain)
+            .font(.system(size: MindMapPainter.titleSize(root: root) * scale, weight: MindMapPainter.titleWeight(root: root)))
+            .foregroundStyle(color)
+            .tint(color)
             .multilineTextAlignment(.center)
+            .lineLimit(1)
+            .background(Color.clear)
+            .focusEffectDisabled()
             .frame(width: width, height: height)
             .position(center)
             .focused($nodeFieldFocused)
@@ -517,10 +735,32 @@ struct MindMapBoardView: View {
             guard let dragID = draggingNodeID, let dragged = byID[dragID] else { return layout }
             return MindMap.dragPreview(layout, id: dragID, dx: Double(dragNodePoint.x) - dragged.x, dy: Double(dragNodePoint.y) - dragged.y)
         }()
+        let links: [MindMap.LinkPath] = {
+            guard draggingNodeID != nil || curvingLinkID != nil else { return ctx.paths }
+            let bent = drawnLinks(ctx.links).map { link -> MindMap.Connection in
+                guard link.id == curvingLinkID, let from = byID[link.from], let to = byID[link.to] else { return link }
+                var copy = link
+                copy.curveX = Double(curvePoint.x) - (from.x + to.x) / 2
+                copy.curveY = Double(curvePoint.y) - (from.y + to.y) / 2
+                return copy
+            }
+            return MindMap.linkPaths(shown, connections: bent)
+        }()
+        let connectLine: (from: CGPoint, to: CGPoint)? = connectDragFrom.flatMap { id in
+            byID[id].map { (CGPoint(x: $0.x, y: $0.y), connectDragPoint) }
+        }
         return Canvas { context, size in
             context.translateBy(x: size.width / 2 + shift.width, y: size.height / 2 + shift.height)
             context.scaleBy(x: scale, y: scale)
-            MindMapPainter(colors: MindMapColors(theme), selectedIDs: selected, dropTargetID: dropTargetID).draw(shown, in: &context)
+            MindMapPainter(colors: MindMapColors(theme), selectedIDs: selected, dropTargetID: dropTargetID, links: links, selectedLinkID: selectedLinkID,
+                           editingID: editingNodeID)
+                .draw(shown, in: &context)
+            if let connectLine {
+                var line = Path()
+                line.move(to: connectLine.from)
+                line.addLine(to: connectLine.to)
+                context.stroke(line, with: .color(theme.accentColor), style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [6, 5]))
+            }
         }
         .contentShape(Rectangle())
         .focusable()
@@ -535,9 +775,30 @@ struct MindMapBoardView: View {
         .gesture(DragGesture(minimumDistance: 4)
             .onChanged { value in
                 if dragConsumed { return }
+                if connectDragFrom != nil {
+                    connectDragPoint = canvasPoint(value.location, in: size)
+                    dropTargetID = connectTarget(ctx, from: connectDragFrom, at: connectDragPoint)
+                    return
+                }
+                if curvingLinkID != nil {
+                    curvePoint = canvasPoint(value.location, in: size)
+                    return
+                }
                 if draggingNodeID == nil && dragging == .zero {
                     viewTask?.cancel()
                     let start = canvasPoint(value.startLocation, in: size)
+                    if let id = selectedLinkID, let path = ctx.paths.first(where: { $0.id == id }),
+                       onHandle(path, start) {
+                        curvingLinkID = id
+                        curvePoint = canvasPoint(value.location, in: size)
+                        return
+                    }
+                    if shiftHeld, let hit = layout.nodes.last(where: { frame($0).contains(start) }) {
+                        connectDragFrom = hit.id
+                        connectDragPoint = canvasPoint(value.location, in: size)
+                        canvasFocused = true
+                        return
+                    }
                     if let hit = layout.nodes.last(where: { frame($0).contains(start) }) {
                         draggingNodeID = hit.id
                         dragGrab = CGSize(width: start.x - hit.x, height: start.y - hit.y)
@@ -555,7 +816,15 @@ struct MindMapBoardView: View {
                 }
             }
             .onEnded { value in
-                if dragConsumed {
+                if let from = connectDragFrom {
+                    let target = connectTarget(ctx, from: from, at: canvasPoint(value.location, in: size))
+                    connectDragFrom = nil
+                    dropTargetID = nil
+                    if let target { connect(ctx, from: from, to: target) }
+                } else if let id = curvingLinkID {
+                    curvingLinkID = nil
+                    curve(ctx, id, to: canvasPoint(value.location, in: size))
+                } else if dragConsumed {
                     dragConsumed = false
                 } else if let dragID = draggingNodeID {
                     if let target = dropTargetID {
@@ -578,6 +847,8 @@ struct MindMapBoardView: View {
                 let point = canvasPoint(value.startLocation, in: size)
                 let hit = layout.nodes.last { frame($0).contains(point) }?.id
                 if hit != pointerID { pointerID = hit }
+                let link = hit == nil ? MindMap.linkHit(ctx.paths, x: point.x, y: point.y, tolerance: linkTolerance) : nil
+                if link != pointerLinkID { pointerLinkID = link }
             })
         #endif
         .simultaneousGesture(MagnifyGesture()
@@ -593,7 +864,23 @@ struct MindMapBoardView: View {
             ForEach(layout.nodes, id: \.id) { node in
                 nodeAccessibility(node, ctx: ctx, selected: selected.contains(node.id))
             }
+            ForEach(ctx.paths, id: \.id) { path in
+                linkAccessibility(path, ctx: ctx)
+            }
         }
+    }
+
+    private func linkAccessibility(_ path: MindMap.LinkPath, ctx: MapContext) -> some View {
+        let names = Dictionary(ctx.layout.nodes.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        let link = ctx.links.first { $0.id == path.id }
+        let ends = link.map { "\(names[drawn($0.from)] ?? "") to \(names[drawn($0.to)] ?? "")" } ?? ""
+        return Rectangle()
+            .accessibilityLabel(path.title.isEmpty ? "Connection, \(ends)" : "Connection \(path.title), \(ends)")
+            .accessibilityAddTraits(selectedLinkID == path.id ? .isSelected : [])
+            .accessibilityAction { selectLink(path.id) }
+            .accessibilityAction(named: "Edit Title") { if let link { startLinkTitle(link) } }
+            .accessibilityAction(named: "Straighten") { straighten(path.id) }
+            .accessibilityAction(named: "Delete Connection") { deleteLink(path.id) }
     }
 
     private func nodeAccessibility(_ node: MindMap.Placed, ctx: MapContext, selected: Bool) -> some View {
@@ -616,9 +903,32 @@ struct MindMapBoardView: View {
     }
 
     private func handleKeyPress(_ press: KeyPress, ctx: MapContext) -> KeyPress.Result {
-        guard editingNodeID == nil, !renaming else { return .ignored }
+        guard editingNodeID == nil, editingLinkID == nil, !renaming else { return .ignored }
         let mods = press.modifiers.intersection([.command, .option, .shift, .control])
         let letter = String(press.key.character).lowercased()
+        if mods == [.command], letter == "l" {
+            toggleConnect()
+            return .handled
+        }
+        if press.key == .escape, connectFromID != nil {
+            connectFromID = nil
+            return .handled
+        }
+        if let linkID = selectedLinkID, mods.isEmpty {
+            switch press.key {
+            case .delete, .deleteForward:
+                deleteLink(linkID)
+                return .handled
+            case .escape:
+                selectedLinkID = nil
+                return .handled
+            case .return:
+                if let link = store.mindmap.connection(linkID) { startLinkTitle(link) }
+                return .handled
+            default:
+                break
+            }
+        }
         if let dragID = draggingNodeID, !dragConsumed, !mods.contains(.command) {
             if press.key == .space {
                 guard let target = dropTargetID else { return .handled }
@@ -705,25 +1015,167 @@ struct MindMapBoardView: View {
 
     private func drawn(_ id: String) -> String { id == focusID ? MindMap.rootID : id }
 
-    /// Saves one edit as one undo step. A node that did not exist before undoes to trashed.
+    /// Saves one edit as one undo step. A node that did not exist before undoes to trashed. Deleting a node trashes the
+    /// connections that end at it in the same step, so undo brings them back with it.
     private func apply(_ after: [MindMap.Node], selectAfter: String) {
         guard !after.isEmpty else { return }
         let before = after.map { store.mindmap.node($0.id) ?? MindMap.trashed($0, now: $0.modified) }
-        history.push(MindMap.UndoEntry(before: before, after: after, selectBefore: real(selectedID), selectAfter: selectAfter))
+        let removed = Set(after.filter { $0.trashed > 0 && (store.mindmap.node($0.id)?.trashed ?? 0) == 0 }.map(\.id))
+        let linksAfter = removed.isEmpty ? [] : MindMap.trashedLinks(touching: removed, in: Array(store.mindmap.connections.values), now: Kanban.now())
+        let linksBefore = linksAfter.compactMap { store.mindmap.connection($0.id) }
+        history.push(MindMap.UndoEntry(before: before, after: after, selectBefore: real(selectedID), selectAfter: selectAfter,
+                                       linksBefore: linksBefore, linksAfter: linksAfter))
         store.mindmap.changeAll(after)
+        store.mindmap.changeLinks(linksAfter)
         selection = [drawn(selectAfter)]
+    }
+
+    /// Saves one connection edit as one undo step. A connection that did not exist before undoes to trashed.
+    private func applyLinks(_ after: [MindMap.Connection]) {
+        guard !after.isEmpty else { return }
+        let before = after.map { store.mindmap.connection($0.id) ?? MindMap.trashedLink($0, now: $0.modified) }
+        history.push(MindMap.UndoEntry(before: [], after: [], selectBefore: real(selectedID), selectAfter: real(selectedID),
+                                       linksBefore: before, linksAfter: after))
+        store.mindmap.changeLinks(after)
+    }
+
+    // MARK: Connection Actions
+
+    private var linkTolerance: Double { MindMap.linkHitTolerance / Double(max(currentZoom, 0.2)) }
+
+    /// Whether `point`, in map coordinates, is on the midpoint handle of `path`.
+    private func onHandle(_ path: MindMap.LinkPath, _ point: CGPoint) -> Bool {
+        hypot(Double(point.x) - path.midX, Double(point.y) - path.midY) <= Double(MindMapPainter.handleRadius) + linkTolerance
+    }
+
+    /// Command-L or the toolbar: the selected node becomes the start, and the next node clicked the end. Again cancels.
+    private func toggleConnect() {
+        if connectFromID != nil { connectFromID = nil } else { startConnect(from: selectedID) }
+    }
+
+    private func startConnect(from id: String) {
+        editingNodeID = nil
+        selectedLinkID = nil
+        selection = [id]
+        connectFromID = id
+        canvasFocused = true
+    }
+
+    /// The drawn node under `point` that `from` may connect to.
+    private func connectTarget(_ ctx: MapContext, from: String?, at point: CGPoint) -> String? {
+        guard let from else { return nil }
+        return ctx.layout.nodes.last { node in
+            node.id != from && frame(node).contains(point) && MindMap.canConnect(real(from), to: real(node.id), nodes: ctx.nodes, connections: ctx.links)
+        }?.id
+    }
+
+    private func connect(_ ctx: MapContext, from: String, to: String) {
+        let a = real(from), b = real(to)
+        guard MindMap.canConnect(a, to: b, nodes: ctx.nodes, connections: ctx.links) else { return }
+        let link = MindMap.newConnection(board: ctx.board.uuidString, from: a, to: b, now: Kanban.now())
+        applyLinks([link])
+        connectFromID = nil
+        selectLink(link.id)
+    }
+
+    private func selectLink(_ id: String) {
+        selectedLinkID = id
+        editingNodeID = nil
+        canvasFocused = true
+    }
+
+    /// Drops the midpoint of a connection at `point`, bending the line through it.
+    private func curve(_ ctx: MapContext, _ id: String, to point: CGPoint) {
+        let byID = Dictionary(ctx.layout.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        guard let link = store.mindmap.connection(id), let from = byID[drawn(link.from)], let to = byID[drawn(link.to)],
+              let next = MindMap.curved(link, x: Double(point.x) - (from.x + to.x) / 2, y: Double(point.y) - (from.y + to.y) / 2, now: Kanban.now()) else { return }
+        applyLinks([next])
+    }
+
+    private func straighten(_ id: String) {
+        guard let link = store.mindmap.connection(id), let next = MindMap.curved(link, x: 0, y: 0, now: Kanban.now()) else { return }
+        applyLinks([next])
+    }
+
+    private func restyle(_ id: String, _ change: (MindMap.Connection, Int64) -> MindMap.Connection?) {
+        guard let link = store.mindmap.connection(id), let next = change(link, Kanban.now()) else { return }
+        applyLinks([next])
+    }
+
+    private func deleteLink(_ id: String) {
+        guard let link = store.mindmap.connection(id), link.trashed == 0 else { return }
+        applyLinks([MindMap.trashedLink(link, now: Kanban.now())])
+        if selectedLinkID == id { selectedLinkID = nil }
+        canvasFocused = true
+    }
+
+    private func startLinkTitle(_ link: MindMap.Connection) {
+        selectedLinkID = link.id
+        linkDraft = link.title
+        editingLinkID = link.id
+    }
+
+    private func commitLinkTitle() {
+        guard let id = editingLinkID else { return }
+        editingLinkID = nil
+        if let link = store.mindmap.connection(id), let next = MindMap.retitled(link, title: linkDraft, now: Kanban.now()) { applyLinks([next]) }
+        canvasFocused = true
+    }
+
+    private func linkTitleEditor(for path: MindMap.LinkPath, in size: CGSize) -> some View {
+        TextField("Connection title", text: $linkDraft)
+            .textFieldStyle(.roundedBorder)
+            .font(.system(size: 12))
+            .multilineTextAlignment(.center)
+            .frame(width: 180)
+            .position(screenPoint(CGPoint(x: path.midX, y: path.midY), in: size))
+            .focused($nodeFieldFocused)
+            .onSubmit { commitLinkTitle() }
+            .onKeyPress(.escape) {
+                editingLinkID = nil
+                canvasFocused = true
+                return .handled
+            }
+            .onAppear { nodeFieldFocused = true }
+    }
+
+    private func connectHint(from title: String) -> some View {
+        VStack {
+            HStack(spacing: 8) {
+                Text("Choose a node to connect to \(title).")
+                Button("Cancel") { connectFromID = nil }
+            }
+            .font(.caption)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(theme.backgroundColor))
+            .overlay(Capsule().stroke(theme.accentColor, lineWidth: 1))
+            .padding(.top, 8)
+            Spacer()
+        }
+        .buttonStyle(.borderless)
     }
 
     /// Opens a node for its title, bringing it and its parent into view, since it may have just been added off screen.
     private func startEditing(_ id: String, title: String) {
         selection = [drawn(id)]
         editDraft = title
+        editSelection = TextSelection(range: title.startIndex..<title.endIndex)
         editingNodeID = drawn(id)
         reveal = Reveal(id: drawn(id), withParent: true)
     }
 
+    /// The map name is open in place: renaming it renames the map and its tab.
+    private var editingRoot: Bool { editingNodeID == MindMap.rootID && focusID == nil }
+
     private func commitNodeEdit() {
         guard let id = editingNodeID else { return }
+        if editingRoot {
+            editingNodeID = nil
+            if let next = MindMap.rename(store.currentBody(noteID), to: editDraft) { store.replaceBody(noteID, with: next) }
+            canvasFocused = true
+            return
+        }
         editingNodeID = nil
         let target = real(id)
         if let current = store.mindmap.node(target), let updated = MindMap.renamed(current, title: editDraft, now: Kanban.now()) {
@@ -952,15 +1404,19 @@ struct MindMapBoardView: View {
     private func undo() {
         guard let entry = history.popUndo() else { return }
         store.mindmap.applySnapshots(entry.before)
+        store.mindmap.applyLinkSnapshots(entry.linksBefore)
         selection = [drawn(entry.selectBefore)]
         editingNodeID = nil
+        editingLinkID = nil
     }
 
     private func redo() {
         guard let entry = history.popRedo() else { return }
         store.mindmap.applySnapshots(entry.after)
+        store.mindmap.applyLinkSnapshots(entry.linksAfter)
         selection = [drawn(entry.selectAfter)]
         editingNodeID = nil
+        editingLinkID = nil
     }
 
     // MARK: Drawing & Hit Testing
@@ -994,10 +1450,40 @@ struct MindMapBoardView: View {
 
     /// Tapping a fold badge toggles fold; tapping a node selects it; tapping an already-selected node edits it.
     /// Shift-click on the Mac adds a node to the selection or takes it out.
+    /// While connecting, a tap on another node finishes the connection and a tap anywhere else cancels it. A tap on a
+    /// connection selects it; a double tap on its midpoint straightens it, and anywhere else on it edits its title.
     private func tap(at location: CGPoint, ctx: MapContext, size: CGSize) {
         if editingNodeID != nil { commitNodeEdit() }
+        if editingLinkID != nil { commitLinkTitle() }
         let point = canvasPoint(location, in: size)
         let layout = ctx.layout
+        if let from = connectFromID {
+            if let target = connectTarget(ctx, from: from, at: point) {
+                connect(ctx, from: from, to: target)
+            } else if layout.nodes.last(where: { frame($0).contains(point) }) == nil {
+                connectFromID = nil
+            }
+            canvasFocused = true
+            return
+        }
+        if layout.nodes.last(where: { frame($0).contains(point) }) == nil,
+           let linkID = MindMap.linkHit(ctx.paths, x: Double(point.x), y: Double(point.y), tolerance: linkTolerance + Double(MindMapPainter.handleRadius)) {
+            let now = Date()
+            if let last = lastLinkTap, last.id == linkID, now.timeIntervalSince(last.at) < Self.doubleTap {
+                lastLinkTap = nil
+                if let path = ctx.paths.first(where: { $0.id == linkID }), onHandle(path, point) {
+                    straighten(linkID)
+                } else if let link = store.mindmap.connection(linkID) {
+                    startLinkTitle(link)
+                }
+            } else {
+                lastLinkTap = (linkID, now)
+                selectLink(linkID)
+            }
+            return
+        }
+        lastLinkTap = nil
+        if selectedLinkID != nil { selectedLinkID = nil }
         if let badgeHit = layout.nodes.last(where: { node in
             guard foldable(node) else { return false }
             let badge = badgeCenter(node)
@@ -1015,12 +1501,7 @@ struct MindMapBoardView: View {
                     selection.removeAll { $0 == nodeHit.id }
                 }
             } else if selection == [nodeHit.id] {
-                if nodeHit.id == MindMap.rootID && focusID == nil {
-                    draft = ctx.name
-                    renaming = true
-                } else {
-                    startEditing(nodeHit.id, title: nodeHit.title)
-                }
+                startEditing(nodeHit.id, title: nodeHit.title)
             } else {
                 selection = [nodeHit.id]
             }
@@ -1032,11 +1513,12 @@ struct MindMapBoardView: View {
 
     // MARK: Fit
 
+    /// The first time the map has a size it opens where it was left on this device, or fitted to the window.
     private func fitIfNeeded(_ layout: MindMap.Layout, _ size: CGSize) {
         lastSize = size
         guard !fitted, size.width > 0, size.height > 0 else { return }
+        if !restoreView() { fit(layout, size) }
         fitted = true
-        fit(layout, size)
     }
 
     /// Pans, and zooms out only if it must, so `rect` is in view with room around it. Reduce Motion jumps there.
