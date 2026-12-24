@@ -72,7 +72,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'bookmarks' | 'raindrop' | 'house' | 'gifts' | 'kanban' | 'mindmap' | 'vault' | 'readwise'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'raindrop' | 'house' | 'gifts' | 'kanban' | 'mindmap' | 'vault' | 'readwise'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -86,7 +86,6 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'prompts', label: 'Prompts', icon: 'message-square' },
   { id: 'skills', label: 'Skills', icon: 'file-text' },
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
-  { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
   { id: 'raindrop', label: 'Raindrop', icon: 'bookmark' },
   { id: 'house', label: 'House', icon: 'home' },
   { id: 'gifts', label: 'Gifts', icon: 'fa-gift' },
@@ -106,7 +105,6 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   prompts: 'A note for each prompt. Write {{name}} where a value goes, and opening the prompt lists each name as a field. Copy fills them in, puts the text on the clipboard, and keeps it in clipboard history. The prompts are notes, so they sync to the Mac, iPhone, and web.',
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
-  bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',
   raindrop: 'Paste a Raindrop.io Test token from Settings, Integrations, then your app. Each collection becomes a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash. The token syncs to your other devices through iCloud.',
   house: 'A small tile for each chore, with a countdown badge in the corner. Two wheels set how often, from 1 to 10 days, weeks, months, or years, and save on their own. Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.',
   gifts: 'A board for each occasion: the people you buy for, a budget for each, and every gift moving from Idea to To buy, Ordered, To wrap, Wrapped, and Given. Spent counts against each budget, with tax if you set it. Copy last year’s recipients and budgets into a new occasion. Gift notes stay out of All Notes, Spotlight, and Siri.',

@@ -260,11 +260,6 @@ private struct IntegrationSetup: View {
                 Label("This name is the center of your first map and shows under Integrations. Add more maps with the + in the tab bar above the map.", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.callout).foregroundStyle(.secondary)
             }
-        case .bookmarks:
-            Section {
-                Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
         case .raindrop:
             Section {
                 Label("Each collection becomes a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, new notes, and moves go back to Raindrop; a trashed note goes to Raindrop's Trash.", systemImage: "bookmark")
@@ -356,16 +351,6 @@ private struct IntegrationSetup: View {
         case .vault:
             Label("Unlocks with Touch ID, Face ID, or your device password. Nothing it finds leaves the device.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
-        case .bookmarks:
-            #if os(macOS)
-            verifyRow("Connect", enabled: true) {
-                let path = try await BookmarksInstall.connect()
-                return "Host installed. In Chrome, turn on Developer mode and load \(path)"
-            }
-            #else
-            Label("The Mac app applies bookmark changes when Chrome is open.", systemImage: "checkmark.circle")
-                .onAppear { if verified == nil { verified = "Ready" } }
-            #endif
         case .raindrop:
             if !RaindropTokenSync.token.isEmpty && token.isEmpty {
                 Label("Raindrop token active. Right-click the integration and choose Raindrop Token to update or revoke it.", systemImage: "checkmark.circle")
@@ -415,7 +400,6 @@ private struct IntegrationSetup: View {
     private var folderStart: URL {
         #if os(macOS)
         if kind == .skills { return SkillsSync.root }
-        if kind == .bookmarks { return BookmarksAccess.supportURL }
         return URL(fileURLWithPath: Self.realHome + "/dev", isDirectory: true)
         #else
         URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
@@ -458,7 +442,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .readwise, .accounts, .bookmarks, .raindrop, .house, .gifts, .songs, .lightr, .inspiration, .prompts, .vault:
+        case .readwise, .accounts, .raindrop, .house, .gifts, .songs, .lightr, .inspiration, .prompts, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)

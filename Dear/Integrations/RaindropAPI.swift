@@ -154,10 +154,36 @@ extension Raindrop {
             return ["link": clean.url, "title": clean.title, "excerpt": clean.excerpt, "note": clean.note, "tags": clean.tags, "collection": ["$id": collection]]
         }
 
+        static let batchLimit = 100
+
         func create(_ fields: Fields, collection: Int) async throws -> Int {
             let reply = try await request("POST", "/raindrop", body: payload(fields, collection: collection))
             guard let id = ((reply["item"] as? [String: Any])?["_id"] as? NSNumber)?.intValue else { throw APIError(message: "Raindrop did not return a bookmark id.") }
             return id
+        }
+
+        /// Batch-creates raindrops (at most 100 per request), throttled through the shared rate limiter.
+        func createBatch(_ items: [(fields: Fields, collection: Int)]) async throws -> [Int] {
+            guard !items.isEmpty else { return [] }
+            var created: [Int] = []
+            var start = 0
+            while start < items.count {
+                let end = min(start + Self.batchLimit, items.count)
+                let slice = items[start..<end]
+                let body: [String: Any] = ["items": slice.map { payload($0.fields, collection: $0.collection) }]
+                let reply = try await request("POST", "/raindrops", body: body)
+                guard let rows = reply["items"] as? [[String: Any]], rows.count == slice.count else {
+                    throw APIError(message: "Raindrop did not return the created bookmarks.")
+                }
+                for row in rows {
+                    guard let id = (row["_id"] as? NSNumber)?.intValue else {
+                        throw APIError(message: "Raindrop did not return a bookmark id.")
+                    }
+                    created.append(id)
+                }
+                start = end
+            }
+            return created
         }
 
         func update(_ id: Int, fields: Fields?, collection: Int) async throws {

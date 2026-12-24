@@ -51,6 +51,7 @@ targets:
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
       - path: Dear/Integrations/BookmarkPlan.swift
+      - path: Dear/Integrations/BookmarkMigration.swift
       - path: Dear/Integrations/RaindropModel.swift
       - path: Dear/Integrations/RaindropAPI.swift
       - path: Dear/Integrations/RaindropEngine.swift
@@ -162,12 +163,6 @@ targets:
         buildPhase: resources
       - path: shared/inspiration
         type: folder
-        buildPhase: resources
-      - path: chrome/dear-bookmarks
-        type: folder
-        buildPhase: resources
-      - path: chrome/dear-bookmarks-host.pl
-        type: file
         buildPhase: resources
     dependencies:
       # Auto update. scripts/fetch-sparkle.sh downloads it (run it once before building).

@@ -10,7 +10,8 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
 import { fromSourceText, sourceText } from './frontMatter.ts';
-import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
+import { parseBookmark } from './bookmarks.ts';
+import { bookmarksMigrationDoneKey, importLegacyBookmarks, legacyBookmarkNotes, retiredBookmarksNoticeKey } from './bookmarkMigration.ts';
 import { collectImport } from './importer.ts';
 import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
@@ -26,7 +27,7 @@ import { syncHostTokens } from './hostTokenSync.ts';
 import { hasRaindropStamp, isRaindropFolder, isRaindropRoot, parseRaindrop, RaindropClient, raindropPollMs, raindropRoots } from './raindrop.ts';
 import { freshState as freshRaindropState, syncRaindrop, type PendingDelete as RaindropPending, type SyncNote as RaindropSyncNote, type SyncState as RaindropSyncState } from './raindropSync.ts';
 import { raindropToken, subscribeRaindropToken, syncRaindropToken } from './raindropToken.ts';
-import { RaindropDeletes, RaindropTokenForm } from './RaindropPanel.tsx';
+import { ImportBookmarksDialog, RaindropDeletes, RaindropTokenForm, RetiredBookmarksNotice } from './RaindropPanel.tsx';
 import { chosenProjects, editedEntry, emptyEntry, encodeSelectionBook, needsAccount, readRepoSelection, saveRepoSelection, selectionFor, type SelectionBook, type SelectionDraft, type SelectionEntry } from './repoSelection.ts';
 import { RepoChooser } from './RepoChooser.tsx';
 import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
@@ -1335,7 +1336,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...raindropRoots(folders), ...houseRoots(folders), ...giftsRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...readwiseRoots(folders), ...kanbanRoots(library), ...mapRoots];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...raindropRoots(folders), ...houseRoots(folders), ...giftsRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...readwiseRoots(folders), ...kanbanRoots(library), ...mapRoots];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library, mapRoots]);
@@ -1694,7 +1695,6 @@ function App() {
     if (id === 'gitlab') return match(/^GitLab(?: \d+)?$/);
     if (id === 'dev') return match(/^Dev(?: \d+)?$/);
     if (id === 'skills') return match(/^Skills(?: \d+)?$/);
-    if (id === 'bookmarks') return match(/^Bookmarks(?: \d+)?$/);
     if (id === 'raindrop') return integrationFolders.find(isRaindropRoot) ?? match(/^Raindrop(?: \d+)?$/);
     if (id === 'house') return match(/^House(?: \d+)?$/);
     if (id === 'gifts') return match(/^Gifts(?: \d+)?$/);
@@ -2656,6 +2656,65 @@ function App() {
     setRaindropPending([]);
     raindropKick.current();
   };
+  const [retiredNoticeDismissed, setRetiredNoticeDismissed] = useState(() => {
+    try { return localStorage.getItem(retiredBookmarksNoticeKey) === '1'; } catch { return false; }
+  });
+  const [migrationDone, setMigrationDone] = useState(() => {
+    try { return localStorage.getItem(bookmarksMigrationDoneKey) === '1'; } catch { return false; }
+  });
+  const [migratingBookmarks, setMigratingBookmarks] = useState(false);
+  const legacyBookmarks = useMemo(() => {
+    if (demo || !librarySettled) return [];
+    const syncNotes: RaindropSyncNote[] = library.map(note => ({
+      id: note.id, path: note.path, body: note.body, modified: note.modified, trashed: isTrashed(note), editing: false,
+    }));
+    return legacyBookmarkNotes(syncNotes);
+  }, [demo, librarySettled, library]);
+  const showRetiredBookmarksNotice = !demo && librarySettled && !raindropRoot && !retiredNoticeDismissed && legacyBookmarks.length > 0;
+  const showImportBookmarksOffer = !demo && librarySettled && !!raindropRoot && !!raindropToken() && !migrationDone && legacyBookmarks.length > 0;
+  const dismissRetiredBookmarksNotice = () => {
+    setRetiredNoticeDismissed(true);
+    try { localStorage.setItem(retiredBookmarksNoticeKey, '1'); } catch { /* ignore */ }
+  };
+  const declineLegacyBookmarksImport = () => {
+    setMigrationDone(true);
+    setRetiredNoticeDismissed(true);
+    try {
+      localStorage.setItem(bookmarksMigrationDoneKey, '1');
+      localStorage.setItem(retiredBookmarksNoticeKey, '1');
+    } catch { /* ignore */ }
+  };
+  const runLegacyBookmarksImport = async () => {
+    const token = raindropToken();
+    const root = raindropRoot;
+    const db = persist.current;
+    if (!token || !root || !db) return;
+    setMigratingBookmarks(true);
+    try {
+      const client = new RaindropClient(token);
+      const result = await importLegacyBookmarks({
+        client,
+        host: {
+          notes: () => notesRef.current.map(note => ({ id: note.id, path: note.path, body: note.body, modified: note.modified, trashed: isTrashed(note), editing: false })),
+          save: async (id, path, nextBody) => {
+            const existing = notesRef.current.find(n => n.id === id);
+            if (!existing) return;
+            await db({ ...existing, path }, nextBody);
+          },
+          uniquePath: (folder, base) => uniquePath(notesRef.current, folder, base),
+        },
+        legacyRoot: 'Bookmarks',
+        raindropRoot: root,
+      });
+      declineLegacyBookmarksImport();
+      setStatus(`Imported ${result.imported} bookmark${result.imported === 1 ? '' : 's'} into Raindrop`);
+      raindropKick.current();
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Could not import bookmarks into Raindrop.');
+    } finally {
+      setMigratingBookmarks(false);
+    }
+  };
   const readwise = isReadwiseFolder(activeFolder, integrationFolders);
   const readwiseRoot = integrationFolders.find(isReadwiseRoot);
   const readwiseReady = !!readwiseRoot && hasHostToken('readwise');
@@ -3106,8 +3165,8 @@ function App() {
               <div className="doc-actions">
                 {!demo && <small className="save-pill" aria-live="polite">{current.partial ? 'Loading…' : saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
                 <span className="typing-caret" aria-hidden="true"><TextMorph>{typing && caretOn ? '▌' : ''}</TextMorph></span>
-                {current && isBookmarksFolder(current.folder, integrationFolders) && parseBookmark(body).url && <a className="btn-ghost" href={parseBookmark(body).url} target="_blank" rel="noreferrer">Open bookmark</a>}
                 {current && isRaindropFolder(current.folder, integrationFolders) && parseRaindrop(body).fields.url && <a className="btn-ghost" href={parseRaindrop(body).fields.url} target="_blank" rel="noreferrer">Open bookmark</a>}
+                {current && !isRaindropFolder(current.folder, integrationFolders) && (current.folder === 'Bookmarks' || current.folder.startsWith('Bookmarks/')) && parseBookmark(body).url && <a className="btn-ghost" href={parseBookmark(body).url} target="_blank" rel="noreferrer">Open bookmark</a>}
                 <button type="button" className="btn-ghost" title={openRepo ? 'Copy repository' : openSkill ? 'Copy skill' : 'Copy note'} onClick={() => void copyNote()} disabled={!!current.partial}>
                   <TextMorph>{copied ? 'Copied' : 'Copy'}</TextMorph>
                 </button>
@@ -3247,6 +3306,8 @@ function App() {
       </div>
     </div>}
     {raindropPending.length > 0 && <RaindropDeletes titles={raindropPending.map(item => item.title)} onDelete={() => answerRaindropDeletes(true)} onKeep={() => answerRaindropDeletes(false)} />}
+    {showRetiredBookmarksNotice && <RetiredBookmarksNotice count={legacyBookmarks.length} onSetup={() => { dismissRetiredBookmarksNotice(); setAddIntegration('raindrop'); }} onDismiss={dismissRetiredBookmarksNotice} />}
+    {showImportBookmarksOffer && <ImportBookmarksDialog count={legacyBookmarks.length} busy={migratingBookmarks} onImport={() => { void runLegacyBookmarksImport(); }} onDecline={declineLegacyBookmarksImport} />}
     {repoChooser && <RepoChooser host={repoChooser.host} base={repoChooser.base} projects={repoChooser.projects} account={repoChooser.account} error={repoChooser.error} saving={repoChooser.saving} onCancel={() => setRepoChooser(null)} onSave={draft => void saveRepoChooser(draft)} />}
     {accountForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="account-form-title" onSubmit={event => { void saveAccount(event); }} onKeyDown={event => { if (event.key === 'Escape') setAccountForm(null); }} onClick={event => { if (event.target === event.currentTarget) setAccountForm(null); }}>
       <div className="skill-name-card">

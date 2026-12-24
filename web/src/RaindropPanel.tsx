@@ -84,3 +84,31 @@ export function RaindropDeletes({ titles, onDelete, onKeep }: { titles: string[]
     </div>
   </div>;
 }
+
+/** One-time notice explaining Chrome Bookmarks retirement, with a button to set up Raindrop. */
+export function RetiredBookmarksNotice({ count, onSetup, onDismiss }: { count: number; onSetup: () => void; onDismiss: () => void }) {
+  return <div className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="retired-bookmarks-title" onKeyDown={event => { if (event.key === 'Escape') onDismiss(); }}>
+    <div className="skill-name-card">
+      <h2 id="retired-bookmarks-title">Chrome Bookmarks has been retired</h2>
+      <p>Raindrop.io now replaces Chrome Bookmarks across Mac, iPhone, and web. Your {count} existing {count === 1 ? 'note' : 'notes'} in Bookmarks {count === 1 ? 'is' : 'are'} untouched and stay as ordinary notes until you choose to import them.</p>
+      <div className="skill-name-actions">
+        <button type="button" className="btn-ghost" onClick={onDismiss}>Dismiss</button>
+        <button type="button" className="btn-primary-soft" autoFocus onClick={onSetup}>Set up Raindrop</button>
+      </div>
+    </div>
+  </div>;
+}
+
+/** One-time offer to batch-import legacy Bookmarks notes into Raindrop. */
+export function ImportBookmarksDialog({ count, busy, onImport, onDecline }: { count: number; busy: boolean; onImport: () => void; onDecline: () => void }) {
+  return <div className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="import-bookmarks-title" onKeyDown={event => { if (event.key === 'Escape' && !busy) onDecline(); }}>
+    <div className="skill-name-card">
+      <h2 id="import-bookmarks-title">Import my Dear bookmarks into Raindrop?</h2>
+      <p>Dear found {count} bookmark {count === 1 ? 'note' : 'notes'} in your Bookmarks folder. Importing creates matching collections in Raindrop and links each note so nothing is duplicated.</p>
+      <div className="skill-name-actions">
+        <button type="button" className="btn-ghost" disabled={busy} onClick={onDecline}>Keep as ordinary notes</button>
+        <button type="button" className="btn-primary-soft" autoFocus disabled={busy} onClick={onImport}>{busy ? 'Importing…' : 'Import my Dear bookmarks into Raindrop'}</button>
+      </div>
+    </div>
+  </div>;
+}

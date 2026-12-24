@@ -170,22 +170,33 @@ struct ContentView: View {
             ThemedRoot { AddIntegrationSheet(initial: request.kind) }.environment(store).environment(settings).environment(integrations)
         }
         // Dismissal goes through the buttons only, so closing the alert can't race the choice.
-        .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from \(pendingSource)?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
+        .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from Raindrop?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
             Button("Delete Bookmarks", role: .destructive) { integrations.confirmPendingDeletes(true) }
             Button("Keep Bookmarks", role: .cancel) { integrations.confirmPendingDeletes(false) }
         } message: {
             let names = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
-            Text(pendingSource == "Chrome"
-                 ? "These notes were moved to the Trash: \(names). Delete the bookmarks from Chrome too? Keeping them brings their notes back on the next sync."
-                 : "These notes were moved to the Trash: \(names). Move the bookmarks to Raindrop's Trash too? Keeping them brings their notes back on the next sync.")
+            Text("These notes were moved to the Trash: \(names). Move the bookmarks to Raindrop's Trash too? Keeping them brings their notes back on the next sync.")
+        }
+        .alert("Chrome Bookmarks has been retired", isPresented: Binding(get: { store.isLoaded && integrations.showRetiredBookmarksNotice }, set: { if !$0 { integrations.dismissRetiredBookmarksNotice() } })) {
+            Button("Set up Raindrop") {
+                integrations.dismissRetiredBookmarksNotice()
+                addIntegration = AddIntegrationRequest(kind: .raindrop)
+            }
+            Button("Dismiss", role: .cancel) { integrations.dismissRetiredBookmarksNotice() }
+        } message: {
+            Text("Raindrop.io now replaces Chrome Bookmarks across Mac, iPhone, and web. Your existing notes in the Bookmarks folder are untouched and stay as ordinary notes until you choose to import them.")
+        }
+        .alert("Import my Dear bookmarks into Raindrop?", isPresented: Binding(get: { store.isLoaded && integrations.showImportBookmarksOffer }, set: { if !$0 { integrations.declineLegacyBookmarksImport() } })) {
+            Button("Import my Dear bookmarks into Raindrop") {
+                Task { _ = try? await integrations.importLegacyBookmarksToRaindrop() }
+            }
+            Button("Keep as ordinary notes", role: .cancel) { integrations.declineLegacyBookmarksImport() }
+        } message: {
+            Text("Dear found \(integrations.legacyBookmarkCount) bookmark notes in your Bookmarks folder. Importing creates matching collections in Raindrop and links each note so nothing is duplicated.")
         }
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
-    }
-
-    private var pendingSource: String {
-        integrations.pendingDeletes.flatMap { integrations.config($0.integration) }?.kind == .raindrop ? "Raindrop" : "Chrome"
     }
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
