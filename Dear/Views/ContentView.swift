@@ -170,16 +170,22 @@ struct ContentView: View {
             ThemedRoot { AddIntegrationSheet(initial: request.kind) }.environment(store).environment(settings).environment(integrations)
         }
         // Dismissal goes through the buttons only, so closing the alert can't race the choice.
-        .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from Chrome?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
+        .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from \(pendingSource)?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
             Button("Delete Bookmarks", role: .destructive) { integrations.confirmPendingDeletes(true) }
             Button("Keep Bookmarks", role: .cancel) { integrations.confirmPendingDeletes(false) }
         } message: {
             let names = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
-            Text("These notes were moved to the Trash: \(names). Delete the bookmarks from Chrome too? Keeping them brings their notes back on the next sync.")
+            Text(pendingSource == "Chrome"
+                 ? "These notes were moved to the Trash: \(names). Delete the bookmarks from Chrome too? Keeping them brings their notes back on the next sync."
+                 : "These notes were moved to the Trash: \(names). Move the bookmarks to Raindrop's Trash too? Keeping them brings their notes back on the next sync.")
         }
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
+    }
+
+    private var pendingSource: String {
+        integrations.pendingDeletes.flatMap { integrations.config($0.integration) }?.kind == .raindrop ? "Raindrop" : "Chrome"
     }
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
@@ -878,6 +884,7 @@ struct SidebarView: View {
     @State private var removing: IntegrationConfig?
     @State private var removingBoard: String?
     @State private var editing: IntegrationConfig?
+    @State private var raindropToken = false
     @State private var readwiseToken = false
     @State private var iconRequest: FolderIconRequest?
     @State private var skillsGrantID: UUID?
@@ -929,6 +936,7 @@ struct SidebarView: View {
                             if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
                             if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
+                            if c.kind == .raindrop { Button("Raindrop Token…") { raindropToken = true } }
                             if c.kind == .readwise { Button("Readwise Token…") { readwiseToken = true } }
                             if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
                             Button("Remove Integration…", role: .destructive) { removing = c }
@@ -1042,6 +1050,9 @@ struct SidebarView: View {
         }
         .sheet(item: $editing) { c in
             ThemedRoot { IntegrationOptionsSheet(config: c) }.environment(store).environment(settings).environment(integrations)
+        }
+        .sheet(isPresented: $raindropToken) {
+            ThemedRoot { RaindropTokenSheet() }.environment(store).environment(settings).environment(integrations)
         }
         .sheet(isPresented: $readwiseToken) {
             ThemedRoot { ReadwiseTokenSheet() }.environment(store).environment(settings).environment(integrations)

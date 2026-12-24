@@ -23,6 +23,7 @@ const roots: [RegExp, string][] = [
   [/^Dev(?: \d+)?$/, 'dev'],
   [/^Accounts(?: \d+)?$/, 'account'],
   [/^Bookmarks(?: \d+)?$/, 'bookmark'],
+  [/^Raindrop(?: \d+)?$/, 'bookmark'],
   [/^House(?: \d+)?$/, 'house'],
   [/^Gifts(?: \d+)?$/, 'gift'],
   [/^Songs(?: \d+)?$/, 'song'],
@@ -38,6 +39,7 @@ export function noteKind(path: string, body: string): string {
   if (body.includes('<!-- dear-kanban')) return 'kanban';
   if (body.includes(mapMarker)) return 'mindmap';
   if (body.includes('<!-- dear-repo')) return 'repo';
+  if (body.includes('<!-- dear-raindrop ')) return 'bookmark';
   if (body.includes('<!-- dear-readwise ')) return 'readwise';
   const top = path.split('/').slice(0, -1).join('/').split('/')[0];
   return roots.find(([pattern]) => pattern.test(top))?.[1] ?? 'note';
