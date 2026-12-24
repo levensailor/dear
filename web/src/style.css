@@ -3299,6 +3299,11 @@ textarea::placeholder { color: var(--subtle); }
   font-size: var(--editor-size);
   line-height: calc(1.38em + var(--editor-spacing));
   color: var(--text);
+  /* Theme colors for shared/render/render.css (math and diagrams). */
+  --dear-render-ink: var(--dear-text);
+  --dear-render-paper: var(--dear-background);
+  --dear-render-surface: var(--dear-codeBackground);
+  --dear-render-accent: var(--accent);
 }
 
 .rendered-editor {
