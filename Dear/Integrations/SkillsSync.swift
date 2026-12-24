@@ -294,6 +294,20 @@ enum SkillsSync {
         }
     }
 
+    /// The skills folder as MCP agents see it. A skill whose only Dear note is in the Trash stays hidden even if its
+    /// folder hasn't been removed yet.
+    static func agentCatalog(notes: NoteStore, integrations: IntegrationStore) -> (catalog: SkillCatalog, stop: () -> Void)? {
+        let configs = integrations.configs.filter { $0.kind == .skills }
+        guard let config = configs.first, let handle = try? open(config) else { return nil }
+        let ids = Set(configs.map(\.id))
+        var live = Set<String>(), trashed = Set<String>()
+        for (id, link) in integrations.links where ids.contains(link.integration) {
+            guard let note = notes.note(id) else { continue }
+            if note.isTrashed { trashed.insert(link.externalID) } else { live.insert(link.externalID) }
+        }
+        return (SkillCatalog(root: handle.root, hidden: trashed.subtracting(live)), handle.stop)
+    }
+
     static func remove(_ name: String, config: IntegrationConfig) {
         guard let handle = try? open(config) else { return }
         defer { handle.stop() }

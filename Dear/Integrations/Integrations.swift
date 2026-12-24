@@ -8,7 +8,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, raindrop, house, topten, gifts, kanban, mindmap, vault, wordpress
+    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, recipes, skills, accounts, raindrop, house, topten, gifts, kanban, mindmap, vault, wordpress
 
     var id: String { rawValue }
     var title: String {
@@ -21,6 +21,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .lightr: "Lightr"
         case .inspiration: "Inspiration"
         case .prompts: "Prompts"
+        case .recipes: "Recipes"
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .raindrop: "Raindrop"
@@ -44,6 +45,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .lightr: "flame"
         case .inspiration: "globe"
         case .prompts: "message-square"
+        case .recipes: "utensils"
         case .skills: "file-text"
         case .accounts: "briefcase"
         case .raindrop: "bookmark"
@@ -66,6 +68,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .lightr: "A lighter-wrap studio: collage, 3D preview, background removal, and a Letter print sheet."
         case .inspiration: "A plus adds a bubble. Click it to name it or fill it with a photo, then drag it. Click the globe to save its place."
         case .prompts: "A note for each prompt. Write {{name}} where a value goes; each name becomes a field, and Copy fills them in and keeps the text in clipboard history."
+        case .recipes: "A photo card for each recipe. Opening one shows its note: the photo, times and stars, ingredients, and instructions. Import Notes reads a Paprika export (.paprikarecipes) into this folder, and importing it again updates changed recipes instead of adding copies."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .raindrop: "Your Raindrop.io bookmarks from a Test token. Each collection is a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash."
@@ -89,6 +92,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .lightr: "Lightr"
         case .inspiration: "Inspiration"
         case .prompts: "Prompts"
+        case .recipes: "Recipes"
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .raindrop: "Raindrop"
@@ -111,6 +115,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .lightr: "Open wrap"
         case .inspiration: "Open globe"
         case .prompts: "Open prompt"
+        case .recipes: "Open recipe"
         case .skills: "Open Skills Folder"
         case .accounts: "Open sign-in page"
         case .raindrop: "Open bookmark"
@@ -139,6 +144,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .lightr: "Design a lighter wrap, preview it in 3D, and print a Letter sheet."
         case .inspiration: "Add a bubble, name it or fill it with a photo, and drag it on the globe."
         case .prompts: "Prompt notes with {{variables}} you fill in and copy with one tap."
+        case .recipes: "A photo card for each recipe, with a Paprika importer to bring them all over."
         case .raindrop: "Your Raindrop.io bookmarks as notes, synced both ways."
         case .skills: "Agent skills from ~/.agents/skills, kept as notes."
         case .vault: "Finds passwords and keys in your notes and keeps them masked."
@@ -149,13 +155,13 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     /// Where it can be added, in the marketplace's order.
     var platforms: [String] {
         switch self {
-        case .kanban, .mindmap, .house, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop: ["Mac", "iPhone", "Web"]
+        case .kanban, .mindmap, .house, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .recipes, .raindrop: ["Mac", "iPhone", "Web"]
         case .skills, .vault: ["Mac", "iPhone"]
         case .dev, .wordpress: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop, .skills, .vault, .wordpress, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .recipes, .raindrop, .skills, .vault, .wordpress, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -163,7 +169,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev && self != .wordpress
         #endif
     }
-    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .raindrop && self != .house && self != .topten && self != .gifts && self != .vault && self != .readwise && self != .mindmap }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .recipes && self != .skills && self != .accounts && self != .raindrop && self != .house && self != .topten && self != .gifts && self != .vault && self != .readwise && self != .mindmap }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -428,16 +434,17 @@ final class IntegrationStore {
     /// Dev every 5 minutes, repositories every 30, Raindrop every minute.
     private func tick() {
         adoptPrompts()
+        adoptRecipes()
         adoptRaindrop()
         mergeMindMaps()
         for c in configs {
-            if c.kind == .accounts || c.kind == .house || c.kind == .topten || c.kind == .gifts || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault || c.kind == .wordpress { continue }
+            if c.kind == .accounts || c.kind == .house || c.kind == .topten || c.kind == .gifts || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .recipes || c.kind == .vault || c.kind == .wordpress { continue }
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .readwise: ReadwiseModel.syncEvery
             case .skills: 15
-            case .accounts, .house, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress: 24 * 60 * 60
+            case .accounts, .house, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .recipes, .vault, .wordpress: 24 * 60 * 60
             case .raindrop: Raindrop.pollInterval - 5
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -533,7 +540,7 @@ final class IntegrationStore {
         else if config.kind == .house { seedHouse(config) }
         else if config.kind == .topten { seedTopTen(config) }
         else if config.kind == .gifts { seedGifts(config) }
-        else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault || config.kind == .wordpress { }
+        else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .recipes || config.kind == .vault || config.kind == .wordpress { }
         else if config.kind == .inspiration { seedInspiration(config) }
         else if config.kind == .kanban { seedKanban(config) }
         else if config.kind == .mindmap { seedMindMap(config) }
@@ -784,6 +791,29 @@ final class IntegrationStore {
         save()
     }
 
+    /// A Recipes folder added on another device, or by a web import, becomes the Recipes integration here.
+    private func adoptRecipes() {
+        guard !configs.contains(where: { $0.kind == .recipes }), let settings else { return }
+        guard let folder = settings.publishedIntegrationFolders.first(where: { RecipeFormat.isRoot($0) && !ownedFolders.contains($0) }) else { return }
+        var config = IntegrationConfig(kind: .recipes, name: IntegrationKind.recipes.title, folder: folder)
+        config.id = UUID()
+        configs.append(config)
+        if settings.folderIcons[folder] == nil { settings.setFolderIcon(IntegrationKind.recipes.icon, for: folder) }
+        publishFolders()
+        save()
+    }
+
+    /// The Recipes integration's folder, for an import. A Paprika import adds Recipes when it is missing.
+    var recipesFolder: String? { configs.first { $0.kind == .recipes }?.folder }
+
+    @discardableResult
+    func ensureRecipes() -> String {
+        if let folder = recipesFolder { return folder }
+        let config = IntegrationConfig(kind: .recipes, name: IntegrationKind.recipes.title, folder: IntegrationKind.recipes.defaultFolder)
+        add(config, token: nil)
+        return recipesFolder ?? config.folder
+    }
+
     /// A Raindrop folder added on another device becomes the Raindrop integration here once the token has synced.
     private func adoptRaindrop() {
         guard !configs.contains(where: { $0.kind == .raindrop }), !RaindropTokenSync.token.isEmpty, let settings else { return }
@@ -992,7 +1022,7 @@ final class IntegrationStore {
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 case .readwise:
                     try await Readwise.sync(config: c, notes: notes, integrations: self)
-                case .accounts, .house, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress:
+                case .accounts, .house, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .recipes, .vault, .wordpress:
                     break
                 case .raindrop:
                     try await RaindropSync.run(config: c, notes: notes, integrations: self)

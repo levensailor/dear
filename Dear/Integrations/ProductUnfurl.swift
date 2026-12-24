@@ -724,6 +724,12 @@ enum ProductUnfurl {
         return product.image
     }
 
+    /// Fetches a single image through the SSRF-guarded session and returns a resized JPEG data URL, or "".
+    static func fetchThumbnail(from url: String) async -> String {
+        guard let fetched = try? await fetch(url, accept: imageTypes) else { return "" }
+        return thumbnail(fetched.data)
+    }
+
     // MARK: Thumbnail
 
     private static let storeImageTypes: [UTType] = [.jpeg, .png, .webP, .gif]
