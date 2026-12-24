@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import { colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { sortDirections, type SortDirection } from './integrationSort.ts';
+import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
 import type { BridgeSettings } from './statements.ts';
 
-export function AppearancePanel({ value, theme, status, activeFolder, change, sortDirection, changeSortDirection, grammarEnabled, changeGrammarEnabled, statements, statementStatus, saveStatements, connectStatements }: {
+export function AppearancePanel({ value, theme, status, activeFolder, change, sortDirection, changeSortDirection, grammarEnabled, changeGrammarEnabled, statements, statementStatus, saveStatements, connectStatements, semanticEnabled, semanticStatus, onToggleSemantic, onClearSemantic }: {
   value: Appearance; theme: Theme; status: string; activeFolder?: string; change: (value: Appearance) => void;
   sortDirection: SortDirection; changeSortDirection: (value: SortDirection) => void;
   grammarEnabled: boolean; changeGrammarEnabled: (enabled: boolean) => void;
   statements: BridgeSettings; statementStatus: string; saveStatements: (value: BridgeSettings) => void; connectStatements: (value: BridgeSettings) => void;
+  semanticEnabled: boolean; semanticStatus: string; onToggleSemantic: (enabled: boolean) => void; onClearSemantic: () => void;
 }) {
   const details = useRef<HTMLDetailsElement>(null);
   const [draft, setDraft] = useState(statements);
@@ -124,6 +126,16 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
         <label className="checkbox-field"><span>Find account statements in email</span><input aria-label="Find account statements in email" type="checkbox" checked={draft.enabled} onChange={event => { const next = { ...draft, enabled: event.target.checked }; setDraft(next); saveStatements(next); }} /></label>
         <button type="button" className="btn-subtle" onClick={() => connectStatements(draft)}>Connect Gmail</button>
         {statementStatus && <p role="status">{statementStatus}</p>}
+      </div>
+      <div className="statement-block">
+        <strong>Semantic Search</strong>
+        <label className="checkbox-field">
+          <span>Search by meaning, related notes, and duplicates</span>
+          <input aria-label="Enable semantic search" type="checkbox" checked={semanticEnabled} onChange={event => onToggleSemantic(event.target.checked)} />
+        </label>
+        <p className="semantic-meta">On-device model download: {SEMANTIC_MODEL_SIZE} (downloaded once when turned on). Embeddings stay on this device and are never synced.</p>
+        {semanticStatus && <p role="status">{semanticStatus}</p>}
+        {semanticEnabled && <button type="button" className="btn-subtle" onClick={onClearSemantic}>Clear local index</button>}
       </div>
     </div>
   </details>;

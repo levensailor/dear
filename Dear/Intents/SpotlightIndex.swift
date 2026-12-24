@@ -8,10 +8,7 @@ import UniformTypeIdentifiers
 enum SpotlightIndex {
     static let domain = "com.levensailor.dear.notes"
 
-    private struct Entry: Equatable {
-        var title: String
-        var folder: String
-    }
+    private typealias Entry = SearchExposure.Entry
 
     private static var indexed: [UUID: Entry]?
     private static var pending: Task<Void, Never>?
@@ -20,10 +17,7 @@ enum SpotlightIndex {
     /// Called whenever the library changes. Waits for a quiet moment, then sends only what changed.
     static func update(_ notes: [Note]) {
         guard NoteStore.demoLibrary == nil else { return }
-        var current: [UUID: Entry] = [:]
-        for note in notes where !note.isTrashed {
-            current[note.id] = Entry(title: note.title, folder: note.folder)
-        }
+        let current = SearchExposure.spotlightEntries(notes)
         pending?.cancel()
         pending = Task { @MainActor in
             try? await Task.sleep(for: delay)

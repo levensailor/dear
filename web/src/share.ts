@@ -1,3 +1,4 @@
+import { shareBody } from './frontMatter.ts';
 import { appOrigin } from './origins.ts';
 
 export const shareLifetime = 7 * 24 * 60 * 60 * 1000;
@@ -28,7 +29,7 @@ export async function publishShare(database: ShareDB, note: { title: string; bod
     recordName: token,
     fields: {
       title: { value: note.title, type: 'STRING' },
-      body: { value: note.body, type: 'STRING' },
+      body: { value: shareBody(note.body), type: 'STRING' },
       expires: shareExpiresField(),
       used: { value: 0, type: 'INT64' },
       ...(note.note ? { note: { value: note.note, type: 'STRING' } } : {}),

@@ -16,18 +16,23 @@
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "^3.2.2",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "^3.0.0",
     "@atlaskit/pragmatic-drag-and-drop-live-region": "^2.1.0",
+    "@huggingface/transformers": "^4.3.2",
     "@xyflow/react": "^12.12.1",
     "fractional-indexing": "^4.0.0",
     "harper.js": "^3.2.0",
     "highlight.js": "11.13.0",
     "lowlight": "3.3.0",
+    "mdast-util-math": "^3.0.0",
+    "micromark-extension-math": "^3.1.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
     "skullet": "^0.0.3",
     "three": "^0.188.0",
-    "torph": "^0.2.0"
+    "torph": "^0.2.0",
+    "unified": "^11.0.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.58.0",
@@ -35,6 +40,8 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@types/three": "^0.188.0",
+    "katex": "0.19.1",
+    "mermaid": "13.0.0",
     "typescript": "~5.9.3",
     "vite": "^7.3.0"
   }
