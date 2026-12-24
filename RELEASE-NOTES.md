@@ -1,6 +1,7 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Paste a product link into a gift to fill in its title, price, currency, availability, and store.
+Dear reads Shopify product data first, then the page's product details, then its preview tags.
+A small thumbnail is saved inside the gift, so no store image is ever loaded later.
+Tracking and affiliate codes are removed from the link before Dear looks it up.
+Each gift shows when its price was last checked, with a Refresh button limited to once every 15 minutes.
+Amazon, Target, and pages that ask for a CAPTCHA open manual entry with the link and store already filled in.
+On the web, product lookups go through a guarded service that refuses private and internal addresses.

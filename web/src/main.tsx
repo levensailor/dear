@@ -1,7 +1,7 @@
 import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
-import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
+import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { themeSyntaxColors } from './code.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
@@ -19,7 +19,9 @@ import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, 
 import { WelcomeGuide, welcomeMarkdown } from './welcome.tsx';
 import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
-import { gitlabTokenOrigins, hasHostToken, normalizeOrigin, subscribeHostTokens } from './hostTokens.ts';
+import { gitlabTokenOrigins, hasHostToken, normalizeOrigin, savedToken, subscribeHostTokens } from './hostTokens.ts';
+import { browserDeps, isReadwiseFolder, isReadwiseRoot, mergeReadwiseBody, readReadwiseState, readwiseBody, readwiseDue, readwiseFileBase, readwiseFolder, readwiseIcon, readwiseNoteID, readwiseRoots, readwiseTitle, runReadwiseSync, stateForKey, tokenKey, writeReadwiseState, type ReadwiseBook } from './readwise.ts';
+import { ReadwisePanel } from './ReadwisePanel.tsx';
 import { syncHostTokens } from './hostTokenSync.ts';
 import { chosenProjects, editedEntry, emptyEntry, encodeSelectionBook, needsAccount, readRepoSelection, saveRepoSelection, selectionFor, type SelectionBook, type SelectionDraft, type SelectionEntry } from './repoSelection.ts';
 import { RepoChooser } from './RepoChooser.tsx';
@@ -28,6 +30,8 @@ import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, ope
 import { hostAccount, listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID, type RemoteProject } from './hostProjects.ts';
 import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { HouseTiles } from './HouseTiles.tsx';
+import { configBody, configFileBase, freshConfig, giftBody, giftsConfigID, giftsRoots, isGiftsFolder, readGift, type GiftFields, type GiftsConfig } from './gifts.ts';
+import { GiftsView } from './GiftsView.tsx';
 import { billDefaults, billSchedule, withBillSchedule, type BillSchedule } from './bills.ts';
 import { AccountTiles } from './AccountTiles.tsx';
 import { SongsView } from './SongsView.tsx';
@@ -42,9 +46,11 @@ import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanban
 import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
-import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
-import { MindMapStore } from './mindmap/store.ts';
+import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, parseMap, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
+import { closedMap, closedMapsIn, mapTabsIn, newMapName, newTabRank, planMindMapMerge, reopenedMap, reorderedTabs, rerankedMap, type MergeMap } from './mindmap/tabs.ts';
+import { MindMapLinkStore, MindMapStore } from './mindmap/store.ts';
 import { MindMapView } from './mindmap/MindMapView.tsx';
+import { MindMapTabs } from './mindmap/MindMapTabs.tsx';
 import { clearAddRequest, takeAddRequest, type IntegrationID } from './integrations.ts';
 import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts';
 import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
@@ -54,6 +60,7 @@ import { linesToReview, skillReview } from './skillChecks.ts';
 import { exportFileName, exportHTML } from './exportNote.ts';
 import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts';
 import { describeImage, type ImageHints } from './describe.ts';
+import { unfurlProduct } from './unfurl.ts';
 import { demoNotes } from './demo.ts';
 import { appOrigin, marketplaceURL } from './origins.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
@@ -596,6 +603,7 @@ function App() {
   const [boardIDs, setBoardIDs] = useState<Record<string, string>>({});
   const [boardMenu, setBoardMenu] = useState<{ folder: string; x: number; y: number } | null>(null);
   const mindMapStore = useMemo(() => new MindMapStore(), []);
+  const mindMapLinks = useMemo(() => new MindMapLinkStore(), []);
   /** Each mind map folder's fixed note id, so this tab shows the same map note as the Mac and iPhone. */
   const [mapIDs, setMapIDs] = useState<Record<string, string>>({});
   const [sendMenu, setSendMenu] = useState<{ x: number; y: number; text: string; targets: SendTarget[] } | null>(null);
@@ -729,6 +737,7 @@ function App() {
       });
       void foldBoards(boards);
       mindMapStore.reconcile(new Set([...zoneSnap.notes.keys(), ...localSaves.keys()]));
+      mindMapLinks.reconcile(new Set([...zoneSnap.notes.keys(), ...localSaves.keys()]));
     };
     const folding = new Set<string>();
     /**
@@ -771,7 +780,7 @@ function App() {
     let libraryUser: string | undefined;
     let rememberTimer = 0;
     let cacheStamp = '';
-    const shownLibrary = (): Snapshot => ({ notes: overlayNotes(zoneSnap, bodies.values(), localSaves.values()), cards: zoneSnap.cards, nodes: zoneSnap.nodes, token: zoneSnap.token, complete: zoneSnap.complete === true });
+    const shownLibrary = (): Snapshot => ({ notes: overlayNotes(zoneSnap, bodies.values(), localSaves.values()), cards: zoneSnap.cards, nodes: zoneSnap.nodes, connections: zoneSnap.connections, token: zoneSnap.token, complete: zoneSnap.complete === true });
     const revision = (snapshot: Snapshot) => {
       let stamp = snapshot.token ?? '';
       for (const note of snapshot.notes.values()) {
@@ -783,6 +792,7 @@ function App() {
       }
       for (const card of snapshot.cards?.values() ?? []) stamp += `\0${card.id}\0${card.tag ?? ''}\0${card.modified}`;
       for (const node of snapshot.nodes?.values() ?? []) stamp += `\0${node.id}\0${node.tag ?? ''}\0${node.modified}`;
+      for (const link of snapshot.connections?.values() ?? []) stamp += `\0${link.id}\0${link.tag ?? ''}\0${link.modified}`;
       return stamp;
     };
     const remember = () => {
@@ -809,6 +819,7 @@ function App() {
       zoneSnap = emptySnapshot();
       kanbanStore.reset();
       mindMapStore.reset();
+      mindMapLinks.reset();
       bodies.clear(); localSaves.clear(); missing.clear(); inflight.clear();
       cloudAppearance = undefined; appearanceLoaded = false; pendingAppearance.current = undefined;
       setRepoSelection(undefined); setRepoChooser(null);
@@ -831,6 +842,7 @@ function App() {
       enableRecordBatch(database);
       kanbanStore.connect({ save: writes => saveCards(database, writes), remove: ids => deleteCards(database, ids) });
       mindMapStore.connect({ save: writes => saveNodes(database, writes), remove: ids => deleteCards(database, ids) });
+      mindMapLinks.connect({ save: writes => saveConnections(database, writes), remove: ids => deleteCards(database, ids) });
       const needsBody = (id: string) => {
         if (missing.has(id) || inflight.has(id)) return false;
         const zoneNote = zoneSnap.notes.get(id);
@@ -950,6 +962,7 @@ function App() {
           zoneSnap = { ...page, notes };
           kanbanStore.receive(zoneSnap.cards ?? new Map());
           mindMapStore.receive(zoneSnap.nodes ?? new Map());
+          mindMapLinks.receive(zoneSnap.connections ?? new Map());
           publish();
           if (page.complete) reconcileBoards();
           wake();
@@ -1061,6 +1074,7 @@ function App() {
           zoneSnap = cached;
           kanbanStore.receive(cached.cards ?? new Map());
           mindMapStore.receive(cached.nodes ?? new Map());
+          mindMapLinks.receive(cached.connections ?? new Map());
           for (const note of cached.notes.values()) if (!note.partial) bodies.set(note.id, note);
           cacheStamp = revision(cached);
           publish();
@@ -1227,6 +1241,73 @@ function App() {
     const note = noteFromFields(WELCOME_ID, 'Welcome to Dear.md', welcomeMarkdown, Date.now(), false);
     void persist.current(note, welcomeMarkdown);
   }, [demo, librarySettled, library]);
+  const mindMapMergeKey = useRef('');
+  useEffect(() => {
+    if (demo || !librarySettled || !persist.current) return;
+    if (library.some(note => note.partial && note.kind === 'mindmap')) return;
+    if (mapRoots.some(root => !mapIDs[root])) return;
+    const maps: MergeMap[] = [];
+    const folderSet = new Set<string>(mapRoots);
+    for (const note of library) {
+      if (note.partial) continue;
+      const doc = parseMap(note.body);
+      if (!doc) continue;
+      const trashed = isTrashed(note);
+      const top = trashed ? '_Trash' : (note.folder.split('/')[0] ?? '');
+      if (trashed && doc.home) folderSet.add(doc.home.split('/')[0] ?? '');
+      maps.push({ id: note.id, folder: top, rank: doc.rank ?? '', home: doc.home ?? '', trashed, modified: note.modified });
+    }
+    const folders = [...folderSet].filter(Boolean).sort();
+    const plan = planMindMapMerge(folders, maps, mapIDs);
+    if (!plan) return;
+    const key = JSON.stringify(plan);
+    if (mindMapMergeKey.current === key) return;
+    mindMapMergeKey.current = key;
+    const save = persist.current;
+    void (async () => {
+      try {
+        const working = notesRef.current.map(note => ({ ...note }));
+        let movedCount = 0;
+        for (const move of plan.moves) {
+          const note = notesRef.current.find(item => item.id === move.id);
+          if (!note || note.partial) continue;
+          const body = rerankedMap(draftsRef.current[note.id] ?? note.body, move.rank) ?? (draftsRef.current[note.id] ?? note.body);
+          const base = (note.path.split('/').pop() || defaultMapName).replace(/\.md$/i, '');
+          const path = uniquePath(working.filter(item => item.id !== note.id), move.toFolder, base);
+          const index = working.findIndex(item => item.id === note.id);
+          if (index >= 0) working[index] = { ...working[index], path };
+          await save({ ...note, path }, body);
+          movedCount++;
+        }
+        let rehomedCount = 0;
+        for (const rehome of plan.rehomes) {
+          const note = notesRef.current.find(item => item.id === rehome.id);
+          if (!note || note.partial) continue;
+          const body = closedMap(draftsRef.current[note.id] ?? note.body, rehome.home);
+          if (!body) continue;
+          await save(note, body);
+          rehomedCount++;
+        }
+        try {
+          const primaryKey = `dear.mindmap.tab.${plan.primary}`;
+          if (!localStorage.getItem(primaryKey)) {
+            for (const folder of plan.removeFolders) {
+              const saved = localStorage.getItem(`dear.mindmap.tab.${folder}`);
+              if (saved) { localStorage.setItem(primaryKey, saved); break; }
+            }
+          }
+        } catch { /* private mode keeps no tab */ }
+        if (plan.removeFolders.includes(filterRef.current.split('/')[0] ?? '')) {
+          setFilter(plan.primary);
+        }
+        if (movedCount > 0 || rehomedCount > 0 || plan.removeFolders.length > 0) {
+          console.info(`[mindmap] Merged mind map integrations: moved ${movedCount} maps, rehomed ${rehomedCount} trashed maps, removed ${plan.removeFolders.length} entries`);
+        }
+      } catch {
+        mindMapMergeKey.current = '';
+      }
+    })();
+  }, [demo, librarySettled, library, mapRoots, mapIDs]);
   useEffect(() => { listRef.current?.scrollTo(0, 0); setPicked([]); anchorRef.current = ''; }, [filter, query]);
   selectedRef.current = selected;
   pickedRef.current = picked;
@@ -1249,7 +1330,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...kanbanRoots(library), ...mapRoots];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders), ...giftsRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...readwiseRoots(folders), ...kanbanRoots(library), ...mapRoots];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library, mapRoots]);
@@ -1258,14 +1339,16 @@ function App() {
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     const top = folder.split('/')[0];
     if (!top || !integrationFolders.includes(top)) return undefined;
-    const tiled = [isAccountsFolder, isHouseFolder, isSongsFolder, isLightrFolder, isPromptsFolder, isInspirationFolder].some(test => test(folder, integrationFolders)) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library);
+    const tiled = [isAccountsFolder, isHouseFolder, isGiftsFolder, isSongsFolder, isLightrFolder, isPromptsFolder, isInspirationFolder].some(test => test(folder, integrationFolders)) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library);
     return tiled ? undefined : top;
   }, [filter, integrationFolders, library]);
   const folderSort = sortFolder ? folderSorts[sortFolder] ?? defaultFolderSort : undefined;
+  /** Readwise notes are prose, so All Notes keeps them; the other integrations are boards and stay out. */
+  const hiddenFromAll = useMemo(() => integrationFolders.filter(folder => !isReadwiseRoot(folder)), [integrationFolders]);
   const visible = useMemo(() => {
-    const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, integrationFolders) && !isBoardListing(note) && !isMapListing(note))));
+    const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note))));
     return folderSort ? sortIntegrationNotes(list, folderSort, sortDirection, linkDates.current) : list.sort(sortByDirection(sortDirection));
-  }, [library, filter, query, integrationFolders, folderSort, sortDirection]);
+  }, [library, filter, query, hiddenFromAll, folderSort, sortDirection]);
   const folders = useMemo(() => {
     const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
       const parts = folder ? folder.split('/') : [];
@@ -1608,12 +1691,15 @@ function App() {
     if (id === 'skills') return match(/^Skills(?: \d+)?$/);
     if (id === 'bookmarks') return match(/^Bookmarks(?: \d+)?$/);
     if (id === 'house') return match(/^House(?: \d+)?$/);
+    if (id === 'gifts') return match(/^Gifts(?: \d+)?$/);
     if (id === 'songs') return match(/^Songs(?: \d+)?$/);
     if (id === 'lightr') return match(/^Lightr(?: \d+)?$/);
     if (id === 'inspiration') return match(/^Inspiration(?: \d+)?$/);
+    if (id === 'readwise') return integrationFolders.find(isReadwiseRoot);
     // A Prompts folder from the old starter set is an ordinary folder until the integration is added.
     if (id === 'prompts') return integrationFolders.find(isPromptsRoot);
-    if (id === 'kanban' || id === 'mindmap' || id === 'vault') return undefined;
+    if (id === 'mindmap') return mapRoots[0];
+    if (id === 'kanban' || id === 'vault') return undefined;
     return match(/^Accounts(?: \d+)?$/);
   };
   const createAccounts = async () => {
@@ -1658,6 +1744,13 @@ function App() {
     const folder = id === 'github' ? 'GitHub' : 'GitLab';
     const icon = id === 'github' ? 'code' : 'git-branch';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? icon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
+  /** Readwise starts as a folder under Integrations; the folder asks for the access token and syncs. */
+  const addReadwiseIntegration = () => {
+    const folder = readwiseFolder;
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? readwiseIcon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
@@ -1719,11 +1812,80 @@ function App() {
       await attempt(server);
     }
   };
+  /** Saves a map note with a new body or path. A newer copy on the server gets the same change instead. */
+  const saveMapNote = async (note: Note, change: (body: string) => string | undefined, path?: string) => {
+    const save = persist.current;
+    if (!save) throw new Error('Not signed in');
+    const attempt = async (base: Note) => {
+      const body = change(base.body);
+      if (body !== undefined || path) await save(path ? { ...base, path } : base, body ?? base.body);
+    };
+    const loaded = note.partial ? await load.current?.(note.id) : note;
+    if (!loaded) throw new Error('Map not loaded');
+    try {
+      await attempt(loaded);
+    } catch (error) {
+      if (errorCode(error) !== 'CONFLICT') throw error;
+      const server = await load.current?.(note.id);
+      if (!server) throw error;
+      await attempt(server);
+    }
+  };
+  /** A blank map at the end of the folder's tabs, named Mind Map or the next free number. */
+  const createMapTab = async (folder: string) => {
+    if (demo || !persist.current) return;
+    const tabs = mapTabsIn(notesRef.current, folder, mapIDs[folder]);
+    const name = newMapName(tabs.map(tab => tab.name));
+    const text = mapBody({ ...freshMap(name), rank: newTabRank(tabs) });
+    const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(notesRef.current, folder, noteFileBase(name)), text, Date.now(), false);
+    try {
+      const saved = await persist.current(note, text);
+      return saved?.id ?? note.id;
+    } catch {
+      setStatus('Could not create the map in iCloud. Try again.');
+    }
+  };
+  /** Closing a tab moves its map, and with it the branches, to the Trash, remembering the folder so it can come back. */
+  const closeMapTab = async (note: Note, folder: string) => {
+    if (demo || !persist.current) return;
+    try {
+      await saveMapNote(note, body => closedMap(body, folder), trashPath(notesRef.current, note));
+      setStatus('Moved to Trash');
+    } catch {
+      setStatus('Could not move the map to Trash. Try again.');
+    }
+  };
+  /** A closed map goes back to the folder it was closed from, at its old place in the tabs. */
+  const reopenMapTab = async (id: string) => {
+    const note = notesRef.current.find(item => item.id === id);
+    if (demo || !persist.current || !note) return;
+    try {
+      const loaded = note.partial ? await load.current?.(note.id) : note;
+      const home = loaded ? parseMap(loaded.body)?.home : '';
+      if (!loaded || !home) return;
+      const base = (loaded.path.split('/').pop() || defaultMapName).replace(/\.md$/i, '');
+      await saveMapNote(loaded, reopenedMap, uniquePath(notesRef.current.filter(item => item.id !== id), home, base));
+    } catch {
+      setStatus('Could not reopen the map. Try again.');
+    }
+  };
+  const moveMapTab = async (folder: string, id: string, index: number) => {
+    if (demo || !persist.current) return;
+    const tabs = mapTabsIn(notesRef.current, folder, mapIDs[folder]);
+    try {
+      for (const change of reorderedTabs(tabs, mapIDs[folder] ?? '', id, index)) {
+        const tab = tabs.find(item => item.id === change.id);
+        if (tab) await saveMapNote(tab.note, body => rerankedMap(body, change.rank));
+      }
+    } catch {
+      setStatus('Could not move the map tab. Try again.');
+    }
+  };
   const creating = useRef(false);
   const createNote = async (requested?: string) => {
     if (demo || !persist.current || creating.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders) || isSongsFolder(folder, integrationFolders) || isLightrFolder(folder, integrationFolders) || isInspirationFolder(folder, integrationFolders) || isPromptsFolder(folder, integrationFolders) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders) || isGiftsFolder(folder, integrationFolders) || isSongsFolder(folder, integrationFolders) || isLightrFolder(folder, integrationFolders) || isInspirationFolder(folder, integrationFolders) || isPromptsFolder(folder, integrationFolders) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -1799,7 +1961,7 @@ function App() {
   const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
   const renameCurrent = async () => {
     const note = notesRef.current.find(item => item.id === selectedRef.current);
-    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders) || isSongsFolder(note.folder, integrationFolders) || isLightrFolder(note.folder, integrationFolders) || isInspirationFolder(note.folder, integrationFolders) || isPromptsFolder(note.folder, integrationFolders) || isKanbanFolder(note.folder, library) || isMindMapFolder(note.folder, library)) return;
+    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders) || isGiftsFolder(note.folder, integrationFolders) || isSongsFolder(note.folder, integrationFolders) || isLightrFolder(note.folder, integrationFolders) || isInspirationFolder(note.folder, integrationFolders) || isPromptsFolder(note.folder, integrationFolders) || isKanbanFolder(note.folder, library) || isMindMapFolder(note.folder, library)) return;
     const name = titleDraft.trim();
     if (!name || name === note.title) return;
     const text = withTitle(draftsRef.current[note.id] ?? note.body, name);
@@ -1996,11 +2158,11 @@ function App() {
   }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
   const counts = useMemo(() => ({
-    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, integrationFolders) && !isBoardListing(note) && !isMapListing(note)).length,
+    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note)).length,
     pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
     tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
-  }), [library, integrationFolders]);
+  }), [library, hiddenFromAll]);
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
@@ -2100,6 +2262,49 @@ function App() {
   const addLightr = () => {
     const folder = 'Lightr';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'flame' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
+  const gifts = isGiftsFolder(activeFolder, integrationFolders);
+  const giftsRoot = gifts ? activeFolder?.split('/')[0] : undefined;
+  const giftNotes = useMemo(() => giftsRoot ? library.filter(note => !isTrashed(note) && (note.folder === giftsRoot || note.folder.startsWith(`${giftsRoot}/`))) : [], [library, giftsRoot]);
+  useEffect(() => { if (gifts) watchRows.current(giftNotes.map(note => note.id)); }, [gifts, giftNotes]);
+  const [giftsConfigNoteID, setGiftsConfigNoteID] = useState<string>();
+  useEffect(() => {
+    let stop = false;
+    if (giftsRoot) void giftsConfigID(giftsRoot).then(id => { if (!stop) setGiftsConfigNoteID(id); });
+    return () => { stop = true; };
+  }, [giftsRoot]);
+  const saveGift = async (note: Note | undefined, fields: GiftFields) => {
+    if (demo || !persist.current || !giftsRoot) return;
+    const text = giftBody(fields);
+    const base = noteFileBase(readGift(text).title);
+    const target = note
+      ? { ...note, path: uniquePath(library.filter(item => item.id !== note.id), note.folder, base) }
+      : noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(library, giftsRoot, base), text, Date.now(), false);
+    setSaving(true);
+    try {
+      await persist.current(target, text);
+      setStatus(note ? 'Gift updated in iCloud' : 'Gift added in iCloud');
+    } catch {
+      setStatus('Could not save the gift in iCloud. Try again.');
+    } finally { setSaving(false); }
+  };
+  const unfurlGift = (url: string) => unfurlProduct(demo ? null : shareDB.current, url);
+  /** `_gifts.md` keeps one id per folder on every client, so two devices adding Gifts write the same note. */
+  const saveGiftsConfig = async (config: GiftsConfig, existing: Note | undefined, root = giftsRoot) => {
+    if (demo || !persist.current || !root) return;
+    const text = configBody(config);
+    const id = await giftsConfigID(root);
+    const target = existing ?? notesRef.current.find(note => note.id === id) ?? noteFromFields(id, `${root}/${configFileBase}.md`, text, Date.now(), false);
+    if (target.partial) { setStatus('Gifts are still loading. Try again in a moment.'); return; }
+    if (existing && existing.body === text) return;
+    try { await persist.current(target, text); } catch { setStatus('Could not save the occasions in iCloud. Try again.'); }
+  };
+  const addGifts = async () => {
+    const folder = 'Gifts';
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'fa-gift' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    await saveGiftsConfig(freshConfig(new Date().getFullYear()), undefined, folder);
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
@@ -2239,9 +2444,11 @@ function App() {
   useEffect(() => { if (waitingBoard) watchRows.current([waitingBoard]); }, [waitingBoard]);
   const mindmap = isMindMapFolder(activeFolder, library);
   const mapTop = activeFolder?.split('/')[0] ?? '';
-  const mapNote = mindmap ? mapNoteIn(library, mapTop, mapIDs[mapTop]) : undefined;
-  const waitingMap = mapNote?.partial ? mapNote.id : '';
-  useEffect(() => { if (waitingMap) watchRows.current([waitingMap]); }, [waitingMap]);
+  const mapTabs = useMemo(() => mindmap ? mapTabsIn(library, mapTop, mapIDs[mapTop]) : [], [mindmap, library, mapTop, mapIDs]);
+  const closedMaps = useMemo(() => mindmap ? closedMapsIn(library, mapTop) : [], [mindmap, library, mapTop]);
+  // A closed map's folder is in its body, so trashed maps load too, to find the ones this tab bar can reopen.
+  const waitingMaps = mindmap ? library.filter(note => note.partial && note.kind === 'mindmap' && (isTrashed(note) || mapTabs.some(tab => tab.id === note.id))).map(note => note.id).join(',') : '';
+  useEffect(() => { if (waitingMaps) watchRows.current(waitingMaps.split(',')); }, [waitingMaps]);
   const clipboard = filter === 'clipboard';
   useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
   useEffect(() => {
@@ -2351,6 +2558,84 @@ function App() {
     })();
     return () => { stop = true; };
   }, [demo, librarySettled, github, gitlab, activeFolder, gitlabHosts.join('\0'), tokenEpoch, folderShells, selectionKey]);
+  const readwise = isReadwiseFolder(activeFolder, integrationFolders);
+  const readwiseRoot = integrationFolders.find(isReadwiseRoot);
+  const readwiseReady = !!readwiseRoot && hasHostToken('readwise');
+  const [readwiseSync, setReadwiseSync] = useState({ running: false, message: '' });
+  const readwiseRunning = useRef(false);
+  /** The note for one Readwise item. A save that meets another device's copy reads it and merges again. */
+  const upsertReadwise = async (book: ReadwiseBook, folder: string) => {
+    const save = persist.current;
+    const read = load.current;
+    if (!save) throw new Error('Sign in to sync Readwise.');
+    const id = await readwiseNoteID(book.user_book_id);
+    let note = notesRef.current.find(item => item.id.toUpperCase() === id);
+    if (note && (note.partial || !note.body) && read) note = await read(id) ?? note;
+    for (let attempt = 1; ; attempt++) {
+      const known = note && !note.partial ? note : undefined;
+      const body = known ? mergeReadwiseBody(known.body, book) : readwiseBody(book);
+      if (known && known.body === body) return;
+      const target = known ?? noteFromFields(id, uniquePath(notesRef.current, folder, readwiseFileBase(readwiseTitle(book))), body, Date.now(), false);
+      try {
+        await save(target, body);
+        return;
+      } catch (error) {
+        const code = errorCode(error);
+        if (attempt >= 4) throw error;
+        if (['THROTTLED', 'RATE_LIMIT_EXCEEDED', 'ZONE_BUSY', 'TRY_AGAIN_LATER'].includes(code)) {
+          const seconds = Number((error as { retryAfter?: unknown }).retryAfter);
+          await new Promise(resolve => setTimeout(resolve, (Number.isFinite(seconds) && seconds > 0 ? seconds : 30) * 1000));
+          continue;
+        }
+        if ((code !== 'CONFLICT' && code !== 'SERVER_RECORD_CHANGED') || !read) throw error;
+        note = await read(id);
+      }
+    }
+  };
+  /** An item deleted in Readwise sends its note to the Trash, not out of the library. */
+  const trashReadwise = async (userBookId: number) => {
+    const save = persist.current;
+    const read = load.current;
+    if (!save) return;
+    const id = await readwiseNoteID(userBookId);
+    let note = notesRef.current.find(item => item.id.toUpperCase() === id);
+    if ((!note || note.partial || !note.body) && read) note = await read(id);
+    if (!note || note.partial || isTrashed(note)) return;
+    await save({ ...note, path: trashPath(notesRef.current, note) }, note.body);
+  };
+  const syncReadwise = async (manual: boolean) => {
+    const folder = integrationFolders.find(isReadwiseRoot);
+    const token = savedToken('readwise');
+    if (demo || !folder || !token || !persist.current || readwiseRunning.current) return;
+    readwiseRunning.current = true;
+    try {
+      let state = stateForKey(readReadwiseState(), await tokenKey(token));
+      if (!manual && !readwiseDue(state, Date.now())) return;
+      state = { ...state, lastRun: Date.now() };
+      writeReadwiseState(state);
+      setReadwiseSync({ running: true, message: 'Syncing Readwise…' });
+      const result = await runReadwiseSync(token, state, {
+        upsert: book => upsertReadwise(book, folder),
+        trash: trashReadwise,
+        save: writeReadwiseState,
+        stopped: () => savedToken('readwise') !== token,
+      }, browserDeps());
+      const changed = result.upserted + result.trashed;
+      setReadwiseSync({ running: false, message: !result.finished ? 'Readwise sync stopped.' : changed ? `Readwise synced: ${result.upserted} updated, ${result.trashed} moved to the Trash.` : 'Readwise is up to date.' });
+    } catch (error) {
+      setReadwiseSync({ running: false, message: error instanceof Error ? error.message : 'Readwise did not sync.' });
+    } finally {
+      readwiseRunning.current = false;
+    }
+  };
+  const syncReadwiseRef = useRef(syncReadwise);
+  syncReadwiseRef.current = syncReadwise;
+  useEffect(() => {
+    if (demo || !librarySettled || !readwiseReady) return;
+    void syncReadwiseRef.current(false);
+    const id = window.setInterval(() => { void syncReadwiseRef.current(false); }, 60_000);
+    return () => window.clearInterval(id);
+  }, [demo, librarySettled, readwiseReady, tokenEpoch]);
   /** The GitLab server this folder's choices belong to: the one already chosen, else the first with a token. */
   const chooserOrigin = gitlab
     ? (folderSelection?.host === 'gitlab' && hasHostToken('gitlab', folderSelection.origin) ? normalizeOrigin(folderSelection.origin) : [...gitlabTokenOrigins(), ...gitlabHosts].find(origin => hasHostToken('gitlab', origin)) ?? '')
@@ -2477,7 +2762,7 @@ function App() {
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
-  const listOpen = active && !accounts && !house && !songs && !lightr && !prompts && !inspiration && !clipboard && !kanban && !mindmap;
+  const listOpen = active && !accounts && !house && !gifts && !songs && !lightr && !prompts && !inspiration && !clipboard && !kanban && !mindmap;
   const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -2585,7 +2870,7 @@ function App() {
       if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('sidebar', -16); }
       if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('sidebar', 16); }
     }} />
-    <div className="list" hidden={!active || accounts || house || songs || lightr || prompts || inspiration || clipboard || kanban || mindmap} inert={showGate}>
+    <div className="list" hidden={!active || accounts || house || gifts || songs || lightr || prompts || inspiration || clipboard || kanban || mindmap} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -2601,7 +2886,7 @@ function App() {
             </button>}
             {sortFolder && folderSort && <SortMenu value={folderSort} direction={sortDirection} change={choice => changeFolderSort(sortFolder, choice)} />}
             {!demo && <>
-              {!github && !gitlab && !dev && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
+              {!github && !gitlab && !dev && !readwise && <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
                 <LibraryIcon name="plus" className="ui-icon" />New {noun}
               </button>}
               <button type="button" className="btn-ghost btn-icon-label" aria-label="Refresh" title="Refresh iCloud" onClick={() => refresh.current()}>
@@ -2615,6 +2900,7 @@ function App() {
           {gitlab && (gitlabHosts.length ? gitlabHosts : ['https://gitlab.com']).map(origin => <HostTokenForm key={origin} kind="gitlab" origin={origin} />)}
           {chooserReady && <button type="button" className="btn-ghost repo-chooser-open" onClick={() => void openRepoChooser()}>Choose Repositories and Options…</button>}
         </div>}
+        {readwise && !demo && <ReadwisePanel running={readwiseSync.running} message={readwiseSync.message} onSync={() => void syncReadwise(true)} />}
       </div>
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
@@ -2682,7 +2968,19 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? (mapNote && !mapNote.partial ? <MindMapView note={mapNote} store={mindMapStore} dark={theme.isDark} onRename={renameMindMap} /> : <p className="kanban-wait">Loading map…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? <MindMapTabs
+          folder={mapTop}
+          tabs={mapTabs}
+          closed={closedMaps}
+          onNew={() => createMapTab(mapTop)}
+          onClose={note => closeMapTab(note, mapTop)}
+          onReopen={reopenMapTab}
+          onRename={renameMindMap}
+          onMove={(id, index) => moveMapTab(mapTop, id, index)}
+          render={(tab, editRoot, doneEditingRoot) => tab.note.partial
+            ? <p className="kanban-wait">Loading map…</p>
+            : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
+        /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={note => { void removeNotes([note.id]); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
@@ -2761,7 +3059,7 @@ function App() {
           {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2><div className="related-list">{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note =>
             <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
         </article>)}
-        {active && !current && !clipboard && !kanban && !mindmap && !songs && !lightr && !prompts && !inspiration && !house && !accounts && <section className="welcome welcome-empty">
+        {active && !current && !clipboard && !kanban && !mindmap && !songs && !lightr && !prompts && !inspiration && !house && !gifts && !accounts && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
@@ -2823,7 +3121,8 @@ function App() {
             <label>Board name<input aria-label="Board name" value={kanbanName} placeholder="Work" onChange={event => { setKanbanName(event.target.value); setKanbanError(''); }} /></label>
             {kanbanError && <p className="skill-name-error" role="alert">{kanbanError}</p>}
           </>}
-          {addIntegration === 'mindmap' && <>
+          {addIntegration === 'mindmap' && integrationFolder('mindmap') && <p>Your Mind Map is already added. Add more maps with the + in the tab bar above the map.</p>}
+          {addIntegration === 'mindmap' && !integrationFolder('mindmap') && <>
             <label>Map name<input aria-label="Map name" value={mapName} placeholder="Plans" onChange={event => { setMapName(event.target.value); setMapError(''); }} /></label>
             {mapError && <p className="skill-name-error" role="alert">{mapError}</p>}
           </>}
@@ -2831,13 +3130,15 @@ function App() {
             {integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => { const folder = integrationFolder(addIntegration); setAddIntegration(null); if (folder) show(`folder:${folder}`); }}>Open</button>}
             {addIntegration === 'accounts' && !integrationFolder('accounts') && <button type="button" className="btn-primary-soft" onClick={() => void createAccounts()} disabled={!persist.current}>Create Accounts</button>}
             {addIntegration === 'house' && !integrationFolder('house') && <button type="button" className="btn-primary-soft" onClick={() => void createHouse()} disabled={!persist.current}>Create House</button>}
+            {addIntegration === 'gifts' && !integrationFolder('gifts') && <button type="button" className="btn-primary-soft" onClick={() => void addGifts()} disabled={!persist.current}>Add Gifts</button>}
             {addIntegration === 'songs' && !integrationFolder('songs') && <button type="button" className="btn-primary-soft" onClick={addSongs} disabled={!persist.current}>Add Songs</button>}
             {addIntegration === 'lightr' && !integrationFolder('lightr') && <button type="button" className="btn-primary-soft" onClick={addLightr} disabled={!persist.current}>Add Lightr</button>}
             {addIntegration === 'prompts' && !integrationFolder('prompts') && <button type="button" className="btn-primary-soft" onClick={addPrompts} disabled={!persist.current}>Add Prompts</button>}
             {addIntegration === 'inspiration' && !integrationFolder('inspiration') && <button type="button" className="btn-primary-soft" onClick={addInspiration} disabled={!persist.current}>Add Inspiration</button>}
             {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
-            {addIntegration === 'mindmap' && <button type="button" className="btn-primary-soft" onClick={() => void createMindMap()} disabled={!persist.current || !mapName.trim()}>Create map</button>}
+            {addIntegration === 'mindmap' && !integrationFolder('mindmap') && <button type="button" className="btn-primary-soft" onClick={() => void createMindMap()} disabled={!persist.current || !mapName.trim()}>Create map</button>}
             {(addIntegration === 'github' || addIntegration === 'gitlab') && !integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => addHostIntegration(addIntegration)} disabled={!persist.current}>Add {addIntegration === 'github' ? 'GitHub' : 'GitLab'}</button>}
+            {addIntegration === 'readwise' && !integrationFolder('readwise') && <button type="button" className="btn-primary-soft" onClick={addReadwiseIntegration} disabled={!persist.current}>Add Readwise</button>}
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration(null)}>Close</button>
           </div>
