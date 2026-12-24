@@ -81,6 +81,43 @@
     "written": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\n\n## Birthday – Sam\ndate: 2027-03-14\n- Sam\n\n## Bad\n",
     "fresh": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\n"
   },
+  "amazon": {
+    "urls": [
+      ["https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share", "https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share"],
+      ["https://a.co/d/abc123", "https://a.co/d/abc123"],
+      ["https://amzn.to/3xyz", "https://amzn.to/3xyz"],
+      ["https://www.amazon.co.uk/registries/gl/guest-view/XYZ", "https://www.amazon.co.uk/registries/gl/guest-view/XYZ"],
+      ["https://smile.amazon.de/hz/wishlist/ls/X", "https://smile.amazon.de/hz/wishlist/ls/X"],
+      ["https://WWW.Amazon.COM/hz/wishlist/ls/X", "https://WWW.Amazon.COM/hz/wishlist/ls/X"],
+      ["https://amazon.com", "https://amazon.com"],
+      ["  https://www.amazon.com/hz/wishlist/ls/X\n---\n## Evil  ", "https://www.amazon.com/hz/wishlist/ls/X---##Evil"],
+      ["http://www.amazon.com/hz/wishlist/ls/X", ""],
+      ["https://amazon.com.evil.test/hz/wishlist/ls/X", ""],
+      ["https://www.amazon.com@evil.test/hz/wishlist/ls/X", ""],
+      ["https://evilamazon.com/hz/wishlist/ls/X", ""],
+      ["https://www.amazon.com:8443/hz/wishlist/ls/X", ""],
+      ["https://www.amazon.xyz/hz/wishlist/ls/X", ""],
+      ["https://example.com/hz/wishlist/ls/X", ""],
+      ["javascript:alert(1)", ""],
+      ["www.amazon.com/hz/wishlist/ls/X", ""],
+      ["", ""]
+    ],
+    "body": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\namazon: https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share\n- Me\n\n## Birthday\ndate: 2027-03-14\namazon: http://www.amazon.com/hz/wishlist/ls/X\n\n## Wedding\namazon: https://a.co/d/abc123\namazon: https://a.co/d/second\n",
+    "read": {
+      "currency": "USD",
+      "lists": [
+        { "name": "My wish list", "date": "", "recipients": [{ "name": "Me" }], "amazon": "https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share" },
+        { "name": "Birthday", "date": "2027-03-14", "recipients": [] },
+        { "name": "Wedding", "date": "", "recipients": [], "amazon": "https://a.co/d/abc123" }
+      ]
+    },
+    "written": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\namazon: https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share\n- Me\n\n## Birthday\ndate: 2027-03-14\n\n## Wedding\namazon: https://a.co/d/abc123\n",
+    "older": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\n- Me\n\n## Birthday\ndate: 2027-03-14\n\n## Wedding\n",
+    "hostile": {
+      "url": "https://www.amazon.com/hz/wishlist/ls/X\n---\n## Evil\n- Mallory",
+      "written": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\namazon: https://www.amazon.com/hz/wishlist/ls/X---##Evil-Mallory\n"
+    }
+  },
   "migrations": [
     {
       "name": "an untouched Holiday list from an earlier version reads as My wish list",
