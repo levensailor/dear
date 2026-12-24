@@ -3293,6 +3293,117 @@ textarea:focus-visible {
 
 textarea::placeholder { color: var(--subtle); }
 
+/* Offline Harper grammar check in source mode */
+.source-editor-wrap {
+  position: relative;
+  width: 100%;
+  min-height: 52vh;
+}
+
+.source-editor-wrap textarea {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
+.grammar-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  padding: 0.25rem 0 4rem;
+  margin: 0;
+  border: 0;
+  font-family: var(--editor-font);
+  font-size: var(--editor-size);
+  line-height: calc(1.35em + var(--editor-spacing));
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  color: transparent;
+}
+
+.grammar-mark {
+  background: transparent;
+  color: transparent;
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-color: var(--danger, #d94646);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 2px;
+}
+
+.grammar-popover {
+  position: absolute;
+  z-index: 20;
+  min-width: 200px;
+  max-width: 320px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface, var(--paper));
+  color: var(--text);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  font-family: var(--ui-font, system-ui, -apple-system, sans-serif);
+  font-size: 0.85rem;
+  line-height: 1.4;
+}
+
+.grammar-message {
+  margin: 0 0 8px;
+  color: var(--text);
+}
+
+.grammar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.grammar-fix-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.grammar-fix-btn:hover {
+  filter: brightness(1.06);
+}
+
+.grammar-ignore-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--subtle);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.grammar-ignore-btn:hover {
+  color: var(--text);
+}
+
+.appearance-fields .toggle-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row;
+}
+
+.appearance-fields .toggle-field input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 /* Rendered Markdown prose & live editor */
 .markdown-body {
   font-family: var(--editor-font);
