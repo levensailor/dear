@@ -54,6 +54,7 @@ struct DearApp: App {
                     while !Task.isCancelled {
                         await appearanceSync.refresh(settings)
                         await HostTokenSync.refresh(integrations)
+                        await RaindropTokenSync.refresh(integrations)
                         await RepoSelectionSync.refresh(integrations)
                         await Statements.refresh()
                         await clipboard.refreshCloud()

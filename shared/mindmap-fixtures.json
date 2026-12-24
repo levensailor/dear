@@ -1979,5 +1979,289 @@
       "width": 800, "height": 600,
       "expected": { "x": 1064, "y": 300, "zoom": 0.2 }
     }
-  ]
+  ],
+  "connections": {
+    "spec": {
+      "markers": [
+        "none",
+        "arrow",
+        "dot"
+      ],
+      "minWidth": 1,
+      "maxWidth": 6,
+      "defaultWidth": 2,
+      "textColor": "text",
+      "hitTolerance": 6,
+      "hitSteps": 24
+    },
+    "paths": [
+      {
+        "name": "straight and bent lines between branches and the map name",
+        "title": "Plan",
+        "nodes": [
+          {
+            "id": "A",
+            "parent": "",
+            "rank": "a0",
+            "title": "Goals"
+          },
+          {
+            "id": "B",
+            "parent": "",
+            "rank": "a1",
+            "title": "Risks"
+          },
+          {
+            "id": "C",
+            "parent": "A",
+            "rank": "a0",
+            "title": "Budget"
+          }
+        ],
+        "links": [
+          {
+            "id": "L1",
+            "from": "C",
+            "to": "B"
+          },
+          {
+            "id": "L2",
+            "from": "root",
+            "to": "C",
+            "title": "why",
+            "curveX": 0,
+            "curveY": 40
+          },
+          {
+            "id": "L3",
+            "from": "A",
+            "to": "B",
+            "curveX": -30,
+            "curveY": 25
+          }
+        ],
+        "expected": [
+          {
+            "id": "L1",
+            "startX": 220,
+            "startY": 0,
+            "controlX": 66,
+            "controlY": 0,
+            "endX": -92,
+            "endY": 0,
+            "midX": 65,
+            "midY": 0,
+            "title": "",
+            "color": "",
+            "width": 2,
+            "dashed": true,
+            "startMarker": "none",
+            "endMarker": "arrow"
+          },
+          {
+            "id": "L2",
+            "startX": 36,
+            "startY": 11.162790697674419,
+            "controlX": 130,
+            "controlY": 68.52713178294573,
+            "endX": 220,
+            "endY": 11.78294573643411,
+            "midX": 129,
+            "midY": 40,
+            "title": "why",
+            "color": "",
+            "width": 2,
+            "dashed": true,
+            "startMarker": "none",
+            "endMarker": "arrow"
+          },
+          {
+            "id": "L3",
+            "startX": 92,
+            "startY": 5.69620253164557,
+            "controlX": -60,
+            "controlY": 42.56006199948334,
+            "endX": -92,
+            "endY": 9.183673469387756,
+            "midX": -30,
+            "midY": 25,
+            "title": "",
+            "color": "",
+            "width": 2,
+            "dashed": true,
+            "startMarker": "none",
+            "endMarker": "arrow"
+          }
+        ],
+        "hits": [
+          {
+            "x": 65,
+            "y": 0,
+            "expected": "L1"
+          },
+          {
+            "x": 129,
+            "y": 40,
+            "expected": "L2"
+          },
+          {
+            "x": -30,
+            "y": 25,
+            "expected": "L3"
+          },
+          {
+            "x": 5000,
+            "y": 5000,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "name": "trashed lines and lines to a node that is not drawn are left out",
+        "title": "Map",
+        "nodes": [
+          {
+            "id": "A",
+            "parent": "",
+            "rank": "a0",
+            "title": "One"
+          },
+          {
+            "id": "B",
+            "parent": "",
+            "rank": "a1",
+            "title": "Two"
+          },
+          {
+            "id": "M",
+            "parent": "",
+            "rank": "a2",
+            "title": "Island",
+            "dx": 0,
+            "dy": 220,
+            "floating": true
+          },
+          {
+            "id": "G",
+            "parent": "A",
+            "rank": "a0",
+            "title": "Gone",
+            "trashed": 5
+          }
+        ],
+        "links": [
+          {
+            "id": "K1",
+            "from": "M",
+            "to": "A",
+            "curveX": 12,
+            "curveY": -18
+          },
+          {
+            "id": "K2",
+            "from": "A",
+            "to": "B",
+            "trashed": 9
+          },
+          {
+            "id": "K3",
+            "from": "B",
+            "to": "G"
+          },
+          {
+            "id": "K0",
+            "from": "B",
+            "to": "M"
+          }
+        ],
+        "expected": [
+          {
+            "id": "K0",
+            "startX": -118.10909090909091,
+            "startY": 17,
+            "controlX": -61.96363636363637,
+            "controlY": 113.5,
+            "endX": -13.963636363636363,
+            "endY": 196,
+            "midX": -64,
+            "midY": 110,
+            "title": "",
+            "color": "",
+            "width": 2,
+            "dashed": true,
+            "startMarker": "none",
+            "endMarker": "arrow"
+          },
+          {
+            "id": "K1",
+            "startX": 14.25,
+            "startY": 196,
+            "controlX": 85.67934782608695,
+            "controlY": 77.5,
+            "endX": 118.3913043478261,
+            "endY": 17,
+            "midX": 76,
+            "midY": 92,
+            "title": "",
+            "color": "",
+            "width": 2,
+            "dashed": true,
+            "startMarker": "none",
+            "endMarker": "arrow"
+          }
+        ],
+        "hits": [
+          {
+            "x": -64,
+            "y": 110,
+            "expected": "K0"
+          },
+          {
+            "x": 76,
+            "y": 92,
+            "expected": "K1"
+          },
+          {
+            "x": 5000,
+            "y": 5000,
+            "expected": null
+          }
+        ]
+      }
+    ],
+    "curves": [
+      {
+        "x": 12.5,
+        "y": -12.5,
+        "expected": [
+          13,
+          -12
+        ]
+      },
+      {
+        "x": 0.4,
+        "y": -0.6,
+        "expected": [
+          0,
+          -1
+        ]
+      },
+      {
+        "x": -0.5,
+        "y": 0.49,
+        "expected": [
+          0,
+          0
+        ]
+      },
+      {
+        "x": null,
+        "y": 7.2,
+        "expected": [
+          0,
+          7
+        ]
+      }
+    ]
+  }
 }

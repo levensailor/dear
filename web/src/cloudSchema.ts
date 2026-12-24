@@ -3,12 +3,16 @@
 
 import type { Appearance } from './appearance.ts';
 import { billHistoryText, enteredBill, noteFromFields, parseBillHistory, repoFromNote, type Note } from './library.ts';
-import { cardFields as cardFieldGroups, validRank, type Card, type CardField } from './kanban/model.ts';
-import { boardMarker as mapMarker, cleanColor, newNodeTitle, nodeFields as nodeFieldGroups, positioned, type MapNode, type NodeField } from './mindmap/model.ts';
+import { cardFields as cardFieldGroups, clean, validRank, type Card, type CardField } from './kanban/model.ts';
+import {
+  boardMarker as mapMarker, cleanColor, cleanLinkColor, cleanLinkWidth, cleanMarker, connectionFields as connectionFieldGroups, newConnection,
+  newNodeTitle, nodeFields as nodeFieldGroups, positioned, type ConnectionField, type MapConnection, type MapNode, type NodeField,
+} from './mindmap/model.ts';
 
 export const notesZone = 'Notes';
 export const nodeRecordType = 'MindMapNode';
-export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement', nodeRecordType];
+export const connectionRecordType = 'MindMapConnection';
+export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement', nodeRecordType, connectionRecordType];
 export const appearanceFieldsID = 'Dear-Appearance-fields-v1';
 export const billFieldsID = 'Dear-Bill-Bridge-fields-v1';
 
@@ -19,11 +23,15 @@ const roots: [RegExp, string][] = [
   [/^Dev(?: \d+)?$/, 'dev'],
   [/^Accounts(?: \d+)?$/, 'account'],
   [/^Bookmarks(?: \d+)?$/, 'bookmark'],
+  [/^Raindrop(?: \d+)?$/, 'bookmark'],
   [/^House(?: \d+)?$/, 'house'],
+  [/^Top 10(?: \d+)?$/, 'topten'],
+  [/^Gifts(?: \d+)?$/, 'gift'],
   [/^Songs(?: \d+)?$/, 'song'],
   [/^Lightr(?: \d+)?$/, 'lightr'],
   [/^Inspiration(?: \d+)?$/, 'inspiration'],
   [/^Prompts(?: \d+)?$/, 'prompt'],
+  [/^Readwise(?: \d+)?$/, 'readwise'],
 ];
 
 export type CloudValue = { value: string | number | string[] | { recordName: string; zoneID?: { zoneName: string }; action?: string }; type?: string };
@@ -32,6 +40,8 @@ export function noteKind(path: string, body: string): string {
   if (body.includes('<!-- dear-kanban')) return 'kanban';
   if (body.includes(mapMarker)) return 'mindmap';
   if (body.includes('<!-- dear-repo')) return 'repo';
+  if (body.includes('<!-- dear-raindrop ')) return 'bookmark';
+  if (body.includes('<!-- dear-readwise ')) return 'readwise';
   const top = path.split('/').slice(0, -1).join('/').split('/')[0];
   return roots.find(([pattern]) => pattern.test(top))?.[1] ?? 'note';
 }
@@ -257,6 +267,61 @@ export function nodeFromFields(recordName: string, fields: FieldBag | undefined,
   return { ...placed, ...(tag ? { tag } : {}) };
 }
 
+/** A connection record as read from iCloud, with the change tag an update must send. */
+export type CloudConnection = MapConnection & { tag?: string };
+
+/** The record fields for the connection groups that changed. The board, revision, and modified time go with every write. */
+export function connectionFields(link: MapConnection, groups: readonly ConnectionField[] = connectionFieldGroups): Record<string, CloudValue> {
+  const fields: Record<string, CloudValue> = {
+    board: reference(link.board),
+    rev: { value: link.rev, type: 'INT64' },
+    modified: { value: link.modified, type: 'TIMESTAMP' },
+  };
+  if (groups.includes('ends')) {
+    fields.fromNode = { value: link.from };
+    fields.toNode = { value: link.to };
+  }
+  if (groups.includes('title')) fields.title = { value: link.title };
+  if (groups.includes('curve')) {
+    fields.curveX = { value: link.curveX, type: 'DOUBLE' };
+    fields.curveY = { value: link.curveY, type: 'DOUBLE' };
+  }
+  if (groups.includes('style')) {
+    fields.startMarker = { value: link.startMarker };
+    fields.endMarker = { value: link.endMarker };
+    fields.lineWidth = { value: link.width, type: 'INT64' };
+    fields.dashed = { value: link.dashed ? 1 : 0, type: 'INT64' };
+    fields.color = { value: link.color };
+  }
+  if (groups.includes('trashed')) fields.trashed = { value: link.trashed, type: 'INT64' };
+  return fields;
+}
+
+/** A connection record from iCloud. One without a board or both ends is not drawn; missing style fields take the defaults. */
+export function connectionFromFields(recordName: string, fields: FieldBag | undefined, tag?: string): CloudConnection | undefined {
+  const board = fields?.board?.value;
+  const boardId = board && typeof board === 'object' && 'recordName' in board ? String((board as { recordName?: string }).recordName ?? '') : '';
+  const from = typeof fields?.fromNode?.value === 'string' ? fields.fromNode.value : '';
+  const to = typeof fields?.toNode?.value === 'string' ? fields.toNode.value : '';
+  if (!boardId || !from || !to) return;
+  const base = newConnection(boardId, from, to, 0, recordName);
+  const link: MapConnection = {
+    ...base,
+    title: typeof fields?.title?.value === 'string' ? clean(fields.title.value) : '',
+    curveX: fieldNumber(fields?.curveX?.value, 0),
+    curveY: fieldNumber(fields?.curveY?.value, 0),
+    startMarker: cleanMarker(typeof fields?.startMarker?.value === 'string' ? fields.startMarker.value : '', base.startMarker),
+    endMarker: cleanMarker(typeof fields?.endMarker?.value === 'string' ? fields.endMarker.value : '', base.endMarker),
+    width: fields?.lineWidth ? cleanLinkWidth(fieldNumber(fields.lineWidth.value, base.width)) : base.width,
+    dashed: fields?.dashed ? fieldNumber(fields.dashed.value, 1) !== 0 : base.dashed,
+    color: cleanLinkColor(typeof fields?.color?.value === 'string' ? fields.color.value : ''),
+    rev: fieldNumber(fields?.rev?.value, 1),
+    trashed: fieldNumber(fields?.trashed?.value, 0),
+    modified: fieldNumber(fields?.modified?.value, 0),
+  };
+  return { ...link, ...(tag ? { tag } : {}) };
+}
+
 export function appearanceRecord(value: Appearance): { recordName: string; recordType: string; fields: Record<string, CloudValue> } {
   return {
     recordName: appearanceFieldsID,
@@ -287,13 +352,15 @@ export function folderRecords(value: Appearance): { recordName: string; recordTy
   }));
 }
 
+/** Readwise is stored with the host `readwise.io` and no origin. */
 export function hostTokenRecord(host: string, origin: string, token: string, modified: number): { recordName: string; recordType: string; fields: Record<string, CloudValue> } {
+  const single = host === 'github' || host === 'readwise';
   return {
-    recordName: host === 'github' ? 'github' : `gitlab:${origin}`,
+    recordName: single ? host : `gitlab:${origin}`,
     recordType: 'HostToken',
     fields: {
-      host: { value: host },
-      origin: { value: host === 'github' ? '' : origin },
+      host: { value: host === 'readwise' ? 'readwise.io' : host },
+      origin: { value: single ? '' : origin },
       token: { value: token },
       modified: { value: modified },
     },

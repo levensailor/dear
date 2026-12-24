@@ -70,7 +70,8 @@ test('sample workspace supports mobile navigation, Markdown, and search', async 
   await task.click();
   await expect(task).toBeChecked();
   await rendered.getByRole('heading', { name: 'Before the next walk' }).click();
-  await page.keyboard.press('End');
+  // macOS Chromium does not move the caret to the line end on End.
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
   await page.keyboard.type(' today');
   await expect(rendered.getByRole('heading', { name: 'Before the next walk today' })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+Shift+p');
