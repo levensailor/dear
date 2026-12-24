@@ -3,6 +3,7 @@
 ## 2026-12-24
 
 - Add WordPress on the Mac: publish a note to a self-hosted WordPress site as a draft post. Setup takes the site's https:// address, a username, and an Application Password, checks them with `GET /wp-json/wp/v2/users/me?context=edit`, and keeps the password in this Mac's Keychain only. Share > Publish to WordPress (draft) converts the note to Gutenberg block markup and creates the draft with `POST /wp/v2/posts`; later pushes update the same post with `POST /wp/v2/posts/<id>` and leave its status alone. Each note's post ID, link, and `modified_gmt` are kept on this device, apart from integration links. Images are left out with a warning until media upload lands, task boxes become plain list items, `[[wiki links]]` become text, and inline `#tags` are dropped. Errors are fixed messages and redirects are not followed, so the password never reaches the screen, logs, or another address. `shared/wordpress-fixtures.json` pins the converter, site address rules, and request shapes.
+- Mind Map hover minus on the Mac, iPhone, and web: hovering a node (or selecting it on iPhone and touch screens) shows a minus on its top corner toward its parent, beside the plus that adds a child. It deletes the node and every subnode as one undo step and moves selection to the parent; the map name has none. Delete and Backspace still remove the highlighted branch and leave a title being edited alone.
 
 ## 2026-12-23
 
