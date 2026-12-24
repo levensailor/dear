@@ -29,4 +29,17 @@ enum NotePaths {
         if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces) }
         return s.isEmpty ? "Untitled" : s
     }
+
+    /// "Photo.png", then "Photo 2.png", "Photo 3.png"...
+    static func uniqueName(_ name: String, taken: Set<String>) -> String {
+        let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard taken.contains(clean.lowercased()) else { return clean }
+        let base = (clean as NSString).deletingPathExtension, ext = (clean as NSString).pathExtension
+        var n = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
+            if !taken.contains(candidate.lowercased()) { return candidate }
+            n += 1
+        }
+    }
 }

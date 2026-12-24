@@ -20,7 +20,7 @@ private final class VoiceTestLibrary: NoteLibrary {
 
     var entries: [Entry] = []
 
-    func search(_ query: String, folder: String?, limit: Int) -> [LibraryNote] {
+    func search(_ query: String, folder: String?, tag: String?, includeBoards: Bool, limit: Int) -> [LibraryNote] {
         entries.filter { query.isEmpty || $0.body.localizedCaseInsensitiveContains(query) }
             .filter { folder == nil || $0.note.folder == folder }
             .prefix(limit).map(\.note)
@@ -82,7 +82,7 @@ final class VoiceCaptureTests: XCTestCase {
 
         XCTAssertEqual(note.folder, NoteActions.inboxFolder)
         XCTAssertEqual(note.title, "Pick up coffee beans")
-        XCTAssertEqual(library.body(note.id), "Pick up coffee beans\nAnd oat milk on the way home.")
+        XCTAssertEqual(library.body(note.id), "# Pick up coffee beans\n\nPick up coffee beans\nAnd oat milk on the way home.\n")
         XCTAssertFalse(FileManager.default.fileExists(atPath: tempAudio.path))
     }
 
