@@ -1,9 +1,13 @@
-import { useMemo, useState, type ClipboardEvent, type FormEvent } from 'react';
+import { useMemo, useState, type ChangeEvent, type ClipboardEvent, type FormEvent } from 'react';
 import {
   availabilityLabel, cents, cleanLine, cleanMoney, cleanName, cleanTax, cleanURL, copyOccasion, emptyGift, formatMoney, freshConfig, giftAvailabilities, giftCurrencies,
   giftLimits, giftStatuses, isConfigNote, nextOccasionName, nextStatus, occasionNames, occasionTotals, readConfig, readGift, statusLabel, withOccasion, withoutRecipient,
   withRecipient, type GiftAvailability, type GiftFields, type GiftStatus, type GiftsConfig,
 } from './gifts.ts';
+import {
+  exportGiftsCsv, giftCsvColumns, giftCsvLabels, parseCsv, planCsvImport, suggestCsvMapping,
+  type CsvMapping, type GiftCsvColumn, type ParsedCsv,
+} from './giftsCsv.ts';
 import type { Note } from './library.ts';
 import { applyProduct, asOf, refreshWait, type UnfurlResult } from './unfurl.ts';
 
@@ -12,6 +16,8 @@ type GiftForm = { note?: Note; fields: GiftFields; error: string; lookup?: Looku
 type OccasionForm = { copyFrom?: string; name: string; error: string };
 type RecipientForm = { original?: string; name: string; budget: string; error: string };
 type SettingsForm = { currency: string; tax: string; error: string };
+type ExportForm = { scope: 'occasion' | 'all' };
+type ImportForm = { occasion: string; fileName: string; parsed?: ParsedCsv; mapping: CsvMapping; busy: boolean; error: string };
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const thisYear = () => new Date().getFullYear();
@@ -35,6 +41,8 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
   const [occasionForm, setOccasionForm] = useState<OccasionForm | null>(null);
   const [recipientForm, setRecipientForm] = useState<RecipientForm | null>(null);
   const [settingsForm, setSettingsForm] = useState<SettingsForm | null>(null);
+  const [exportForm, setExportForm] = useState<ExportForm | null>(null);
+  const [importForm, setImportForm] = useState<ImportForm | null>(null);
 
   const configNote = useMemo(() => {
     const configs = notes.filter(note => !note.partial && isConfigNote(note));
@@ -95,6 +103,63 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     setSettingsForm(null);
   };
 
+  const downloadCsv = (event: FormEvent) => {
+    event.preventDefault();
+    if (!exportForm) return;
+    const scopeOccasion = exportForm.scope === 'occasion' && current ? current : undefined;
+    const csv = exportGiftsCsv(fields, scopeOccasion);
+    const slug = (scopeOccasion ?? 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'gifts';
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `gifts-${slug}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    setExportForm(null);
+  };
+
+  const pickCsvFile = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !importForm) return;
+    try {
+      const text = await file.text();
+      const parsed = parseCsv(text);
+      const mapping = parsed.headers.length ? suggestCsvMapping(parsed.headers) : {};
+      setImportForm({ ...importForm, fileName: file.name, parsed, mapping, error: '' });
+    } catch {
+      setImportForm({ ...importForm, fileName: file.name, parsed: undefined, mapping: {}, error: 'Could not read that file.' });
+    }
+  };
+
+  const importPlan = useMemo(
+    () => importForm?.parsed ? planCsvImport(importForm.parsed, importForm.mapping, importForm.occasion, config.currency) : undefined,
+    [importForm, config.currency],
+  );
+
+  const submitImport = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!importForm || !importPlan || !importPlan.ready.length) return;
+    setImportForm({ ...importForm, busy: true, error: '' });
+    try {
+      for (const item of importPlan.ready) await onSaveGift(undefined, item);
+      setImportForm(null);
+    } catch {
+      setImportForm(form => form && { ...form, busy: false, error: 'Could not import all gifts.' });
+    }
+  };
+
+  const setMappingColumn = (col: GiftCsvColumn, value: string) => {
+    setImportForm(form => {
+      if (!form) return form;
+      const next: CsvMapping = { ...form.mapping };
+      if (value === '') delete next[col];
+      else next[col] = Number(value);
+      return { ...form, mapping: next };
+    });
+  };
+
   /** Fills the open form from the product page. The answer lands on whatever the form holds by then, so typing meanwhile is kept. */
   const lookUp = async (url: string) => {
     if (!cleanURL(url)) return;
@@ -134,6 +199,8 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
         <button type="button" className="btn-ghost" onClick={() => setOccasionForm({ name: '', error: '' })}>New occasion</button>
         <button type="button" className="btn-ghost" disabled={!current} onClick={() => setOccasionForm({ copyFrom: current, name: nextOccasionName(current, thisYear()), error: '' })}>Copy last year's recipients and budgets</button>
         <button type="button" className="btn-ghost" onClick={() => setSettingsForm({ currency: config.currency, tax: config.tax, error: '' })}>Tax and currency</button>
+        <button type="button" className="btn-ghost" disabled={!gifts.length} onClick={() => setExportForm({ scope: current ? 'occasion' : 'all' })}>Export CSV</button>
+        <button type="button" className="btn-ghost" disabled={!current || saving} onClick={() => setImportForm({ occasion: current, fileName: '', mapping: {}, busy: false, error: '' })}>Import CSV</button>
         <button type="button" className="btn-primary-soft" disabled={!current || saving} onClick={() => setGiftForm({ fields: { ...emptyGift(current, recipient), currency: config.currency }, error: '' })}>Add gift</button>
       </div>
     </header>
@@ -285,6 +352,63 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setSettingsForm(null)}>Cancel</button>
           <button type="submit" className="btn-primary-soft" disabled={saving}>Save</button>
+        </div>
+      </div>
+    </form>}
+
+    {exportForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="gift-export-title" onSubmit={downloadCsv} onKeyDown={event => { if (event.key === 'Escape') setExportForm(null); }} onClick={event => { if (event.target === event.currentTarget) setExportForm(null); }}>
+      <div className="skill-name-card">
+        <h2 id="gift-export-title">Export CSV</h2>
+        <label>Export scope<select aria-label="Export scope" value={exportForm.scope} onChange={event => setExportForm({ scope: event.target.value as 'occasion' | 'all' })}>
+          {current && <option value="occasion">{current} ({gifts.filter(item => same(item.fields.occasion, current)).length})</option>}
+          <option value="all">All gifts ({gifts.length})</option>
+        </select></label>
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setExportForm(null)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft">Download CSV</button>
+        </div>
+      </div>
+    </form>}
+
+    {importForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="gift-import-title" onSubmit={event => { void submitImport(event); }} onKeyDown={event => { if (event.key === 'Escape' && !importForm.busy) setImportForm(null); }} onClick={event => { if (event.target === event.currentTarget && !importForm.busy) setImportForm(null); }}>
+      <div className="skill-name-card gifts-form gifts-csv-dialog">
+        <h2 id="gift-import-title">Import CSV</h2>
+        <label>Import into occasion<select aria-label="Import occasion" value={importForm.occasion} onChange={event => setImportForm({ ...importForm, occasion: event.target.value })}>
+          {occasions.map(name => <option key={name} value={name}>{name}</option>)}
+        </select></label>
+        <label>CSV file<input aria-label="CSV file" type="file" accept=".csv,text/csv" onChange={event => { void pickCsvFile(event); }} /></label>
+        {importForm.error && <p className="skill-name-error" role="alert">{importForm.error}</p>}
+        {importPlan?.fileError && <p className="skill-name-error" role="alert">{importPlan.fileError}</p>}
+        {importForm.parsed && !importForm.parsed.fileError && <>
+          <fieldset className="gifts-csv-map">
+            <legend>Column mapping</legend>
+            {giftCsvColumns.map(col => <label key={col}>
+              <span>{giftCsvLabels[col]}</span>
+              <select aria-label={`Map ${col}`} value={importForm.mapping[col] === undefined ? '' : String(importForm.mapping[col])} onChange={event => setMappingColumn(col, event.target.value)}>
+                <option value="">(Skip)</option>
+                {importForm.parsed!.headers.map((header, idx) => <option key={idx} value={String(idx)}>{header || `Column ${idx + 1}`}</option>)}
+              </select>
+            </label>)}
+          </fieldset>
+          <div className="gifts-csv-preview" aria-label="CSV preview">
+            <table>
+              <thead><tr>{importForm.parsed.headers.map((header, idx) => <th key={idx}>{header || `Column ${idx + 1}`}</th>)}</tr></thead>
+              <tbody>{importForm.parsed.rows.slice(0, 3).map(row => <tr key={row.line}>{importForm.parsed!.headers.map((_, idx) => <td key={idx}>{row.cells[idx] ?? ''}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+          {importPlan && <div className="gifts-csv-summary" role="status">
+            <strong>{importPlan.ready.length} {importPlan.ready.length === 1 ? 'gift' : 'gifts'} ready to import</strong>
+            {importPlan.skipped.length > 0 && <ul className="gifts-csv-skipped">
+              {importPlan.skipped.slice(0, 10).map((item, idx) => <li key={idx}>Row {item.line}: {item.reason}</li>)}
+              {importPlan.skipped.length > 10 && <li>…and {importPlan.skipped.length - 10} more skipped</li>}
+            </ul>}
+          </div>}
+        </>}
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" disabled={importForm.busy} onClick={() => setImportForm(null)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft" disabled={saving || importForm.busy || !importPlan || !importPlan.ready.length}>
+            {importForm.busy ? 'Importing…' : `Import ${importPlan?.ready.length ?? 0}`}
+          </button>
         </div>
       </div>
     </form>}

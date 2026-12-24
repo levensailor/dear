@@ -1,7 +1,4 @@
-Paste a product link into a gift to fill in its title, price, currency, availability, and store.
-Dear reads Shopify product data first, then the page's product details, then its preview tags.
-A small thumbnail is saved inside the gift, so no store image is ever loaded later.
-Tracking and affiliate codes are removed from the link before Dear looks it up.
-Each gift shows when its price was last checked, with a Refresh button limited to once every 15 minutes.
-Amazon, Target, and pages that ask for a CAPTCHA open manual entry with the link and store already filled in.
-On the web, product lookups go through a guarded service that refuses private and internal addresses.
+Gifts can now be exported to CSV for a single occasion or for all gifts on Mac, iPhone, and the web.
+You can import gift lists from CSV files, including Google Sheets and ThingsToGetMe exports, with a column preview and mapping into a chosen occasion.
+Formula-like cells are escaped on export and embedded newlines stay inside their cells so spreadsheets open safely.
+Malformed rows are skipped with an inline summary of what was skipped and why, leaving existing gifts untouched.

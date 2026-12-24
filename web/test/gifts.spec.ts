@@ -174,3 +174,59 @@ test('copying last year copies recipients and budgets but not gifts', async ({ p
   expect(after[0].fields.body.value).toContain('## Holiday 2026\n- Mom: 150.00\n- Sam\n');
   expect(after[0].fields.body.value).toContain('## Holiday 2025\n- Mom: 150.00\n- Sam\n');
 });
+
+test('export CSV then import into a new occasion preserves recipients, prices, statuses, URLs, and hidden_where', async ({ page }) => {
+  const { board } = await openGifts(page);
+
+  await board.getByRole('button', { name: 'Export CSV' }).click();
+  const exportDialog = page.getByRole('dialog', { name: 'Export CSV' });
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    exportDialog.getByRole('button', { name: 'Download CSV' }).click(),
+  ]);
+  const stream = await download.createReadStream();
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(Buffer.from(chunk));
+  const csvText = Buffer.concat(chunks).toString('utf8');
+  expect(csvText).toContain('recipient,occasion,title,status,price,currency,store,url,hidden_where,notes');
+  expect(csvText).toContain('Mom,Holiday 2025,Scarf,ordered,40.00,USD,Wool & Co');
+
+  // Import a Google Sheets style CSV with embedded newlines and hidden_where
+  await board.getByRole('button', { name: 'Import CSV' }).click();
+  const importDialog = page.getByRole('dialog', { name: 'Import CSV' });
+  const sheetCsv = 'For,Gift Idea,Cost,Purchased,Product Link,Hiding Spot,Notes\nDad,Coffee Grinder,$79.50,Yes,https://coffee.test/g,Garage shelf,"Burr grinder\nMedium roast"\n';
+  await importDialog.getByLabel('CSV file').setInputFiles({
+    name: 'sheet.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(sheetCsv, 'utf8'),
+  });
+  await expect(importDialog.getByRole('status')).toContainText('1 gift ready to import');
+  await importDialog.getByRole('button', { name: 'Import 1' }).click();
+  await expect(board.getByRole('region', { name: 'Ordered' })).toContainText('Coffee Grinder');
+  const created = (await saves(page)).filter(save => save.fields.body.value.includes('Coffee Grinder')).at(-1)!;
+  expect(created.fields.body.value).toContain('recipient: Dad');
+  expect(created.fields.body.value).toContain('price: "79.50"');
+  expect(created.fields.body.value).toContain('hidden_where: Garage shelf');
+  expect(created.fields.body.value).toContain('url: https://coffee.test/g');
+  expect(created.fields.body.value).toContain('notes: "Burr grinder\\nMedium roast"');
+});
+
+test('a malformed CSV shows an inline summary and changes no existing gift', async ({ page }) => {
+  const { board } = await openGifts(page);
+  const before = (await saves(page)).length;
+  await board.getByRole('button', { name: 'Import CSV' }).click();
+  const importDialog = page.getByRole('dialog', { name: 'Import CSV' });
+  const badCsv = 'recipient,title,price,url\nMom,,10.00,\nDad,Watch,not-a-number,\n';
+  await importDialog.getByLabel('CSV file').setInputFiles({
+    name: 'bad.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(badCsv, 'utf8'),
+  });
+  await expect(importDialog.getByRole('status')).toContainText('0 gifts ready to import');
+  await expect(importDialog.getByRole('status')).toContainText('Row 2: Missing gift title');
+  await expect(importDialog.getByRole('status')).toContainText('Row 3: Invalid price');
+  await expect(importDialog.getByRole('button', { name: 'Import 0' })).toBeDisabled();
+  await importDialog.getByRole('button', { name: 'Cancel' }).click();
+  expect((await saves(page)).length).toBe(before);
+  await expect(board.locator('.gifts-card')).toHaveCount(2);
+});

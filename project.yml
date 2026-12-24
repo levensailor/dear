@@ -51,6 +51,7 @@ targets:
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
       - path: Dear/Integrations/GiftsModel.swift
+      - path: Dear/Integrations/GiftsCSV.swift
       - path: Dear/Integrations/ProductUnfurl.swift
       - path: Dear/Intents/SearchExposure.swift
       - path: shared/demo-library
@@ -105,6 +106,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/gifts-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/gifts-csv-fixtures.json
         type: file
         buildPhase: resources
       - path: shared/unfurl-fixtures.json
