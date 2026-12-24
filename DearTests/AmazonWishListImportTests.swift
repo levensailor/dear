@@ -48,7 +48,7 @@ final class AmazonWishListImportTests: XCTestCase {
         XCTAssertEqual(first.imageURL, "https://m.media-amazon.com/images/I/71abc123._SS135_.jpg")
         XCTAssertEqual(first.requested, 2)
         XCTAssertEqual(first.purchased, 1)
-        XCTAssertEqual(first.priority, .high)
+        XCTAssertEqual(first.priority, .must)
         XCTAssertEqual(first.comment, "Black or silver")
         XCTAssertEqual(first.productURL, "https://www.amazon.com/dp/B08N5WRWNW")
 
@@ -59,7 +59,7 @@ final class AmazonWishListImportTests: XCTestCase {
         XCTAssertEqual(second.price, "24.50")
         XCTAssertEqual(second.currency, "GBP")
         XCTAssertEqual(second.imageURL, "https://images-na.ssl-images-amazon.com/images/I/61kettle.jpg")
-        XCTAssertEqual(second.priority, .low)
+        XCTAssertEqual(second.priority, .nice)
 
         let third = result.items[2]
         XCTAssertEqual(third.itemID, "I4MINIMAL")
@@ -68,7 +68,7 @@ final class AmazonWishListImportTests: XCTestCase {
         XCTAssertEqual(third.price, "")
         XCTAssertEqual(third.imageURL, "")
         XCTAssertEqual(third.comment, "")
-        XCTAssertEqual(third.priority, .medium)
+        XCTAssertEqual(third.priority, .nice)
     }
 
     func testDeduplicatesByItemIDAndASINAndCapsAtMaxItems() {
@@ -147,7 +147,7 @@ final class AmazonWishListImportTests: XCTestCase {
             imageURL: "https://m.media-amazon.com/images/I/71abc.jpg",
             requested: 3,
             purchased: 1,
-            priority: .high,
+            priority: .must,
             comment: "Black",
             productURL: "https://www.amazon.com/dp/B08N5WRWNW"
         )
