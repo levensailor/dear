@@ -41,6 +41,7 @@
     { "body": "# Doc\n\n### Results\n\nnot a results heading", "results": "" },
     { "body": "# Doc\n\nx\n\n## Results ##\n\nkept", "results": "kept" },
     { "body": "# Doc\n\nx\n\nResults\n-------\n\nkept", "results": "kept" },
+    { "body": "# Doc\n\nx\n\nResults\n-------\nkept", "results": "kept" },
     { "body": "# Doc\n\n~~~\n## Results\n~~~\n\nnot results", "results": "" },
     { "body": "# Doc\n\n> ## Results\n\nquoted", "results": "" }
   ],
