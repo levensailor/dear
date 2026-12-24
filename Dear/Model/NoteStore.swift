@@ -124,6 +124,11 @@ final class NoteStore {
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
     }
+
+    /// Waits for iCloud's latest notes. Without iCloud there is nothing to wait for.
+    func catchUpCloud() async throws {
+        try await sync?.catchUp()
+    }
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
     /// Titles for launchers, in the real Application Support folder.
@@ -175,6 +180,7 @@ final class NoteStore {
         mindmap.notes = self
         mindmap.onSave = { [weak self] id in self?.sync?.nodeChanged(id) }
         mindmap.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
+        mindmap.onSaveLink = { [weak self] id in self?.sync?.connectionChanged(id) }
         let fm = FileManager.default
         let root = Self.demoLibrary ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -696,7 +702,7 @@ final class NoteStore {
             if n.isTrashed { c.trash += 1; continue }
             if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
-            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) { c.all += 1 }
+            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) && !Gifts.isTree(n.folder) { c.all += 1 }
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }
@@ -770,9 +776,9 @@ final class NoteStore {
         return 4
     }
 
-    /// Recently opened notes, most recent first.
+    /// Recently opened notes, most recent first. Gift notes never show in a recent list.
     func recentlyOpened(limit: Int = 20) -> [Note] {
-        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed }.prefix(limit).map { $0 }
+        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed && !Gifts.isTree($0.folder) }.prefix(limit).map { $0 }
     }
 
     // MARK: Lookup
@@ -1016,8 +1022,15 @@ final class NoteStore {
         }
     }
 
+    /// A map closed from its tabs goes back to the folder it came from, so its tab returns.
     func restore(_ id: UUID) {
-        moveNote(id, toFolder: "")
+        let body = currentBody(id)
+        if let note = note(id), mindmap.isMap(note, body: body), let home = MindMap.parse(body)?.home, !home.isEmpty {
+            moveNote(id, toFolder: home)
+            if let reopened = MindMap.reopened(body) { replaceBody(id, with: reopened) }
+        } else {
+            moveNote(id, toFolder: "")
+        }
         onRestore?(id)
     }
 

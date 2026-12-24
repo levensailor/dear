@@ -25,12 +25,33 @@ final class FrontMatterTests: XCTestCase {
             var renamed: Renamed
             var conflictCopy: String
         }
+        struct Scalar: Decodable {
+            var name: String
+            var text: String
+            var yaml: String
+            var decoded: String?
+        }
         var notes: [Note]
+        var scalars: [Scalar]
     }
 
-    private func fixtures() throws -> [Fixtures.Note] {
+    private func load() throws -> Fixtures {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "frontmatter-fixtures", withExtension: "json"))
-        return try JSONDecoder().decode(Fixtures.self, from: Data(contentsOf: url)).notes
+        return try JSONDecoder().decode(Fixtures.self, from: Data(contentsOf: url))
+    }
+
+    private func fixtures() throws -> [Fixtures.Note] { try load().notes }
+
+    func testWrittenValueStaysOnOneLineAndCannotAddAKey() throws {
+        for scalar in try load().scalars {
+            let yaml = FrontMatter.yamlString(scalar.text)
+            XCTAssertEqual(yaml, scalar.yaml, scalar.name)
+            XCTAssertFalse(yaml.contains("\n") || yaml.contains("\r"), scalar.name)
+            let head = FrontMatter.split("---\nvalue: \(yaml)\nafter: kept\n---\n").head
+            let properties = FrontMatter.properties(head)
+            XCTAssertEqual(properties.map(\.key), ["value", "after"], scalar.name)
+            XCTAssertEqual(properties.map(\.value), [.text(scalar.decoded ?? scalar.text), .text("kept")], scalar.name)
+        }
     }
 
     func testParsesLikeTheWeb() throws {
