@@ -1,8 +1,7 @@
-Gifts is a new integration in the Marketplace for planning presents on the Mac, iPhone, and web.
-Pick an occasion and see each recipient's budget against what you have already spent, with optional sales tax.
-Move each gift from Idea through To buy, Ordered, To wrap, and Wrapped to Given.
-Copy last year's recipients and budgets to start a new occasion without copying the gifts themselves.
-Gift notes stay out of All Notes, Spotlight, Siri suggestions, and recent notes so surprises stay hidden.
-Note properties now keep line breaks safely inside one value instead of starting a new line.
-Mind Map folder matching now shares a single helper across the app and its unit tests, fixing the native test build.
-Existing Mind Map integrations continue to merge cleanly into tabs across all devices.
+Paste a product link into a gift to fill in its title, price, currency, availability, and store.
+Dear reads Shopify product data first, then the page's product details, then its preview tags.
+A small thumbnail is saved inside the gift, so no store image is ever loaded later.
+Tracking and affiliate codes are removed from the link before Dear looks it up.
+Each gift shows when its price was last checked, with a Refresh button limited to once every 15 minutes.
+Amazon, Target, and pages that ask for a CAPTCHA open manual entry with the link and store already filled in.
+On the web, product lookups go through a guarded service that refuses private and internal addresses.

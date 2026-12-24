@@ -50,4 +50,4 @@ jobs:
           cache: pip
           cache-dependency-path: web/requirements.txt
       - run: pip install -r requirements.txt pytest
-      - run: python -m pytest -q test/test_share_api.py
+      - run: python -m pytest -q test/test_share_api.py test/test_unfurl_api.py

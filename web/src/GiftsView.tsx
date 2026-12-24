@@ -1,12 +1,14 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useState, type ClipboardEvent, type FormEvent } from 'react';
 import {
-  cents, cleanLine, cleanMoney, cleanName, cleanTax, cleanURL, copyOccasion, emptyGift, formatMoney, freshConfig, giftCurrencies, giftLimits, giftStatuses,
-  isConfigNote, nextOccasionName, nextStatus, occasionNames, occasionTotals, readConfig, readGift, statusLabel, withOccasion, withoutRecipient, withRecipient,
-  type GiftFields, type GiftStatus, type GiftsConfig,
+  availabilityLabel, cents, cleanLine, cleanMoney, cleanName, cleanTax, cleanURL, copyOccasion, emptyGift, formatMoney, freshConfig, giftAvailabilities, giftCurrencies,
+  giftLimits, giftStatuses, isConfigNote, nextOccasionName, nextStatus, occasionNames, occasionTotals, readConfig, readGift, statusLabel, withOccasion, withoutRecipient,
+  withRecipient, type GiftAvailability, type GiftFields, type GiftStatus, type GiftsConfig,
 } from './gifts.ts';
 import type { Note } from './library.ts';
+import { applyProduct, asOf, refreshWait, type UnfurlResult } from './unfurl.ts';
 
-type GiftForm = { note?: Note; fields: GiftFields; error: string };
+type Lookup = '' | 'loading' | 'ready' | 'manual';
+type GiftForm = { note?: Note; fields: GiftFields; error: string; lookup?: Lookup; source?: string };
 type OccasionForm = { copyFrom?: string; name: string; error: string };
 type RecipientForm = { original?: string; name: string; budget: string; error: string };
 type SettingsForm = { currency: string; tax: string; error: string };
@@ -18,13 +20,14 @@ const thisYear = () => new Date().getFullYear();
  * The Gifts board: an occasion, its recipients with budget against spent, and the gift pipeline from Idea to Given.
  * Matches `GiftsBoard` on the Mac and iPhone. Gift text is only ever rendered as React text, never as markdown or HTML.
  */
-export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSaveConfig }: {
+export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSaveConfig, onUnfurl }: {
   notes: Note[];
   configID?: string;
   saving: boolean;
   onSaveGift: (note: Note | undefined, fields: GiftFields) => Promise<void>;
   onTrash: (note: Note) => void;
   onSaveConfig: (config: GiftsConfig, note: Note | undefined) => Promise<void>;
+  onUnfurl: (url: string) => Promise<UnfurlResult>;
 }) {
   const [picked, setPicked] = useState('');
   const [recipient, setRecipient] = useState<string>();
@@ -92,6 +95,27 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     setSettingsForm(null);
   };
 
+  /** Fills the open form from the product page. The answer lands on whatever the form holds by then, so typing meanwhile is kept. */
+  const lookUp = async (url: string) => {
+    if (!cleanURL(url)) return;
+    setGiftForm(form => form && { ...form, lookup: 'loading', error: '' });
+    const result = await onUnfurl(url);
+    setGiftForm(form => form && {
+      ...form,
+      fields: applyProduct(form.fields, result, new Date()),
+      lookup: result.state,
+      source: result.state === 'ready' ? result.product.store : result.store,
+    });
+  };
+
+  const pasteLink = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text').trim();
+    if (!cleanURL(pasted) || !giftForm) return;
+    event.preventDefault();
+    setGiftForm({ ...giftForm, fields: { ...giftForm.fields, url: pasted }, error: '' });
+    void lookUp(pasted);
+  };
+
   const setStatus = (gift: { note: Note; fields: GiftFields }, status: GiftStatus) => {
     if (status !== gift.fields.status) void onSaveGift(gift.note, { ...gift.fields, status });
   };
@@ -145,11 +169,14 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
             const next = nextStatus(gift.fields.status);
             return <article key={gift.note.id} className="gifts-card">
               <button type="button" className="gifts-card-open" onClick={() => setGiftForm({ note: gift.note, fields: gift.fields, error: '' })}>
+                {gift.fields.image && <img className="gifts-thumb" src={gift.fields.image} alt="" width={48} height={48} />}
                 <span className="gifts-card-title">{gift.fields.title}</span>
                 <span className="gifts-card-meta">
                   {gift.fields.recipient && <span>{gift.fields.recipient}</span>}
                   {gift.fields.price && <span className={gift.fields.currency === config.currency ? undefined : 'gifts-muted'}>{formatMoney(cents(gift.fields.price), gift.fields.currency)}</span>}
+                  {gift.fields.availability && <span className={`gifts-stock gifts-stock-${gift.fields.availability}`}>{availabilityLabel(gift.fields.availability)}</span>}
                 </span>
+                {gift.fields.checkedAt && <span className="gifts-card-store">Price {asOf(gift.fields.checkedAt)}</span>}
                 {gift.fields.store && <span className="gifts-card-store">{gift.fields.store}</span>}
                 {gift.fields.hiddenWhere && <span className="gifts-card-store">Hidden: {gift.fields.hiddenWhere}</span>}
               </button>
@@ -171,6 +198,16 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     {giftForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="gift-form-title" onSubmit={event => { void submitGift(event); }} onKeyDown={event => { if (event.key === 'Escape') setGiftForm(null); }} onClick={event => { if (event.target === event.currentTarget) setGiftForm(null); }}>
       <div className="skill-name-card gifts-form">
         <h2 id="gift-form-title">{giftForm.note ? 'Edit gift' : 'Add gift'}</h2>
+        <div className="gifts-link-row">
+          <label>Link<input aria-label="Link" type="url" value={giftForm.fields.url} maxLength={giftLimits.url} placeholder="Paste a product link" onPaste={pasteLink} onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, url: event.target.value }, error: '', lookup: '' })} /></label>
+          <button type="button" className="btn-ghost" disabled={!cleanURL(giftForm.fields.url) || giftForm.lookup === 'loading'} onClick={() => { void lookUp(giftForm.fields.url); }}>Fill in</button>
+        </div>
+        {giftForm.lookup && <p className="gifts-lookup" role="status">
+          {giftForm.lookup === 'loading' ? 'Looking up the product…'
+            : giftForm.lookup === 'ready' ? `Filled in from ${giftForm.source || 'the store'}. Check the details before saving.`
+            : `${giftForm.source || 'This store'} doesn't share product details, so enter them below.`}
+        </p>}
+        {giftForm.fields.image && <img className="gifts-thumb gifts-thumb-large" src={giftForm.fields.image} alt="" width={96} height={96} />}
         <label>Gift<input aria-label="Gift" value={giftForm.fields.title} maxLength={giftLimits.title} placeholder="Lego set" onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, title: event.target.value }, error: '' })} /></label>
         <label>For<input aria-label="Recipient" list="gift-recipients" value={giftForm.fields.recipient} maxLength={giftLimits.name} placeholder="Mom" onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, recipient: event.target.value } })} /></label>
         <datalist id="gift-recipients">{totals.recipients.map(row => <option key={row.name} value={row.name} />)}</datalist>
@@ -181,13 +218,19 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
           {giftStatuses.map(item => <option key={item.status} value={item.status}>{item.label}</option>)}
         </select></label>
         <label>Store<input aria-label="Store" value={giftForm.fields.store} maxLength={giftLimits.store} placeholder="Toy Barn" onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, store: event.target.value } })} /></label>
-        <label>Link<input aria-label="Link" type="url" value={giftForm.fields.url} maxLength={giftLimits.url} placeholder="https://" onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, url: event.target.value }, error: '' })} /></label>
         <div className="gifts-form-row">
           <label>Price<input aria-label="Price" inputMode="decimal" value={giftForm.fields.price} placeholder="24.99" onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, price: event.target.value }, error: '' })} /></label>
           <label>Currency<select aria-label="Currency" value={giftForm.fields.currency} onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, currency: event.target.value } })}>
             {giftCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
           </select></label>
         </div>
+        <label>Availability<select aria-label="Availability" value={giftForm.fields.availability ?? ''} onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, availability: event.target.value as GiftAvailability } })}>
+          {giftAvailabilities.map(item => <option key={item.availability} value={item.availability}>{item.label}</option>)}
+        </select></label>
+        {giftForm.fields.checkedAt && <p className="gifts-asof">
+          <span>Price and availability {asOf(giftForm.fields.checkedAt)}</span>
+          {refreshWait(giftForm.fields, Date.now()) !== Number.POSITIVE_INFINITY && <button type="button" className="btn-ghost" disabled={giftForm.lookup === 'loading' || refreshWait(giftForm.fields, Date.now()) > 0} title={refreshWait(giftForm.fields, Date.now()) > 0 ? 'Checked in the last 15 minutes' : undefined} onClick={() => { void lookUp(giftForm.fields.url); }}>Refresh</button>}
+        </p>}
         <label>Hidden where<input aria-label="Hidden where" value={giftForm.fields.hiddenWhere} maxLength={giftLimits.hiddenWhere} placeholder="Hall closet, top shelf" onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, hiddenWhere: event.target.value } })} /></label>
         <label>Notes<textarea aria-label="Notes" value={giftForm.fields.notes} maxLength={giftLimits.notes} rows={3} onChange={event => setGiftForm({ ...giftForm, fields: { ...giftForm.fields, notes: event.target.value } })} /></label>
         {giftForm.error && <p className="skill-name-error" role="alert">{giftForm.error}</p>}

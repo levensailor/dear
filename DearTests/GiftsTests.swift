@@ -101,6 +101,59 @@ final class GiftsTests: XCTestCase {
         for fixture in all.hostile { XCTAssertEqual(Gifts.read(fixture.body), fixture.read.fields, fixture.name) }
     }
 
+    private struct ProductFixtures: Decodable {
+        struct Product: Decodable {
+            var availability, checked_at, image: [[String]]
+            var fields: GiftJSON
+            var availabilityValue: String
+            var checkedAt: String
+            var imageValue: String
+            var body: String
+            var keys: [String]
+            var hostile: String
+
+            private enum Keys: String, CodingKey { case availability, checked_at, image, fields, body, keys, hostile }
+            private enum FieldKeys: String, CodingKey { case availability, checkedAt, image }
+
+            init(from decoder: Decoder) throws {
+                let c = try decoder.container(keyedBy: Keys.self)
+                availability = try c.decode([[String]].self, forKey: .availability)
+                checked_at = try c.decode([[String]].self, forKey: .checked_at)
+                image = try c.decode([[String]].self, forKey: .image)
+                fields = try c.decode(GiftJSON.self, forKey: .fields)
+                let extra = try c.nestedContainer(keyedBy: FieldKeys.self, forKey: .fields)
+                availabilityValue = try extra.decode(String.self, forKey: .availability)
+                checkedAt = try extra.decode(String.self, forKey: .checkedAt)
+                imageValue = try extra.decode(String.self, forKey: .image)
+                body = try c.decode(String.self, forKey: .body)
+                keys = try c.decode([String].self, forKey: .keys)
+                hostile = try c.decode(String.self, forKey: .hostile)
+            }
+        }
+        var product: Product
+    }
+
+    func testProductDetailsRoundTripAndHostileValuesAreDropped() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "gifts-fixtures", withExtension: "json"))
+        let product = try JSONDecoder().decode(ProductFixtures.self, from: Data(contentsOf: url)).product
+        for pair in product.availability { XCTAssertEqual(Gifts.cleanAvailability(pair[0]), pair[1], "availability \(pair[0])") }
+        for pair in product.checked_at { XCTAssertEqual(Gifts.cleanCheckedAt(pair[0]), pair[1], "checked_at \(pair[0])") }
+        for pair in product.image { XCTAssertEqual(Gifts.cleanImage(pair[0]), pair[1], "image \(pair[0])") }
+        XCTAssertEqual(Gifts.cleanImage("data:image/jpeg;base64," + String(repeating: "A", count: Gifts.Limit.image)), "")
+
+        var fields = product.fields.fields
+        fields.availability = product.availabilityValue
+        fields.checkedAt = product.checkedAt
+        fields.image = product.imageValue
+        let body = Gifts.body(fields)
+        XCTAssertEqual(body, product.body)
+        XCTAssertEqual(Gifts.read(body), fields)
+        XCTAssertEqual(FrontMatter.properties(FrontMatter.split(body).head).map(\.key), product.keys)
+
+        let hostile = Gifts.read(product.hostile)
+        XCTAssertEqual([hostile.title, hostile.availability, hostile.checkedAt, hostile.image], ["Kite", "", "", ""])
+    }
+
     func testConfigRoundTrips() throws {
         let config = try fixtures().config
         let read = Gifts.readConfig(config.body)

@@ -99,5 +99,19 @@
     "planned": 2700,
     "otherCurrency": 1,
     "occasions": ["Holiday 2026", "Birthday"]
+  },
+  "product": {
+    "availability": [["in_stock", "in_stock"], ["out_of_stock", "out_of_stock"], ["preorder", "preorder"], ["sold", ""], ["", ""]],
+    "checked_at": [["2026-12-23T18:04:05Z", "2026-12-23T18:04:05Z"], ["2026-12-23", ""], ["yesterday", ""], ["2026-13-45T99:99:99Z", ""]],
+    "image": [
+      ["data:image/jpeg;base64,/9j/4AAQSkZJRg==", "data:image/jpeg;base64,/9j/4AAQSkZJRg=="],
+      ["data:image/png;base64,iVBORw0KGgo=", ""],
+      ["https://cdn.test/a.jpg", ""],
+      ["data:image/jpeg;base64,abc\" onerror=\"x", ""]
+    ],
+    "fields": { "title": "Kettle", "recipient": "Mom", "occasion": "Holiday 2026", "status": "to_buy", "store": "Kettle & Co", "url": "https://kettle.test/p/kettle", "price": "49.99", "currency": "USD", "hiddenWhere": "", "notes": "", "availability": "in_stock", "checkedAt": "2026-12-23T18:04:05Z", "image": "data:image/jpeg;base64,/9j/4AAQSkZJRg==" },
+    "body": "---\ntitle: Kettle\nrecipient: Mom\noccasion: Holiday 2026\nstatus: to_buy\nstore: Kettle & Co\nurl: https://kettle.test/p/kettle\nprice: \"49.99\"\ncurrency: USD\navailability: in_stock\nchecked_at: 2026-12-23T18:04:05Z\nhidden_where: \"\"\nnotes: \"\"\nimage: data:image/jpeg;base64,/9j/4AAQSkZJRg==\n---\n",
+    "keys": ["title", "recipient", "occasion", "status", "store", "url", "price", "currency", "availability", "checked_at", "hidden_where", "notes", "image"],
+    "hostile": "---\ntitle: Kite\navailability: sold\nchecked_at: yesterday\nimage: \"https://cdn.test/track.gif\"\n---\n"
   }
 }

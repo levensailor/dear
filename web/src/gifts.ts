@@ -23,8 +23,16 @@ const spentStatuses = new Set<GiftStatus>(['ordered', 'to_wrap', 'wrapped', 'giv
 export const giftCurrencies = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'CNY', 'HKD', 'SGD', 'INR', 'KRW', 'MXN', 'BRL', 'ZAR', 'SEK', 'NOK', 'DKK', 'PLN'];
 export const defaultCurrency = 'USD';
 
-/** Longest value kept for each field, in characters. */
-export const giftLimits = { title: 200, name: 60, store: 100, url: 2000, hiddenWhere: 120, notes: 2000 };
+/** Longest value kept for each field, in characters. A 40 KB JPEG is about 54,700 characters of data URL. */
+export const giftLimits = { title: 200, name: 60, store: 100, url: 2000, hiddenWhere: 120, notes: 2000, image: 56_000 };
+
+export type GiftAvailability = '' | 'in_stock' | 'out_of_stock' | 'preorder';
+export const giftAvailabilities: { availability: GiftAvailability; label: string }[] = [
+  { availability: '', label: 'Unknown' },
+  { availability: 'in_stock', label: 'In stock' },
+  { availability: 'out_of_stock', label: 'Out of stock' },
+  { availability: 'preorder', label: 'Pre-order' },
+];
 
 export type GiftFields = {
   title: string;
@@ -38,6 +46,12 @@ export type GiftFields = {
   currency: string;
   hiddenWhere: string;
   notes: string;
+  /** Filled in from the product page. */
+  availability?: GiftAvailability;
+  /** When the product page was last read, `YYYY-MM-DDTHH:MM:SSZ`. */
+  checkedAt?: string;
+  /** A stored JPEG thumbnail as a data URL, never a retailer's address. */
+  image?: string;
 };
 
 export type GiftRecipient = { name: string; budget: string };
@@ -124,6 +138,22 @@ export function cleanStatus(text: string): GiftStatus {
   return giftStatuses.find(item => item.status === value)?.status ?? 'idea';
 }
 
+export function cleanAvailability(text: string | undefined): GiftAvailability {
+  const value = (text ?? '').trim();
+  return giftAvailabilities.find(item => item.availability === value)?.availability ?? '';
+}
+
+export function cleanCheckedAt(text: string | undefined): string {
+  const value = (text ?? '').trim();
+  return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(value) && !Number.isNaN(Date.parse(value)) ? value : '';
+}
+
+/** Only a JPEG data URL small enough to sit in the note. */
+export function cleanImage(text: string | undefined): string {
+  const value = (text ?? '').trim();
+  return value.length <= giftLimits.image && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value) ? value : '';
+}
+
 /** Every field through the same cleaner, whether typed here, read from another device, or pasted. */
 export function cleanGift(fields: GiftFields): GiftFields {
   return {
@@ -137,12 +167,15 @@ export function cleanGift(fields: GiftFields): GiftFields {
     currency: cleanCurrency(fields.currency),
     hiddenWhere: cleanLine(fields.hiddenWhere, giftLimits.hiddenWhere),
     notes: cleanNotes(fields.notes),
+    availability: cleanAvailability(fields.availability),
+    checkedAt: cleanCheckedAt(fields.checkedAt),
+    image: cleanImage(fields.image),
   };
 }
 
 const quoted = (text: string) => text ? yamlString(text) : '""';
 
-/** A gift note: front matter only. The `title` key names the note. */
+/** A gift note: front matter only. The `title` key names the note. Product fields are written only once they are set. */
 export function giftBody(input: GiftFields): string {
   const gift = cleanGift(input);
   return [
@@ -155,8 +188,11 @@ export function giftBody(input: GiftFields): string {
     `url: ${quoted(gift.url)}`,
     `price: ${quoted(gift.price)}`,
     `currency: ${gift.currency}`,
+    ...(gift.availability ? [`availability: ${gift.availability}`] : []),
+    ...(gift.checkedAt ? [`checked_at: ${quoted(gift.checkedAt)}`] : []),
     `hidden_where: ${quoted(gift.hiddenWhere)}`,
     `notes: ${quoted(gift.notes)}`,
+    ...(gift.image ? [`image: ${quoted(gift.image)}`] : []),
     '---',
     '',
   ].join('\n');
@@ -182,11 +218,18 @@ export function readGift(body: string): GiftFields {
     currency: field('currency'),
     hiddenWhere: field('hidden_where'),
     notes: field('notes'),
+    availability: field('availability') as GiftAvailability,
+    checkedAt: field('checked_at'),
+    image: field('image'),
   });
 }
 
 export function emptyGift(occasion: string, recipient = ''): GiftFields {
-  return { title: '', recipient, occasion, status: 'idea', store: '', url: '', price: '', currency: defaultCurrency, hiddenWhere: '', notes: '' };
+  return { title: '', recipient, occasion, status: 'idea', store: '', url: '', price: '', currency: defaultCurrency, hiddenWhere: '', notes: '', availability: '', checkedAt: '', image: '' };
+}
+
+export function availabilityLabel(availability: GiftAvailability | undefined): string {
+  return giftAvailabilities.find(item => item.availability === (availability ?? ''))?.label ?? 'Unknown';
 }
 
 export function isConfigBody(body: string): boolean {
