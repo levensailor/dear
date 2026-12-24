@@ -316,6 +316,15 @@ def test_blocked_and_captcha_pages_become_manual_entry():
     assert unfurl.unfurl("https://blocked.test/item", fetcher).state == "manual"
 
 
+def test_a_robot_check_with_a_price_is_never_stored_as_the_title():
+    page = next(page for page in FIXTURES["pages"] if page["url"] == "https://blocked.test/priced")
+    fetcher = unfurl.SafeFetcher(httpx.MockTransport(lambda request: httpx.Response(200, headers={"content-type": "text/html"}, content=page["html"].encode())),
+                                 resolver({"blocked.test": [PUBLIC]}), host_throttle=no_throttle())
+    outcome = unfurl.unfurl(page["url"], fetcher)
+    assert (outcome.state, outcome.reason, outcome.product.title) == ("manual", "blocked", "")
+    assert not unfurl.is_ready(product(title="Are you a robot?", price="5.00"), blocked=False)
+
+
 # MARK: The endpoint
 
 class FakeDatabase:
@@ -382,6 +391,15 @@ def test_amazon_goes_to_manual_entry_without_a_fetch(configured, monkeypatch):
     response = client.post("/api/unfurl", json={"ticket": TICKET, "url": "https://www.amazon.com/dp/B000123/ref=sr_1_1?tag=x-20&th=1"})
     assert response.status_code == 200
     assert response.json() == {"state": "manual", "url": "https://www.amazon.com/dp/B000123?th=1", "store": "amazon.com", "reason": "store"}
+
+
+@pytest.mark.parametrize("url", ["https://www.amazon.com/dp/B0C3L93F2Q?th=1", "https://a.co/d/abc123", "https://amzn.to/3xyz"])
+def test_a_pasted_amazon_link_stays_manual_entry_on_the_web(configured, monkeypatch, url):
+    client, database = client_with(monkeypatch, {TICKET: ticket()})
+    response = client.post("/api/unfurl", json={"ticket": TICKET, "url": url})
+    body = response.json()
+    assert response.status_code == 200 and database.deleted == [TICKET]
+    assert (body["state"], body["reason"], body["url"], "product" in body) == ("manual", "store", url, False)
 
 
 def test_amazon_product_pages_are_never_fetched_by_the_proxy(configured, monkeypatch):

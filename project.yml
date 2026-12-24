@@ -41,6 +41,7 @@ targets:
       - path: Dear/Editor/CodeThemeColors.swift
       - path: Dear/Integrations/BillSchedule.swift
       - path: Dear/Model/ImportFormats.swift
+      - path: Dear/Model/RecipeFormat.swift
       - path: Dear/Actions/DearLink.swift
       - path: Dear/Actions/TitlesIndex.swift
       - path: Dear/Integrations/RepoSelection.swift
@@ -59,6 +60,7 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Agents/SkillCatalog.swift
       - path: Dear/Integrations/BookmarkPlan.swift
       - path: Dear/Integrations/BookmarkMigration.swift
       - path: Dear/Integrations/RaindropModel.swift
@@ -67,6 +69,7 @@ targets:
       - path: Dear/Integrations/GiftsModel.swift
       - path: Dear/Integrations/GiftsCSV.swift
       - path: Dear/Integrations/ProductUnfurl.swift
+      - path: Dear/Integrations/AmazonWishListImport.swift
       - path: Dear/Intents/SearchExposure.swift
       - path: shared/demo-library
         type: folder

@@ -81,6 +81,7 @@ struct DearApp: App {
                     integrations.start(notes: store, settings: settings)
                     #if os(macOS)
                     AgentServer.shared.library = StoreLibrary(store: store, integrations: integrations)
+                    AgentServer.shared.skills = { SkillsSync.agentCatalog(notes: store, integrations: integrations) }
                     AgentServer.shared.startIfEnabled()
                     #endif
                     if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {
