@@ -1,5 +1,6 @@
 // YAML front matter: a `---` block that starts the note. It lives in the markdown body, so it syncs as written and every
 // edit here leaves its bytes alone. Mirrors Dear/Model/FrontMatter.swift; both check shared/frontmatter-fixtures.json.
+import { leadingHeading } from './markdownTree.ts';
 
 export type FrontMatterValue = string | string[];
 export type FrontMatterProperty = { key: string; value: FrontMatterValue };
@@ -8,7 +9,6 @@ export type TitleParts = { front: string; heading: string; rest: string };
 const fence = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
 const keyLine = /^([^\s#:'"-][^:]*?)[ \t]*:(?:[ \t]+(.*?))?[ \t]*$/;
 const listItem = /^-(?:[ \t]|$)/;
-const headingLine = /^#{1,6}[ \t]/;
 const tagShape = /^\p{L}[\p{L}\p{N}_/-]*$/u;
 
 /** The leading `---` block, fences and final line break included, and everything after it. */
@@ -115,15 +115,13 @@ function withFrontMatterTitle(head: string, title: string): string {
   return lines.join('\n');
 }
 
-const stripCR = (line: string) => line.endsWith('\r') ? line.slice(0, -1) : line;
-
 /** The first line under the front matter, and whether the front matter `title` names the note instead. */
 function titleLine(body: string) {
   const { head, rest } = splitFrontMatter(body);
   const lines = rest.split('\n');
   const index = lines.findIndex(line => line.trim());
   const first = index < 0 ? '' : lines[index].trim();
-  const fromFront = headingLine.test(first) ? '' : frontMatterTitle(frontMatterProperties(head));
+  const fromFront = !head || leadingHeading(lines) ? '' : frontMatterTitle(frontMatterProperties(head));
   return { head, rest, lines, index, first, fromFront };
 }
 
@@ -166,9 +164,8 @@ export function conflictCopyBody(body: string): string {
 export function titleParts(body: string): TitleParts {
   const { head, rest } = splitFrontMatter(body);
   const lines = rest.split('\n');
-  let index = 0;
-  while (index < lines.length && lines[index].trim() === '') index += 1;
-  if (index >= lines.length || !/^ {0,3}#{1,6}[ \t]+/.test(stripCR(lines[index]))) return { front: head, heading: '', rest };
+  const index = leadingHeading(lines)?.last;
+  if (index === undefined) return { front: head, heading: '', rest };
   let heading = lines.slice(0, index + 1).join('\n');
   if (index + 1 < lines.length) heading += '\n';
   return { front: head, heading, rest: lines.slice(index + 1).join('\n') };
