@@ -349,8 +349,10 @@ def ask_gateway(token: str, payload: dict[str, Any]) -> str:
     if response.status_code >= 400:
         raise GatewayError(response.status_code)
     data = response.json()
-    choice = (data.get("choices") or [{}])[0]
-    content = (choice.get("message") or {}).get("content")
+    choices = data.get("choices") if isinstance(data, dict) else None
+    choice = choices[0] if isinstance(choices, list) and choices and isinstance(choices[0], dict) else {}
+    message = choice.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
     return content if isinstance(content, str) else ""
 
 

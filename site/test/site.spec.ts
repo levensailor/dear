@@ -40,7 +40,7 @@ test('the marketplace lists every shared integration with the right action', asy
 test('the switch page explains each export and opens the web import', async ({ page }) => {
   await page.goto('/switch');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bring every note with you');
-  for (const app of ['Obsidian', 'Notion', 'Evernote', 'Apple Notes']) await expect(page.locator('#sources')).toContainText(app);
+  for (const app of ['Obsidian', 'Notion', 'Evernote', 'Mem', 'Apple Notes']) await expect(page.locator('#sources')).toContainText(app);
   await expect(page.getByRole('link', { name: 'Import on the web' }).first()).toHaveAttribute('href', `${config.appURL}/?import=1`);
   await expect(page.locator('main')).not.toContainText('Bear');
   await page.goto('/');

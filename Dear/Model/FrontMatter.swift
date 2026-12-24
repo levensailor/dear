@@ -63,10 +63,19 @@ enum FrontMatter {
         return (ns.substring(to: length), ns.substring(from: length))
     }
 
+    private static let embeddedImage = re(#"^image[ \t]*:[ \t]*["']?data:"#)
+
+    /// The note as a share link publishes it. A photo held in front matter, such as a Wish List item's retailer thumbnail, stays in private iCloud.
+    static func shareBody(_ body: String) -> String {
+        let (head, rest) = split(body)
+        guard !head.isEmpty else { return body }
+        return lines(head).filter { !matches(embeddedImage, $0) }.joined(separator: "\n") + rest
+    }
+
     private static func scalar(_ raw: String) -> String {
         let text = trim(raw)
         if text.count >= 2, text.hasPrefix("\""), text.hasSuffix("\"") {
-            return String(text.dropFirst().dropLast()).replacingOccurrences(of: #"\\(["\\])"#, with: "$1", options: .regularExpression)
+            return unescape(String(text.dropFirst().dropLast()))
         }
         if text.count >= 2, text.hasPrefix("'"), text.hasSuffix("'") {
             return String(text.dropFirst().dropLast()).replacingOccurrences(of: "''", with: "'")
@@ -152,9 +161,53 @@ enum FrontMatter {
         return (tags(properties), rows)
     }
 
-    private static func yamlString(_ text: String) -> String {
-        guard matches(unsafePlain, text) || matches(reserved, text) else { return text }
-        return "\"" + text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    /// `\"`, `\\`, `\n`, `\r`, and `\t` inside double quotes. Any other backslash stays as written.
+    private static func unescape(_ text: String) -> String {
+        var out = ""
+        var pending = false
+        for ch in text {
+            if pending {
+                pending = false
+                switch ch {
+                case "n": out.append("\n")
+                case "r": out.append("\r")
+                case "t": out.append("\t")
+                case "\"", "\\": out.append(ch)
+                default: out.append("\\"); out.append(ch)
+                }
+            } else if ch == "\\" {
+                pending = true
+            } else {
+                out.append(ch)
+            }
+        }
+        if pending { out.append("\\") }
+        return out
+    }
+
+    private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.value < 0x20 || scalar.value == 0x7F || scalar.value == 0x2028 || scalar.value == 0x2029
+    }
+
+    /// One front matter value on one line. Line breaks and tabs become `\n`, `\r`, and `\t` inside double quotes, and other
+    /// control characters are dropped, so a value can never start another key or close the block with `---`.
+    /// Matches `yamlString` in web/src/frontMatter.ts.
+    static func yamlString(_ text: String) -> String {
+        let hasControl = text.unicodeScalars.contains(where: isControl)
+        let padded = text != text.trimmingCharacters(in: .whitespaces)
+        guard hasControl || padded || matches(unsafePlain, text) || matches(reserved, text) else { return text }
+        var out = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\\": out += "\\\\"
+            case "\"": out += "\\\""
+            case "\n": out += "\\n"
+            case "\r": out += "\\r"
+            case "\t": out += "\\t"
+            default: if !isControl(scalar) { out.unicodeScalars.append(scalar) }
+            }
+        }
+        return out + "\""
     }
 
     /// The block with its `title` line set to `title`.

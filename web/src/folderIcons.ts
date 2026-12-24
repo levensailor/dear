@@ -19,6 +19,8 @@ export const folderIconDefaults: Record<string, string> = {
   recipes: 'utensils',
   'house projects': 'hammer',
   house: 'home',
+  'top 10': 'star',
+  gifts: 'fa-gift',
   'home maintenance': 'bell',
   band: 'music',
 };
