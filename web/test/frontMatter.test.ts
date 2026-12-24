@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { conflictCopyBody, frontMatterProperties, frontMatterStrip, frontMatterTags, fromSourceText, noteTitle, retitled, sourceText, splitFrontMatter, titleParts, type FrontMatterValue } from '../src/frontMatter.ts';
+import { conflictCopyBody, frontMatterProperties, frontMatterStrip, frontMatterTags, fromSourceText, noteTitle, retitled, sourceText, splitFrontMatter, titleParts, yamlString, type FrontMatterValue } from '../src/frontMatter.ts';
 import { conflictCopy, noteExcerpt, noteFromFields, splitTitleHeading, withTitle } from '../src/library.ts';
 
 type Fixture = {
@@ -9,7 +9,19 @@ type Fixture = {
   title: string; tags: string[]; heading: string; renamed: { to: string; body: string }; conflictCopy: string;
 };
 
-const { notes } = JSON.parse(readFileSync(new URL('../../shared/frontmatter-fixtures.json', import.meta.url), 'utf8')) as { notes: Fixture[] };
+type Scalar = { name: string; text: string; yaml: string; decoded?: string };
+
+const { notes, scalars } = JSON.parse(readFileSync(new URL('../../shared/frontmatter-fixtures.json', import.meta.url), 'utf8')) as { notes: Fixture[]; scalars: Scalar[] };
+
+test('a written value stays on one line and reads back as written, so it can never add a key or close the block', () => {
+  for (const scalar of scalars) {
+    const yaml = yamlString(scalar.text);
+    assert.equal(yaml, scalar.yaml, scalar.name);
+    assert.ok(!/[\r\n]/.test(yaml), scalar.name);
+    const head = splitFrontMatter(`---\nvalue: ${yaml}\nafter: kept\n---\n`).head;
+    assert.deepEqual(frontMatterProperties(head), [{ key: 'value', value: scalar.decoded ?? scalar.text }, { key: 'after', value: 'kept' }], scalar.name);
+  }
+});
 
 test('front matter parses like the shared fixtures the Mac and iPhone also check', () => {
   for (const note of notes) {

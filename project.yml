@@ -24,8 +24,11 @@ targets:
       - path: Dear/Integrations/Kanban/FractionalIndex.swift
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
+      - path: Dear/Integrations/TopTenModel.swift
+      - path: Dear/Integrations/ReadwiseModel.swift
       - path: Dear/Integrations/MindMap/MindMapModel.swift
       - path: Dear/Integrations/MindMap/MindMapExport.swift
+      - path: Dear/Integrations/MindMap/MindMapTabs.swift
       - path: Dear/Integrations/SkillCheck.swift
       - path: Dear/Editor/CodeBlocks.swift
       - path: Dear/Editor/CodeDetect.swift
@@ -38,6 +41,8 @@ targets:
       - path: Dear/Integrations/RepoSelection.swift
       - path: Dear/Model/FrontMatter.swift
       - path: Dear/Editor/MarkdownHTML.swift
+      - path: Dear/Editor/BlockMarkup.swift
+      - path: Dear/Integrations/WordPressModel.swift
       - path: Dear/Editor/EditorAttributes.swift
       - path: Dear/Model/Note.swift
       - path: Dear/Model/NoteExport.swift
@@ -48,6 +53,15 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Integrations/BookmarkPlan.swift
+      - path: Dear/Integrations/BookmarkMigration.swift
+      - path: Dear/Integrations/RaindropModel.swift
+      - path: Dear/Integrations/RaindropAPI.swift
+      - path: Dear/Integrations/RaindropEngine.swift
+      - path: Dear/Integrations/GiftsModel.swift
+      - path: Dear/Integrations/GiftsCSV.swift
+      - path: Dear/Integrations/ProductUnfurl.swift
+      - path: Dear/Intents/SearchExposure.swift
       - path: shared/demo-library
         type: folder
         buildPhase: resources
@@ -63,7 +77,13 @@ targets:
       - path: shared/mindmap-starter.json
         type: file
         buildPhase: resources
+      - path: shared/mindmap-tabs-fixtures.json
+        type: file
+        buildPhase: resources
       - path: shared/prompt-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/top10.json
         type: file
         buildPhase: resources
       - path: shared/skill-checks.json
@@ -96,6 +116,24 @@ targets:
       - path: shared/note-fixtures.json
         type: file
         buildPhase: resources
+      - path: shared/raindrop-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/gifts-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/gifts-csv-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/unfurl-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/readwise-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/wordpress-fixtures.json
+        type: file
+        buildPhase: resources
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -117,6 +155,9 @@ targets:
       - path: shared/house-chores.json
         type: file
         buildPhase: resources
+      - path: shared/top10.json
+        type: file
+        buildPhase: resources
       - path: shared/skill-checks.json
         type: file
         buildPhase: resources
@@ -134,12 +175,6 @@ targets:
         buildPhase: resources
       - path: shared/inspiration
         type: folder
-        buildPhase: resources
-      - path: chrome/dear-bookmarks
-        type: folder
-        buildPhase: resources
-      - path: chrome/dear-bookmarks-host.pl
-        type: file
         buildPhase: resources
     dependencies:
       # Auto update. scripts/fetch-sparkle.sh downloads it (run it once before building).

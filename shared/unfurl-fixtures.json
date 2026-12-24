@@ -1,0 +1,257 @@
+{
+  "strip": [
+    ["https://shop.test/products/mug?utm_source=x&variant=123&utm_medium=y", "https://shop.test/products/mug?variant=123"],
+    ["https://www.amazon.com/dp/B000123/ref=sr_1_1?tag=someone-20&th=1", "https://www.amazon.com/dp/B000123?th=1"],
+    ["https://store.test/p/1?gclid=a&fbclid=b&ref=c&si=d#reviews", "https://store.test/p/1"],
+    ["https://store.test/item?q=a+b&_ga=1&mc_eid=2&igshid=3&msclkid=4&dclid=5&ref_=6", "https://store.test/item?q=a+b"],
+    ["http://Store.Test/x?UTM_Campaign=1&color=red", "http://Store.Test/x?color=red"],
+    ["https://store.test/a?", "https://store.test/a"],
+    ["https://store.test/a?tag=1&tag=2", "https://store.test/a"],
+    ["https://store.test/a?utm_source", "https://store.test/a"],
+    ["https://www.amazon.co.uk/Some-Thing/dp/B0C/ref=sr_1_3/123-456?keywords=x", "https://www.amazon.co.uk/Some-Thing/dp/B0C/123-456?keywords=x"],
+    ["https://store.test/referral/tagged?reference=1&tags=2", "https://store.test/referral/tagged?reference=1&tags=2"]
+  ],
+  "manual_hosts": [
+    ["www.amazon.com", true],
+    ["WWW.AMAZON.COM", true],
+    ["amazon.co.uk", true],
+    ["smile.amazon.de", true],
+    ["www.amazon.com.au", true],
+    ["amzn.to", true],
+    ["a.co", true],
+    ["www.target.com", true],
+    ["target.com", true],
+    ["intl.target.com", true],
+    ["s3.amazonaws.com", false],
+    ["notamazon.com", false],
+    ["target.com.evil.test", false],
+    ["mytarget.com", false],
+    ["shop.test", false]
+  ],
+  "store": [
+    ["https://www.etsy.com/listing/1", "etsy.com"],
+    ["https://Shop.Test:8443/x", "shop.test"],
+    ["https://user@shop.test/x", "shop.test"],
+    ["https://shop.test", "shop.test"],
+    ["not a url", ""]
+  ],
+  "shopify_path": [
+    ["https://shop.test/products/blue-mug", "https://shop.test/products/blue-mug.js"],
+    ["https://shop.test/en-ca/products/blue-mug?variant=1", "https://shop.test/en-ca/products/blue-mug.js"],
+    ["https://shop.test/collections/mugs/products/blue-mug", "https://shop.test/products/blue-mug.js"],
+    ["https://shop.test/fr/collections/mugs/products/blue-mug/", "https://shop.test/fr/products/blue-mug.js"],
+    ["https://shop.test/products/blue-mug.js", "https://shop.test/products/blue-mug.js"],
+    ["https://www.etsy.com/listing/1/mug", ""],
+    ["https://shop.test/products/", ""]
+  ],
+  "availability": [
+    ["https://schema.org/InStock", "in_stock"],
+    ["http://schema.org/OutOfStock", "out_of_stock"],
+    ["PreOrder", "preorder"],
+    ["BackOrder", "preorder"],
+    ["SoldOut", "out_of_stock"],
+    ["instock", "in_stock"],
+    ["in stock", "in_stock"],
+    ["oos", "out_of_stock"],
+    ["LimitedAvailability", "in_stock"],
+    ["Discontinued", "out_of_stock"],
+    ["mystery", ""],
+    ["", ""]
+  ],
+  "price": [
+    ["24.99", "24.99"],
+    [24.9, "24.90"],
+    [1299, "1299.00"],
+    ["$1,299.00", "1299.00"],
+    ["1,299", "1299.00"],
+    ["24,99", "24.99"],
+    ["1.299,50", "1299.50"],
+    ["USD 15", "15.00"],
+    ["19.995", "20.00"],
+    ["0", ""],
+    ["free", ""],
+    ["-5", ""],
+    [12345678, ""],
+    [true, ""]
+  ],
+  "pages": [
+    {
+      "name": "a Product inside @graph, with entities and a relative image",
+      "url": "https://kettle.test/p/kettle",
+      "html": "<html><head><meta property=\"og:site_name\" content=\"Kettle &amp; Co\"><script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"WebSite\",\"name\":\"Kettle Co\"},{\"@type\":\"Product\",\"name\":\"Pour-Over Kettle &amp; Stand\",\"image\":[\"/img/kettle.jpg\"],\"offers\":{\"@type\":\"Offer\",\"price\":\"49.99\",\"priceCurrency\":\"usd\",\"availability\":\"https://schema.org/InStock\"}}]}</script></head><body></body></html>",
+      "product": { "title": "Pour-Over Kettle & Stand", "image": "https://kettle.test/img/kettle.jpg", "price": "49.99", "currency": "USD", "availability": "in_stock", "store": "Kettle & Co" },
+      "ready": true
+    },
+    {
+      "name": "a top-level list, a type array, an ImageObject, and an AggregateOffer",
+      "url": "https://wool.test/scarf",
+      "html": "<script type='application/ld+json'>[{\"@type\":[\"Product\",\"Thing\"],\"name\":\"Wool Scarf\",\"image\":{\"@type\":\"ImageObject\",\"url\":\"https://cdn.test/scarf.png\"},\"offers\":{\"@type\":\"AggregateOffer\",\"lowPrice\":30,\"highPrice\":45,\"priceCurrency\":\"EUR\",\"availability\":\"http://schema.org/OutOfStock\"}}]</script>",
+      "product": { "title": "Wool Scarf", "image": "https://cdn.test/scarf.png", "price": "30.00", "currency": "EUR", "availability": "out_of_stock", "store": "wool.test" },
+      "ready": true
+    },
+    {
+      "name": "OpenGraph only, with a protocol-relative image and attributes in either order",
+      "url": "https://sky.test/kite",
+      "html": "<head><meta property=\"og:title\" content=\"Kite\"><meta property=\"og:image\" content=\"//cdn.test/kite.jpg\"><meta property=\"product:price:amount\" content=\"12.5\"><meta property=\"product:price:currency\" content=\"gbp\"><meta property=\"og:availability\" content=\"instock\"><meta content=\"Sky Shop\" property=\"og:site_name\"></head>",
+      "product": { "title": "Kite", "image": "https://cdn.test/kite.jpg", "price": "12.50", "currency": "GBP", "availability": "in_stock", "store": "Sky Shop" },
+      "ready": true
+    },
+    {
+      "name": "broken JSON-LD falls back to OpenGraph with a European price",
+      "url": "https://lamp.test/lamp",
+      "html": "<script type=\"application/ld+json\">{not json</script><meta property=\"og:title\" content=\"Lamp\"><meta property=\"og:price:amount\" content=\"1.299,00\"><meta property=\"og:price:currency\" content=\"EUR\">",
+      "product": { "title": "Lamp", "image": "", "price": "1299.00", "currency": "EUR", "availability": "", "store": "lamp.test" },
+      "ready": true
+    },
+    {
+      "name": "JSON-LD wins over OpenGraph, and OpenGraph fills the missing image",
+      "url": "https://games.test/board-game",
+      "html": "<meta property=\"og:title\" content=\"Board Game | Shop\"><meta property=\"og:image\" content=\"https://games.test/bg.jpg\"><script type=\"application/ld+json\">{\"@type\":\"Product\",\"name\":\"Board Game\",\"offers\":[{\"@type\":\"Offer\",\"priceSpecification\":{\"price\":\"18\",\"priceCurrency\":\"CAD\"},\"availability\":\"PreOrder\"}]}</script>",
+      "product": { "title": "Board Game", "image": "https://games.test/bg.jpg", "price": "18.00", "currency": "CAD", "availability": "preorder", "store": "games.test" },
+      "ready": true
+    },
+    {
+      "name": "a CAPTCHA page is not a product",
+      "url": "https://blocked.test/item",
+      "html": "<title>Robot Check</title><meta property=\"og:title\" content=\"Robot Check\"><p>Enter the characters you see below. Sorry, we just need to make sure you're not a robot.</p><form action=\"/errors/validateCaptcha\"></form>",
+      "product": { "title": "Robot Check", "image": "", "price": "", "currency": "", "availability": "", "store": "blocked.test" },
+      "ready": false
+    },
+    {
+      "name": "a ProductGroup takes its offer and image from the first variant",
+      "url": "https://tee.test/tee",
+      "html": "<script type=\"application/ld+json\">{\"@type\":\"ProductGroup\",\"name\":\"Tee\",\"hasVariant\":[{\"@type\":\"Product\",\"name\":\"Tee - S\",\"image\":\"https://tee.test/s.jpg\",\"offers\":{\"price\":\"20.00\",\"priceCurrency\":\"USD\",\"availability\":\"InStock\"}}]}</script>",
+      "product": { "title": "Tee", "image": "https://tee.test/s.jpg", "price": "20.00", "currency": "USD", "availability": "in_stock", "store": "tee.test" },
+      "ready": true
+    },
+    {
+      "name": "a page with no product data",
+      "url": "https://blog.test/post",
+      "html": "<script type=\"application/ld+json\">{\"@type\":\"Article\",\"headline\":\"Gift ideas\"}</script><title>Gift ideas</title>",
+      "product": { "title": "", "image": "", "price": "", "currency": "", "availability": "", "store": "blog.test" },
+      "ready": false
+    },
+    {
+      "name": "a plain script is never read as data",
+      "url": "https://real.test/x",
+      "html": "<script>var x = {\"@type\":\"Product\",\"name\":\"Evil\"};</script><meta property=\"og:title\" content=\"Real\">",
+      "product": { "title": "Real", "image": "", "price": "", "currency": "", "availability": "", "store": "real.test" },
+      "ready": true
+    },
+    {
+      "name": "an image that is not http or https is dropped",
+      "url": "https://ball.test/ball",
+      "html": "<script type=\"application/ld+json\">{\"@type\":\"Product\",\"name\":\"Ball\",\"image\":\"javascript:alert(1)\",\"offers\":{\"price\":5,\"priceCurrency\":\"usd!\"}}</script>",
+      "product": { "title": "Ball", "image": "", "price": "5.00", "currency": "", "availability": "", "store": "ball.test" },
+      "ready": true
+    }
+  ],
+  "amazon_pages": [
+    {
+      "name": "Amazon's landing image picks the smallest size at least a thumbnail wide, and the title comes from its span even though a script mentions a captcha",
+      "url": "https://www.amazon.com/dp/B09XS7JWHH",
+      "html": "<html><head><title>Amazon.com: Sony</title><script>var ue_captcha = 1;</script></head><body><span id=\"productTitle\" class=\"a-size-large\">  Sony WH-1000XM5 &amp; Case  </span><div id=\"imgTagWrapperId\"><img alt=\"Sony\" src=\"https://m.media-amazon.com/images/I/41small._AC_SX38_.jpg\" data-old-hires=\"https://m.media-amazon.com/images/I/61big._AC_SL1500_.jpg\" class=\"a-dynamic-image\" id=\"landingImage\" data-a-dynamic-image=\"{&quot;https://m.media-amazon.com/images/I/61big._AC_SX679_.jpg&quot;:[679,679],&quot;https://m.media-amazon.com/images/I/61big._AC_SX300_.jpg&quot;:[300,300],&quot;https://m.media-amazon.com/images/I/61big._AC_SX38_.jpg&quot;:[38,38]}\"></div></body></html>",
+      "product": {
+        "title": "Sony WH-1000XM5 & Case",
+        "image": "https://m.media-amazon.com/images/I/61big._AC_SX300_.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": true
+    },
+    {
+      "name": "without sizes, the high-resolution image is used, and tags inside the title are dropped",
+      "url": "https://www.amazon.co.uk/dp/B0001",
+      "html": "<span id='productTitle'>Kettle <b>2L</b></span><img id='landingImage' data-old-hires='https://m.media-amazon.com/images/I/71kettle._AC_SL1500_.jpg' src='data:image/gif;base64,R0lGOD'>",
+      "product": {
+        "title": "Kettle 2L",
+        "image": "https://m.media-amazon.com/images/I/71kettle._AC_SL1500_.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.co.uk"
+      },
+      "ready": true
+    },
+    {
+      "name": "a book cover's front image falls back to its src",
+      "url": "https://www.amazon.com/dp/0000000001",
+      "html": "<span id=\"productTitle\">A Book</span><img id=\"imgBlkFront\" data-a-dynamic-image=\"not json\" src=\"https://m.media-amazon.com/images/I/51book.jpg\">",
+      "product": {
+        "title": "A Book",
+        "image": "https://m.media-amazon.com/images/I/51book.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": true
+    },
+    {
+      "name": "JSON-LD and OpenGraph still win over the landing image",
+      "url": "https://www.amazon.com/dp/B0002",
+      "html": "<meta property=\"og:title\" content=\"Lamp\"><meta property=\"og:image\" content=\"https://m.media-amazon.com/images/I/og.jpg\"><span id=\"productTitle\">Desk Lamp</span><img id=\"landingImage\" data-old-hires=\"https://m.media-amazon.com/images/I/hires.jpg\">",
+      "product": {
+        "title": "Lamp",
+        "image": "https://m.media-amazon.com/images/I/og.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": true
+    },
+    {
+      "name": "Amazon's robot check is still not a product",
+      "url": "https://www.amazon.com/dp/B0003",
+      "html": "<title>Robot Check</title><meta property=\"og:title\" content=\"Robot Check\"><p>Enter the characters you see below.</p><form action=\"/errors/validateCaptcha\"></form>",
+      "product": {
+        "title": "Robot Check",
+        "image": "",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": false
+    },
+    {
+      "name": "another store's page with the same ids is read only for its own data",
+      "url": "https://shop.test/x",
+      "html": "<meta property=\"og:title\" content=\"Shop item\"><span id=\"productTitle\">Other</span><img id=\"landingImage\" data-old-hires=\"https://shop.test/big.jpg\">",
+      "product": {
+        "title": "Shop item",
+        "image": "",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "shop.test"
+      },
+      "ready": true
+    }
+  ],
+  "shopify": [
+    {
+      "name": "a product .js file with a protocol-relative image and minor-unit price",
+      "json": { "title": "Blue Mug", "featured_image": "//cdn.shopify.com/s/files/mug.jpg", "price": 2400, "available": true },
+      "product": { "title": "Blue Mug", "image": "https://cdn.shopify.com/s/files/mug.jpg", "price": "24.00", "currency": "", "availability": "in_stock", "store": "" }
+    },
+    {
+      "name": "a sold-out product falls back to its first image",
+      "json": { "title": "Sold Out Tee", "images": ["https://cdn.shopify.com/tee.jpg"], "price": 1999, "available": false },
+      "product": { "title": "Sold Out Tee", "image": "https://cdn.shopify.com/tee.jpg", "price": "19.99", "currency": "", "availability": "out_of_stock", "store": "" }
+    },
+    {
+      "name": "anything else is empty",
+      "json": { "title": "", "price": "abc" },
+      "product": { "title": "", "image": "", "price": "", "currency": "", "availability": "", "store": "" }
+    }
+  ],
+  "merge": {
+    "primary": { "title": "Blue Mug", "image": "https://cdn.shopify.com/s/files/mug.jpg", "price": "24.00", "currency": "", "availability": "in_stock", "store": "" },
+    "fallback": { "title": "Blue Mug – Shop", "image": "https://shop.test/og.jpg", "price": "25.00", "currency": "CAD", "availability": "out_of_stock", "store": "Mug Shop" },
+    "out": { "title": "Blue Mug", "image": "https://cdn.shopify.com/s/files/mug.jpg", "price": "24.00", "currency": "CAD", "availability": "in_stock", "store": "Mug Shop" }
+  }
+}

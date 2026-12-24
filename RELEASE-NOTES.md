@@ -1,6 +1,6 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Top 10 is a new integration for ranked lists on the Mac, iPhone, and web.
+Each list is a tile with its title and slots 1 to 10, laid out like Accounts.
+Click any slot and type to change it right on the tile, and it saves when you leave the slot.
+A plus tile adds a new list for any topic you choose.
+Adding Top 10 starts nine empty lists, from Comedies and Horror Movies to Books and Live Performances.
+Adding it again only fills in the lists that are missing, so nothing is duplicated.

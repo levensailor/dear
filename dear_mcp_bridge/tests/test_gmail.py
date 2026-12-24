@@ -211,6 +211,16 @@ class GmailTests(unittest.TestCase):
         self.assertIn("accounts.google.com", started.headers["location"])
         self.assertIn("gmail.readonly", started.headers["location"])
 
+    def test_a_connect_state_is_taken_once_and_not_after_it_expires(self):
+        mailstore.put_state("fresh-state")
+        self.assertTrue(mailstore.take_state("fresh-state"))
+        self.assertFalse(mailstore.take_state("fresh-state"))
+        digest = hashlib.sha256(b"old-state").hexdigest()
+        with mailstore.store.open_db() as db:
+            db.execute("INSERT INTO gmail_states (state_hash, expires_at) VALUES (?, ?)",
+                       (digest, "2000-01-01T00:00:00+00:00"))
+        self.assertFalse(mailstore.take_state("old-state"))
+
 
 if __name__ == "__main__":
     unittest.main()

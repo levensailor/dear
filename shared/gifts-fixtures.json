@@ -1,0 +1,244 @@
+{
+  "clean": {
+    "money": [["24.99", "24.99"], ["$1,024.5", "1024.50"], ["007", "7.00"], ["0", "0.00"], ["12.345", ""], ["-5", ""], ["abc", ""], ["12345678", ""], ["", ""]],
+    "currency": [["eur", "EUR"], ["XYZ", "USD"], ["", "USD"]],
+    "status": [["To buy", "to_buy"], ["to-wrap", "to_wrap"], ["shipped", "idea"], ["GIVEN", "given"]],
+    "name": [["  Mom: \n", "Mom"], ["## Sam", "Sam"], ["Aunt\tJo", "Aunt Jo"]],
+    "line": [["a\u0000b\u2028c", "a b c"], ["  two   spaces ", "two spaces"]],
+    "url": [["https://example.com/x", "https://example.com/x"], ["javascript:alert(1)", ""], ["example.com", ""], ["HTTP://Shop.test", "HTTP://Shop.test"], [" https://a.test/ b ", "https://a.test/b"]],
+    "notes": [["a\r\nb\n\n\n\nc  \n", "a\nb\n\nc"], ["x\u0007y", "x y"]],
+    "priority": [["must", "must"], ["MUST", "must"], ["nice", "nice"], ["", "nice"], ["high", "nice"]],
+    "quantity": [["1", 1], ["3", 3], ["99", 99], ["100", 1], ["0", 1], ["-2", 1], ["2.5", 1], ["x", 1], ["", 1]],
+    "date": [["2027-03-14", "2027-03-14"], ["2027-02-30", ""], ["2027-3-14", ""], ["soon", ""], ["", ""]]
+  },
+  "states": {
+    "of": [["idea", "wanted"], ["to_buy", "wanted"], ["ordered", "purchased"], ["to_wrap", "purchased"], ["wrapped", "purchased"], ["given", "received"]],
+    "status_for": [["to_buy", "wanted", "to_buy"], ["idea", "purchased", "ordered"], ["wrapped", "purchased", "wrapped"], ["given", "wanted", "idea"], ["ordered", "received", "given"], ["to_wrap", "wanted", "idea"]],
+    "wrapped": [["ordered", true, "wrapped"], ["to_wrap", true, "wrapped"], ["wrapped", false, "ordered"], ["to_wrap", false, "to_wrap"], ["idea", true, "idea"], ["given", true, "given"]],
+    "labels": [["wanted", "Wanted"], ["purchased", "Purchased"], ["received", "Received / Given"]]
+  },
+  "bodies": [
+    {
+      "name": "an injected key and fence stay inside their values",
+      "fields": { "title": "Lego\nstatus: given", "recipient": "Sam", "occasion": "Holiday 2026", "status": "to_buy", "store": "Toy Barn", "url": "https://example.com/lego?id=1", "price": "$1,024.5", "currency": "usd", "hiddenWhere": "closet", "notes": "Two boxes\n---\nstatus: given" },
+      "body": "---\ntitle: \"Lego status: given\"\nrecipient: Sam\noccasion: Holiday 2026\nstatus: to_buy\nstore: Toy Barn\nurl: https://example.com/lego?id=1\nprice: \"1024.50\"\ncurrency: USD\nhidden_where: closet\nnotes: \"Two boxes\\n---\\nstatus: given\"\n---\n",
+      "read": { "title": "Lego status: given", "recipient": "Sam", "occasion": "Holiday 2026", "status": "to_buy", "store": "Toy Barn", "url": "https://example.com/lego?id=1", "price": "1024.50", "currency": "USD", "hiddenWhere": "closet", "notes": "Two boxes\n---\nstatus: given" },
+      "title": "Lego status: given"
+    },
+    {
+      "name": "a title that is only a fence",
+      "fields": { "title": "---", "recipient": "", "occasion": "Birthday", "status": "idea", "store": "", "url": "", "price": "", "currency": "", "hiddenWhere": "", "notes": "" },
+      "body": "---\ntitle: \"---\"\nrecipient: \"\"\noccasion: Birthday\nstatus: idea\nstore: \"\"\nurl: \"\"\nprice: \"\"\ncurrency: USD\nhidden_where: \"\"\nnotes: \"\"\n---\n",
+      "read": { "title": "---", "recipient": "", "occasion": "Birthday", "status": "idea", "store": "", "url": "", "price": "", "currency": "USD", "hiddenWhere": "", "notes": "" },
+      "title": "---"
+    },
+    {
+      "name": "an empty item gets a title",
+      "fields": { "title": "", "recipient": "", "occasion": "", "status": "idea", "store": "", "url": "", "price": "", "currency": "USD", "hiddenWhere": "", "notes": "" },
+      "body": "---\ntitle: Untitled item\nrecipient: \"\"\noccasion: \"\"\nstatus: idea\nstore: \"\"\nurl: \"\"\nprice: \"\"\ncurrency: USD\nhidden_where: \"\"\nnotes: \"\"\n---\n",
+      "read": { "title": "Untitled item", "recipient": "", "occasion": "", "status": "idea", "store": "", "url": "", "price": "", "currency": "USD", "hiddenWhere": "", "notes": "" },
+      "title": "Untitled item"
+    }
+  ],
+  "wish": {
+    "name": "priority, quantity, and when it was added are written only once set, after the product fields",
+    "fields": { "title": "Espresso machine", "recipient": "", "occasion": "My wish list", "status": "idea", "store": "Bean Co", "url": "https://bean.test/espresso", "price": "399.00", "currency": "USD", "hiddenWhere": "", "notes": "", "priority": "must", "quantity": 2, "added": "2026-12-23T18:04:05Z" },
+    "body": "---\ntitle: Espresso machine\nrecipient: \"\"\noccasion: My wish list\nstatus: idea\nstore: Bean Co\nurl: https://bean.test/espresso\nprice: \"399.00\"\ncurrency: USD\npriority: must\nquantity: 2\nadded: 2026-12-23T18:04:05Z\nhidden_where: \"\"\nnotes: \"\"\n---\n",
+    "keys": ["title", "recipient", "occasion", "status", "store", "url", "price", "currency", "priority", "quantity", "added", "hidden_where", "notes"],
+    "hostile": "---\ntitle: Kite\npriority: urgent\nquantity: 500\nadded: yesterday\n---\n"
+  },
+  "hostile": [
+    {
+      "name": "a body from elsewhere goes through the same cleaner",
+      "body": "---\ntitle: Kite\nstatus: shipped\nprice: abc\ncurrency: XYZ\nurl: javascript:alert(1)\nrecipient: \"Mo:m\"\nstore: \"Shop\\u0007\"\n---\n",
+      "read": { "title": "Kite", "recipient": "Mo m", "occasion": "", "status": "idea", "store": "Shop\\u0007", "url": "", "price": "", "currency": "USD", "hiddenWhere": "", "notes": "" }
+    }
+  ],
+  "config": {
+    "name": "an older file's tax and per-person budgets are read past, every list and person stays, and a rewrite drops them",
+    "body": "---\ngifts: config\ncurrency: EUR\ntax: \"07.250\"\n---\n# _gifts\n\n## Holiday 2025\n- Mom: 150\n- Sam\n- mom: 20\n\n## Birthday\n* Dad: 1,000.5\n",
+    "read": {
+      "currency": "EUR",
+      "lists": [
+        { "name": "Holiday 2025", "date": "", "recipients": [{ "name": "Mom" }, { "name": "Sam" }] },
+        { "name": "Birthday", "date": "", "recipients": [{ "name": "Dad" }] }
+      ]
+    },
+    "written": "---\ngifts: config\ncurrency: EUR\n---\n# _gifts\n\n## Holiday 2025\n- Mom\n- Sam\n\n## Birthday\n- Dad\n",
+    "title": "_gifts"
+  },
+  "lists_config": {
+    "name": "a list keeps an optional date, and an older budget line is skipped without losing the people under it",
+    "body": "---\ngifts: config\ncurrency: USD\ntax: \"\"\n---\n# _gifts\n\n## My wish list\n\n## Birthday – Sam\ndate: 2027-03-14\nbudget: 200\n- Sam: 50\n\n## Bad\ndate: 2027-02-30\nbudget: lots\n",
+    "read": {
+      "currency": "USD",
+      "lists": [
+        { "name": "My wish list", "date": "", "recipients": [] },
+        { "name": "Birthday – Sam", "date": "2027-03-14", "recipients": [{ "name": "Sam" }] },
+        { "name": "Bad", "date": "", "recipients": [] }
+      ]
+    },
+    "written": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\n\n## Birthday – Sam\ndate: 2027-03-14\n- Sam\n\n## Bad\n",
+    "fresh": "---\ngifts: config\ncurrency: USD\n---\n# _gifts\n\n## My wish list\n"
+  },
+  "migrations": [
+    {
+      "name": "an untouched Holiday list from an earlier version reads as My wish list",
+      "lists": [{ "name": "Holiday 2026", "date": "", "recipients": [] }],
+      "gifts": [],
+      "expected": ["My wish list"]
+    },
+    {
+      "name": "a Holiday list with an item keeps its name, the item, its price, and its status",
+      "lists": [{ "name": "Holiday 2026", "date": "", "recipients": [] }],
+      "gifts": [{ "title": "Scarf", "occasion": "Holiday 2026", "status": "wrapped", "price": "40.00" }],
+      "expected": ["Holiday 2026"]
+    },
+    {
+      "name": "a Holiday list with people keeps its name",
+      "lists": [{ "name": "Holiday 2026", "date": "", "recipients": [{ "name": "Mom" }] }],
+      "gifts": [],
+      "expected": ["Holiday 2026"]
+    },
+    {
+      "name": "no lists at all start with My wish list",
+      "lists": [],
+      "gifts": [],
+      "expected": ["My wish list"]
+    },
+    {
+      "name": "items on a list the config doesn't name keep that list",
+      "lists": [{ "name": "Holiday 2026", "date": "", "recipients": [] }],
+      "gifts": [{ "title": "Watch", "occasion": "Birthday", "status": "given", "price": "50.00" }],
+      "expected": ["My wish list", "Birthday"]
+    },
+    {
+      "name": "two lists keep their names",
+      "lists": [{ "name": "Holiday 2025", "date": "", "recipients": [] }, { "name": "Holiday 2026", "date": "", "recipients": [] }],
+      "gifts": [],
+      "expected": ["Holiday 2025", "Holiday 2026"]
+    }
+  ],
+  "duplicates": [
+    {
+      "name": "a new list gets the people, but not the items or the date",
+      "from": "Holiday 2025",
+      "to": "Holiday 2026",
+      "lists": [
+        { "name": "Holiday 2025", "date": "", "recipients": [{ "name": "Mom" }, { "name": "Sam" }] },
+        { "name": "Birthday", "date": "", "recipients": [{ "name": "Dad" }] },
+        { "name": "Holiday 2026", "date": "", "recipients": [{ "name": "Mom" }, { "name": "Sam" }] }
+      ]
+    },
+    {
+      "name": "duplicating into a list that exists adds only new people",
+      "from": "Holiday 2025",
+      "to": "birthday",
+      "lists": [
+        { "name": "Holiday 2025", "date": "", "recipients": [{ "name": "Mom" }, { "name": "Sam" }] },
+        { "name": "Birthday", "date": "", "recipients": [{ "name": "Dad" }, { "name": "Mom" }, { "name": "Sam" }] }
+      ]
+    }
+  ],
+  "next_list": [["Holiday 2025", "Holiday 2026"], ["Birthday", "Birthday (copy)"], ["2025 Ski trip", "2026 Ski trip"], ["Room 101", "Room 101 (copy)"]],
+  "people": {
+    "name": "a list's people come from the file first, then anyone only its items name",
+    "body": "---\ngifts: config\ncurrency: USD\ntax: \"8\"\n---\n# _gifts\n\n## Holiday 2026\nbudget: 300\n- Mom: 100.00\n- Sam\n",
+    "list": "Holiday 2026",
+    "gifts": [
+      { "title": "Scarf", "recipient": "Mom", "occasion": "Holiday 2026", "status": "ordered", "price": "40.00" },
+      { "title": "Kite", "recipient": "Sam", "occasion": "Holiday 2026", "status": "wrapped", "price": "12.34" },
+      { "title": "Mug", "recipient": "Kim", "occasion": "Holiday 2026", "status": "to_wrap", "price": "20.00" },
+      { "title": "Tape", "recipient": "", "occasion": "Holiday 2026", "status": "ordered", "price": "1.00" },
+      { "title": "Watch", "recipient": "Mom", "occasion": "Birthday", "status": "ordered", "price": "50.00" }
+    ],
+    "recipients": ["Mom", "Sam", "Kim"],
+    "lists": ["Holiday 2026", "Birthday"]
+  },
+  "display_names": [["Gifts", "Wish List"], ["Gifts 2", "Wish List 2"], ["Gift ideas", "Gift ideas"], ["Gifts/2026", "Gifts/2026"], ["Wish List", "Wish List"], ["House", "House"]],
+  "sorting": {
+    "items": [
+      { "fields": { "title": "Kettle", "recipient": "Mom", "status": "idea", "price": "49.99" }, "modified": 1000 },
+      { "fields": { "title": "Boots", "status": "ordered", "price": "120.00", "priority": "must" }, "modified": 2000 },
+      { "fields": { "title": "Card", "status": "given", "price": "" }, "modified": 3000 },
+      { "fields": { "title": "Mug", "status": "idea", "price": "12.00", "priority": "must" }, "modified": 4000 },
+      { "fields": { "title": "Scarf", "status": "to_buy", "price": "49.99", "added": "2026-12-20T00:00:00Z" }, "modified": 500 }
+    ],
+    "orders": [
+      ["added", ["Scarf", "Mug", "Card", "Boots", "Kettle"]],
+      ["priority", ["Mug", "Boots", "Scarf", "Card", "Kettle"]],
+      ["price_low", ["Mug", "Scarf", "Kettle", "Boots", "Card"]],
+      ["price_high", ["Boots", "Scarf", "Kettle", "Mug", "Card"]],
+      ["status", ["Scarf", "Mug", "Kettle", "Boots", "Card"]]
+    ],
+    "filters": [
+      { "state": "all", "showPurchased": true, "titles": ["Kettle", "Boots", "Card", "Mug", "Scarf"] },
+      { "state": "all", "showPurchased": false, "titles": ["Kettle", "Mug", "Scarf"] },
+      { "state": "purchased", "showPurchased": false, "titles": ["Boots"] },
+      { "state": "received", "showPurchased": true, "titles": ["Card"] },
+      { "state": "all", "showPurchased": true, "person": "mom", "titles": ["Kettle"] }
+    ],
+    "counts": { "wanted": 3, "purchased": 1, "received": 1 }
+  },
+  "paste": {
+    "links": [
+      ["https://shop.test/p/1", "https://shop.test/p/1"],
+      ["  Look: https://shop.test/p/2 nice", "https://shop.test/p/2"],
+      ["<https://shop.test/p/3>", "https://shop.test/p/3"],
+      ["(https://shop.test/x).", "https://shop.test/x"],
+      ["no link here", ""],
+      ["javascript:alert(1)", ""]
+    ],
+    "titles": [
+      ["https://www.amazon.com/Sony-WH-1000XM5-Canceling-Headphones/dp/B09XS7JWHH?th=1", "Sony WH 1000XM5 Canceling Headphones"],
+      ["https://www.target.com/p/lego-star-wars-x-wing-75355/-/A-87561410", "lego star wars x wing 75355"],
+      ["https://shop.test/products/blue_mug.html", "blue mug"],
+      ["https://shop.test/products/caf%C3%A9-cups", "café cups"],
+      ["https://shop.test/dp/B000123", ""],
+      ["https://shop.test/", ""]
+    ],
+    "added": [
+      {
+        "name": "a store that doesn't share details still adds the item, named from its address",
+        "url": "https://www.amazon.com/Sony-WH-1000XM5-Canceling-Headphones/dp/B09XS7JWHH/ref=sr_1_1?tag=x-20&th=1",
+        "list": "My wish list",
+        "currency": "eur",
+        "now": "2026-12-23T18:04:05Z",
+        "result": { "state": "manual", "url": "https://www.amazon.com/Sony-WH-1000XM5-Canceling-Headphones/dp/B09XS7JWHH?th=1", "store": "amazon.com" },
+        "fields": { "title": "Sony WH 1000XM5 Canceling Headphones", "occasion": "My wish list", "store": "amazon.com", "url": "https://www.amazon.com/Sony-WH-1000XM5-Canceling-Headphones/dp/B09XS7JWHH?th=1", "currency": "EUR", "added": "2026-12-23T18:04:05Z" }
+      },
+      {
+        "name": "a store that shares details fills in the item",
+        "url": "https://shop.test/products/blue-mug?utm_source=news",
+        "list": "Mom",
+        "currency": "USD",
+        "now": "2026-12-23T18:04:05Z",
+        "result": { "state": "ready", "url": "https://shop.test/products/blue-mug", "product": { "title": "Blue Mug", "image": "", "price": "24.00", "currency": "CAD", "availability": "in_stock", "store": "Mug Shop" } },
+        "fields": { "title": "Blue Mug", "occasion": "Mom", "store": "Mug Shop", "url": "https://shop.test/products/blue-mug", "price": "24.00", "currency": "CAD", "availability": "in_stock", "checkedAt": "2026-12-23T18:04:05Z", "added": "2026-12-23T18:04:05Z" }
+      },
+      {
+        "name": "an address with no readable name is named after the store",
+        "url": "https://shop.test/dp/B000123",
+        "list": "My wish list",
+        "currency": "USD",
+        "now": "2026-12-23T18:04:05Z",
+        "result": { "state": "manual", "url": "https://shop.test/dp/B000123", "store": "shop.test" },
+        "fields": { "title": "Item from shop.test", "occasion": "My wish list", "store": "shop.test", "url": "https://shop.test/dp/B000123", "currency": "USD", "added": "2026-12-23T18:04:05Z" }
+      }
+    ]
+  },
+  "product": {
+    "availability": [["in_stock", "in_stock"], ["out_of_stock", "out_of_stock"], ["preorder", "preorder"], ["sold", ""], ["", ""]],
+    "checked_at": [["2026-12-23T18:04:05Z", "2026-12-23T18:04:05Z"], ["2026-12-23", ""], ["yesterday", ""], ["2026-13-45T99:99:99Z", ""]],
+    "image": [
+      ["data:image/jpeg;base64,/9j/4AAQSkZJRg==", "data:image/jpeg;base64,/9j/4AAQSkZJRg=="],
+      ["data:image/png;base64,iVBORw0KGgo=", ""],
+      ["https://cdn.test/a.jpg", ""],
+      ["data:image/jpeg;base64,abc\" onerror=\"x", ""]
+    ],
+    "fields": { "title": "Kettle", "recipient": "Mom", "occasion": "Holiday 2026", "status": "to_buy", "store": "Kettle & Co", "url": "https://kettle.test/p/kettle", "price": "49.99", "currency": "USD", "hiddenWhere": "", "notes": "", "availability": "in_stock", "checkedAt": "2026-12-23T18:04:05Z", "image": "data:image/jpeg;base64,/9j/4AAQSkZJRg==" },
+    "body": "---\ntitle: Kettle\nrecipient: Mom\noccasion: Holiday 2026\nstatus: to_buy\nstore: Kettle & Co\nurl: https://kettle.test/p/kettle\nprice: \"49.99\"\ncurrency: USD\navailability: in_stock\nchecked_at: 2026-12-23T18:04:05Z\nhidden_where: \"\"\nnotes: \"\"\nimage: data:image/jpeg;base64,/9j/4AAQSkZJRg==\n---\n",
+    "keys": ["title", "recipient", "occasion", "status", "store", "url", "price", "currency", "availability", "checked_at", "hidden_where", "notes", "image"],
+    "hostile": "---\ntitle: Kite\navailability: sold\nchecked_at: yesterday\nimage: \"https://cdn.test/track.gif\"\n---\n"
+  }
+}
