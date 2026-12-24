@@ -234,9 +234,9 @@ async def register(request: Request) -> JSONResponse:
 
 async def bills(request: Request) -> JSONResponse:
     token = read_token()
-    if len(token) < 32:
-        return _json(503, {"error": "read feed is not configured"})
     origin = request.headers.get("origin", "")
+    if len(token) < 32:
+        return _json(503, {"error": "read feed is not configured"}, _cors(origin))
     presented = request.headers.get("authorization", "")
     if not oauth.same_secret(presented, "Bearer " + token):
         return _json(401, {"error": "unauthorized"}, _cors(origin))
@@ -305,17 +305,18 @@ async def gmail_callback(request: Request) -> HTMLResponse:
 
 
 async def gmail_status(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
     if len(read_token()) < 32:
-        return _json(503, {"error": "read feed is not configured"})
+        return _json(503, {"error": "read feed is not configured"}, _cors(origin))
     if not _read_ok(request):
-        return _json(401, {"error": "unauthorized"}, _cors(request.headers.get("origin", "")))
-    return _json(200, mailstore.status(), _cors(request.headers.get("origin", "")))
+        return _json(401, {"error": "unauthorized"}, _cors(origin))
+    return _json(200, mailstore.status(), _cors(origin))
 
 
 async def register_accounts(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
     if len(read_token()) < 32:
-        return _json(503, {"error": "read feed is not configured"})
+        return _json(503, {"error": "read feed is not configured"}, _cors(origin))
     if not _read_ok(request):
         return _json(401, {"error": "unauthorized"}, _cors(origin))
     raw = await request.body()
@@ -336,7 +337,7 @@ async def register_accounts(request: Request) -> JSONResponse:
 async def scan_flag(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
     if len(read_token()) < 32:
-        return _json(503, {"error": "read feed is not configured"})
+        return _json(503, {"error": "read feed is not configured"}, _cors(origin))
     if not _read_ok(request):
         return _json(401, {"error": "unauthorized"}, _cors(origin))
     try:
@@ -352,7 +353,7 @@ async def scan_flag(request: Request) -> JSONResponse:
 async def bill_history(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
     if len(read_token()) < 32:
-        return _json(503, {"error": "read feed is not configured"})
+        return _json(503, {"error": "read feed is not configured"}, _cors(origin))
     if not _read_ok(request):
         return _json(401, {"error": "unauthorized"}, _cors(origin))
     return _json(200, mailstore.history(), _cors(origin))

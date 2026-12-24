@@ -1,0 +1,185 @@
+{
+  "note": "Raindrop note bodies, merge digests, stats signatures, retry delays, and note ids. web/test/raindrop.test.ts and DearTests/RaindropTests.swift both check these.",
+  "digests": [
+    {
+      "text": "",
+      "digest": "r1-811c9dc5050c5d1f"
+    },
+    {
+      "text": "a",
+      "digest": "r1-e40c292c70772d5a"
+    },
+    {
+      "text": "Dear\u0000https://dearnotes.app\u0000Work\u0000rd1\u0001\u0001\u0001\u0001",
+      "digest": "r1-913e182ca93927c6"
+    },
+    {
+      "text": "Café ☕ 日本",
+      "digest": "r1-94531f3cbc5dd69a"
+    }
+  ],
+  "bodies": [
+    {
+      "fields": {
+        "title": "Plain",
+        "url": "https://plain.example",
+        "tags": [],
+        "excerpt": "",
+        "note": "",
+        "highlights": []
+      },
+      "body": "# Plain\n\nhttps://plain.example\n"
+    },
+    {
+      "fields": {
+        "title": "Full",
+        "url": "https://full.example/a?b=1",
+        "tags": [
+          "alpha",
+          "beta two"
+        ],
+        "excerpt": "First line\n\nSecond",
+        "note": "My note\nwith two lines",
+        "highlights": [
+          {
+            "text": "Quote one",
+            "note": ""
+          },
+          {
+            "text": "Quote two",
+            "note": "why"
+          }
+        ]
+      },
+      "stamp": {
+        "id": "42",
+        "base": "r1-0123456789abcdef",
+        "folder": "Work/Reading"
+      },
+      "body": "---\ntags: [alpha, beta two]\n---\n\n# Full\n\nhttps://full.example/a?b=1\n\n> First line\n>\n> Second\n\nMy note\nwith two lines\n\n## Highlights\n\n- Quote one\n- Quote two — why\n\n<!-- dear-raindrop {\"id\":\"42\",\"base\":\"r1-0123456789abcdef\",\"folder\":\"Work/Reading\"} -->\n"
+    },
+    {
+      "fields": {
+        "title": "Gone",
+        "url": "https://gone.example",
+        "tags": [],
+        "excerpt": "",
+        "note": "",
+        "highlights": []
+      },
+      "stamp": {
+        "id": "7",
+        "base": "r1-x",
+        "folder": "",
+        "deleted": true
+      },
+      "body": "# Gone\n\nhttps://gone.example\n\n<!-- dear-raindrop {\"id\":\"7\",\"base\":\"r1-x\",\"folder\":\"\",\"deleted\":true} -->\n"
+    }
+  ],
+  "stats": [
+    {
+      "body": {
+        "result": true,
+        "items": [
+          {
+            "_id": 0,
+            "count": 12
+          },
+          {
+            "_id": -1,
+            "count": 3
+          },
+          {
+            "_id": -99,
+            "count": 2
+          }
+        ],
+        "meta": {
+          "changedBookmarksDate": "2026-12-01T10:00:00.000Z",
+          "pro": false
+        }
+      },
+      "signature": "2026-12-01T10:00:00.000Z|12|3|2"
+    },
+    {
+      "body": {
+        "result": true,
+        "items": [],
+        "meta": {}
+      },
+      "signature": "|||"
+    }
+  ],
+  "retries": [
+    {
+      "status": 429,
+      "headers": {
+        "Retry-After": "7"
+      },
+      "attempt": 0,
+      "now": 0,
+      "delay": 7000
+    },
+    {
+      "status": 429,
+      "headers": {
+        "X-RateLimit-Reset": "1798000010"
+      },
+      "attempt": 1,
+      "now": 1798000000000,
+      "delay": 10250
+    },
+    {
+      "status": 429,
+      "headers": {},
+      "attempt": 2,
+      "now": 0,
+      "delay": 4000
+    },
+    {
+      "status": 429,
+      "headers": {},
+      "attempt": 5,
+      "now": 0,
+      "delay": null
+    },
+    {
+      "status": 503,
+      "headers": {},
+      "attempt": 0,
+      "now": 0,
+      "delay": 1000
+    },
+    {
+      "status": 503,
+      "headers": {},
+      "attempt": 3,
+      "now": 0,
+      "delay": null
+    },
+    {
+      "status": 401,
+      "headers": {},
+      "attempt": 0,
+      "now": 0,
+      "delay": null
+    },
+    {
+      "status": 200,
+      "headers": {},
+      "attempt": 0,
+      "now": 0,
+      "delay": null
+    }
+  ],
+  "noteIDs": [
+    {
+      "remote": "42",
+      "id": "4A2BCFBF-A717-5951-AE13-8321275EE5FC"
+    },
+    {
+      "remote": "c7",
+      "id": "E6E76DAB-880F-5251-993B-C0A5E0F5B938"
+    }
+  ]
+}

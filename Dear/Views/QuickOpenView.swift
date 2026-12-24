@@ -56,7 +56,7 @@ struct QuickOpenView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(n.title).lineLimit(1)
-                                    if !n.folder.isEmpty { Text(n.folder).font(.caption).foregroundStyle(theme.secondaryColor).lineLimit(1) }
+                                    if !n.folder.isEmpty { Text(Gifts.displayPath(n.folder)).font(.caption).foregroundStyle(theme.secondaryColor).lineLimit(1) }
                                 }
                                 Spacer()
                                 if i == index { Image(systemName: "return").font(.caption).foregroundStyle(theme.secondaryColor) }

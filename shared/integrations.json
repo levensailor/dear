@@ -4,17 +4,20 @@
     { "id": "kanban", "kind": "kanban", "name": "Kanban", "icon": "file-text", "tagline": "Named boards of lanes and cards that sync on every device.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "mindmap", "kind": "mindmap", "name": "Mind Map", "icon": "lightbulb", "tagline": "Mind maps of branches you fold, zoom, and pan, synced on every device.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "house", "kind": "house", "name": "House", "icon": "home", "tagline": "A small tile for each chore, with a countdown and wheels for how often.", "platforms": ["Mac", "iPhone", "Web"] },
+    { "id": "gifts", "kind": "gifts", "name": "Wish List", "icon": "fa-gift", "tagline": "A wish list for anything you want from any store, plus the gifts you plan to give.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "accounts", "kind": "accounts", "name": "Accounts", "icon": "briefcase", "tagline": "A tile for each monthly bill, with the last twelve months drawn on it.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "topten", "kind": "topten", "name": "Top 10", "icon": "star", "tagline": "A tile for each ranked list, with slots 1 to 10 you edit in place.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "github", "kind": "github", "name": "GitHub", "icon": "code", "tagline": "A note for each repository you choose, from a personal access token.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "gitlab", "kind": "gitlab", "name": "GitLab", "icon": "git-branch", "tagline": "A note for each project on gitlab.com or your own server.", "platforms": ["Mac", "iPhone", "Web"] },
+    { "id": "readwise", "kind": "readwise", "name": "Readwise", "icon": "fa-quote-right", "tagline": "A note for each book, article, or podcast you highlight in Readwise.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "songs", "kind": "songs", "name": "Songs", "icon": "music", "tagline": "Write lyrics, page them for an iPhone, and drop chord pills on the screen.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "lightr", "kind": "lightr", "name": "Lightr", "icon": "flame", "tagline": "Design a lighter wrap, preview it in 3D, and print a Letter sheet.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "inspiration", "kind": "inspiration", "name": "Inspiration", "icon": "globe", "tagline": "Add a bubble, name it or fill it with a photo, and drag it on the globe.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "prompts", "kind": "prompts", "name": "Prompts", "icon": "message-square", "tagline": "Prompt notes with {{variables}} you fill in and copy with one tap.", "platforms": ["Mac", "iPhone", "Web"] },
+    { "id": "raindrop", "kind": "raindrop", "name": "Raindrop", "icon": "bookmark", "tagline": "Your Raindrop.io bookmarks as notes, synced both ways.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "skills", "kind": "skills", "name": "Skills", "icon": "file-text", "tagline": "Agent skills from ~/.agents/skills, kept as notes.", "platforms": ["Mac", "iPhone"] },
-    { "id": "bookmarks", "kind": "bookmarks", "name": "Bookmarks", "icon": "bookmark", "tagline": "Every Chrome bookmark as a note, kept in sync with Chrome.", "platforms": ["Mac", "iPhone"] },
     { "id": "vault", "kind": "vault", "name": "Vault", "icon": "fa-key", "tagline": "Finds passwords and keys in your notes and keeps them masked.", "platforms": ["Mac", "iPhone"] },
+    { "id": "wordpress", "kind": "wordpress", "name": "WordPress", "icon": "fa-rss", "tagline": "Publish notes to your self-hosted WordPress site as draft posts.", "platforms": ["Mac"] },
     { "id": "dev", "kind": "dev", "name": "Dev Folder", "icon": "laptop", "tagline": "A note for each project in a folder on your Mac.", "platforms": ["Mac"] }
   ]
 }
