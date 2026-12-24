@@ -1,4 +1,3 @@
-Sharing a Wish List item no longer puts its store photo in the public share link.
-The photo stays in your private iCloud, and everything else about the item is shared as before.
-The markdown file sent through Mail, Messages, or AirDrop leaves the photo out too.
-Notes without a front matter photo share exactly as they did before.
+Wish List now lets you import unpurchased items from a public or shared Amazon Wish List on Mac and iPhone.
+Open Import from Amazon from the list menu, scroll your list in the sheet, and import up to 250 items in one snapshot.
+Imported items keep titles, prices, priorities, notes, and resized thumbnails without storing your Amazon session or syncing in the background.
