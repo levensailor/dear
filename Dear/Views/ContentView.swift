@@ -137,7 +137,7 @@ struct ContentView: View {
         .task { await uiBench() }
         .task { await demoOpen() }
         #endif
-        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText,
+        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText, .html,
                                                                       UTType(filenameExtension: "md") ?? .plainText,
                                                                       UTType(filenameExtension: "enex") ?? .xml,
                                                                       UTType(filenameExtension: "bear2bk") ?? .data]) { result in
@@ -147,7 +147,7 @@ struct ContentView: View {
                     let r = try await store.importFrom(url)
                     var msg = "Imported \(r.imported) notes."
                     if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
-                    if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked from Bear)." }
+                    if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked)." }
                     if r.attachmentsAdded > 0 { msg += " Added \(r.attachmentsAdded) attachments." }
                     importMessage = msg
                 } catch {
@@ -1000,7 +1000,7 @@ struct SidebarView: View {
                     Button("New Folder…") { askNewFolder = true }
                     Button("Add Starter Folders") { store.addStarterFolders() }
                     Divider()
-                    Button("Import Notes (Obsidian, Notion, Evernote, Bear, Markdown)…") { showImport = true }
+                    Button("Import Notes (Evernote, Notion, Obsidian, Apple Notes, Markdown)…") { showImport = true }
                     if store.counts.trash > 0 { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
                 } label: { Image(systemName: "plus.circle") }
                 .menuStyle(.borderlessButton).fixedSize()

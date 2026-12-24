@@ -131,9 +131,9 @@ enum BearImport {
         return m
     }
 
-    /// A chosen file: a Markdown note, an Evernote export, or an archive.
+    /// A chosen file: a Markdown note, an Evernote export, an Apple Notes HTML export, or an archive.
     static func readFile(_ url: URL) throws -> (items: [ImportItem], result: ImportResult) {
-        guard ["md", "markdown", "txt", "enex"].contains(url.pathExtension.lowercased()) else { return try readArchive(url) }
+        guard ["md", "markdown", "txt", "enex", "html", "htm"].contains(url.pathExtension.lowercased()) else { return try readArchive(url) }
         var result = ImportResult()
         let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
         let items = convert([SourceFile(path: url.lastPathComponent, modified: date, read: { try? Data(contentsOf: url) })], &result)
@@ -240,6 +240,7 @@ enum BearImport {
     }
 
     private static let noteExtensions: Set<String> = ["md", "markdown", "txt"]
+    private static let htmlExtensions: Set<String> = ["html", "htm"]
 
     private static func ext(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
 
@@ -258,7 +259,7 @@ enum BearImport {
     /// Markdown notes and Evernote exports. Pictures and files they embed become the note's attachments.
     static func convert(_ files: [SourceFile], _ result: inout ImportResult) -> [ImportItem] {
         let sorted = files.sorted { $0.path < $1.path }
-        let others = sorted.filter { !noteExtensions.contains(ext($0.path)) && ext($0.path) != "enex" }
+        let others = sorted.filter { !noteExtensions.contains(ext($0.path)) && ext($0.path) != "enex" && !htmlExtensions.contains(ext($0.path)) }
         let paths = others.map(\.path)
         var byPath: [String: SourceFile] = [:]
         for f in others { byPath[f.path] = f }
@@ -312,6 +313,46 @@ enum BearImport {
                                             modified: note.updated ?? note.created ?? file.modified ?? Date(),
                                             folder: folder, attachments: atts))
                 }
+            } else if htmlExtensions.contains(ext(file.path)) {
+                guard let data = file.read() else { continue }
+                let parsed = ImportFormats.parseHtmlNote(String(decoding: data, as: UTF8.self))
+                let dir = (file.path as NSString).deletingLastPathComponent
+                var atts: [ImportAttachment] = []
+                var names: [String: String] = [:]
+                let markdown = ImportFormats.htmlToMarkdown(parsed.body) { src, alt in
+                    if src.lowercased().hasPrefix("http://") || src.lowercased().hasPrefix("https://") {
+                        return "![\(alt)](\(src))"
+                    }
+                    if src.lowercased().hasPrefix("data:image/"), let comma = src.firstIndex(of: ",") {
+                        let header = String(src[src.index(src.startIndex, offsetBy: 11)..<comma]).lowercased()
+                        guard header.contains(";base64") else { return "" }
+                        let subtype = header.components(separatedBy: ";").first ?? "png"
+                        let b64 = String(src[src.index(after: comma)...])
+                        guard let bytes = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { return "" }
+                        let key = md5(bytes)
+                        if let known = names[key] { return assetLink(alt, known) }
+                        let wanted = "\(key).\(subtype == "jpeg" ? "jpg" : subtype)"
+                        let name = NoteStore.uniqueName(wanted, taken: Set(names.values.map { $0.lowercased() }))
+                        names[key] = name
+                        atts.append(ImportAttachment(name: name, read: { bytes }))
+                        return assetLink(alt, name)
+                    }
+                    let decoded = src.removingPercentEncoding ?? src
+                    guard let path = ImportFormats.resolveAttachment(decoded, dir: dir, files: paths), let source = byPath[path] else { return "" }
+                    if let known = names[path] { return assetLink(alt, known) }
+                    let name = NoteStore.uniqueName((path as NSString).lastPathComponent, taken: Set(names.values.map { $0.lowercased() }))
+                    names[path] = name
+                    atts.append(ImportAttachment(name: name, read: source.read))
+                    return assetLink(alt, name)
+                }
+                if markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && parsed.title.isEmpty { continue }
+                result.attachments += atts.count
+                let tags = ImportFormats.tagLine(parsed.tags)
+                let text = tags.isEmpty ? markdown : "\(markdown)\(markdown.isEmpty ? "" : "\n")\(tags)\n"
+                let name = parsed.title.isEmpty ? ImportFormats.cleanName((file.path as NSString).lastPathComponent) : parsed.title
+                items.append(ImportItem(body: ImportFormats.titled(name, text),
+                                        modified: parsed.updated ?? parsed.created ?? file.modified ?? Date(),
+                                        folder: ImportFormats.importFolder(file.path), attachments: atts))
             }
         }
         return items

@@ -85,6 +85,8 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/import-fixtures.json
+      - path: shared/import-fixtures
+        type: folder
         type: file
         buildPhase: resources
       - path: shared/repo-selection-fixtures.json

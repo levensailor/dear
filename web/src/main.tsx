@@ -2563,7 +2563,7 @@ function App() {
         <div className="nav-heading">
           <h2>Folders</h2>
           <span className="nav-actions">
-            {!demo && <button type="button" className="nav-add" aria-label="Import notes" title="Import notes from Obsidian, Notion, Evernote, or Markdown" disabled={!!importing} onClick={() => setImportAsk(true)}>
+            {!demo && <button type="button" className="nav-add" aria-label="Import notes" title="Import notes from Evernote, Notion, Obsidian, Apple Notes, or Markdown" disabled={!!importing} onClick={() => setImportAsk(true)}>
               <LibraryIcon name="download" />
             </button>}
             <button type="button" className="nav-add" aria-label="New folder" onClick={() => { setFolderDraft(''); setNamingFolder(true); }}>
@@ -2893,13 +2893,13 @@ function App() {
         </div>
       </div>
     </form>}
-    <input ref={importFiles} type="file" hidden multiple accept=".zip,.md,.markdown,.txt,.enex" onChange={event => void runImport(event.currentTarget.files)} />
+    <input ref={importFiles} type="file" hidden multiple accept=".zip,.md,.markdown,.txt,.enex,.html,.htm" onChange={event => void runImport(event.currentTarget.files)} />
     <input ref={element => { element?.setAttribute('webkitdirectory', ''); importFolderInput.current = element; }} type="file" hidden onChange={event => void runImport(event.currentTarget.files)} />
     {importing && <p className="import-progress" role="status">{importing}</p>}
     {importAsk && <div className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title" onKeyDown={event => { if (event.key === 'Escape') setImportAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setImportAsk(false); }}>
       <div className="skill-name-card">
         <h2 id="import-title">Import notes</h2>
-        <p>Choose an export from Notion or Lex (.zip), Evernote (.enex), or Markdown files. Choose a folder for an Obsidian vault or a Markdown export.</p>
+        <p>Choose an export from Notion (.zip), Evernote (.enex), Apple Notes (.html), or Markdown files. Choose a folder for an Obsidian vault or an exported folder.</p>
         <p>Pictures come along inside each note. Folders keep their names, and notes already in Dear are skipped.</p>
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setImportAsk(false)}>Cancel</button>
