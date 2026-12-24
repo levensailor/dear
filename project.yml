@@ -61,6 +61,7 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Capture/VoiceCapture.swift
       - path: Dear/Agents/SkillCatalog.swift
       - path: Dear/Integrations/BookmarkPlan.swift
       - path: Dear/Integrations/BookmarkMigration.swift
@@ -129,6 +130,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/note-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/voice-sample.wav
         type: file
         buildPhase: resources
       - path: shared/rich-fixtures.json
@@ -226,6 +230,8 @@ targets:
         # Device builds sync with the released Mac app. Override with Development for schema work.
         "DEAR_CLOUDKIT_ENVIRONMENT[sdk=iphone*]": Production
         INFOPLIST_KEY_NSFaceIDUsageDescription: Dear uses Face ID to unlock the Vault.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Dear uses the microphone to record voice notes and transcribe them on your device. Audio never leaves your device.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Dear uses on-device speech recognition to transcribe your voice notes. Audio never leaves your device.
         # The web view's image picker offers Take Photo, which needs this key.
         "INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphone*]": Dear uses the camera when you take a photo for an Inspiration bubble.
         INFOPLIST_KEY_CFBundleDisplayName: Dear
