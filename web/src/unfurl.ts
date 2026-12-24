@@ -135,6 +135,20 @@ export function pastedGift(url: string, list: string, currency: string, result: 
   return { ...filled, store, title: filled.title || titleFromURL(filled.url) || (store ? `Item from ${store}` : 'New item') };
 }
 
+/**
+ * What a paste tells the person. Amazon and Target links say why they weren't read here, since the web app never fetches
+ * them, and point to Add photo or the Mac and iPhone apps, which read the page on the device.
+ */
+export function pasteNotice(item: GiftFields, list: string, result: UnfurlResult): string {
+  const added = `Added ${item.title} to ${list}.`;
+  if (result.state === 'ready') return added;
+  const store = item.store || 'This store';
+  if (isManualOnlyHost(hostOf(item.url))) {
+    return `${added} The web app can't read ${store} pages, so use Add photo and open the item to add its price, or paste the link in Dear on a Mac or iPhone.`;
+  }
+  return `${added} ${store} doesn't share details, so open the item to add its price.`;
+}
+
 /** Milliseconds until the gift's page may be read again, or 0 now. Amazon and Target are read only when pasted, so never. */
 export function refreshWait(fields: GiftFields, now: number): number {
   const url = cleanURL(fields.url);

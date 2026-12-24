@@ -2,6 +2,18 @@ import ImageIO
 import UniformTypeIdentifiers
 import XCTest
 
+private final class FakePreviews: LinkPreviewSource {
+    private(set) var asked: [URL] = []
+    private let answer: LinkPreview?
+
+    init(_ answer: LinkPreview?) { self.answer = answer }
+
+    func preview(for url: URL) async -> LinkPreview? {
+        asked.append(url)
+        return answer
+    }
+}
+
 final class ProductUnfurlTests: XCTestCase {
     private func fixtures() throws -> [String: Any] {
         let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "unfurl-fixtures", withExtension: "json"))
@@ -101,10 +113,93 @@ final class ProductUnfurlTests: XCTestCase {
     }
 
     func testAmazonRefreshIsManualWithoutAFetch() async {
-        let result = await ProductUnfurl.lookup("https://www.amazon.com/dp/B000123/ref=sr_1_1?tag=x-20&th=1", refresh: true)
+        let previews = FakePreviews(LinkPreview(title: "Should not be asked"))
+        let result = await ProductUnfurl.lookup("https://www.amazon.com/dp/B000123/ref=sr_1_1?tag=x-20&th=1", refresh: true, previews: previews)
         XCTAssertEqual(result, .manual(url: "https://www.amazon.com/dp/B000123?th=1", store: "amazon.com"))
-        let junk = await ProductUnfurl.lookup("javascript:alert(1)", refresh: false)
+        let junk = await ProductUnfurl.lookup("javascript:alert(1)", refresh: false, previews: previews)
         XCTAssertEqual(junk, .manual(url: "", store: ""))
+        XCTAssertTrue(previews.asked.isEmpty)
+    }
+
+    /// The buy box price Amazon keeps as JSON, priced in the country site's currency.
+    func testAmazonBuyBoxPriceAndCurrency() {
+        let block = #"<div class="a-section aok-hidden twister-plus-buying-options-price-data">{"desktop_buybox_group_1":[{"displayPrice":"$16.98","priceAmount":16.98}]}</div>"#
+        XCTAssertEqual(ProductUnfurl.amazonPrice(html: block), "16.98")
+        XCTAssertEqual(ProductUnfurl.amazonPrice(html: #"<div class="twister-plus-buying-options-price-data">not json</div>"#), "")
+        XCTAssertEqual(ProductUnfurl.amazonPrice(html: "<p>no price</p>"), "")
+        XCTAssertEqual(ProductUnfurl.amazonCurrency(host: "www.amazon.com"), "USD")
+        XCTAssertEqual(ProductUnfurl.amazonCurrency(host: "www.amazon.co.uk"), "GBP")
+        XCTAssertEqual(ProductUnfurl.amazonCurrency(host: "www.amazon.co.jp"), "")
+        XCTAssertEqual(ProductUnfurl.amazonCurrency(host: "shop.test"), "")
+    }
+
+    /// The preview's title loses Amazon's "Amazon.com : … : Department" wrapping, and a site name, robot check, or error page is no name.
+    func testPreviewTitlesNameTheProductOrNothing() {
+        let amazon = "https://www.amazon.com/dp/B0C3L93F2Q?th=1"
+        XCTAssertEqual(ProductUnfurl.previewTitle("Amazon.com : Nelko P21 Label Maker Machine with Tape, Bluetooth Label Printer, White : Office Products", url: amazon),
+                       "Nelko P21 Label Maker Machine with Tape, Bluetooth Label Printer, White")
+        XCTAssertEqual(ProductUnfurl.previewTitle("Amazon.co.uk: Kettle 2L &amp; Lid: Kitchen", url: "https://www.amazon.co.uk/dp/B0001"), "Kettle 2L & Lid: Kitchen")
+        XCTAssertEqual(ProductUnfurl.previewTitle("Nelko P21 Label Maker", url: amazon), "Nelko P21 Label Maker")
+        for placeholder in ["Amazon.com", "amazon", "Robot Check", "Sorry! Something went wrong!", "  ", "Are you a robot?"] {
+            XCTAssertEqual(ProductUnfurl.previewTitle(placeholder, url: amazon), "", placeholder)
+        }
+        XCTAssertEqual(ProductUnfurl.previewTitle("etsy.com", url: "https://www.etsy.com/listing/1"), "")
+        XCTAssertEqual(ProductUnfurl.previewTitle("Blue Mug : Kitchen", url: "https://shop.test/p"), "Blue Mug : Kitchen")
+    }
+
+    /// The preview image is stored as a small JPEG thumbnail, never as the address it came from.
+    func testPreviewsMapToProductFieldsWithAThumbnail() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 600, height: 600, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0.9, green: 0.4, blue: 0.1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 600))
+        let png = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(png, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        let amazon = "https://www.amazon.com/dp/B0C3L93F2Q?th=1"
+        let found = ProductUnfurl.product(from: LinkPreview(title: "Amazon.com : Nelko P21 Label Maker : Office Products", image: png as Data), url: amazon)
+        XCTAssertEqual(found.title, "Nelko P21 Label Maker")
+        XCTAssertEqual(found.store, "Amazon")
+        XCTAssertTrue(found.image.hasPrefix("data:image/jpeg;base64,"))
+        XCTAssertEqual(Gifts.cleanImage(found.image), found.image)
+        let data = try XCTUnwrap(Data(base64Encoded: String(found.image.dropFirst("data:image/jpeg;base64,".count))))
+        XCTAssertLessThanOrEqual(data.count, ProductUnfurl.thumbBytes)
+        XCTAssertEqual([found.price, found.currency, found.availability], ["", "", ""])
+
+        let shop = ProductUnfurl.product(from: LinkPreview(title: "Blue Mug", image: Data("https://cdn.test/mug.jpg".utf8)), url: "https://www.shop.test/p")
+        XCTAssertEqual(shop, ProductUnfurl.Product(title: "Blue Mug", store: "shop.test"))
+    }
+
+    /// A page that gave nothing takes the preview; a page with a title keeps its own title and price and borrows only the photo.
+    func testThePreviewFillsOnlyWhatThePageLacks() {
+        let url = "https://www.amazon.com/dp/B0C3L93F2Q?th=1"
+        let preview = ProductUnfurl.Product(title: "Nelko P21 Label Maker", image: "data:image/jpeg;base64,/9j/4AAQ", store: "Amazon")
+        let manual = ProductUnfurl.Result.manual(url: url, store: "amazon.com")
+        XCTAssertTrue(ProductUnfurl.needsPreview(manual))
+        XCTAssertEqual(ProductUnfurl.combine(manual, with: preview), .ready(url: url, product: preview))
+        XCTAssertEqual(ProductUnfurl.combine(manual, with: ProductUnfurl.Product(store: "Amazon")), manual)
+
+        let page = ProductUnfurl.Product(title: "Nelko P21", price: "16.98", currency: "USD", store: "Amazon")
+        let ready = ProductUnfurl.Result.ready(url: url, product: page)
+        XCTAssertTrue(ProductUnfurl.needsPreview(ready))
+        var withPhoto = page
+        withPhoto.image = preview.image
+        XCTAssertEqual(ProductUnfurl.combine(ready, with: preview), .ready(url: url, product: withPhoto))
+        XCTAssertFalse(ProductUnfurl.needsPreview(.ready(url: url, product: withPhoto)))
+        XCTAssertFalse(ProductUnfurl.needsPreview(.manual(url: "", store: "")))
+    }
+
+    /// Amazon's CAPTCHA page gives no title, and the item falls back to the placeholder only when the preview also fails.
+    func testTheAmazonPlaceholderAppearsOnlyWhenEverySourceFails() {
+        let url = "https://www.amazon.com/dp/B0C3L93F2Q?th=1"
+        let now = Date(timeIntervalSince1970: 1_798_049_045)
+        let captcha = ProductUnfurl.combine(.manual(url: url, store: "amazon.com"), with: ProductUnfurl.product(from: LinkPreview(title: "Amazon.com"), url: url))
+        XCTAssertEqual(Gifts.pastedItem(url: url, list: "My wish list", currency: "USD", result: captcha, now: now).title, "Item from amazon.com")
+        let named = ProductUnfurl.combine(.manual(url: url, store: "amazon.com"), with: ProductUnfurl.product(from: LinkPreview(title: "Amazon.com : Nelko P21 : Office Products"), url: url))
+        let item = Gifts.pastedItem(url: url, list: "My wish list", currency: "USD", result: named, now: now)
+        XCTAssertEqual([item.title, item.store], ["Nelko P21", "Amazon"])
     }
 
     func testThumbnailsAreSmallJPEGs() throws {

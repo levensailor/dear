@@ -131,7 +131,7 @@ test('pasting an Amazon link adds the item named from its address without callin
   await pasteOnBoard(page, 'https://www.amazon.com/Sony-WH-1000XM5-Canceling-Headphones/dp/B09XS7JWHH?th=1&tag=someone-20');
   await expect(board.locator('.gifts-card')).toContainText('Sony WH 1000XM5 Canceling Headphones');
   await expect(board.locator('.gifts-card')).toContainText('No price yet');
-  await expect(board.getByRole('status').first()).toContainText("amazon.com doesn't share details, so open the item to add its price.");
+  await expect(board.getByRole('status').first()).toContainText("The web app can't read amazon.com pages, so use Add photo and open the item to add its price, or paste the link in Dear on a Mac or iPhone.");
   expect(calls).toBe(0);
   expect(await bodyWith(page, 'Sony')).toContain('store: amazon.com\n');
 });

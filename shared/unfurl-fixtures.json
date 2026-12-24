@@ -118,6 +118,13 @@
       "ready": false
     },
     {
+      "name": "a robot check that also shows a price is still not a product",
+      "url": "https://blocked.test/priced",
+      "html": "<meta property=\"og:title\" content=\"Robot Check\"><meta property=\"og:price:amount\" content=\"19.99\"><p>Sorry, we just need to make sure you're not a robot.</p>",
+      "product": { "title": "Robot Check", "image": "", "price": "19.99", "currency": "", "availability": "", "store": "blocked.test" },
+      "ready": false
+    },
+    {
       "name": "a ProductGroup takes its offer and image from the first variant",
       "url": "https://tee.test/tee",
       "html": "<script type=\"application/ld+json\">{\"@type\":\"ProductGroup\",\"name\":\"Tee\",\"hasVariant\":[{\"@type\":\"Product\",\"name\":\"Tee - S\",\"image\":\"https://tee.test/s.jpg\",\"offers\":{\"price\":\"20.00\",\"priceCurrency\":\"USD\",\"availability\":\"InStock\"}}]}</script>",
@@ -157,7 +164,7 @@
         "price": "",
         "currency": "",
         "availability": "",
-        "store": "amazon.com"
+        "store": "Amazon"
       },
       "ready": true
     },
@@ -171,7 +178,7 @@
         "price": "",
         "currency": "",
         "availability": "",
-        "store": "amazon.co.uk"
+        "store": "Amazon"
       },
       "ready": true
     },
@@ -185,7 +192,7 @@
         "price": "",
         "currency": "",
         "availability": "",
-        "store": "amazon.com"
+        "store": "Amazon"
       },
       "ready": true
     },
@@ -199,9 +206,37 @@
         "price": "",
         "currency": "",
         "availability": "",
-        "store": "amazon.com"
+        "store": "Amazon"
       },
       "ready": true
+    },
+    {
+      "name": "a full Amazon product page gives its title, photo, and buy box price with no OpenGraph or JSON-LD",
+      "url": "https://www.amazon.com/dp/B0C3L93F2Q?th=1",
+      "html": "<!doctype html><html lang=\"en-us\"><head><title>Amazon.com : Nelko P21 Label Maker Machine with Tape, Bluetooth Label Printer, White : Office Products</title><script>if (window.ue_captcha) {}</script></head><body><div id=\"corePrice_feature_div\"><span class=\"a-price\"><span class=\"a-offscreen\">$16.98</span></span></div><div id=\"imgTagWrapperId\"><img alt=\"Nelko P21\" src=\"https://m.media-amazon.com/images/I/61Bs8+vhXcL._AC_SX425_.jpg\" data-old-hires=\"\" id=\"landingImage\" data-a-dynamic-image=\"{&quot;https://m.media-amazon.com/images/I/61Bs8+vhXcL._AC_SY355_.jpg&quot;:[355,355],&quot;https://m.media-amazon.com/images/I/61Bs8+vhXcL._AC_SX679_.jpg&quot;:[679,679]}\"></div><span id=\"productTitle\" class=\"a-size-large product-title-word-break\">        Nelko P21 Label Maker Machine with Tape, Bluetooth Label Printer, White | Creative App &amp; Multiple Templates       </span><div class=\"a-section aok-hidden twister-plus-buying-options-price-data\">{\"desktop_buybox_group_1\":[{\"displayPrice\":\"$16.98\",\"priceAmount\":16.98,\"currencySymbol\":\"$\",\"integerValue\":\"16\",\"decimalSeparator\":\".\",\"fractionalValue\":\"98\"}]}</div></body></html>",
+      "product": {
+        "title": "Nelko P21 Label Maker Machine with Tape, Bluetooth Label Printer, White | Creative App & Multiple Templates",
+        "image": "https://m.media-amazon.com/images/I/61Bs8+vhXcL._AC_SY355_.jpg",
+        "price": "16.98",
+        "currency": "USD",
+        "availability": "",
+        "store": "Amazon"
+      },
+      "ready": true
+    },
+    {
+      "name": "Amazon's CAPTCHA page, titled Amazon.com, is not a product",
+      "url": "https://www.amazon.com/dp/B0C3L93F2Q",
+      "html": "<!doctype html><html lang=\"en-us\" class=\"a-no-js\"><head><meta charset=\"utf-8\"><title dir=\"ltr\">Amazon.com</title></head><body><div class=\"a-container a-padding-double-large\"><h4>Enter the characters you see below</h4><p class=\"a-last\">Sorry, we just need to make sure you're not a robot. For best results, please make sure your browser is accepting cookies.</p><form method=\"get\" action=\"/errors/validateCaptcha\" name=\"\"><input type=hidden name=\"amzn\" value=\"abc\"/><img src=\"https://images-na.ssl-images-amazon.com/captcha/usvmgloq/Captcha_kwrrnqwkph.jpg\"><input autocomplete=\"off\" type=\"text\" id=\"captchacharacters\" name=\"field-keywords\"><button type=\"submit\">Continue shopping</button></form></div></body></html>",
+      "product": {
+        "title": "",
+        "image": "",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": false
     },
     {
       "name": "Amazon's robot check is still not a product",
