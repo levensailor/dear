@@ -53,7 +53,7 @@ enum ImportFormats {
     private static let unsafe = regex(#"[\\:?*"<>|]"#)
     private static let edges = regex(#"^[\s.]+|[\s.]+$"#)
     private static let trailingEdge = regex(#"[\s.]+$"#)
-    private static let noteExtension = regex(#"\.(?:md|markdown|txt|enex)$"#, .caseInsensitive)
+    private static let noteExtension = regex(#"\.(?:md|markdown|txt|enex|html?)$"#, .caseInsensitive)
 
     private static func segment(_ raw: String) -> String {
         var s = replace(replace(replace(raw, notionID, ""), unsafe, "-"), edges, "")
@@ -343,6 +343,182 @@ enum ImportFormats {
             case "en-media": if !closing { out += media(attrs["hash"] ?? "", attrs["type"] ?? "") }
             case "img":
                 if !closing, let src = attrs["src"], matches(web, src) { out += "![\(attrs["alt"] ?? "")](\(src))" }
+            case "table": newline()
+            case "tr": if closing { newline() }
+            case "td", "th": if opening, !out.isEmpty, !out.hasSuffix("\n") { out += " | " }
+            default: break
+            }
+        }
+        let trimmed = out.components(separatedBy: "\n").map { replace($0, lineEndSpace, "") }.joined(separator: "\n")
+        let text = replace(replace(trimmed, extraBlankLines, "\n\n"), outerNewlines, "")
+        return text.isEmpty ? "" : text + "\n"
+    }
+
+    // MARK: Apple Notes / HTML exports
+
+    struct HtmlNote: Equatable { var title: String; var created: Date?; var updated: Date?; var tags: [String]; var body: String }
+
+    private static let isoDatePattern = regex(#"^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$"#)
+    private static let htmlTitleTag = regex(#"<title(?:\s[^>]*)?>([\s\S]*?)</title>"#, .caseInsensitive)
+    private static let htmlMetaTag = regex(#"<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>"#, .caseInsensitive)
+    private static let htmlBodyTag = regex(#"<body(?:\s[^>]*)?>([\s\S]*?)</body>"#, .caseInsensitive)
+    private static let htmlListPrefix = regex(#"^\s*(?:>\s*)*(?:[-*] (?:\[[ x]\] )?|\d+\. )?$"#)
+    private static let checkedWord = regex(#"\bchecked\b"#, .caseInsensitive)
+    private static let uncheckedWord = regex(#"\bunchecked\b"#, .caseInsensitive)
+
+    /// An ISO-8601 or ENEX date from an HTML meta tag, always UTC when no offset is given.
+    static func htmlDate(_ value: String) -> Date? {
+        let s = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        if let d = enexDate(s) { return d }
+        guard let m = isoDatePattern.firstMatch(in: s, range: whole(s)) else { return nil }
+        let g = groups(m, s as NSString)
+        let tz = g[7] ?? "Z"
+        let normalizedTz: String
+        if tz.count == 5, (tz.hasPrefix("+") || tz.hasPrefix("-")) {
+            normalizedTz = "\(tz.prefix(3)):\(tz.suffix(2))"
+        } else {
+            normalizedTz = tz
+        }
+        let iso = "\(g[1]!)-\(g[2]!)-\(g[3]!)T\(g[4] ?? "00"):\(g[5] ?? "00"):\(g[6] ?? "00")\(normalizedTz)"
+        return ISO8601DateFormatter().date(from: iso)
+    }
+
+    /// Extracts title, dates, tags, and body HTML from an Apple Notes or generic HTML export.
+    static func parseHtmlNote(_ html: String) -> HtmlNote {
+        let ns = html as NSString
+        let title: String
+        if let m = htmlTitleTag.firstMatch(in: html, range: whole(html)) {
+            title = replace(decodeEntities(ns.substring(with: m.range(at: 1))), spaces, " ").trimmingCharacters(in: .whitespaces)
+        } else {
+            title = ""
+        }
+        var created: Date?
+        var updated: Date?
+        var tags: [String] = []
+        for g in all(htmlMetaTag, html) {
+            let attrs = attributes(g[1] ?? "")
+            let name = (attrs["name"] ?? attrs["property"] ?? "").lowercased()
+            let content = (attrs["content"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if content.isEmpty { continue }
+            if name == "created" || name == "creation-date" || name == "date" {
+                if created == nil { created = htmlDate(content) }
+            } else if name == "modified" || name == "updated" || name == "modification-date" {
+                if updated == nil { updated = htmlDate(content) }
+            } else if name == "keywords" || name == "tags" {
+                for part in content.components(separatedBy: ",") {
+                    let tag = part.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !tag.isEmpty, !tags.contains(tag) { tags.append(tag) }
+                }
+            }
+        }
+        let body: String
+        if let m = htmlBodyTag.firstMatch(in: html, range: whole(html)) {
+            body = ns.substring(with: m.range(at: 1))
+        } else {
+            body = html
+        }
+        return HtmlNote(title: title, created: created, updated: updated, tags: tags, body: body)
+    }
+
+    /// Converts Apple Notes / HTML export markup to Markdown. `media` turns an `<img src>` into Markdown.
+    static func htmlToMarkdown(_ html: String, media: (_ src: String, _ alt: String) -> String) -> String {
+        struct List { var ordered: Bool; var n: Int }
+        var out = ""
+        var lists: [List] = []
+        var links: [String] = []
+        var code = 0
+        var hidden = 0
+        var quote = 0
+        func lineStart() -> Bool {
+            let line = out.range(of: "\n", options: .backwards).map { String(out[$0.upperBound...]) } ?? out
+            return matches(htmlListPrefix, line)
+        }
+        func newline() { if !out.isEmpty, !lineStart() { out += "\n" } }
+        func blank() { newline(); if !out.isEmpty, !out.hasSuffix("\n\n") { out += "\n" } }
+        let source = html.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+        for g in all(enmlToken, source) {
+            let raw = g[0]!
+            guard let name = g[1]?.lowercased() else {
+                if raw.hasPrefix("<"), raw != "<" { continue }
+                if hidden > 0 { continue }
+                var text = decodeEntities(raw)
+                if code == 0 {
+                    text = replace(text, spaces, " ")
+                    if (out.isEmpty || out.hasSuffix("\n") || out.hasSuffix(" ")), text.hasPrefix(" ") { text.removeFirst() }
+                }
+                if quote > 0, !text.isEmpty, (out.isEmpty || out.hasSuffix("\n")) { out += String(repeating: "> ", count: quote) }
+                out += text
+                continue
+            }
+            let closing = raw.hasPrefix("</")
+            let opening = !closing && !raw.hasSuffix("/>")
+            if name == "head" || name == "style" || name == "script" || name == "noscript" {
+                if opening { hidden += 1 } else if closing { hidden = max(0, hidden - 1) }
+                continue
+            }
+            if hidden > 0 { continue }
+            let rawAttrs = g[2] ?? ""
+            let attrs: [String: String] = closing ? [:] : attributes(rawAttrs)
+            switch name {
+            case "br": out += "\n"
+            case "div":
+                if closing { newline() } else if opening, code == 0 { newline() }
+            case "p": blank()
+            case "blockquote":
+                if closing { quote = max(0, quote - 1); blank() } else if opening { blank(); quote += 1 }
+            case "pre":
+                if closing { newline(); out += "```\n\n"; code = max(0, code - 1) } else if opening { blank(); out += "```\n"; code += 1 }
+            case "h1", "h2", "h3", "h4", "h5", "h6":
+                blank()
+                if !closing { out += String(repeating: "#", count: Int(String(name.dropFirst())) ?? 1) + " " }
+            case "b", "strong": if code == 0 { out += "**" }
+            case "i", "em": if code == 0 { out += "*" }
+            case "s", "strike", "del": if code == 0 { out += "~~" }
+            case "code": if code == 0 { out += "`" }
+            case "a":
+                if closing {
+                    if let href = links.popLast(), !href.isEmpty { out += "](\(href))" }
+                } else if opening {
+                    let href = attrs["href"] ?? ""
+                    links.append(href)
+                    if !href.isEmpty { out += "[" }
+                }
+            case "ul", "ol":
+                if closing {
+                    _ = lists.popLast()
+                    if lists.isEmpty { blank() } else { newline() }
+                } else if opening {
+                    newline()
+                    lists.append(List(ordered: name == "ol", n: 0))
+                }
+            case "li":
+                if closing { newline(); break }
+                if !out.isEmpty, !out.hasSuffix("\n") { out += "\n" }
+                let indent = String(repeating: "  ", count: max(0, lists.count - 1))
+                let cls = (attrs["class"] ?? "").lowercased()
+                if attrs["data-checked"] == "true" || matches(checkedWord, cls) {
+                    out += "\(indent)- [x] "
+                } else if attrs["data-checked"] == "false" || matches(uncheckedWord, cls) {
+                    out += "\(indent)- [ ] "
+                } else if let list = lists.last, list.ordered {
+                    lists[lists.count - 1].n += 1
+                    out += "\(indent)\(list.n + 1). "
+                } else {
+                    out += "\(indent)- "
+                }
+            case "input":
+                if !closing, (attrs["type"] ?? "").lowercased() == "checkbox" {
+                    let checked = attrs["checked"] != nil || matches(checkedWord, rawAttrs)
+                    if out.hasSuffix("- ") {
+                        out += "[\(checked ? "x" : " ")] "
+                    } else {
+                        out += "\(out.isEmpty || out.hasSuffix("\n") ? "- " : "")[\(checked ? "x" : " ")] "
+                    }
+                }
+            case "hr": blank(); out += "---\n\n"
+            case "img":
+                if !closing, let src = attrs["src"], !src.isEmpty { out += media(src, attrs["alt"] ?? "") }
             case "table": newline()
             case "tr": if closing { newline() }
             case "td", "th": if opening, !out.isEmpty, !out.hasSuffix("\n") { out += " | " }
