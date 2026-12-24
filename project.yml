@@ -40,6 +40,8 @@ targets:
       - path: Dear/Integrations/RepoSelection.swift
       - path: Dear/Model/FrontMatter.swift
       - path: Dear/Editor/MarkdownHTML.swift
+      - path: Dear/Editor/BlockMarkup.swift
+      - path: Dear/Integrations/WordPressModel.swift
       - path: Dear/Editor/EditorAttributes.swift
       - path: Dear/Model/Note.swift
       - path: Dear/Model/NoteExport.swift
@@ -123,6 +125,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/readwise-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/wordpress-fixtures.json
         type: file
         buildPhase: resources
     settings:

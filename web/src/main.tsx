@@ -1705,7 +1705,7 @@ function App() {
     // A Prompts folder from the old starter set is an ordinary folder until the integration is added.
     if (id === 'prompts') return integrationFolders.find(isPromptsRoot);
     if (id === 'mindmap') return mapRoots[0];
-    if (id === 'kanban' || id === 'vault') return undefined;
+    if (id === 'kanban' || id === 'vault' || id === 'wordpress') return undefined;
     return match(/^Accounts(?: \d+)?$/);
   };
   const createAccounts = async () => {

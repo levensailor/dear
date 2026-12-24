@@ -557,6 +557,8 @@ struct ContentView: View {
         case .integration(let id):
             if let c = integrations.config(id), c.kind == .vault {
                 VaultView(selection: $selection)
+            } else if let c = integrations.config(id), c.kind == .wordpress {
+                WordPressPanel(configID: c.id).id(c.id)
             } else if let c = integrations.config(id) {
                 notesList(.folder(c.folder), title: c.displayName, integration: c.id)
             } else {
@@ -971,7 +973,7 @@ struct SidebarView: View {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
                         .contextMenu {
-                            if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
+                            if c.kind != .vault && c.kind != .wordpress { Button("Sync Now") { integrations.sync(c.id) } }
                             if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
                             if c.kind == .raindrop { Button("Raindrop Token…") { raindropToken = true } }
@@ -2097,6 +2099,8 @@ struct EditorPane: View {
     @State private var attachError: String?
     @State private var sentMessage: String?
     @State private var copied = false
+    @State private var publishing = false
+    @State private var publishAlert: PublishAlert?
     @State private var welcomeSource = false
     @State private var titleDraft = ""
     @FocusState private var titleFocused: Bool
@@ -2247,6 +2251,42 @@ struct EditorPane: View {
             Button("OK") { attachError = nil }
         } message: {
             Text(attachError ?? "")
+        }
+        .alert(publishAlert?.title ?? "", isPresented: Binding(get: { publishAlert != nil }, set: { if !$0 { publishAlert = nil } }), presenting: publishAlert) { alert in
+            if let url = alert.editURL { Button("Edit in WordPress") { openURL(url) } }
+            Button("OK", role: .cancel) {}
+        } message: { alert in
+            Text(alert.message)
+        }
+    }
+
+    struct PublishAlert {
+        var title: String
+        var message: String
+        var editURL: URL?
+    }
+
+    /// Publishes this note to one WordPress site. Images are left out until media upload lands, and the alert says so.
+    private func publishToWordPress(_ site: IntegrationConfig) {
+        guard !publishing else { return }
+        publishing = true
+        let id = noteID
+        Task { @MainActor in
+            defer { publishing = false }
+            do {
+                let outcome = try await WordPress.publish(noteID: id, config: site, notes: store, integrations: integrations)
+                let saved = outcome.created ? "Draft saved to WordPress" : "WordPress post updated"
+                if outcome.skippedImages > 0 {
+                    let images = outcome.skippedImages == 1 ? "1 image was" : "\(outcome.skippedImages) images were"
+                    publishAlert = PublishAlert(title: "\(saved) Without Images",
+                                                message: "\(images) left out. Uploading images to WordPress comes in a later update; add them in WordPress for now.",
+                                                editURL: outcome.editURL)
+                } else {
+                    showSent(saved)
+                }
+            } catch {
+                publishAlert = PublishAlert(title: "Couldn't Publish to WordPress", message: error.localizedDescription, editURL: nil)
+            }
         }
     }
 
@@ -2458,6 +2498,16 @@ struct EditorPane: View {
         Divider()
         ForEach(NoteExport.Format.allCases) { format in
             Button("Export as \(format.title)…") { NoteExporter.export(format, to: .save, noteID: noteID, store: store) }
+        }
+        let sites = integrations.configs.filter { $0.kind == .wordpress }
+        if !sites.isEmpty {
+            Divider()
+            ForEach(sites) { site in
+                let target = sites.count == 1 ? "WordPress" : site.name
+                let linked = integrations.post(noteID, site: site.id) != nil
+                Button(linked ? "Update on \(target)" : "Publish to \(target) (draft)") { publishToWordPress(site) }
+                    .disabled(publishing)
+            }
         }
         #endif
     }

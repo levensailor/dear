@@ -8,7 +8,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, raindrop, house, gifts, kanban, mindmap, vault
+    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, raindrop, house, gifts, kanban, mindmap, vault, wordpress
 
     var id: String { rawValue }
     var title: String {
@@ -29,6 +29,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "Kanban"
         case .mindmap: "Mind Map"
         case .vault: "Vault"
+        case .wordpress: "WordPress"
         }
     }
     /// Canonical Lucide icon ID (shared with `shared/folder-icons.json` and Dear Web).
@@ -50,6 +51,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "file-text"
         case .mindmap: "lightbulb"
         case .vault: "fa-key"
+        case .wordpress: "fa-rss"
         }
     }
     var summary: String {
@@ -70,6 +72,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
         case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Keep more maps as tabs above the canvas. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
         case .vault: "Passwords, PINs, keys, tokens, and card or account numbers found in your notes on this device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password."
+        case .wordpress: "Publish a note to your self-hosted WordPress site as a draft post in block editor format. You sign in with an Application Password, which stays in this Mac’s Keychain. Images are left out for now."
         }
     }
     /// Empty for an integration that reads every note instead of owning a folder.
@@ -91,6 +94,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "Board"
         case .mindmap: "Mind Map"
         case .vault: ""
+        case .wordpress: ""
         }
     }
     var launchHelp: String {
@@ -111,6 +115,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "Open board"
         case .mindmap: "Open map"
         case .vault: "Open the note"
+        case .wordpress: "Open in WordPress"
         }
     }
     /// One line for the marketplace, the same text as `shared/integrations.json` and the web marketplace.
@@ -131,6 +136,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .raindrop: "Your Raindrop.io bookmarks as notes, synced both ways."
         case .skills: "Agent skills from ~/.agents/skills, kept as notes."
         case .vault: "Finds passwords and keys in your notes and keeps them masked."
+        case .wordpress: "Publish notes to your self-hosted WordPress site as draft posts."
         case .dev: "A note for each project in a folder on your Mac."
         }
     }
@@ -139,16 +145,16 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop: ["Mac", "iPhone", "Web"]
         case .skills, .vault: ["Mac", "iPhone"]
-        case .dev: ["Mac"]
+        case .dev, .wordpress: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop, .skills, .vault, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop, .skills, .vault, .wordpress, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
         #else
-        self != .dev
+        self != .dev && self != .wordpress
         #endif
     }
     var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .raindrop && self != .house && self != .gifts && self != .vault && self != .readwise && self != .mindmap }
@@ -208,6 +214,9 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     /// Dev: security-scoped bookmark to the chosen folder, and its path for display.
     var bookmark: Data?
     var path = ""
+    /// WordPress: the site's https:// address and the user publishing. The application password is in the Keychain only.
+    var site = ""
+    var username = ""
     var lastSync: Date?
     var lastError: String?
 
@@ -223,7 +232,7 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     // Settings saved by older versions lack the newer fields; fill in defaults instead of failing.
     enum CodingKeys: String, CodingKey {
         case id, kind, name, folder, host, account, includeForks, includeArchived, ownership, autoInclude, known, selected
-        case sort, ascending, bookmark, path, lastSync, lastError
+        case sort, ascending, bookmark, path, site, username, lastSync, lastError
     }
 
     init(from decoder: Decoder) throws {
@@ -244,6 +253,8 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
         ascending = try c.decodeIfPresent(Bool.self, forKey: .ascending)
         bookmark = try c.decodeIfPresent(Data.self, forKey: .bookmark)
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        site = try c.decodeIfPresent(String.self, forKey: .site) ?? ""
+        username = try c.decodeIfPresent(String.self, forKey: .username) ?? ""
         lastSync = try c.decodeIfPresent(Date.self, forKey: .lastSync)
         lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
     }
@@ -278,6 +289,15 @@ struct ExternalLink: Codable, Hashable {
     var issues: Int?
     var mergeRequests: Int?
     var pipeline: String?
+    /// WordPress post: `modified_gmt` from the last push.
+    var modifiedGMT: String?
+}
+
+/// A note published to a WordPress site, for the site's panel.
+struct PublishedPost: Identifiable {
+    let noteID: UUID
+    let link: ExternalLink
+    var id: String { IntegrationStore.postKey(noteID, site: link.integration) }
 }
 
 /// Bookmarks a sync wanted to delete from Chrome; held until the user confirms.
@@ -304,6 +324,9 @@ private struct Lossy<T: Decodable>: Decodable {
 final class IntegrationStore {
     private(set) var configs: [IntegrationConfig] = []
     private(set) var links: [UUID: ExternalLink] = [:]
+    /// WordPress posts made from notes, by `postKey`. Kept apart from `links`, so a published note keeps its title
+    /// field, its folder, and any integration it already belongs to.
+    private(set) var posts: [String: ExternalLink] = [:]
     private(set) var syncing: Set<UUID> = []
     /// Everything the last fetch returned, for choosing repositories.
     private(set) var items: [UUID: [RemoteItem]] = [:]
@@ -325,10 +348,12 @@ final class IntegrationStore {
     private struct Persisted: Encodable {
         var configs: [IntegrationConfig]
         var links: [String: ExternalLink]
+        var posts: [String: ExternalLink]
     }
     private struct Loaded: Decodable {
         var configs: [Lossy<IntegrationConfig>]?
         var links: [String: ExternalLink]?
+        var posts: [String: ExternalLink]?
     }
 
     /// The kind saved by the Lyrics integration, which Songs replaced. It no longer decodes as an `IntegrationKind`.
@@ -360,6 +385,7 @@ final class IntegrationStore {
             links = Dictionary(uniqueKeysWithValues: (p.links ?? [:]).compactMap { k, v in
                 UUID(uuidString: k).flatMap { ids.contains(v.integration) ? ($0, v) : nil }
             })
+            posts = (p.posts ?? [:]).filter { ids.contains($0.value.integration) }
             if let saved = try? JSONDecoder().decode(SavedKinds.self, from: d) {
                 let retired = (saved.configs ?? []).compactMap(\.value).filter { $0.kind == Self.retiredLyricsKind }
                 let retiredIDs = Set(retired.map(\.id))
@@ -399,13 +425,13 @@ final class IntegrationStore {
         adoptRaindrop()
         mergeMindMaps()
         for c in configs {
-            if c.kind == .accounts || c.kind == .house || c.kind == .gifts || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
+            if c.kind == .accounts || c.kind == .house || c.kind == .gifts || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault || c.kind == .wordpress { continue }
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .readwise: ReadwiseModel.syncEvery
             case .skills: 15
-            case .accounts, .house, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
+            case .accounts, .house, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress: 24 * 60 * 60
             case .raindrop: Raindrop.pollInterval - 5
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -420,7 +446,7 @@ final class IntegrationStore {
         Task { @MainActor [weak self] in
             guard let self else { return }
             self.saveScheduled = false
-            let p = Persisted(configs: self.configs, links: Dictionary(uniqueKeysWithValues: self.links.map { ($0.key.uuidString, $0.value) }))
+            let p = Persisted(configs: self.configs, links: Dictionary(uniqueKeysWithValues: self.links.map { ($0.key.uuidString, $0.value) }), posts: self.posts)
             if let d = try? JSONEncoder().encode(p) {
                 try? d.write(to: Self.fileURL, options: .atomic)
                 NoteStore.protect(Self.fileURL)
@@ -475,6 +501,8 @@ final class IntegrationStore {
     func add(_ config: IntegrationConfig, token: String?, items fetched: [RemoteItem]? = nil) {
         if config.kind == .raindrop {
             if let token, !token.isEmpty { RaindropTokenSync.save(token, integrations: self) }
+        } else if config.kind == .wordpress {
+            if let token, !token.isEmpty { WordPress.setPassword(token, for: config.id) }
         } else if let token, !token.isEmpty, config.kind == .readwise {
             Keychain.set(token, for: Readwise.tokenAccount)
             HostTokenSync.markSaved(kind: .readwise, host: "")
@@ -498,7 +526,7 @@ final class IntegrationStore {
         if config.kind == .accounts { seedAccounts(config) }
         else if config.kind == .house { seedHouse(config) }
         else if config.kind == .gifts { seedGifts(config) }
-        else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault { }
+        else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault || config.kind == .wordpress { }
         else if config.kind == .inspiration { seedInspiration(config) }
         else if config.kind == .kanban { seedKanban(config) }
         else if config.kind == .mindmap { seedMindMap(config) }
@@ -793,8 +821,10 @@ final class IntegrationStore {
         }
         configs.removeAll { $0.id == id }
         links = links.filter { $0.value.integration != id }
+        posts = posts.filter { $0.value.integration != id }
         items[id] = nil
         Keychain.delete(id.uuidString)
+        Keychain.delete(WordPressModel.keychainAccount(id))
         lastRun[id] = nil
         publishFolders()
         save()
@@ -849,6 +879,29 @@ final class IntegrationStore {
         } else if link == nil {
             notes?.cloudLinkChanged(noteID, nil, kind: "")
         }
+    }
+
+    // MARK: WordPress
+
+    nonisolated static func postKey(_ noteID: UUID, site: UUID) -> String { "\(noteID.uuidString)/\(site.uuidString)" }
+
+    func post(_ noteID: UUID, site: UUID) -> ExternalLink? { posts[Self.postKey(noteID, site: site)] }
+
+    /// Stays on this device in the integrations file, like `links`. Never in the note or iCloud.
+    func setPost(_ noteID: UUID, site: UUID, _ link: ExternalLink?) {
+        let key = Self.postKey(noteID, site: site)
+        guard posts[key] != link else { return }
+        posts[key] = link
+        save()
+    }
+
+    /// Newest push first.
+    func publishedPosts(site: UUID) -> [PublishedPost] {
+        posts.compactMap { key, link -> PublishedPost? in
+            guard link.integration == site, let noteID = key.split(separator: "/").first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
+            return PublishedPost(noteID: noteID, link: link)
+        }
+        .sorted { ($0.link.updated ?? .distantPast) > ($1.link.updated ?? .distantPast) }
     }
 
     func setSort(_ id: UUID, _ sort: IntegrationSort, ascending: Bool?) {
@@ -922,7 +975,7 @@ final class IntegrationStore {
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 case .readwise:
                     try await Readwise.sync(config: c, notes: notes, integrations: self)
-                case .accounts, .house, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault:
+                case .accounts, .house, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress:
                     break
                 case .raindrop:
                     try await RaindropSync.run(config: c, notes: notes, integrations: self)

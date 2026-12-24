@@ -141,6 +141,7 @@ private struct IntegrationSetup: View {
     @State private var checking = false
     @State private var error: String?
     @State private var boardName = ""
+    @State private var username = ""
     @FocusState private var tokenFocused: Bool
 
     init(kind: IntegrationKind, back: @escaping () -> Void, done: @escaping () -> Void) {
@@ -182,8 +183,9 @@ private struct IntegrationSetup: View {
             }
         }
         .fileDialogDefaultDirectory(folderStart)
-        .onChange(of: token) { _, _ in if kind.usesToken || kind == .raindrop || kind == .readwise { verified = nil; items = nil } }
-        .onChange(of: host) { _, _ in if kind == .gitlab { verified = nil; items = nil } }
+        .onChange(of: token) { _, _ in if kind.usesToken || kind == .raindrop || kind == .readwise || kind == .wordpress { verified = nil; items = nil } }
+        .onChange(of: host) { _, _ in if kind == .gitlab || kind == .wordpress { verified = nil; items = nil } }
+        .onChange(of: username) { _, _ in if kind == .wordpress { verified = nil } }
         .onAppear { if kind.usesToken || kind == .raindrop || (kind == .readwise && !integrations.hasReadwiseToken) { tokenFocused = true } }
     }
 
@@ -263,6 +265,13 @@ private struct IntegrationSetup: View {
         case .raindrop:
             Section {
                 Label("Each collection becomes a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, new notes, and moves go back to Raindrop; a trashed note goes to Raindrop's Trash.", systemImage: "bookmark")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        case .wordpress:
+            Section {
+                EntryField(label: "Site address", prompt: "https://blog.example.com", text: $host)
+                EntryField(label: "Username", prompt: "Your WordPress username", text: $username)
+                Label("Self-hosted WordPress 5.6 or later, over https. Each note you publish becomes a draft post; nothing is published until you do it in WordPress.", systemImage: "doc.richtext")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .vault:
@@ -351,6 +360,17 @@ private struct IntegrationSetup: View {
         case .vault:
             Label("Unlocks with Touch ID, Face ID, or your device password. Nothing it finds leaves the device.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
+        case .wordpress:
+            EntryField(label: "Application password", prompt: "xxxx xxxx xxxx xxxx xxxx xxxx", text: $token, secure: true, paste: true, focused: $tokenFocused)
+            Link(destination: WordPressModel.applicationPasswordsHelp) {
+                Label("Create one in wp-admin under Users, Profile, Application Passwords", systemImage: "arrow.up.forward.square")
+            }
+            Text("Saved in this Mac's Keychain only. It never goes into your notes, iCloud, or logs.")
+                .font(.caption).foregroundStyle(.secondary)
+            verifyRow("Check Connection", enabled: !token.isEmpty && !host.isEmpty && !username.isEmpty) {
+                let user = try await WordPress.check(site: host, username: username, password: token)
+                return "Signed in as \(user)"
+            }
         case .raindrop:
             if !RaindropTokenSync.token.isEmpty && token.isEmpty {
                 Label("Raindrop token active. Right-click the integration and choose Raindrop Token to update or revoke it.", systemImage: "checkmark.circle")
@@ -444,6 +464,10 @@ private struct IntegrationSetup: View {
             c.path = folder?.path ?? ""
         case .readwise, .accounts, .raindrop, .house, .gifts, .songs, .lightr, .inspiration, .prompts, .vault:
             break
+        case .wordpress:
+            c.site = WordPressModel.normalizedSite(host) ?? ""
+            c.username = username.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let h = URL(string: c.site)?.host { c.name = "WordPress (\(h))" }
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
             let base = NoteStore.folderName(typed) ?? "Board"
@@ -455,7 +479,7 @@ private struct IntegrationSetup: View {
             c.folder = integrations.uniqueBoardFolder(base)
             c.name = c.folder
         }
-        integrations.add(c, token: kind.usesToken || kind == .raindrop || kind == .readwise ? token : nil, items: items)
+        integrations.add(c, token: kind.usesToken || kind == .raindrop || kind == .readwise || kind == .wordpress ? token : nil, items: items)
         done()
     }
 }
@@ -726,6 +750,97 @@ struct ReadwiseTokenSheet: View {
                 saved = true
                 editing = false
             } catch { self.error = error.localizedDescription }
+            checking = false
+        }
+    }
+}
+
+// MARK: WordPress
+
+/// A WordPress site under Integrations: its address, the sign-in, and the notes published there.
+struct WordPressPanel: View {
+    @Environment(IntegrationStore.self) private var integrations
+    @Environment(NoteStore.self) private var store
+    @Environment(\.openURL) private var openURL
+    let configID: UUID
+    @State private var newPassword = ""
+    @State private var checking = false
+    @State private var verified: String?
+    @State private var error: String?
+    @State private var hasPassword = false
+
+    var body: some View {
+        if let c = integrations.config(configID) {
+            Form {
+                Section("Site") {
+                    LabeledContent("Address", value: c.site)
+                    LabeledContent("Username", value: c.username)
+                    LabeledContent("Application password", value: hasPassword ? "Saved on this Mac" : "Not saved on this Mac")
+                    HStack {
+                        Button("Check Connection") { check(c, password: WordPress.password(for: c.id), replacing: false) }
+                            .disabled(checking || !hasPassword)
+                        if checking { ProgressView().controlSize(.small) }
+                        Spacer()
+                        if let verified { Label(verified, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
+                    }
+                }
+                Section("Replace Application Password") {
+                    EntryField(label: "Application password", prompt: "xxxx xxxx xxxx xxxx xxxx xxxx", text: $newPassword, secure: true, paste: true)
+                    HStack {
+                        Text("Saved in this Mac's Keychain only. It never goes into your notes, iCloud, or logs.").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Use This Password") { check(c, password: newPassword, replacing: true) }
+                            .disabled(checking || newPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+                }
+                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+                Section("Published Notes") {
+                    let published = integrations.publishedPosts(site: c.id)
+                    if published.isEmpty {
+                        Text("Open a note, choose Share, then Publish to WordPress (draft).").foregroundStyle(.secondary)
+                    }
+                    ForEach(published) { item in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(store.note(item.noteID)?.title ?? "Deleted note")
+                                Text(subtitle(item.link)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if let url = WordPressModel.editURL(site: c.site, postID: item.link.externalID) {
+                                Button("Edit in WordPress") { openURL(url) }
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(c.displayName)
+            .onAppear { hasPassword = WordPress.hasPassword(c.id) }
+        }
+    }
+
+    private func subtitle(_ link: ExternalLink) -> String {
+        let pushed = link.updated.map { " · pushed \($0.formatted(date: .abbreviated, time: .shortened))" } ?? ""
+        return "Post \(link.externalID)\(pushed)"
+    }
+
+    /// The password is saved only after WordPress accepts it.
+    private func check(_ c: IntegrationConfig, password: String, replacing: Bool) {
+        checking = true
+        error = nil
+        verified = nil
+        Task {
+            do {
+                let user = try await WordPress.check(site: c.site, username: c.username, password: password)
+                if replacing {
+                    WordPress.setPassword(password, for: c.id)
+                    newPassword = ""
+                    hasPassword = true
+                }
+                verified = "Signed in as \(user)"
+            } catch {
+                self.error = error.localizedDescription
+            }
             checking = false
         }
     }

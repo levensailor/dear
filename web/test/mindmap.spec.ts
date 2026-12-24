@@ -672,6 +672,74 @@ test('Space while dragging connects to the node under the pointer at once', asyn
   expect(await nodeSaves(page, before, id)).toHaveLength(1);
 });
 
+/** Gives "This month" a child, so Goals holds two levels of subnodes. */
+async function nestUnderGoals(page: Page) {
+  await mapNode(page, 'This month').click();
+  await page.keyboard.press('Tab');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await input.fill('Week');
+  await input.press('Enter');
+  await expect(mapNode(page, 'Week')).toBeVisible();
+}
+
+const goalsBranch = ['Goals', 'This month', 'This year', 'Week'];
+
+test('hovering a node shows a minus that deletes it and every subnode, and the map name has none', async ({ page }) => {
+  await openMap(page);
+  await nestUnderGoals(page);
+  const root = page.locator('.mindmap-root');
+  await root.hover();
+  await expect(root.getByRole('button', { name: /^Delete / })).toHaveCount(0);
+
+  const goals = mapNode(page, 'Goals');
+  const remove = goals.getByRole('button', { name: 'Delete Goals and its subnodes' });
+  await expect(remove).toHaveCSS('opacity', '0');
+  await goals.hover();
+  await expect(remove).toHaveCSS('opacity', '1');
+  await expect(mapNode(page, 'Week').getByRole('button', { name: 'Delete Week' })).toHaveCount(1);
+
+  const before = (await saves(page)).length;
+  await remove.click();
+  for (const title of goalsBranch) await expect(mapNode(page, title)).toHaveCount(0);
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 2 - goalsBranch.length);
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveText(mapName);
+  await expect.poll(async () => (await saves(page)).slice(before).filter(record => record.recordType === 'MindMapNode' && Number(record.fields.trashed?.value) > 0).length).toBe(goalsBranch.length);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  for (const title of goalsBranch) await expect(mapNode(page, title)).toBeVisible();
+});
+
+test('Delete removes the highlighted node and its subnodes, but edits text while a title is open', async ({ page }) => {
+  await openMap(page);
+  await nestUnderGoals(page);
+
+  await mapNode(page, 'This year').click();
+  await page.keyboard.press('F2');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toHaveValue('This year');
+  await expect(input).toBeFocused();
+  await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionEnd === element.value.length && element.selectionStart === 0)).toBe(true);
+  await input.fill('This years');
+  await input.press('Backspace');
+  await expect(input).toHaveValue('This year');
+  await input.press('ArrowLeft');
+  await input.press('Delete');
+  await expect(input).toHaveValue('This yea');
+  await input.press('Escape');
+  await expect(mapNode(page, 'This year')).toBeVisible();
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 2);
+
+  await mapNode(page, 'Goals').click();
+  await page.keyboard.press('Delete');
+  for (const title of goalsBranch) await expect(mapNode(page, title)).toHaveCount(0);
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveCount(1);
+  await expect(page.locator('.mindmap-node[data-selected="true"]')).toHaveText(mapName);
+
+  await page.keyboard.press('Delete');
+  await expect(page.locator('.mindmap-root')).toHaveText(mapName);
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 2 - goalsBranch.length);
+});
+
 test('Shift-click and Shift-arrow extend the selection, and Backspace deletes it as one undo step', async ({ page }) => {
   await openMap(page);
   await mapNode(page, 'Links').click();

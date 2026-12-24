@@ -72,7 +72,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'raindrop' | 'house' | 'gifts' | 'kanban' | 'mindmap' | 'vault' | 'readwise'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'raindrop' | 'house' | 'gifts' | 'kanban' | 'mindmap' | 'vault' | 'readwise' | 'wordpress'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -92,6 +92,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'kanban', label: 'Kanban', icon: 'file-text' },
   { id: 'mindmap', label: 'Mind Map', icon: 'lightbulb' },
   { id: 'vault', label: 'Vault', icon: 'fa-key' },
+  { id: 'wordpress', label: 'WordPress', icon: 'fa-rss' },
 ];
 
 export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, string> = {
@@ -111,4 +112,5 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   kanban: 'A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane.',
   mindmap: 'A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Keep more maps as tabs above the canvas. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window.',
   vault: 'On the Mac and iPhone, the Vault finds passwords, PINs, keys, tokens, and card or account numbers in your notes, on the device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password. Add it from the marketplace in the Mac or iPhone app. The web app does not scan notes.',
+  wordpress: 'On a Mac, publish a note to your self-hosted WordPress site as a draft post in block editor format. Sign in with your site address, username, and an Application Password from wp-admin, which stays in that Mac’s Keychain. Add it from the marketplace in the Mac app. Publishing from iPhone and the web comes later.',
 };
