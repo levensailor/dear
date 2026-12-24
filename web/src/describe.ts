@@ -8,17 +8,18 @@ const hintKeys = ['name', 'alt', 'title', 'url', 'text'] as const;
 export type ImageHints = Partial<Record<(typeof hintKeys)[number] | 'guess', string>>;
 
 type TicketField = { value: string | number; type: 'TIMESTAMP' | 'STRING' };
-type TicketDB = {
+export type TicketDB = {
   saveRecords(record: { recordType: string; recordName: string; fields: Record<string, TicketField> }): Promise<{ hasErrors?: boolean; records?: { recordName?: string }[] }>;
 };
 
-export function ticketRecord(name: string, now = Date.now()) {
+/** `note` names what the ticket is for; each endpoint accepts only its own kind. */
+export function ticketRecord(name: string, now = Date.now(), note = ticketNote) {
   return {
     recordType: shareType,
     recordName: name,
     fields: {
       expires: { value: now + ticketLifetime, type: 'TIMESTAMP' as const },
-      note: { value: ticketNote, type: 'STRING' as const },
+      note: { value: note, type: 'STRING' as const },
     },
   };
 }

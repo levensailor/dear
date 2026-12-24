@@ -29,13 +29,21 @@
     { "title": "Untitled", "body": "", "prompt": { "title": "Untitled prompt", "template": "" } },
     { "title": "Seed", "body": "\n\n## Seeded\r\nBody", "prompt": { "title": "Seeded", "template": "Body" } },
     { "title": "Email", "body": "# Email\n\nHi {{name}}\n\n## Results\n\n### 2026-12-22 08:50\n\nHello Sam", "prompt": { "title": "Email", "template": "Hi {{name}}" } },
-    { "title": "Doc", "body": "# Doc\n\n## Results\n\nkept", "prompt": { "title": "Doc", "template": "" } }
+    { "title": "Doc", "body": "# Doc\n\n## Results\n\nkept", "prompt": { "title": "Doc", "template": "" } },
+    { "title": "Code", "body": "# Code\n\n```md\n## Results\n```\n\n{{x}}", "prompt": { "title": "Code", "template": "```md\n## Results\n```\n\n{{x}}" } },
+    { "title": "Note", "body": "Email\n=====\n\nHi {{name}}", "prompt": { "title": "Email", "template": "Hi {{name}}" } },
+    { "title": "Indented", "body": "    # code\n{{x}}", "prompt": { "title": "Indented", "template": "    # code\n{{x}}" } }
   ],
   "results": [
     { "body": "# Email\n\nHi {{name}}\n\n## Results\n\n### 2026-12-22 08:50\n\n- **name**: Sam\n\nHello Sam\n", "results": "### 2026-12-22 08:50\n\n- **name**: Sam\n\nHello Sam" },
     { "body": "# Email\n\nHi {{name}}", "results": "" },
     { "body": "# Doc\r\n\r\n##   Results  \r\n\r\nkept", "results": "kept" },
-    { "body": "# Doc\n\n### Results\n\nnot a results heading", "results": "" }
+    { "body": "# Doc\n\n### Results\n\nnot a results heading", "results": "" },
+    { "body": "# Doc\n\nx\n\n## Results ##\n\nkept", "results": "kept" },
+    { "body": "# Doc\n\nx\n\nResults\n-------\n\nkept", "results": "kept" },
+    { "body": "# Doc\n\nx\n\nResults\n-------\nkept", "results": "kept" },
+    { "body": "# Doc\n\n~~~\n## Results\n~~~\n\nnot results", "results": "" },
+    { "body": "# Doc\n\n> ## Results\n\nquoted", "results": "" }
   ],
   "resultBodies": [
     { "title": "Email", "template": "Hi {{name}}\n\n", "results": "### a\r\n\r\nb\n", "body": "# Email\n\nHi {{name}}\n\n## Results\n\n### a\n\nb" },

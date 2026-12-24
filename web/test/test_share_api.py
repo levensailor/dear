@@ -334,6 +334,25 @@ def test_ask_gateway_sends_an_openai_chat_completion(monkeypatch):
     assert seen["headers"]["Authorization"] == "Bearer token"
 
 
+@pytest.mark.parametrize("body", [[], {"choices": "x"}, {"choices": [None]}, {"choices": [{"message": "x"}]}])
+def test_ask_gateway_reads_an_unexpected_reply_as_no_title(monkeypatch, body):
+    class Client:
+        def __init__(self, timeout):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, url, json, headers):
+            return httpx.Response(200, json=body)
+
+    monkeypatch.setattr(share.httpx, "Client", Client)
+    assert share.ask_gateway("token", {"model": "m"}) == ""
+
+
 @pytest.mark.parametrize(
     ("raw", "title"),
     [
