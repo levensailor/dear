@@ -4,8 +4,8 @@ import test from 'node:test';
 import { ticketNote } from '../src/describe.ts';
 import { emptyGift } from '../src/gifts.ts';
 import {
-  applyProduct, checkedStamp, hostOf, isManualOnlyHost, readUnfurl, refreshCooldown, refreshWait, storeFromURL, stripTracking, unfurlPath, unfurlProduct,
-  unfurlTicketNote, type UnfurlResult,
+  applyProduct, checkedStamp, hostOf, isManualOnlyHost, pastedGift, pasteNotice, readUnfurl, refreshCooldown, refreshWait, storeFromURL, stripTracking,
+  unfurlPath, unfurlProduct, unfurlTicketNote, type UnfurlResult,
 } from '../src/unfurl.ts';
 
 type Fixtures = { strip: [string, string][]; manual_hosts: [string, boolean][]; store: [string, string][] };
@@ -66,6 +66,24 @@ test('Amazon and Target open manual entry without reaching the server', async ()
   }
   const result = await unfurlProduct(database(), 'https://www.amazon.com/dp/B000123/ref=sr_1_1?tag=x-20&th=1', server(200, {}).fetcher);
   assert.deepEqual(result, { state: 'manual', url: 'https://www.amazon.com/dp/B000123?th=1', store: 'amazon.com' });
+});
+
+test('a pasted Amazon link is named from its slug when it has one and says why it was not read', async () => {
+  const now = new Date('2026-12-24T15:00:00Z');
+  for (const [url, title] of [
+    ['https://www.amazon.com/Nelko-Bluetooth-Label-Printer/dp/B0C3L93F2Q?th=1', 'Nelko Bluetooth Label Printer'],
+    ['https://www.amazon.com/dp/B0C3L93F2Q?th=1', 'Item from amazon.com'],
+  ]) {
+    const result = await unfurlProduct(database(), url, server(200, {}).fetcher);
+    const item = pastedGift(url, 'My wish list', 'USD', result, now);
+    assert.equal(item.title, title, url);
+    assert.equal(item.store, 'amazon.com', url);
+    assert.equal(item.image ?? '', '', url);
+    assert.match(pasteNotice(item, 'My wish list', result), /The web app can't read amazon\.com pages, so use Add photo/, url);
+  }
+  const shop = pastedGift('https://shop.test/p', 'My wish list', 'USD', { state: 'manual', url: 'https://shop.test/p', store: 'shop.test' }, now);
+  assert.equal(pasteNotice(shop, 'My wish list', { state: 'manual', url: shop.url, store: 'shop.test' }),
+    "Added Item from shop.test to My wish list. shop.test doesn't share details, so open the item to add its price.");
 });
 
 test('every failure is manual entry, never an error', async () => {
