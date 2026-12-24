@@ -18,6 +18,7 @@
     "@atlaskit/pragmatic-drag-and-drop-live-region": "^2.1.0",
     "@xyflow/react": "^12.12.1",
     "fractional-indexing": "^4.0.0",
+    "harper.js": "^3.2.0",
     "highlight.js": "11.13.0",
     "lowlight": "3.3.0",
     "react": "^19.2.0",

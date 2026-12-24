@@ -6,6 +6,8 @@ import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { themeSyntaxColors } from './code.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
+import { readGrammarEnabled, saveGrammarEnabled } from './grammar.ts';
+import { SourceEditor } from './SourceEditor.tsx';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
@@ -578,6 +580,7 @@ function App() {
   const persist = useRef<((note: Note, body: string, modified?: number) => Promise<Note | undefined>) | undefined>(undefined);
   const bridgeDB = useRef<PrivateDatabase | undefined>(undefined);
   const [bridge, setBridge] = useState<BridgeSettings>(() => bridgeSettings());
+  const [grammarEnabled, setGrammarEnabled] = useState<boolean>(() => readGrammarEnabled(localStorage));
   const [statementStatus, setStatementStatus] = useState('');
   const hostDB = useRef<PrivateDatabase | undefined>(undefined);
   const addingProjects = useRef(new Set<string>());
@@ -2648,7 +2651,7 @@ function App() {
           {demo ? 'Sample library · draft edits stay in this tab' : status}
         </small>
         <div className="topbar-end">
-          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} sortDirection={sortDirection} changeSortDirection={changeSortDirection} statements={bridge} statementStatus={statementStatus} saveStatements={next => {
+          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} sortDirection={sortDirection} changeSortDirection={changeSortDirection} grammarEnabled={grammarEnabled} changeGrammarEnabled={next => { setGrammarEnabled(next); saveGrammarEnabled(localStorage, next); }} statements={bridge} statementStatus={statementStatus} saveStatements={next => {
             const url = normalizeBridge(next.url);
             const token = next.token.trim();
             if (next.url.trim() && !url) { setStatementStatus('The bridge address must be https.'); return; }
@@ -2750,7 +2753,7 @@ function App() {
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
                 ? <RenderedEditor ref={renderedEditor} body={body} onChange={editDraft} />
-                : <textarea ref={editor} aria-label="Markdown source" value={rawSource ? body : sourceText(body)} spellCheck={false} placeholder="Start writing..." onChange={event => editSource(event.target.value)} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
+                : <SourceEditor ref={editor} value={rawSource ? body : sourceText(body)} grammarEnabled={grammarEnabled && !openSkill && !openRepo && !openDev} onChange={editSource} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
           </div>
           {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
             const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));
