@@ -8,7 +8,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, raindrop, house, gifts, kanban, mindmap, vault
+    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, raindrop, house, gifts, kanban, mindmap, vault
 
     var id: String { rawValue }
     var title: String {
@@ -23,7 +23,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "Prompts"
         case .skills: "Skills"
         case .accounts: "Accounts"
-        case .bookmarks: "Bookmarks"
         case .raindrop: "Raindrop"
         case .house: "House"
         case .gifts: "Gifts"
@@ -45,7 +44,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "message-square"
         case .skills: "file-text"
         case .accounts: "briefcase"
-        case .bookmarks, .raindrop: "bookmark"
+        case .raindrop: "bookmark"
         case .house: "home"
         case .gifts: "fa-gift"
         case .kanban: "file-text"
@@ -65,7 +64,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "A note for each prompt. Write {{name}} where a value goes; each name becomes a field, and Copy fills them in and keeps the text in clipboard history."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
-        case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
         case .raindrop: "Your Raindrop.io bookmarks from a Test token. Each collection is a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash."
         case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
         case .gifts: "A board for each occasion: the people you buy for, a budget for each, and every gift moving from Idea to Given. Spent counts against each budget, with tax if you set it. Gift notes stay out of All Notes, Spotlight, and Siri."
@@ -87,7 +85,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "Prompts"
         case .skills: "Skills"
         case .accounts: "Accounts"
-        case .bookmarks: "Bookmarks"
         case .raindrop: "Raindrop"
         case .house: "House"
         case .gifts: "Gifts"
@@ -108,7 +105,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "Open prompt"
         case .skills: "Open Skills Folder"
         case .accounts: "Open sign-in page"
-        case .bookmarks, .raindrop: "Open bookmark"
+        case .raindrop: "Open bookmark"
         case .house: "Mark the chore done"
         case .gifts: "Open gift"
         case .kanban: "Open board"
@@ -133,7 +130,6 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "Prompt notes with {{variables}} you fill in and copy with one tap."
         case .raindrop: "Your Raindrop.io bookmarks as notes, synced both ways."
         case .skills: "Agent skills from ~/.agents/skills, kept as notes."
-        case .bookmarks: "Every Chrome bookmark as a note, kept in sync with Chrome."
         case .vault: "Finds passwords and keys in your notes and keeps them masked."
         case .dev: "A note for each project in a folder on your Mac."
         }
@@ -142,12 +138,12 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     var platforms: [String] {
         switch self {
         case .kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop: ["Mac", "iPhone", "Web"]
-        case .skills, .bookmarks, .vault: ["Mac", "iPhone"]
+        case .skills, .vault: ["Mac", "iPhone"]
         case .dev: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop, .skills, .bookmarks, .vault, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop, .skills, .vault, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -155,7 +151,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .raindrop && self != .house && self != .gifts && self != .vault && self != .readwise && self != .mindmap }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .raindrop && self != .house && self != .gifts && self != .vault && self != .readwise && self != .mindmap }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -337,6 +333,8 @@ final class IntegrationStore {
 
     /// The kind saved by the Lyrics integration, which Songs replaced. It no longer decodes as an `IntegrationKind`.
     private static let retiredLyricsKind = "crutch"
+    /// The kind saved by the Chrome Bookmarks integration, which Raindrop replaced. Notes are never trashed.
+    private static let retiredBookmarksKind = "bookmarks"
     private struct SavedKind: Decodable {
         var id: UUID
         var kind: String
@@ -355,6 +353,7 @@ final class IntegrationStore {
         self.settings = settings
         var retiredFolders: [String] = []
         var retiredLinks: [UUID] = []
+        var retiredBookmarkFolders: [String] = []
         if let d = try? Data(contentsOf: Self.fileURL), let p = try? JSONDecoder().decode(Loaded.self, from: d) {
             configs = (p.configs ?? []).compactMap(\.value)
             let ids = Set(configs.map(\.id))
@@ -366,6 +365,8 @@ final class IntegrationStore {
                 let retiredIDs = Set(retired.map(\.id))
                 retiredFolders = retired.map(\.folder).filter { !$0.isEmpty }
                 retiredLinks = (saved.links ?? [:]).compactMap { k, v in retiredIDs.contains(v.integration) ? UUID(uuidString: k) : nil }
+                let retiredBookmarks = (saved.configs ?? []).compactMap(\.value).filter { $0.kind == Self.retiredBookmarksKind }
+                retiredBookmarkFolders = retiredBookmarks.map(\.folder).filter { !$0.isEmpty }
             }
         }
         if let settings {
@@ -378,44 +379,21 @@ final class IntegrationStore {
         for c in configs where c.kind.usesToken { _ = Keychain.get(c.id.uuidString) }
         notes.onTrash = { [weak self] id in self?.noteTrashed(id) }
         notes.onRestore = { [weak self] id in self?.noteRestored(id) }
-        #if os(macOS)
-        if configs.contains(where: { $0.kind == .bookmarks }) { watchBookmarks() }
-        #endif
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
         }
-        Task { @MainActor [weak self, retiredFolders, retiredLinks] in
+        Task { @MainActor [weak self, retiredFolders, retiredLinks, retiredBookmarkFolders] in
             // First pass once the notes are loaded.
             while notes.isLoaded == false { try? await Task.sleep(for: .milliseconds(300)) }
             self?.retireLyrics(folders: retiredFolders, links: retiredLinks)
+            self?.retireChromeBookmarks(folders: retiredBookmarkFolders)
             self?.adoptSongs()
             self?.mergeMindMaps()
             self?.tick()
         }
     }
 
-    #if os(macOS)
-    @ObservationIgnored private var bookmarkWatch: Task<Void, Never>?
-
-    private func watchBookmarks() {
-        BookmarksBridge.shared.start()
-        BookmarksBridge.shared.setHandler { [weak self] in self?.bookmarksChanged() }
-    }
-
-    private func bookmarksChanged() {
-        bookmarkWatch?.cancel()
-        bookmarkWatch = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1))
-            guard !Task.isCancelled else { return }
-            for c in self.configs where c.kind == .bookmarks {
-                self.lastRun[c.id] = nil
-                self.sync(c.id)
-            }
-        }
-    }
-    #endif
-
-    /// Dev every 5 minutes, repositories every 30, bookmarks every minute.
+    /// Dev every 5 minutes, repositories every 30, Raindrop every minute.
     private func tick() {
         adoptPrompts()
         adoptRaindrop()
@@ -428,7 +406,6 @@ final class IntegrationStore {
             case .readwise: ReadwiseModel.syncEvery
             case .skills: 15
             case .accounts, .house, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
-            case .bookmarks: 55
             case .raindrop: Raindrop.pollInterval - 5
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -459,10 +436,6 @@ final class IntegrationStore {
     var ownedFolders: Set<String> { Set(configs.map(\.folder).filter { !$0.isEmpty }) }
 
     func launchKind(for noteID: UUID) -> IntegrationKind? {
-        if let note = notes?.note(noteID), BookmarkSync.owns(note), !BookmarkSync.isMarker(note),
-           BookmarkSync.launchURL(body: notes?.currentBody(noteID) ?? "") != nil {
-            return .bookmarks
-        }
         if let note = notes?.note(noteID), Raindrop.owns(folder: note.folder), !BookmarkSync.isMarker(note),
            Raindrop.launchURL(body: notes?.currentBody(noteID) ?? "") != nil {
             return .raindrop
@@ -531,9 +504,6 @@ final class IntegrationStore {
         else if config.kind == .mindmap { seedMindMap(config) }
         else { sync(config.id) }
         if config.kind.usesToken || config.kind == .readwise { Task { await HostTokenSync.refresh(self) } }
-        #if os(macOS)
-        if config.kind == .bookmarks { watchBookmarks() }
-        #endif
     }
 
     /// The first time Accounts is added to an empty folder, start with the five common bills.
@@ -675,6 +645,61 @@ final class IntegrationStore {
         if movedCount > 0 || rehomedCount > 0 || removedCount > 0 {
             Self.mindmapLog.info("Merged mind map integrations: moved \(movedCount, privacy: .public) maps, rehomed \(rehomedCount, privacy: .public) trashed maps, removed \(removedCount, privacy: .public) entries")
         }
+    }
+
+    /// Chrome Bookmarks, retired for Raindrop, leaves every existing note in `Bookmarks/...` untouched as an ordinary
+    /// note with no sync. The folder leaves Integrations, and iCloud links are left alone so older clients never trash notes.
+    private func retireChromeBookmarks(folders: [String]) {
+        guard !folders.isEmpty else { return }
+        for folder in folders { settings?.retireIntegrationFolder(folder) }
+        publishFolders()
+        save()
+    }
+
+    var legacyBookmarkCount: Int {
+        guard let notes else { return 0 }
+        let syncNotes = notes.notes.map {
+            Raindrop.SyncNote(id: $0.id, path: $0.path, body: notes.currentBody($0.id),
+                              modified: $0.modified.timeIntervalSince1970 * 1000, trashed: $0.isTrashed, editing: notes.isEditing($0.id))
+        }
+        return BookmarkMigration.legacyNotes(from: syncNotes).count
+    }
+
+    var showRetiredBookmarksNotice: Bool {
+        !configs.contains(where: { $0.kind == .raindrop })
+            && !UserDefaults.standard.bool(forKey: BookmarkMigration.noticeDismissedKey)
+            && legacyBookmarkCount > 0
+    }
+
+    func dismissRetiredBookmarksNotice() {
+        UserDefaults.standard.set(true, forKey: BookmarkMigration.noticeDismissedKey)
+    }
+
+    var showImportBookmarksOffer: Bool {
+        configs.contains(where: { $0.kind == .raindrop })
+            && !RaindropTokenSync.token.isEmpty
+            && !UserDefaults.standard.bool(forKey: BookmarkMigration.migrationDoneKey)
+            && legacyBookmarkCount > 0
+    }
+
+    func declineLegacyBookmarksImport() {
+        UserDefaults.standard.set(true, forKey: BookmarkMigration.migrationDoneKey)
+        UserDefaults.standard.set(true, forKey: BookmarkMigration.noticeDismissedKey)
+    }
+
+    func importLegacyBookmarksToRaindrop() async throws -> BookmarkMigration.Result {
+        guard let notes, let raindrop = configs.first(where: { $0.kind == .raindrop }) else {
+            return BookmarkMigration.Result(imported: 0, skipped: 0, collectionsCreated: 0)
+        }
+        let token = RaindropTokenSync.token
+        guard !token.isEmpty else { throw IntegrationError("Add your Raindrop Test token first.") }
+        let library = RaindropSync.Library(notes: notes, root: raindrop.folder)
+        let result = try await BookmarkMigration.run(client: Raindrop.Client(token: token), host: library, legacyRoot: "Bookmarks", raindropRoot: raindrop.folder)
+        UserDefaults.standard.set(true, forKey: BookmarkMigration.migrationDoneKey)
+        UserDefaults.standard.set(true, forKey: BookmarkMigration.noticeDismissedKey)
+        lastRun[raindrop.id] = nil
+        sync(raindrop.id)
+        return result
     }
 
     /// Lyrics, retired for Songs, mirrored a lyrics site into a folder. Those copies go to the Trash, the folder leaves
@@ -849,10 +874,6 @@ final class IntegrationStore {
             #endif
             return
         }
-        if c.kind == .bookmarks {
-            sync(c.id)
-            return
-        }
         guard c.kind.isRepoHost else { return }
         update(c.id) { $0.selected.remove(l.externalID) }
     }
@@ -865,15 +886,6 @@ final class IntegrationStore {
             return
         }
         guard !quiet, let l = links[id], let c = config(l.integration) else { return }
-        if c.kind == .bookmarks {
-            let relative = l.detail ?? ""
-            let dest = relative.isEmpty ? c.folder : "\(c.folder)/\(relative)"
-            quiet = true
-            notes?.moveNote(id, toFolder: dest)
-            quiet = false
-            sync(c.id)
-            return
-        }
         guard c.kind.isRepoHost else { return }
         update(c.id) { $0.selected.insert(l.externalID) }
         var link = l
@@ -912,16 +924,6 @@ final class IntegrationStore {
                     break
                 case .raindrop:
                     try await RaindropSync.run(config: c, notes: notes, integrations: self)
-                case .bookmarks:
-                    #if os(macOS)
-                    if !BookmarksAccess.usable(), !askedSkillsAccess.contains(id) {
-                        askedSkillsAccess.insert(id)
-                        guard BookmarksAccess.request() else { throw BookmarksAccess.AccessError() }
-                    }
-                    try await BookmarkSync.run(config: c, notes: notes, integrations: self)
-                    #else
-                    break
-                    #endif
                 }
                 update(id) { $0.lastSync = Date(); $0.lastError = nil }
                 askedSkillsAccess.remove(id)
@@ -1093,28 +1095,16 @@ final class IntegrationStore {
     }
 
     func confirmPendingDeletes(_ delete: Bool) {
-        if let p = pendingDeletes, config(p.integration)?.kind == .raindrop {
-            pendingDeletes = nil
-            RaindropSync.answer(p.items, delete: delete, config: p.integration)
-            lastRun[p.integration] = nil
-            sync(p.integration)
-            return
-        }
-        guard let p = pendingDeletes, config(p.integration)?.kind == .bookmarks else { pendingDeletes = nil; return }
+        guard let p = pendingDeletes, config(p.integration)?.kind == .raindrop else { pendingDeletes = nil; return }
         pendingDeletes = nil
-        Task { @MainActor in
-            await BookmarkSync.confirmDeletes(p.items, delete: delete, integrations: self)
-        }
+        RaindropSync.answer(p.items, delete: delete, config: p.integration)
+        lastRun[p.integration] = nil
+        sync(p.integration)
     }
 
     // MARK: Launch
 
     func launch(_ noteID: UUID) {
-        if let note = notes?.note(noteID), BookmarkSync.owns(note), !BookmarkSync.isMarker(note),
-           let url = BookmarkSync.launchURL(body: notes?.currentBody(noteID) ?? "") {
-            openExternal(url)
-            return
-        }
         if let note = notes?.note(noteID), Raindrop.owns(folder: note.folder), !BookmarkSync.isMarker(note),
            let url = Raindrop.launchURL(body: notes?.currentBody(noteID) ?? "") {
             openExternal(url)

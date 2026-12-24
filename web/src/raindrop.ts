@@ -471,12 +471,36 @@ export class RaindropClient {
     }
   }
 
+  static readonly batchLimit = 100;
+
   async create(fields: RaindropFields, collection: number): Promise<number> {
     const clean = normalizeFields(fields);
     const reply = await this.request('POST', '/raindrop', { link: clean.url, title: clean.title, excerpt: clean.excerpt, note: clean.note, tags: clean.tags, collection: { $id: collection } });
     const id = int(record(reply.item)?._id);
     if (id === undefined) throw new RaindropError('Raindrop did not return a bookmark id.');
     return id;
+  }
+
+  /** Batch-creates raindrops (at most 100 per request), throttled through the shared rate limiter. */
+  async createBatch(items: { fields: RaindropFields; collection: number }[]): Promise<number[]> {
+    if (!items.length) return [];
+    const created: number[] = [];
+    for (let start = 0; start < items.length; start += RaindropClient.batchLimit) {
+      const slice = items.slice(start, start + RaindropClient.batchLimit);
+      const payload = slice.map(({ fields, collection }) => {
+        const clean = normalizeFields(fields);
+        return { link: clean.url, title: clean.title, excerpt: clean.excerpt, note: clean.note, tags: clean.tags, collection: { $id: collection } };
+      });
+      const reply = await this.request('POST', '/raindrops', { items: payload });
+      const rows = Array.isArray(reply.items) ? reply.items : undefined;
+      if (!rows || rows.length !== slice.length) throw new RaindropError('Raindrop did not return the created bookmarks.');
+      for (const row of rows) {
+        const id = int(record(row)?._id);
+        if (id === undefined) throw new RaindropError('Raindrop did not return a bookmark id.');
+        created.push(id);
+      }
+    }
+    return created;
   }
 
   async update(id: number, fields: RaindropFields | undefined, collection: number): Promise<void> {
