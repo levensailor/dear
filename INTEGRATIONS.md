@@ -23,3 +23,12 @@ At the end of the tiles, a blank tile with a plus can be clicked on to add a new
 Research how I can leverage sign in services like plaid or use AI integrations already setup within claude, etc to find the bill amount by reading bank data. 
 
 The intent is to have one clear view of all monthly expenses. 
+
+# Raindrop (replaces Chrome Bookmarks)
+
+Raindrop.io is Dear's only bookmarks integration across Mac, iPhone, and web. The Chrome Bookmarks integration (the Dear Bookmarks Chrome extension, native-messaging host, and Unix socket) has been retired.
+
+- Existing bookmark notes under `Bookmarks/…` are never deleted. If you decline or do not connect Raindrop, they stay as ordinary notes in a `Bookmarks` folder with no sync.
+- When you connect Raindrop, Dear offers a one-time **Import my Dear bookmarks into Raindrop** action that batch-creates raindrops (at most 100 per request, throttled), preserves nested folders as Raindrop collections, and links each note so nothing is duplicated.
+- Older app versions that still have Chrome Bookmarks do not trash or rewrite notes after this release: untouched `Bookmarks/…` notes match their saved base hash, and notes moved to `Raindrop/…` are outside the `Bookmarks` root and not trashed.
+- **Manual step:** Unpublish the Dear Bookmarks extension from the Chrome Web Store.

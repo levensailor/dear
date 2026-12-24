@@ -13,7 +13,7 @@ const importURL = `${DEAR.appURL}/?import=1`;
 
 const metadata = {
   title: `Switch to ${DEAR.productName}`,
-  description: `Bring your notes from Obsidian, Notion, Evernote, Apple Notes, or any Markdown app into ${DEAR.productName}, on the Mac, iPhone, or the web.`,
+  description: `Bring your notes from Obsidian, Notion, Evernote, Mem, Apple Notes, or any Markdown app into ${DEAR.productName}, on the Mac, iPhone, or the web.`,
 };
 
 const sources = [
@@ -34,6 +34,12 @@ const sources = [
     description:
       'Export a notebook as an <code>.enex</code> file and import it. The notebook becomes a folder, tags become <code>#tags</code>, checklists become to-dos, and pictures stay in the note.',
     icon: 'tabler:notebook',
+  },
+  {
+    title: 'Mem',
+    description:
+      'Mem closes on January 15, 2027. Download your notes from Mem as a ZIP of Markdown files before then, and import the ZIP as it arrives. Folders inside it become folders in Dear.',
+    icon: 'tabler:file-zip',
   },
   {
     title: 'Apple Notes',
@@ -115,7 +121,7 @@ const faqs = [
         Bring every note with you
       </h1>
       <p class="mt-5 max-w-2xl mx-auto text-lg md:text-xl text-white/90 text-balance">
-        Import from Obsidian, Notion, Evernote, Apple Notes, or any Markdown app. Folders, pictures, links, and dates come
+        Import from Obsidian, Notion, Evernote, Mem, Apple Notes, or any Markdown app. Folders, pictures, links, and dates come
         along, and your notes land in your own private iCloud, not on our servers.
       </p>
       <div class="mt-9 flex flex-wrap justify-center gap-3">
