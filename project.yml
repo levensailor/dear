@@ -41,6 +41,7 @@ targets:
       - path: Dear/Editor/CodeThemeColors.swift
       - path: Dear/Integrations/BillSchedule.swift
       - path: Dear/Model/ImportFormats.swift
+      - path: Dear/Model/RecipeFormat.swift
       - path: Dear/Actions/DearLink.swift
       - path: Dear/Actions/TitlesIndex.swift
       - path: Dear/Integrations/RepoSelection.swift

@@ -1,7 +1,8 @@
-AI agents on your Mac, such as Claude Code, can now use your Dear skills through MCP's Skills extension, reading each SKILL.md and its companion files (confined to that skill's folder) with live updates.
-A new List Notes tool lets agents browse notes by folder or tag; search and lists never include trashed notes and skip integration boards unless asked.
-The MCP server still runs only on this Mac, and Settings explains that your notes and skills never go to an outside server.
-Wish List now lets you import up to 250 unpurchased items from a public or shared Amazon Wish List on Mac and iPhone via Import from Amazon, keeping titles, prices, priorities, notes, and resized thumbnails without storing your Amazon session or syncing in the background.
+Recipes is a new integration on the Mac, iPhone, and web, with a photo card for each recipe that opens as a note with its photo, times, stars, ingredients, and instructions.
+Import Notes now reads a Paprika export into the Recipes folder, keeping ingredient and step groups, categories, ratings, created dates, and full-size photos.
+Importing the same Paprika export again updates changed recipes and skips the rest instead of adding copies.
+AI agents on your Mac, such as Claude Code, can now use your Dear skills through MCP's Skills extension, and a new List Notes tool browses notes by folder or tag.
+The MCP server still runs only on this Mac, and your notes and skills never go to an outside server.
+Wish List can import up to 250 unpurchased items from a public or shared Amazon Wish List on Mac and iPhone, keeping titles, prices, priorities, notes, and thumbnails.
 The Mac and iPhone apps now read Markdown with Apple's swift-markdown parser, following the same rules as the web app.
-Notes with === or --- underlined titles no longer duplicate their title, indented code at the top of a note isn't mistaken for a title, and prompts handle "## Results" inside code blocks or alternate heading styles.
-Assistants reading a note section through Dear no longer pick up headings from code blocks, HTML comments, or front matter.
+Notes with underlined titles no longer duplicate their title, and headings inside code blocks, HTML comments, or front matter no longer count.
