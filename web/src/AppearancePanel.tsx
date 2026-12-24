@@ -5,9 +5,10 @@ import { sortDirections, type SortDirection } from './integrationSort.ts';
 import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
 import type { BridgeSettings } from './statements.ts';
 
-export function AppearancePanel({ value, theme, status, activeFolder, change, sortDirection, changeSortDirection, statements, statementStatus, saveStatements, connectStatements, semanticEnabled, semanticStatus, onToggleSemantic, onClearSemantic }: {
+export function AppearancePanel({ value, theme, status, activeFolder, change, sortDirection, changeSortDirection, grammarEnabled, changeGrammarEnabled, statements, statementStatus, saveStatements, connectStatements, semanticEnabled, semanticStatus, onToggleSemantic, onClearSemantic }: {
   value: Appearance; theme: Theme; status: string; activeFolder?: string; change: (value: Appearance) => void;
   sortDirection: SortDirection; changeSortDirection: (value: SortDirection) => void;
+  grammarEnabled: boolean; changeGrammarEnabled: (enabled: boolean) => void;
   statements: BridgeSettings; statementStatus: string; saveStatements: (value: BridgeSettings) => void; connectStatements: (value: BridgeSettings) => void;
   semanticEnabled: boolean; semanticStatus: string; onToggleSemantic: (enabled: boolean) => void; onClearSemantic: () => void;
 }) {
@@ -84,6 +85,10 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
           <select aria-label="Default sort" value={sortDirection} onChange={event => changeSortDirection(event.target.value as SortDirection)}>
             {sortDirections.map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
           </select>
+        </label>
+        <label className="toggle-field">
+          <span>Grammar check</span>
+          <input type="checkbox" aria-label="Grammar check" checked={grammarEnabled} onChange={event => changeGrammarEnabled(event.target.checked)} />
         </label>
         {activeFolder && <div className="folder-icon-field">
           <span>Folder icon</span>
