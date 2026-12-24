@@ -4740,3 +4740,61 @@ textarea::placeholder { color: var(--subtle); }
   color: inherit;
   opacity: 0.5;
 }
+
+.gifts-csv-dialog {
+  max-width: 640px;
+  max-height: 85vh;
+  overflow-y: auto;
+}
+
+.gifts-csv-map {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  border: 1px solid var(--dear-border);
+  border-radius: 8px;
+  padding: 10px;
+  margin: 0;
+}
+
+.gifts-csv-map legend {
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0 4px;
+}
+
+.gifts-csv-preview {
+  overflow-x: auto;
+  border: 1px solid var(--dear-border);
+  border-radius: 8px;
+  font-size: 0.8rem;
+}
+
+.gifts-csv-preview table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.gifts-csv-preview th,
+.gifts-csv-preview td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--dear-border);
+  text-align: left;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gifts-csv-summary {
+  font-size: 0.85rem;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--dear-surface-2, rgba(128, 128, 128, 0.08));
+}
+
+.gifts-csv-skipped {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--dear-danger, #c62828);
+}

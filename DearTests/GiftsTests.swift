@@ -230,4 +230,83 @@ final class GiftsTests: XCTestCase {
         XCTAssertTrue(SearchExposure.isHidden(folder: "Gifts"))
         XCTAssertFalse(SearchExposure.isHidden(folder: "Notes/Gifts"))
     }
+
+    private struct CSVFixtures: Decodable {
+        struct ExportCase: Decodable {
+            let name: String
+            let gifts: [FieldsJSON]
+            let occasion_filter: String
+            let filtered_csv: String
+            let all_csv: String
+        }
+        struct MappingCase: Decodable {
+            let name: String
+            let headers: [String]
+            let expected: [String: Int]
+        }
+        struct ImportCase: Decodable {
+            let name: String
+            let csv: String
+            let target_occasion: String
+            let default_currency: String
+            let ready: [FieldsJSON]
+            let skipped_lines: [Int]
+        }
+        let columns: [String]
+        let formula_escape: [[String]]
+        let export_cases: [ExportCase]
+        let mapping_cases: [MappingCase]
+        let import_cases: [ImportCase]
+    }
+
+    private func loadCSVFixtures() throws -> CSVFixtures {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "gifts-csv-fixtures", withExtension: "json"))
+        return try JSONDecoder().decode(CSVFixtures.self, from: Data(contentsOf: url))
+    }
+
+    func testCSVExportFormulaEscapingAndRoundTrip() throws {
+        let f = try loadCSVFixtures()
+        XCTAssertEqual(GiftsCSV.Column.allCases.map(\.rawValue), f.columns)
+        for pair in f.formula_escape {
+            XCTAssertEqual(GiftsCSV.escapeFormula(pair[0]), pair[1])
+        }
+        for item in f.export_cases {
+            let gifts = item.gifts.map(\.fields)
+            XCTAssertEqual(GiftsCSV.export(gifts, occasion: item.occasion_filter), item.filtered_csv, item.name)
+            XCTAssertEqual(GiftsCSV.export(gifts), item.all_csv, item.name)
+
+            let parsed = GiftsCSV.parse(item.all_csv)
+            XCTAssertNil(parsed.fileError)
+            let mapping = GiftsCSV.suggestMapping(headers: parsed.headers)
+            let plan = GiftsCSV.planImport(parsed: parsed, mapping: mapping, targetOccasion: "Fallback", defaultCurrency: "USD")
+            XCTAssertNil(plan.fileError)
+            XCTAssertTrue(plan.skipped.isEmpty)
+            XCTAssertEqual(plan.ready.count, gifts.count)
+            for (imported, original) in zip(plan.ready, gifts) {
+                let roundTripped = Gifts.read(Gifts.body(imported))
+                XCTAssertEqual(roundTripped, Gifts.clean(original))
+            }
+        }
+    }
+
+    func testCSVMappingAndImportWithMalformedRows() throws {
+        let f = try loadCSVFixtures()
+        for item in f.mapping_cases {
+            let mapped = GiftsCSV.suggestMapping(headers: item.headers)
+            let actual = Dictionary(uniqueKeysWithValues: mapped.map { ($0.key.rawValue, $0.value) })
+            XCTAssertEqual(actual, item.expected, item.name)
+        }
+        for item in f.import_cases {
+            let parsed = GiftsCSV.parse(item.csv)
+            let mapping = GiftsCSV.suggestMapping(headers: parsed.headers)
+            let plan = GiftsCSV.planImport(parsed: parsed, mapping: mapping, targetOccasion: item.target_occasion, defaultCurrency: item.default_currency)
+            XCTAssertEqual(plan.ready, item.ready.map(\.fields), item.name)
+            XCTAssertEqual(plan.skipped.map(\.line), item.skipped_lines, item.name)
+        }
+
+        let unclosed = GiftsCSV.parse("recipient,title\nMom,\"Unclosed quote\nline 2")
+        let plan = GiftsCSV.planImport(parsed: unclosed, mapping: GiftsCSV.suggestMapping(headers: unclosed.headers), targetOccasion: "Holiday 2026", defaultCurrency: "USD")
+        XCTAssertTrue(plan.ready.isEmpty)
+        XCTAssertEqual(plan.skipped.count, 1)
+    }
 }

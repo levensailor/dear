@@ -1,5 +1,6 @@
 import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The Gifts board: an occasion, its recipients with budget against spent, and the gift pipeline from Idea to Given.
 /// Every gift is a note in the Gifts folder and `_gifts.md` holds the occasions. Matches `GiftsView` on the web.
@@ -15,6 +16,8 @@ struct GiftsBoard: View {
     @State private var occasionForm: OccasionForm?
     @State private var recipientForm: RecipientForm?
     @State private var settingsOpen = false
+    @State private var exportOpen = false
+    @State private var importOpen = false
 
     private var root: String { folder.split(separator: "/").first.map(String.init) ?? folder }
     private var tree: [Note] {
@@ -81,6 +84,16 @@ struct GiftsBoard: View {
                 saveConfig(next)
             }
         }
+        .sheet(isPresented: $exportOpen) {
+            GiftExportSheet(gifts: gifts.map(\.fields), currentOccasion: current)
+        }
+        .sheet(isPresented: $importOpen) {
+            GiftImportSheet(occasions: occasions, initialOccasion: current, currency: config.currency) { items in
+                for item in items {
+                    store.createNamed(in: root, body: Gifts.body(item), name: item.title)
+                }
+            }
+        }
     }
 
     // MARK: Parts
@@ -109,6 +122,10 @@ struct GiftsBoard: View {
             } label: { Label("Copy last year's recipients and budgets", systemImage: "doc.on.doc") }
                 .disabled(current.isEmpty)
             Button { settingsOpen = true } label: { Label("Tax and currency", systemImage: "gearshape") }
+            Button { exportOpen = true } label: { Label("Export CSV", systemImage: "square.and.arrow.up") }
+                .disabled(gifts.isEmpty)
+            Button { importOpen = true } label: { Label("Import CSV", systemImage: "square.and.arrow.down") }
+                .disabled(current.isEmpty)
             Button {
                 editing = GiftEdit(note: nil, fields: Gifts.Fields(recipient: recipient ?? "", occasion: current, currency: config.currency))
             } label: { Label("Add gift", systemImage: "gift") }
@@ -659,6 +676,225 @@ private struct GiftSettingsSheet: View {
         }
         #if os(macOS)
         .frame(width: 400, height: 240)
+        #endif
+    }
+}
+
+private struct GiftsCSVDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.commaSeparatedText] }
+    var text: String
+
+    init(text: String) { self.text = text }
+
+    init(configuration: ReadConfiguration) throws {
+        if let data = configuration.file.regularFileContents, let str = String(data: data, encoding: .utf8) {
+            text = str
+        } else {
+            text = ""
+        }
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: Data(text.utf8))
+    }
+}
+
+private struct GiftExportSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let gifts: [Gifts.Fields]
+    let currentOccasion: String
+    @State private var scopeAll: Bool
+    @State private var exporterOpen = false
+    @State private var document = GiftsCSVDocument(text: "")
+    @State private var filename = "gifts.csv"
+    @State private var error = ""
+
+    init(gifts: [Gifts.Fields], currentOccasion: String) {
+        self.gifts = gifts
+        self.currentOccasion = currentOccasion
+        _scopeAll = State(initialValue: currentOccasion.isEmpty)
+    }
+
+    private var occasionCount: Int {
+        gifts.filter { $0.occasion.lowercased() == currentOccasion.lowercased() }.count
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Picker("Export scope", selection: $scopeAll) {
+                    if !currentOccasion.isEmpty {
+                        Text(verbatim: "\(currentOccasion) (\(occasionCount))").tag(false)
+                    }
+                    Text(verbatim: "All gifts (\(gifts.count))").tag(true)
+                }
+                if !error.isEmpty {
+                    Text(verbatim: error).font(.footnote).foregroundStyle(.red)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Export CSV")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Export") {
+                        let occasionFilter = scopeAll ? nil : currentOccasion
+                        document = GiftsCSVDocument(text: GiftsCSV.export(gifts, occasion: occasionFilter))
+                        let slug = (occasionFilter ?? "all")
+                            .lowercased()
+                            .replacingOccurrences(of: #"[^a-z0-9]+"#, with: "-", options: .regularExpression)
+                            .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+                        filename = "gifts-\(slug.isEmpty ? "all" : slug).csv"
+                        exporterOpen = true
+                    }
+                }
+            }
+            .fileExporter(isPresented: $exporterOpen, document: document, contentType: .commaSeparatedText, defaultFilename: filename) { result in
+                switch result {
+                case .success: dismiss()
+                case .failure(let err): error = err.localizedDescription
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 400, height: 220)
+        #endif
+    }
+}
+
+private struct GiftImportSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let occasions: [String]
+    let currency: String
+    var onImport: ([Gifts.Fields]) -> Void
+
+    @State private var targetOccasion: String
+    @State private var pickerOpen = false
+    @State private var fileName = ""
+    @State private var parsed: GiftsCSV.Parsed?
+    @State private var mapping: [GiftsCSV.Column: Int] = [:]
+    @State private var readError = ""
+
+    init(occasions: [String], initialOccasion: String, currency: String, onImport: @escaping ([Gifts.Fields]) -> Void) {
+        self.occasions = occasions
+        self.currency = currency
+        self.onImport = onImport
+        _targetOccasion = State(initialValue: initialOccasion.isEmpty ? (occasions.first ?? "") : initialOccasion)
+    }
+
+    private var plan: GiftsCSV.ImportPlan? {
+        guard let parsed else { return nil }
+        return GiftsCSV.planImport(parsed: parsed, mapping: mapping, targetOccasion: targetOccasion, defaultCurrency: currency)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Import into occasion", selection: $targetOccasion) {
+                        ForEach(occasions, id: \.self) { name in Text(verbatim: name).tag(name) }
+                    }
+                    HStack {
+                        Button(fileName.isEmpty ? "Choose CSV file…" : "Choose another file…") { pickerOpen = true }
+                        if !fileName.isEmpty {
+                            Spacer()
+                            Text(verbatim: fileName).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    }
+                }
+
+                if !readError.isEmpty {
+                    Section { Text(verbatim: readError).font(.footnote).foregroundStyle(.red) }
+                }
+
+                if let fileError = plan?.fileError {
+                    Section { Text(verbatim: fileError).font(.footnote).foregroundStyle(.red) }
+                }
+
+                if let parsed, parsed.fileError == nil {
+                    Section("Column mapping") {
+                        ForEach(GiftsCSV.Column.allCases) { column in
+                            Picker(column.label, selection: Binding(
+                                get: { mapping[column] ?? -1 },
+                                set: { value in
+                                    if value < 0 { mapping.removeValue(forKey: column) } else { mapping[column] = value }
+                                }
+                            )) {
+                                Text("(Skip)").tag(-1)
+                                ForEach(Array(parsed.headers.enumerated()), id: \.offset) { idx, header in
+                                    Text(verbatim: header.isEmpty ? "Column \(idx + 1)" : header).tag(idx)
+                                }
+                            }
+                        }
+                    }
+
+                    if !parsed.rows.isEmpty {
+                        Section("Preview (first \(min(3, parsed.rows.count)) rows)") {
+                            ForEach(Array(parsed.rows.prefix(3)), id: \.line) { row in
+                                Text(verbatim: row.cells.joined(separator: " · "))
+                                    .font(.caption)
+                                    .lineLimit(2)
+                            }
+                        }
+                    }
+
+                    if let plan {
+                        Section("Summary") {
+                            Text(verbatim: "\(plan.ready.count) \(plan.ready.count == 1 ? "gift" : "gifts") ready to import")
+                                .font(.callout.weight(.semibold))
+                            if !plan.skipped.isEmpty {
+                                ForEach(Array(plan.skipped.prefix(10))) { item in
+                                    Text(verbatim: "Row \(item.line): \(item.reason)")
+                                        .font(.caption)
+                                        .foregroundStyle(.red)
+                                }
+                                if plan.skipped.count > 10 {
+                                    Text(verbatim: "…and \(plan.skipped.count - 10) more skipped")
+                                        .font(.caption)
+                                        .foregroundStyle(.red)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Import CSV")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import \(plan?.ready.count ?? 0)") {
+                        guard let plan, !plan.ready.isEmpty else { return }
+                        onImport(plan.ready)
+                        dismiss()
+                    }
+                    .disabled((plan?.ready.isEmpty ?? true))
+                }
+            }
+            .fileImporter(isPresented: $pickerOpen, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
+                switch result {
+                case .success(let url):
+                    let accessed = url.startAccessingSecurityScopedResource()
+                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        let text = try String(contentsOf: url, encoding: .utf8)
+                        fileName = url.lastPathComponent
+                        readError = ""
+                        let p = GiftsCSV.parse(text)
+                        parsed = p
+                        mapping = p.headers.isEmpty ? [:] : GiftsCSV.suggestMapping(headers: p.headers)
+                    } catch {
+                        readError = "Could not read that file."
+                        parsed = nil
+                        mapping = [:]
+                    }
+                case .failure(let err):
+                    readError = err.localizedDescription
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 520, height: 560)
         #endif
     }
 }
