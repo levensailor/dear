@@ -30,7 +30,7 @@ enum NotePaths {
         return s.isEmpty ? "Untitled" : s
     }
 
-    /// An attachment name not in `taken` (lowercased): "Photo.png", then "Photo 2.png", "Photo 3.png"...
+    /// "Photo.png", then "Photo 2.png", "Photo 3.png"...
     static func uniqueName(_ name: String, taken: Set<String>) -> String {
         let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
         guard taken.contains(clean.lowercased()) else { return clean }

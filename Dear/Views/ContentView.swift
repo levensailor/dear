@@ -190,12 +190,7 @@ struct ContentView: View {
         .task { await uiBench() }
         .task { await demoOpen() }
         #endif
-        .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText, .html,
-                                                                      UTType(filenameExtension: "md") ?? .plainText,
-                                                                      UTType(filenameExtension: "enex") ?? .xml,
-                                                                      UTType(filenameExtension: "bear2bk") ?? .data,
-                                                                      UTType(filenameExtension: "paprikarecipes") ?? .data,
-                                                                      UTType(filenameExtension: "paprikarecipe") ?? .data]) { result in
+        .fileImporter(isPresented: $showImport, allowedContentTypes: Self.importTypes) { result in
             importPicked(result)
         }
         .overlay {
@@ -216,26 +211,6 @@ struct ContentView: View {
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
-    }
-
-    /// Kept out of `body`: a multi-statement closure there is type-checked with the whole modifier chain and times out the Release build.
-    private func importPicked(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
-        Task {
-            do {
-                let paprika = ["paprikarecipes", "paprikarecipe"].contains(url.pathExtension.lowercased())
-                let recipes = paprika ? integrations.ensureRecipes() : (integrations.recipesFolder ?? RecipeFormat.folderName)
-                let r = try await store.importFrom(url, recipes: recipes)
-                var msg = "Imported \(r.imported) notes."
-                if r.updated > 0 { msg += " Updated \(r.updated) recipes." }
-                if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
-                if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked)." }
-                if r.attachmentsAdded > 0 { msg += " Added \(r.attachmentsAdded) attachments." }
-                importMessage = msg
-            } catch {
-                importMessage = "Import failed: \(error.localizedDescription)"
-            }
-        }
     }
 
     private var detailSelection: [UUID] { selection.filter { store.note($0) != nil } }
@@ -359,6 +334,37 @@ struct ContentView: View {
     }
 
     private var recipesOpen: Bool { recipesFolder != nil }
+
+    private static let importTypes: [UTType] = [.folder, .archive, .zip, .plainText, .html,
+                                                UTType(filenameExtension: "md") ?? .plainText,
+                                                UTType(filenameExtension: "enex") ?? .xml,
+                                                UTType(filenameExtension: "bear2bk") ?? .data,
+                                                UTType(filenameExtension: "paprikarecipes") ?? .data,
+                                                UTType(filenameExtension: "paprikarecipe") ?? .data]
+
+    private func importPicked(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        Task {
+            do {
+                let paprika = ["paprikarecipes", "paprikarecipe"].contains(url.pathExtension.lowercased())
+                let recipes = paprika ? integrations.ensureRecipes() : (integrations.recipesFolder ?? RecipeFormat.folderName)
+                let r = try await store.importFrom(url, recipes: recipes)
+                importMessage = Self.importSummary(r)
+            } catch {
+                let reason: String = error.localizedDescription
+                importMessage = "Import failed: " + reason
+            }
+        }
+    }
+
+    private static func importSummary(_ r: ImportResult) -> String {
+        var msg = "Imported \(r.imported) notes."
+        if r.updated > 0 { msg += " Updated \(r.updated) recipes." }
+        if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
+        if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked)." }
+        if r.attachmentsAdded > 0 { msg += " Added \(r.attachmentsAdded) attachments." }
+        return msg
+    }
 
     private var inspirationFolder: String? {
         switch sidebar {
