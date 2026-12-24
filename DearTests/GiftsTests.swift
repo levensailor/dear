@@ -33,21 +33,19 @@ final class GiftsTests: XCTestCase {
         }
     }
 
-    private struct RecipientJSON: Decodable { var name: String; var budget: String }
+    private struct RecipientJSON: Decodable { var name: String }
     private struct ListJSON: Decodable {
         var name: String
         var date: String
-        var budget: String
         var recipients: [RecipientJSON]
         var list: Gifts.GiftList {
-            Gifts.GiftList(name: name, date: date, budget: budget, recipients: recipients.map { Gifts.Recipient(name: $0.name, budget: $0.budget) })
+            Gifts.GiftList(name: name, date: date, recipients: recipients.map { Gifts.Recipient(name: $0.name) })
         }
     }
     private struct ConfigJSON: Decodable {
         var currency: String
-        var tax: String
         var lists: [ListJSON]
-        var config: Gifts.Config { Gifts.Config(currency: currency, tax: tax, lists: lists.map(\.list)) }
+        var config: Gifts.Config { Gifts.Config(currency: currency, lists: lists.map(\.list)) }
     }
 
     private enum Cell: Decodable {
@@ -67,9 +65,8 @@ final class GiftsTests: XCTestCase {
 
     private struct Fixtures: Decodable {
         struct Clean: Decodable {
-            var money, tax, currency, status, name, line, url, notes, priority, date: [[String]]
+            var money, currency, status, name, line, url, notes, priority, date: [[String]]
             var quantity: [[Cell]]
-            var tax_math: [[Cell]]
         }
         struct States: Decodable {
             var of: [[String]]
@@ -80,31 +77,17 @@ final class GiftsTests: XCTestCase {
         struct Body: Decodable { var name: String; var fields: GiftJSON; var body: String; var read: GiftJSON; var title: String }
         struct Wish: Decodable { var name: String; var fields: GiftJSON; var body: String; var keys: [String]; var hostile: String }
         struct Hostile: Decodable { var name: String; var body: String; var read: GiftJSON }
-        struct Config: Decodable { var body: String; var read: ConfigJSON; var written: String; var title: String }
+        struct Config: Decodable { var name: String; var body: String; var read: ConfigJSON; var written: String; var title: String }
         struct ListsConfig: Decodable { var body: String; var read: ConfigJSON; var written: String; var fresh: String }
-        struct Migration: Decodable { var name: String; var lists: [ListJSON]; var gifts: [GiftJSON]; var expected: [String]; var spent: Int? }
+        struct Migration: Decodable { var name: String; var lists: [ListJSON]; var gifts: [GiftJSON]; var expected: [String] }
         struct Duplicate: Decodable { var name: String; var from: String; var to: String; var lists: [ListJSON] }
-        struct Row: Decodable { var name: String; var budget: Int?; var spent: Int; var planned: Int; var gifts: Int }
-        struct Totals: Decodable {
-            var config: ConfigJSON
-            var list: String
-            var gifts: [GiftJSON]
-            var recipients: [Row]
-            var budget: Int
-            var spent: Int
-            var planned: Int
-            var otherCurrency: Int
-            var lists: [String]
-        }
-        struct ListTotals: Decodable {
+        struct People: Decodable {
             var name: String
-            var config: ConfigJSON
+            var body: String
             var list: String
             var gifts: [GiftJSON]
-            var recipients: [Row]
-            var budget: Int
-            var spent: Int
-            var planned: Int
+            var recipients: [String]
+            var lists: [String]
         }
         struct Sorting: Decodable {
             struct Item: Decodable { var fields: GiftJSON; var modified: Int }
@@ -141,8 +124,8 @@ final class GiftsTests: XCTestCase {
         var migrations: [Migration]
         var duplicates: [Duplicate]
         var next_list: [[String]]
-        var totals: Totals
-        var list_totals: ListTotals
+        var people: People
+        var display_names: [[String]]
         var sorting: Sorting
         var paste: Paste
     }
@@ -155,7 +138,6 @@ final class GiftsTests: XCTestCase {
     func testEveryFieldGoesThroughTheSameCleanerAsTheWeb() throws {
         let clean = try fixtures().clean
         for pair in clean.money { XCTAssertEqual(Gifts.cleanMoney(pair[0]), pair[1], "money \(pair[0])") }
-        for pair in clean.tax { XCTAssertEqual(Gifts.cleanTax(pair[0]), pair[1], "tax \(pair[0])") }
         for pair in clean.currency { XCTAssertEqual(Gifts.cleanCurrency(pair[0]), pair[1], "currency \(pair[0])") }
         for pair in clean.status { XCTAssertEqual(Gifts.cleanStatus(pair[0]).rawValue, pair[1], "status \(pair[0])") }
         for pair in clean.name { XCTAssertEqual(Gifts.cleanName(pair[0]), pair[1], "name \(pair[0])") }
@@ -165,7 +147,6 @@ final class GiftsTests: XCTestCase {
         for pair in clean.priority { XCTAssertEqual(Gifts.cleanPriority(pair[0]).rawValue, pair[1], "priority \(pair[0])") }
         for pair in clean.date { XCTAssertEqual(Gifts.cleanDate(pair[0]), pair[1], "date \(pair[0])") }
         for row in clean.quantity { XCTAssertEqual(Gifts.cleanQuantity(row[0].text), row[1].number, "quantity \(row[0].text)") }
-        for row in clean.tax_math { XCTAssertEqual(Gifts.withTax(row[0].number, tax: row[1].text), row[2].number, "tax \(row[0].number) at \(row[1].text)") }
         XCTAssertEqual(Gifts.cleanLine(String(repeating: "a", count: 250), max: Gifts.Limit.title).count, 200)
         XCTAssertEqual(Gifts.cleanLine(String(repeating: "b", count: 150), max: Gifts.Limit.store).count, 100)
     }
@@ -244,8 +225,9 @@ final class GiftsTests: XCTestCase {
         let all = try fixtures()
         let config = all.config
         let read = Gifts.readConfig(config.body)
-        XCTAssertEqual(read, config.read.config)
-        XCTAssertEqual(Gifts.configBody(read), config.written)
+        XCTAssertEqual(read, config.read.config, config.name)
+        XCTAssertEqual(Gifts.configBody(read), config.written, config.name)
+        XCTAssertFalse(config.written.contains("tax"))
         XCTAssertEqual(Gifts.readConfig(config.written), config.read.config)
         XCTAssertEqual(FrontMatter.noteTitle(config.written), config.title)
         XCTAssertTrue(Gifts.isConfig(path: "Gifts/_gifts.md", body: ""))
@@ -255,19 +237,40 @@ final class GiftsTests: XCTestCase {
         let lists = all.lists_config
         XCTAssertEqual(Gifts.readConfig(lists.body), lists.read.config)
         XCTAssertEqual(Gifts.configBody(Gifts.readConfig(lists.body)), lists.written)
+        XCTAssertFalse(lists.written.contains("budget"))
         XCTAssertEqual(Gifts.configBody(Gifts.freshConfig()), lists.fresh)
+    }
+
+    /// An older file with tax and budgets still gives every list, person, and item.
+    func testBudgetsFromAnOlderVersionStillReadEveryListAndPerson() throws {
+        let people = try fixtures().people
+        let config = Gifts.readConfig(people.body)
+        let gifts = people.gifts.map(\.fields)
+        XCTAssertEqual(Gifts.recipients(config, list: people.list, gifts: gifts).map(\.name), people.recipients, people.name)
+        XCTAssertEqual(Gifts.listNames(config, gifts: gifts), people.lists, people.name)
+        XCTAssertEqual(gifts.map { Gifts.read(Gifts.body($0)) }, gifts.map { Gifts.clean($0) }, people.name)
+        let rewritten = Gifts.configBody(config)
+        XCTAssertFalse(rewritten.contains("budget") || rewritten.contains("tax") || rewritten.contains("100.00"))
+        XCTAssertEqual(Gifts.readConfig(rewritten), config)
+    }
+
+    /// The stored folder stays Gifts so older clients find it; people see Wish List.
+    func testGiftsFoldersShowAsWishList() throws {
+        for pair in try fixtures().display_names { XCTAssertEqual(Gifts.displayName(pair[0]), pair[1], pair[0]) }
+        XCTAssertEqual(Gifts.displayPath("Gifts/2026"), "Wish List/2026")
+        XCTAssertEqual(Gifts.displayPath("Gifts 2"), "Wish List 2")
+        XCTAssertEqual(Gifts.displayPath("Notes/Gifts"), "Notes/Gifts")
+        XCTAssertEqual(Gifts.wishListName, "Wish List")
     }
 
     /// A new board starts with My wish list; a Holiday list from an earlier version keeps every item, price, and status.
     func testHolidayListsMigrateWithoutLosingData() throws {
         for migration in try fixtures().migrations {
-            let config = Gifts.Config(currency: "USD", tax: "", lists: migration.lists.map(\.list))
+            let config = Gifts.Config(currency: "USD", lists: migration.lists.map(\.list))
             let gifts = migration.gifts.map(\.fields)
             let migrated = Gifts.migrateConfig(config, gifts: gifts)
             XCTAssertEqual(Gifts.listNames(migrated, gifts: gifts), migration.expected, migration.name)
-            if let spent = migration.spent {
-                let list = try XCTUnwrap(migration.expected.first)
-                XCTAssertEqual(Gifts.totals(migrated, list: list, gifts: gifts).spent, spent, migration.name)
+            if !gifts.isEmpty {
                 let reread = gifts.map { Gifts.read(Gifts.body($0)) }
                 XCTAssertEqual(reread.map(\.occasion), gifts.map(\.occasion), migration.name)
                 XCTAssertEqual(reread.map(\.price), gifts.map(\.price), migration.name)
@@ -277,7 +280,7 @@ final class GiftsTests: XCTestCase {
         XCTAssertFalse(Gifts.configBody(Gifts.freshConfig()).localizedCaseInsensitiveContains("holiday"))
     }
 
-    func testDuplicatingAListCopiesPeopleAndBudgetsButNeverItems() throws {
+    func testDuplicatingAListCopiesPeopleButNeverItems() throws {
         let all = try fixtures()
         let base = Gifts.readConfig(all.config.body)
         for copy in all.duplicates {
@@ -285,36 +288,14 @@ final class GiftsTests: XCTestCase {
         }
         for row in all.next_list { XCTAssertEqual(Gifts.nextListName(row[0]), row[1], row[0]) }
 
-        let renamed = Gifts.withListDetails(base, original: "Holiday 2025", name: "Mom", date: "2027-05-09", budget: "80")
+        let renamed = Gifts.withListDetails(base, original: "Holiday 2025", name: "Mom", date: "2027-05-09")
         XCTAssertEqual(renamed.lists.first?.name, "Mom")
         XCTAssertEqual(renamed.lists.first?.date, "2027-05-09")
-        XCTAssertEqual(renamed.lists.first?.budget, "80.00")
         XCTAssertEqual(renamed.lists.first?.recipients, base.lists.first?.recipients)
         XCTAssertFalse(Gifts.withoutList(base, "holiday 2025").lists.contains { $0.name == "Holiday 2025" })
-    }
-
-    func testBudgetAgainstSpentWithTax() throws {
-        let totals = try fixtures().totals
-        let gifts = totals.gifts.map(\.fields)
-        let result = Gifts.totals(totals.config.config, list: totals.list, gifts: gifts)
-        XCTAssertEqual(result.recipients.map(\.name), totals.recipients.map(\.name))
-        XCTAssertEqual(result.recipients.map(\.budget), totals.recipients.map(\.budget))
-        XCTAssertEqual(result.recipients.map(\.spent), totals.recipients.map(\.spent))
-        XCTAssertEqual(result.recipients.map(\.planned), totals.recipients.map(\.planned))
-        XCTAssertEqual(result.recipients.map(\.gifts), totals.recipients.map(\.gifts))
-        XCTAssertEqual(result.budget, totals.budget)
-        XCTAssertEqual(result.spent, totals.spent)
-        XCTAssertEqual(result.planned, totals.planned)
-        XCTAssertEqual(result.otherCurrency, totals.otherCurrency)
-        XCTAssertEqual(Gifts.listNames(totals.config.config, gifts: gifts), totals.lists)
-
-        let own = try fixtures().list_totals
-        let ownResult = Gifts.totals(own.config.config, list: own.list, gifts: own.gifts.map(\.fields))
-        XCTAssertEqual(ownResult.recipients.map(\.spent), own.recipients.map(\.spent), own.name)
-        XCTAssertEqual(ownResult.recipients.map(\.planned), own.recipients.map(\.planned), own.name)
-        XCTAssertEqual(ownResult.budget, own.budget, own.name)
-        XCTAssertEqual(ownResult.spent, own.spent, own.name)
-        XCTAssertEqual(ownResult.planned, own.planned, own.name)
+        let added = Gifts.withRecipient(base, list: "Birthday", name: "Kim")
+        XCTAssertEqual(added.lists.last?.recipients.map(\.name), ["Dad", "Kim"])
+        XCTAssertEqual(Gifts.withRecipient(added, list: "Birthday", name: "kim"), added)
     }
 
     func testSortingAndFilteringMatchTheWeb() throws {

@@ -38,8 +38,26 @@ final class ProductUnfurlTests: XCTestCase {
             let html = page["html"] as! String
             let found = ProductUnfurl.extractPage(html: html, url: page["url"] as! String)
             XCTAssertEqual(found, try product(page["product"]), name)
-            XCTAssertEqual(ProductUnfurl.isReady(found, blocked: ProductUnfurl.looksBlocked(html)), page["ready"] as! Bool, name)
+            XCTAssertEqual(ProductUnfurl.isReady(found, blocked: ProductUnfurl.pageBlocked(html: html, url: page["url"] as! String)), page["ready"] as! Bool, name)
         }
+    }
+
+    /// Amazon shares no OpenGraph image, so its photo and title come from its own markup, read only after a person pastes.
+    func testAmazonPagesGiveTheirPhotoFromTheirOwnMarkup() throws {
+        let pages = try XCTUnwrap(try fixtures()["amazon_pages"] as? [[String: Any]])
+        XCTAssertFalse(pages.isEmpty)
+        for page in pages {
+            let name = page["name"] as! String
+            let html = page["html"] as! String
+            let url = page["url"] as! String
+            let found = ProductUnfurl.extractPage(html: html, url: url)
+            XCTAssertEqual(found, try product(page["product"]), name)
+            XCTAssertEqual(ProductUnfurl.isReady(found, blocked: ProductUnfurl.pageBlocked(html: html, url: url)), page["ready"] as! Bool, name)
+        }
+        XCTAssertEqual(ProductUnfurl.dynamicImage("{\"https://a.test/1.jpg\":[100,80],\"https://a.test/2.jpg\":[200,150]}"), "https://a.test/2.jpg")
+        XCTAssertEqual(ProductUnfurl.dynamicImage("[]"), "")
+        XCTAssertTrue(ProductUnfurl.isAmazon(host: "a.co"))
+        XCTAssertFalse(ProductUnfurl.isAmazon(host: "target.com"))
     }
 
     func testShopifyProductFilesAndMerge() throws {
@@ -113,5 +131,29 @@ final class ProductUnfurlTests: XCTestCase {
         XCTAssertLessThanOrEqual(max(image.width, image.height), ProductUnfurl.thumbEdge)
         XCTAssertEqual(Gifts.cleanImage(url), url)
         XCTAssertEqual(ProductUnfurl.thumbnail(Data("<svg onload=alert(1)>".utf8)), "")
+    }
+
+    /// A photo a person adds becomes the same small JPEG, and a pasted screenshot (TIFF) is allowed where a store's is not.
+    func testAddedPhotosBecomeTheSameThumbnail() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 900, height: 300, bitsPerComponent: 8, bytesPerRow: 0,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 0.2, green: 0.5, blue: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 900, height: 300))
+        let tiff = NSMutableData()
+        let destination = try XCTUnwrap(CGImageDestinationCreateWithData(tiff, UTType.tiff.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try XCTUnwrap(context.makeImage()), nil)
+        XCTAssertTrue(CGImageDestinationFinalize(destination))
+
+        XCTAssertEqual(ProductUnfurl.thumbnail(tiff as Data), "")
+        let url = ProductUnfurl.userPhoto(tiff as Data)
+        XCTAssertTrue(url.hasPrefix("data:image/jpeg;base64,"))
+        XCTAssertEqual(Gifts.cleanImage(url), url)
+        let data = try XCTUnwrap(Data(base64Encoded: String(url.dropFirst("data:image/jpeg;base64,".count))))
+        XCTAssertLessThanOrEqual(data.count, ProductUnfurl.thumbBytes)
+        let image = try XCTUnwrap(CGImageSourceCreateImageAtIndex(try XCTUnwrap(CGImageSourceCreateWithData(data as CFData, nil)), 0, nil))
+        XCTAssertEqual(image.width, ProductUnfurl.thumbEdge)
+        XCTAssertEqual(image.height, 80)
+        XCTAssertEqual(ProductUnfurl.userPhoto(Data("<svg onload=alert(1)>".utf8)), "")
+        XCTAssertEqual(ProductUnfurl.userPhoto(Data()), "")
     }
 }

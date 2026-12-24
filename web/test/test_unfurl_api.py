@@ -384,6 +384,15 @@ def test_amazon_goes_to_manual_entry_without_a_fetch(configured, monkeypatch):
     assert response.json() == {"state": "manual", "url": "https://www.amazon.com/dp/B000123?th=1", "store": "amazon.com", "reason": "store"}
 
 
+def test_amazon_product_pages_are_never_fetched_by_the_proxy(configured, monkeypatch):
+    amazon = [page for page in FIXTURES["amazon_pages"] if unfurl.is_manual_only_host(unfurl.host_of(page["url"]))]
+    assert len(amazon) >= 5
+    for page in amazon:
+        client, _ = client_with(monkeypatch, {TICKET: ticket()})
+        body = client.post("/api/unfurl", json={"ticket": TICKET, "url": page["url"]}).json()
+        assert (body["state"], body["reason"], "product" in body) == ("manual", "store", False), page["name"]
+
+
 def test_a_ready_answer_holds_only_normalized_fields(configured, monkeypatch):
     client, database = client_with(monkeypatch, {TICKET: ticket()}, fetcher=shop_transport)
     response = client.post("/api/unfurl", json={"ticket": TICKET, "url": "https://shop.test/products/blue-mug?utm_source=x"})

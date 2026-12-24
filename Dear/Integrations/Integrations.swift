@@ -25,7 +25,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Accounts"
         case .raindrop: "Raindrop"
         case .house: "House"
-        case .gifts: "Gifts"
+        case .gifts: "Wish List"
         case .kanban: "Kanban"
         case .mindmap: "Mind Map"
         case .vault: "Vault"
@@ -68,7 +68,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .raindrop: "Your Raindrop.io bookmarks from a Test token. Each collection is a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash."
         case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
-        case .gifts: "Lists of things you want and gifts you plan to give. Paste a product link to add it with its picture, price, and stock. Mark each item Wanted, Purchased, or Received, sort by priority or price, and give a list a budget if you like. Item notes stay out of All Notes, Spotlight, and Siri."
+        case .gifts: "Lists of things you want and gifts you plan to give. Paste a product link to add it with its photo, price, and stock, or add a photo yourself by pasting, dropping, or choosing one. Mark each item Wanted, Purchased, or Received, and sort by priority or price. Item notes stay out of All Notes, Spotlight, and Siri."
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
         case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Keep more maps as tabs above the canvas. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
         case .vault: "Passwords, PINs, keys, tokens, and card or account numbers found in your notes on this device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password."
@@ -111,7 +111,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Open sign-in page"
         case .raindrop: "Open bookmark"
         case .house: "Mark the chore done"
-        case .gifts: "Open gift"
+        case .gifts: "Open item"
         case .kanban: "Open board"
         case .mindmap: "Open map"
         case .vault: "Open the note"
@@ -220,8 +220,8 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     var lastSync: Date?
     var lastError: String?
 
-    /// The name shown in the sidebar.
-    var displayName: String { name }
+    /// The name shown in the sidebar. A wish list saved before the rename still reads Wish List; its folder stays Gifts.
+    var displayName: String { kind == .gifts ? Gifts.displayName(name) : name }
 
     init(kind: IntegrationKind, name: String, folder: String) {
         self.kind = kind

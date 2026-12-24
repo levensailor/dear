@@ -146,6 +146,92 @@
       "ready": true
     }
   ],
+  "amazon_pages": [
+    {
+      "name": "Amazon's landing image picks the smallest size at least a thumbnail wide, and the title comes from its span even though a script mentions a captcha",
+      "url": "https://www.amazon.com/dp/B09XS7JWHH",
+      "html": "<html><head><title>Amazon.com: Sony</title><script>var ue_captcha = 1;</script></head><body><span id=\"productTitle\" class=\"a-size-large\">  Sony WH-1000XM5 &amp; Case  </span><div id=\"imgTagWrapperId\"><img alt=\"Sony\" src=\"https://m.media-amazon.com/images/I/41small._AC_SX38_.jpg\" data-old-hires=\"https://m.media-amazon.com/images/I/61big._AC_SL1500_.jpg\" class=\"a-dynamic-image\" id=\"landingImage\" data-a-dynamic-image=\"{&quot;https://m.media-amazon.com/images/I/61big._AC_SX679_.jpg&quot;:[679,679],&quot;https://m.media-amazon.com/images/I/61big._AC_SX300_.jpg&quot;:[300,300],&quot;https://m.media-amazon.com/images/I/61big._AC_SX38_.jpg&quot;:[38,38]}\"></div></body></html>",
+      "product": {
+        "title": "Sony WH-1000XM5 & Case",
+        "image": "https://m.media-amazon.com/images/I/61big._AC_SX300_.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": true
+    },
+    {
+      "name": "without sizes, the high-resolution image is used, and tags inside the title are dropped",
+      "url": "https://www.amazon.co.uk/dp/B0001",
+      "html": "<span id='productTitle'>Kettle <b>2L</b></span><img id='landingImage' data-old-hires='https://m.media-amazon.com/images/I/71kettle._AC_SL1500_.jpg' src='data:image/gif;base64,R0lGOD'>",
+      "product": {
+        "title": "Kettle 2L",
+        "image": "https://m.media-amazon.com/images/I/71kettle._AC_SL1500_.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.co.uk"
+      },
+      "ready": true
+    },
+    {
+      "name": "a book cover's front image falls back to its src",
+      "url": "https://www.amazon.com/dp/0000000001",
+      "html": "<span id=\"productTitle\">A Book</span><img id=\"imgBlkFront\" data-a-dynamic-image=\"not json\" src=\"https://m.media-amazon.com/images/I/51book.jpg\">",
+      "product": {
+        "title": "A Book",
+        "image": "https://m.media-amazon.com/images/I/51book.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": true
+    },
+    {
+      "name": "JSON-LD and OpenGraph still win over the landing image",
+      "url": "https://www.amazon.com/dp/B0002",
+      "html": "<meta property=\"og:title\" content=\"Lamp\"><meta property=\"og:image\" content=\"https://m.media-amazon.com/images/I/og.jpg\"><span id=\"productTitle\">Desk Lamp</span><img id=\"landingImage\" data-old-hires=\"https://m.media-amazon.com/images/I/hires.jpg\">",
+      "product": {
+        "title": "Lamp",
+        "image": "https://m.media-amazon.com/images/I/og.jpg",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": true
+    },
+    {
+      "name": "Amazon's robot check is still not a product",
+      "url": "https://www.amazon.com/dp/B0003",
+      "html": "<title>Robot Check</title><meta property=\"og:title\" content=\"Robot Check\"><p>Enter the characters you see below.</p><form action=\"/errors/validateCaptcha\"></form>",
+      "product": {
+        "title": "Robot Check",
+        "image": "",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "amazon.com"
+      },
+      "ready": false
+    },
+    {
+      "name": "another store's page with the same ids is read only for its own data",
+      "url": "https://shop.test/x",
+      "html": "<meta property=\"og:title\" content=\"Shop item\"><span id=\"productTitle\">Other</span><img id=\"landingImage\" data-old-hires=\"https://shop.test/big.jpg\">",
+      "product": {
+        "title": "Shop item",
+        "image": "",
+        "price": "",
+        "currency": "",
+        "availability": "",
+        "store": "shop.test"
+      },
+      "ready": true
+    }
+  ],
   "shopify": [
     {
       "name": "a product .js file with a protocol-relative image and minor-unit price",

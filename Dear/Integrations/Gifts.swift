@@ -3,10 +3,13 @@ import SwiftUI
 import UniformTypeIdentifiers
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 
-/// The Gifts board: a wish list first, then gift planning. Each list holds items as product cards with a status of Wanted,
-/// Purchased, or Received / Given. Paste a product link on the board to add it, filled in from the store.
+/// The Wish List board: things you want first, then gifts you plan to give. Each list holds items as product cards with a status of Wanted,
+/// Purchased, or Received / Given. Paste a product link on the board to add it, filled in from the store, and add a photo
+/// to any item by pasting, dropping, or choosing one.
 /// Every item is a note in the Gifts folder and `_gifts.md` holds the lists. Matches `GiftsView` on the web.
 /// Text from an item is shown with `Text(verbatim:)`, so nothing in it is read as markdown or a link.
 struct GiftsBoard: View {
@@ -28,6 +31,9 @@ struct GiftsBoard: View {
     @State private var importOpen = false
     @State private var pending: [GiftPending] = []
     @State private var notice = ""
+    @State private var photoFor: Item?
+    @State private var photoBusy: Set<UUID> = []
+    @State private var dropOn: UUID?
 
     struct Item {
         let note: Note
@@ -62,7 +68,6 @@ struct GiftsBoard: View {
     private var list: Gifts.GiftList? { config.lists.first { Gifts.same($0.name, current) } }
     private var onList: [Item] { items.filter { Gifts.same($0.fields.occasion, current) } }
     private var people: [Gifts.Recipient] { Gifts.recipients(config, list: current, gifts: allFields) }
-    private var totals: Gifts.Totals { Gifts.totals(config, list: current, gifts: allFields) }
     private var shown: [Item] {
         let kept = onList.filter { Gifts.matches($0.fields, state: filter, showPurchased: showPurchased, person: person) }
         return Gifts.sorted(kept, by: sort, fields: \.fields, since: \.since)
@@ -72,7 +77,6 @@ struct GiftsBoard: View {
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if totals.budget > 0 { budget }
                 if !onList.isEmpty { toolbar }
                 if !notice.isEmpty {
                     Text(verbatim: notice).font(.system(size: 12)).foregroundStyle(theme.secondaryColor)
@@ -96,12 +100,16 @@ struct GiftsBoard: View {
             GiftListSheet(form: form, taken: lists) { saveList(form, $0) }
         }
         .sheet(isPresented: $settingsOpen) {
-            GiftSettingsSheet(currency: config.currency, tax: config.tax) { currency, tax in
+            GiftSettingsSheet(currency: config.currency) { currency in
                 var next = config
                 next.currency = currency
-                next.tax = tax
                 saveConfig(next)
             }
+        }
+        .fileImporter(isPresented: Binding(get: { photoFor != nil }, set: { if !$0 { photoFor = nil } }), allowedContentTypes: [.image]) { result in
+            guard let item = photoFor else { return }
+            photoFor = nil
+            if case .success(let url) = result { addPhoto(item, data: GiftPhotos.file(url)) }
         }
         .sheet(isPresented: $exportOpen) {
             GiftExportSheet(gifts: allFields, currentList: current)
@@ -179,7 +187,7 @@ struct GiftsBoard: View {
                 Button {
                     listForm = GiftListForm(mode: .duplicate, original: current, name: Gifts.nextListName(current))
                 } label: { Label("Duplicate list…", systemImage: "plus.square.on.square") }
-                Button { settingsOpen = true } label: { Label("Tax and currency…", systemImage: "percent") }
+                Button { settingsOpen = true } label: { Label("Currency…", systemImage: "dollarsign.circle") }
                 Divider()
                 Button { importOpen = true } label: { Label("Import CSV…", systemImage: "square.and.arrow.down") }
                 Button { exportOpen = true } label: { Label("Export CSV…", systemImage: "square.and.arrow.up") }
@@ -199,29 +207,6 @@ struct GiftsBoard: View {
                 .help("Add an item to \(current)")
         }
         .controlSize(compact ? .regular : .large)
-    }
-
-    private var budget: some View {
-        let t = totals
-        let money = { (amount: Int) in Gifts.formatMoney(amount, currency: config.currency) }
-        let over = t.spent > t.budget
-        return VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(verbatim: "\(money(t.spent)) spent of \(money(t.budget))")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(over ? Color.red : theme.textColor)
-                if t.planned > 0 { Text(verbatim: "\(money(t.planned)) still wanted") }
-                if !config.tax.isEmpty { Text(verbatim: "Includes \(config.tax)% tax") }
-                if t.otherCurrency > 0 { Text(verbatim: "\(t.otherCurrency) in another currency not counted") }
-            }
-            .font(.system(size: 12))
-            .foregroundStyle(theme.secondaryColor)
-            ProgressView(value: Double(min(t.spent, t.budget)), total: Double(max(t.budget, 1)))
-                .tint(over ? Color.red : theme.accentColor)
-                .frame(maxWidth: 420)
-                .accessibilityLabel("Spent of budget")
-                .accessibilityValue(Text(verbatim: "\(money(t.spent)) spent of \(money(t.budget))"))
-        }
     }
 
     // MARK: Filters
@@ -385,9 +370,17 @@ struct GiftsBoard: View {
         ForEach(shown, id: \.note.id) { item in
             GiftCard(
                 fields: item.fields, currency: config.currency, compact: compact,
+                photoBusy: photoBusy.contains(item.note.id), dropping: dropOn == item.note.id,
                 onOpen: { editing = GiftEdit(note: item.note, fields: item.fields) },
-                onState: { setState(item.note, $0) }
+                onState: { setState(item.note, $0) },
+                onChoosePhoto: { photoFor = item },
+                onPastePhoto: { addPhoto(item, data: GiftPhotos.pasteboard()) },
+                onGetPhoto: { getPhoto(item) }
             )
+            .onDrop(of: GiftPhotos.dropTypes, isTargeted: Binding(get: { dropOn == item.note.id }, set: { dropOn = $0 ? item.note.id : (dropOn == item.note.id ? nil : dropOn) })) { providers in
+                Task { @MainActor in addPhoto(item, data: await GiftPhotos.load(providers)) }
+                return true
+            }
         }
     }
 
@@ -404,7 +397,7 @@ struct GiftsBoard: View {
     }
 
     private func editList() {
-        listForm = GiftListForm(mode: .edit, original: current, name: current, date: list?.date ?? "", budget: list?.budget ?? "", people: list?.recipients ?? [])
+        listForm = GiftListForm(mode: .edit, original: current, name: current, date: list?.date ?? "", people: list?.recipients ?? [])
     }
 
     #if os(macOS)
@@ -412,6 +405,10 @@ struct GiftsBoard: View {
         guard editing == nil, listForm == nil, !settingsOpen, !exportOpen, !importOpen else { return }
         let board = NSPasteboard.general
         let text = board.string(forType: .string) ?? board.string(forType: .URL) ?? ""
+        if Gifts.linkFromPaste(text).isEmpty, GiftPhotos.pasteboard() != nil {
+            notice = "To add this photo, drop it on an item, or choose Paste Photo from the item's photo menu."
+            return
+        }
         pasteText(text)
     }
     #endif
@@ -445,6 +442,54 @@ struct GiftsBoard: View {
         }
     }
 
+    /// Saves only the photo, onto the item's text as it is now. `onlyIfEmpty` keeps a photo added meanwhile.
+    private func savePhoto(_ id: UUID, _ image: String, onlyIfEmpty: Bool = false) {
+        let body = store.currentBody(id)
+        var next = Gifts.read(body)
+        guard !onlyIfEmpty || next.image.isEmpty else { return }
+        next.image = image
+        let text = Gifts.body(next)
+        if text != body { store.replaceBody(id, with: text) }
+    }
+
+    /// A pasted, dropped, or chosen photo, scaled into the same thumbnail a product page gives.
+    private func addPhoto(_ item: Item, data: Data?) {
+        guard let data else {
+            notice = "There is no image to add. Copy or drop a photo, or choose one."
+            return
+        }
+        let id = item.note.id
+        let title = item.fields.title
+        photoBusy.insert(id)
+        Task { @MainActor in
+            let image = await Task.detached(priority: .userInitiated) { ProductUnfurl.userPhoto(data) }.value
+            photoBusy.remove(id)
+            guard !image.isEmpty else {
+                notice = GiftPhotos.unusable
+                return
+            }
+            savePhoto(id, image)
+            notice = "Added a photo to \(title)."
+        }
+    }
+
+    /// Reads the product page again for its photo. A person starts it, so Amazon is read like a paste.
+    private func getPhoto(_ item: Item) {
+        let id = item.note.id
+        let fields = item.fields
+        photoBusy.insert(id)
+        Task { @MainActor in
+            let image = await ProductUnfurl.photo(for: fields.url)
+            photoBusy.remove(id)
+            guard !image.isEmpty else {
+                notice = "\(GiftPhotos.storeName(fields)) didn't share a photo. Use Add photo to paste, drop, or choose one."
+                return
+            }
+            savePhoto(id, image, onlyIfEmpty: true)
+            notice = "Added a photo to \(fields.title)."
+        }
+    }
+
     /// Rewrites the item from its text as it is now, so a status change never undoes an edit made on another device.
     private func setState(_ note: Note, _ state: Gifts.State) {
         var next = Gifts.read(store.currentBody(note.id))
@@ -458,16 +503,16 @@ struct GiftsBoard: View {
         guard !name.isEmpty else { return }
         switch form.mode {
         case .new:
-            saveConfig(Gifts.withListDetails(Gifts.withList(config, name), original: name, name: name, date: result.date, budget: result.budget))
+            saveConfig(Gifts.withListDetails(Gifts.withList(config, name), original: name, name: name, date: result.date))
         case .duplicate:
             saveConfig(Gifts.duplicateList(config, from: form.original, to: name))
         case .edit:
-            var next = Gifts.withListDetails(config, original: form.original, name: name, date: result.date, budget: result.budget)
+            var next = Gifts.withListDetails(config, original: form.original, name: name, date: result.date)
             var unique: [Gifts.Recipient] = []
             for row in result.people {
                 let person = Gifts.cleanName(row.name)
                 guard !person.isEmpty, !unique.contains(where: { Gifts.same($0.name, person) }) else { continue }
-                unique.append(Gifts.Recipient(name: person, budget: Gifts.cleanMoney(row.budget)))
+                unique.append(Gifts.Recipient(name: person))
             }
             for index in next.lists.indices where Gifts.same(next.lists[index].name, name) { next.lists[index].recipients = unique }
             saveConfig(next)
@@ -536,8 +581,73 @@ struct GiftListForm: Identifiable {
     var original = ""
     var name = ""
     var date = ""
-    var budget = ""
     var people: [Gifts.Recipient] = []
+}
+
+/// Where a photo a person adds comes from: the clipboard, a drop, or a file.
+enum GiftPhotos {
+    static let unusable = "That image couldn't be used. Try a JPEG or PNG."
+    static let dropTypes: [UTType] = [.image, .fileURL]
+
+    static func storeName(_ fields: Gifts.Fields) -> String {
+        if !fields.store.isEmpty { return fields.store }
+        let host = ProductUnfurl.store(for: fields.url)
+        return host.isEmpty ? "This store" : host
+    }
+
+    /// Get photo is offered for an item with a link and no photo.
+    static func canGet(_ fields: Gifts.Fields) -> Bool {
+        fields.image.isEmpty && !Gifts.cleanURL(fields.url).isEmpty
+    }
+
+    /// An image file's bytes, or nil when it is not an image or too large to read.
+    static func file(_ url: URL) -> Data? {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
+              let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 0, size <= ProductUnfurl.photoBytes else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    static func pasteboard() -> Data? {
+        #if os(macOS)
+        let board = NSPasteboard.general
+        if let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], let first = files.first {
+            return file(first)
+        }
+        let types: [NSPasteboard.PasteboardType] = [.png, NSPasteboard.PasteboardType(UTType.jpeg.identifier), NSPasteboard.PasteboardType(UTType.heic.identifier),
+                                                    NSPasteboard.PasteboardType(UTType.webP.identifier), .tiff]
+        for type in types {
+            if let data = board.data(forType: type), data.count > 8 { return data }
+        }
+        return nil
+        #else
+        let board = UIPasteboard.general
+        guard board.hasImages else { return nil }
+        for type in [UTType.png, .jpeg, .heic, .webP, .gif] {
+            if let data = board.data(forPasteboardType: type.identifier), data.count > 8 { return data }
+        }
+        return board.image?.jpegData(compressionQuality: 0.9)
+        #endif
+    }
+
+    static func load(_ providers: [NSItemProvider]) async -> Data? {
+        for provider in providers {
+            if let type = provider.registeredTypeIdentifiers.first(where: { UTType($0)?.conforms(to: .image) == true }) {
+                let data: Data? = await withCheckedContinuation { done in
+                    _ = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in done.resume(returning: data) }
+                }
+                if let data, data.count > 8 { return data }
+            }
+            if provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                let url: URL? = await withCheckedContinuation { done in
+                    _ = provider.loadObject(ofClass: URL.self) { url, _ in done.resume(returning: url) }
+                }
+                if let url, let data = file(url) { return data }
+            }
+        }
+        return nil
+    }
 }
 
 /// The next step a card offers, worded for a wish list (Received) or a gift for someone (Given).
@@ -555,8 +665,13 @@ private struct GiftCard: View {
     let fields: Gifts.Fields
     let currency: String
     let compact: Bool
+    let photoBusy: Bool
+    let dropping: Bool
     var onOpen: () -> Void
     var onState: (Gifts.State) -> Void
+    var onChoosePhoto: () -> Void
+    var onPastePhoto: () -> Void
+    var onGetPhoto: () -> Void
 
     private var state: Gifts.State { fields.status.state }
 
@@ -589,6 +704,7 @@ private struct GiftCard: View {
                     .background(Capsule().fill(stateFill))
                     .accessibilityHidden(true)
                 Spacer(minLength: 4)
+                if fields.image.isEmpty && !photoBusy { photoMenu }
                 Button(step.label) { onState(step.state) }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -607,13 +723,36 @@ private struct GiftCard: View {
         }
         .background(shape.fill(theme.backgroundColor))
         .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
+        .overlay(shape.strokeBorder(dropping ? theme.accentColor : theme.textColor.opacity(0.12), lineWidth: dropping ? 2 : 1))
         .contextMenu {
             Button("Open") { onOpen() }
             ForEach(Gifts.State.allCases.filter { $0 != state }) { other in
                 Button("Mark \(other.label)") { onState(other) }
             }
+            if fields.image.isEmpty && !photoBusy {
+                Divider()
+                photoActions
+            }
         }
+    }
+
+    @ViewBuilder
+    private var photoActions: some View {
+        if GiftPhotos.canGet(fields) {
+            Button { onGetPhoto() } label: { Label("Get Photo", systemImage: "arrow.down.circle") }
+        }
+        Button { onPastePhoto() } label: { Label("Paste Photo", systemImage: "doc.on.clipboard") }
+        Button { onChoosePhoto() } label: { Label("Choose Photo…", systemImage: "photo") }
+    }
+
+    private var photoMenu: some View {
+        Menu { photoActions } label: {
+            Label("Add photo", systemImage: "photo.badge.plus").labelStyle(.iconOnly)
+        }
+        .giftMenu()
+        .controlSize(.small)
+        .help("Add a photo: get it from the store, paste it, drop it on the card, or choose a file")
+        .accessibilityLabel(Text(verbatim: "Add photo for \(fields.title)"))
     }
 
     private var stateFill: Color {
@@ -627,7 +766,11 @@ private struct GiftCard: View {
     private var media: some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(theme.textColor.opacity(0.04))
-            if fields.image.isEmpty {
+            if photoBusy {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel("Adding photo")
+            } else if fields.image.isEmpty {
                 Image(systemName: "gift")
                     .font(.system(size: compact ? 24 : 32, weight: .light))
                     .foregroundStyle(theme.secondaryColor.opacity(0.7))
@@ -756,11 +899,19 @@ private struct GiftSheet: View {
     let folder: String
     @State private var fields: Gifts.Fields
     @State private var lookup = Lookup.idle
+    @State private var photo = PhotoState.idle
+    @State private var choosingPhoto = false
+    @State private var droppingPhoto = false
 
     enum Lookup: Equatable {
         case idle, loading
         case ready(String)
         case manual(String)
+    }
+
+    enum PhotoState: Equatable {
+        case idle, loading
+        case failed(String)
     }
 
     init(edit: GiftEdit, people: [String], lists: [String], currency: String, folder: String) {
@@ -794,7 +945,7 @@ private struct GiftSheet: View {
                         }
                         .accessibilityElement(children: .combine)
                     }
-                    if !fields.image.isEmpty { GiftThumbnail(dataURL: fields.image, size: 120) }
+                    photoRow
                     EntryField(label: "Item", prompt: "Wool scarf", text: $fields.title)
                     HStack {
                         EntryField(label: "Price", prompt: "24.99", text: $fields.price)
@@ -880,17 +1031,116 @@ private struct GiftSheet: View {
             .onChange(of: fields.url) { old, new in
                 if old.trimmingCharacters(in: .whitespaces).isEmpty, !Gifts.cleanURL(new).isEmpty, lookup != .loading { lookUp(refresh: false) }
             }
+            .fileImporter(isPresented: $choosingPhoto, allowedContentTypes: [.image]) { result in
+                if case .success(let url) = result { usePhoto(GiftPhotos.file(url)) }
+            }
             .navigationTitle(edit.note == nil ? "Add item" : "Edit item")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save item") { save() }.disabled(Gifts.cleanLine(fields.title, max: Gifts.Limit.title).isEmpty)
+                    Button("Save item") { save() }.disabled(Gifts.cleanLine(fields.title, max: Gifts.Limit.title).isEmpty || photo == .loading)
                 }
             }
         }
         #if os(macOS)
         .frame(width: 540, height: 780)
         #endif
+    }
+
+    private static var photoHint: String {
+        #if os(macOS)
+        "No photo yet. Paste one with ⌘V, drop it here, or choose a file."
+        #else
+        "No photo yet. Paste one, drop it here, or choose a file."
+        #endif
+    }
+
+    private var photoRow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                Group {
+                    if photo == .loading {
+                        ProgressView().frame(width: 120, height: 120).accessibilityLabel("Adding photo")
+                    } else if !fields.image.isEmpty {
+                        GiftThumbnail(dataURL: fields.image, size: 120)
+                    } else {
+                        Text(Self.photoHint)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .padding(8)
+                            .frame(width: 120, height: 120)
+                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(droppingPhoto ? Color.accentColor : Color.secondary.opacity(0.35),
+                                                                                    style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
+                    }
+                }
+                #if os(macOS)
+                .focusable()
+                .onPasteCommand(of: GiftPhotos.dropTypes) { providers in
+                    Task { @MainActor in usePhoto(await GiftPhotos.load(providers)) }
+                }
+                #endif
+                VStack(alignment: .leading, spacing: 6) {
+                    Button(fields.image.isEmpty ? "Choose photo…" : "Replace photo…") { choosingPhoto = true }
+                    PasteButton(supportedContentTypes: [.image]) { providers in
+                        Task { @MainActor in usePhoto(await GiftPhotos.load(providers)) }
+                    }
+                    .labelStyle(.titleAndIcon)
+                    if GiftPhotos.canGet(fields) {
+                        Button("Get photo") { getPhoto() }
+                            .help("Read the product page again for its photo")
+                    }
+                    if !fields.image.isEmpty {
+                        Button("Remove photo", role: .destructive) { fields.image = "" }
+                    }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(photo == .loading)
+            }
+            .onDrop(of: GiftPhotos.dropTypes, isTargeted: $droppingPhoto) { providers in
+                Task { @MainActor in usePhoto(await GiftPhotos.load(providers)) }
+                return true
+            }
+            if case .failed(let message) = photo {
+                Text(verbatim: message).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Photo")
+    }
+
+    /// A pasted, dropped, or chosen photo, scaled into the stored thumbnail. It is saved with the item.
+    private func usePhoto(_ data: Data?) {
+        guard let data else {
+            photo = .failed(GiftPhotos.unusable)
+            return
+        }
+        photo = .loading
+        Task { @MainActor in
+            let image = await Task.detached(priority: .userInitiated) { ProductUnfurl.userPhoto(data) }.value
+            if image.isEmpty {
+                photo = .failed(GiftPhotos.unusable)
+            } else {
+                fields.image = image
+                photo = .idle
+            }
+        }
+    }
+
+    private func getPhoto() {
+        let url = fields.url
+        let name = GiftPhotos.storeName(fields)
+        photo = .loading
+        Task { @MainActor in
+            let image = await ProductUnfurl.photo(for: url)
+            if image.isEmpty {
+                photo = .failed("\(name) didn't share a photo. Paste, drop, or choose one instead.")
+            } else {
+                fields.image = image
+                photo = .idle
+            }
+        }
     }
 
     private var lookupMessage: String? {
@@ -985,7 +1235,6 @@ private struct GiftListSheet: View {
     struct PersonRow: Identifiable {
         let id = UUID()
         var name: String
-        var budget: String
     }
 
     static let dayFormatter: DateFormatter = {
@@ -1002,7 +1251,7 @@ private struct GiftListSheet: View {
         self.taken = taken
         self.onSave = onSave
         _draft = State(initialValue: form)
-        _rows = State(initialValue: form.people.map { PersonRow(name: $0.name, budget: $0.budget) })
+        _rows = State(initialValue: form.people.map { PersonRow(name: $0.name) })
         let parsed = Gifts.cleanDate(form.date).isEmpty ? nil : Self.dayFormatter.date(from: form.date)
         _hasDate = State(initialValue: parsed != nil)
         _day = State(initialValue: parsed ?? Date())
@@ -1012,13 +1261,12 @@ private struct GiftListSheet: View {
     private var duplicateName: Bool {
         form.mode != .duplicate && taken.contains { Gifts.same($0, name) && !(form.mode == .edit && Gifts.same($0, form.original)) }
     }
-    private var badBudget: Bool { !draft.budget.isEmpty && Gifts.cleanMoney(draft.budget).isEmpty }
 
     var body: some View {
         NavigationStack {
             Form {
                 if form.mode == .duplicate {
-                    Text(verbatim: "Copies the people and budgets from \(form.original). Its items stay where they are.")
+                    Text(verbatim: "Copies the people from \(form.original). Its items stay where they are.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
@@ -1031,23 +1279,16 @@ private struct GiftListSheet: View {
                     if hasDate {
                         DatePicker("List date", selection: $day, displayedComponents: .date)
                     }
-                    EntryField(label: "Budget (optional)", prompt: "200", text: $draft.budget)
-                    if badBudget {
-                        Text("Enter the budget as a number, like 150.").font(.footnote).foregroundStyle(.red)
-                    }
                 }
                 if form.mode == .edit {
-                    Section("People and their budgets") {
+                    Section("People") {
                         if rows.isEmpty {
-                            Text("No one yet. Add people to give each a budget.").font(.footnote).foregroundStyle(.secondary)
+                            Text("No one yet. Add the people you're shopping for.").font(.footnote).foregroundStyle(.secondary)
                         }
                         ForEach($rows) { $row in
                             HStack {
                                 TextField("Name", text: $row.name)
                                     .accessibilityLabel("Person name")
-                                TextField("Budget", text: $row.budget)
-                                    .frame(width: 90)
-                                    .accessibilityLabel(Text(verbatim: "Budget for \(row.name.isEmpty ? "this person" : row.name)"))
                                 Button { rows.removeAll { $0.id == row.id } } label: { Label("Remove", systemImage: "minus.circle") }
                                     .labelStyle(.iconOnly)
                                     .buttonStyle(.borderless)
@@ -1055,7 +1296,7 @@ private struct GiftListSheet: View {
                                     .accessibilityLabel(Text(verbatim: "Remove \(row.name.isEmpty ? "this person" : row.name)"))
                             }
                         }
-                        Button { rows.append(PersonRow(name: "", budget: "")) } label: { Label("Add person", systemImage: "plus") }
+                        Button { rows.append(PersonRow(name: "")) } label: { Label("Add person", systemImage: "plus") }
                     }
                 }
             }
@@ -1067,11 +1308,11 @@ private struct GiftListSheet: View {
                     Button(form.mode == .new ? "Create list" : form.mode == .edit ? "Save list" : "Duplicate") {
                         var out = draft
                         out.date = hasDate ? Self.dayFormatter.string(from: day) : ""
-                        out.people = rows.map { Gifts.Recipient(name: $0.name, budget: $0.budget) }
+                        out.people = rows.map { Gifts.Recipient(name: $0.name) }
                         onSave(out)
                         dismiss()
                     }
-                    .disabled(name.isEmpty || duplicateName || badBudget)
+                    .disabled(name.isEmpty || duplicateName)
                 }
             }
         }
@@ -1083,14 +1324,12 @@ private struct GiftListSheet: View {
 
 private struct GiftSettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
-    var onSave: (String, String) -> Void
+    var onSave: (String) -> Void
     @State private var currency: String
-    @State private var tax: String
 
-    init(currency: String, tax: String, onSave: @escaping (String, String) -> Void) {
+    init(currency: String, onSave: @escaping (String) -> Void) {
         self.onSave = onSave
         _currency = State(initialValue: currency)
-        _tax = State(initialValue: tax)
     }
 
     var body: some View {
@@ -1099,16 +1338,13 @@ private struct GiftSettingsSheet: View {
                 Picker("Currency", selection: $currency) {
                     ForEach(Gifts.currencies, id: \.self) { code in Text(code).tag(code) }
                 }
-                EntryField(label: "Sales tax %", prompt: "Optional, like 7.25", text: $tax)
-                if !tax.isEmpty, Gifts.cleanTax(tax).isEmpty {
-                    Text("Enter a rate below 100, like 7.25.").font(.footnote).foregroundStyle(.red)
-                }
+                Text("New items start in this currency. Each item keeps its own.").font(.footnote).foregroundStyle(.secondary)
             }
             .formStyle(.grouped)
-            .navigationTitle("Tax and currency")
+            .navigationTitle("Currency")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(currency, tax); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { onSave(currency); dismiss() } }
             }
         }
         #if os(macOS)
@@ -1143,7 +1379,7 @@ private struct GiftExportSheet: View {
     @State private var scopeAll: Bool
     @State private var exporterOpen = false
     @State private var document = GiftsCSVDocument(text: "")
-    @State private var filename = "gifts.csv"
+    @State private var filename = "wish-list.csv"
     @State private var error = ""
 
     init(gifts: [Gifts.Fields], currentList: String) {
@@ -1179,7 +1415,7 @@ private struct GiftExportSheet: View {
                             .lowercased()
                             .replacingOccurrences(of: #"[^a-z0-9]+"#, with: "-", options: .regularExpression)
                             .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-                        filename = "gifts-\(slug.isEmpty ? "gifts" : slug).csv"
+                        filename = "wish-list-\(slug.isEmpty ? "items" : slug).csv"
                         exporterOpen = true
                     }
                 }

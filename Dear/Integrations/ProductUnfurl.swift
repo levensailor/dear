@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 /// Product details for a pasted gift link, fetched straight from this device.
 /// Reading order: Shopify's `/products/<handle>.js`, then the page's Schema.org `Product` JSON-LD, then OpenGraph.
+/// An Amazon page, read only when a person pastes a link or asks for its photo, also gives its title and photo from its own markup.
 /// Pages are read as text only: nothing in them is run or loaded, and the session keeps no cookies, cache, or referrer.
 /// Matches `web/api/unfurl.py` and `web/src/unfurl.ts`; all three check shared/unfurl-fixtures.json.
 enum ProductUnfurl {
@@ -38,6 +39,7 @@ enum ProductUnfurl {
     private static let pageTypes = ["text/html", "application/xhtml+xml", "application/json", "application/ld+json"]
     private static let jsonTypes = ["application/json", "text/javascript", "application/javascript"]
     private static let imageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif"]
+    private static let amazonImageIDs: Set<String> = ["landingimage", "imgblkfront", "ebooksimgblkfront"]
     private static let trackingKeys: Set<String> = ["gclid", "dclid", "fbclid", "msclkid", "mc_eid", "mc_cid", "igshid", "_ga", "_gl", "ref", "ref_", "tag", "si", "yclid", "twclid", "gbraid", "wbraid"]
     private static let blockedMarkers = ["captcha", "robot check", "are you a robot", "not a robot", "access denied", "unusual traffic"]
     private static let productTypes: Set<String> = ["product", "productgroup"]
@@ -60,6 +62,9 @@ enum ProductUnfurl {
     private static let hostPattern = re(#"^https?://([^/?#]+)"#, [.caseInsensitive])
     private static let httpURL = re(#"^https?://[^\s/?#]+"#, [.caseInsensitive])
     private static let metaTag = re(#"<meta\b[^>]*>"#, [.caseInsensitive])
+    private static let imgTag = re(#"<img\b[^>]*>"#, [.caseInsensitive])
+    private static let amazonTitle = re(#"<span\b[^>]*\bid\s*=\s*["']productTitle["'][^>]*>(.*?)</span\s*>"#, [.caseInsensitive, .dotMatchesLineSeparators])
+    private static let anyTag = re(#"<[^>]*>"#)
     private static let scriptTag = re(#"<script\b([^>]*)>(.*?)</script\s*>"#, [.caseInsensitive, .dotMatchesLineSeparators])
     private static let attribute = re(#"([^\s=/>"']+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))"#)
     private static let entity = re(#"&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);"#)
@@ -112,6 +117,12 @@ enum ProductUnfurl {
         var name = host.lowercased()
         if name.hasSuffix(".") { name.removeLast() }
         return matches(amazonHost, name) || matches(amazonShort, name) || matches(targetHost, name)
+    }
+
+    static func isAmazon(host: String) -> Bool {
+        var name = host.lowercased()
+        if name.hasSuffix(".") { name.removeLast() }
+        return matches(amazonHost, name) || matches(amazonShort, name)
     }
 
     static func shopifyJSURL(_ url: String) -> String {
@@ -290,6 +301,62 @@ enum ProductUnfurl {
         return blockedMarkers.contains { lowered.contains($0) }
     }
 
+    /// A robot check rather than a product. An Amazon page that carries its product title or photo is a product page,
+    /// even though its scripts mention a captcha.
+    static func pageBlocked(html: String, url: String) -> Bool {
+        guard looksBlocked(html) else { return false }
+        guard isAmazon(host: host(of: url)) else { return true }
+        let amazon = amazonMarkup(html: html, url: url)
+        return amazon.title.isEmpty && amazon.image.isEmpty
+    }
+
+    // MARK: Amazon markup
+
+    private static func attributes(_ tag: String) -> [String: String] {
+        var values: [String: String] = [:]
+        for attr in allGroups(attribute, tag) {
+            let key = attr[1].lowercased()
+            if values[key] == nil { values[key] = decodeEntities(attr[2] + attr[3] + attr[4]) }
+        }
+        return values
+    }
+
+    /// `data-a-dynamic-image` maps each size's address to its width and height. The smallest one at least a thumbnail wide
+    /// is enough; without one, the largest.
+    static func dynamicImage(_ json: String) -> String {
+        guard let data = json.data(using: .utf8), let sizes = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return "" }
+        var found: [(url: String, edge: Int)] = []
+        for (url, value) in sizes {
+            guard let pair = value as? [Any], pair.count >= 2, let width = (pair[0] as? NSNumber)?.intValue, let height = (pair[1] as? NSNumber)?.intValue,
+                  width > 0, height > 0 else { continue }
+            found.append((url: url, edge: max(width, height)))
+        }
+        found.sort { $0.edge != $1.edge ? $0.edge < $1.edge : $0.url < $1.url }
+        return (found.first { $0.edge >= thumbEdge } ?? found.last)?.url ?? ""
+    }
+
+    /// The title and photo from Amazon's own markup: `#productTitle`, and `#landingImage` (or a book cover's
+    /// `#imgBlkFront`) through `data-a-dynamic-image`, `data-old-hires`, then `src`. Empty for any other store.
+    static func amazonMarkup(html: String, url: String) -> Product {
+        guard isAmazon(host: host(of: url)) else { return Product() }
+        var image = ""
+        for tag in allGroups(imgTag, html) {
+            let values = attributes(tag[0])
+            guard amazonImageIDs.contains((values["id"] ?? "").lowercased()) else { continue }
+            for candidate in [dynamicImage(values["data-a-dynamic-image"] ?? ""), values["data-old-hires"] ?? "", values["src"] ?? ""] {
+                image = absolute(candidate, base: url)
+                if !image.isEmpty { break }
+            }
+            if !image.isEmpty { break }
+        }
+        var title = ""
+        if let span = groups(amazonTitle, html) {
+            let bare = span[1].replacingOccurrences(of: anyTag.pattern, with: " ", options: .regularExpression)
+            title = Gifts.cleanLine(decodeEntities(bare), max: Gifts.Limit.title)
+        }
+        return Product(title: title, image: image)
+    }
+
     /// JSON-LD `Product` first, then OpenGraph for anything it lacks.
     static func extractPage(html source: String, url: String) -> Product {
         let html = source.utf16.count > bodyLimit ? String(String.UnicodeScalarView(source.unicodeScalars.prefix(bodyLimit))) : source
@@ -326,7 +393,7 @@ enum ProductUnfurl {
             availability: parseAvailability(nonEmpty(meta["product:availability"]) ?? meta["og:availability"]),
             store: meta["og:site_name"] ?? ""
         )
-        let merged = merge(ld, og)
+        let merged = merge(merge(ld, og), amazonMarkup(html: html, url: url))
         let store = Gifts.cleanLine(merged.store, max: Gifts.Limit.store)
         return Product(
             title: Gifts.cleanLine(merged.title, max: Gifts.Limit.title),
@@ -486,7 +553,8 @@ enum ProductUnfurl {
         return Fetched(data: data, url: http.url?.absoluteString ?? address)
     }
 
-    /// Looks up a pasted link. `refresh` is a re-read of a saved gift, which never touches Amazon or Target.
+    /// Looks up a pasted link. `refresh` is a re-read of a saved gift, which never touches Amazon or Target. Get photo is
+    /// started by a person, like a paste, so it passes `refresh: false`.
     static func lookup(_ input: String, refresh: Bool) async -> Result {
         let url = stripTracking(Gifts.cleanURL(input))
         let storeName = Self.store(for: url)
@@ -504,7 +572,7 @@ enum ProductUnfurl {
             let fetched = try await fetch(url, accept: pageTypes)
             let html = String(decoding: fetched.data, as: UTF8.self)
             fromPage = extractPage(html: html, url: fetched.url)
-            blocked = looksBlocked(html)
+            blocked = pageBlocked(html: html, url: fetched.url)
         } catch {
             if shopify.title.isEmpty { return manual }
         }
@@ -517,13 +585,34 @@ enum ProductUnfurl {
         return .ready(url: url, product: product)
     }
 
+    /// Reads the product page again for its photo only, as a stored thumbnail, or "" when the store doesn't share one.
+    static func photo(for url: String) async -> String {
+        guard case .ready(_, let product) = await lookup(url, refresh: false) else { return "" }
+        return product.image
+    }
+
     // MARK: Thumbnail
+
+    private static let storeImageTypes: [UTType] = [.jpeg, .png, .webP, .gif]
+    private static let photoTypes: [UTType] = [.jpeg, .png, .webP, .gif, .heic, .heif, .tiff, .bmp]
+    /// A photo a person adds is refused past this size, before it is decoded.
+    static let photoBytes = 25 * 1024 * 1024
+
+    /// A photo a person pastes, drops, or chooses, scaled into the same thumbnail a product page gives. Phone photos
+    /// (HEIC) and pasted screenshots (TIFF) are allowed here too.
+    static func userPhoto(_ data: Data) -> String {
+        data.count <= photoBytes ? thumbnail(data, types: photoTypes) : ""
+    }
 
     /// A JPEG data URL at most 240 px on a side and 40 KB, or "" when the bytes aren't a usable image.
     static func thumbnail(_ data: Data) -> String {
+        thumbnail(data, types: storeImageTypes)
+    }
+
+    private static func thumbnail(_ data: Data, types: [UTType]) -> String {
         guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0,
               let type = CGImageSourceGetType(source).map({ $0 as String }),
-              [UTType.jpeg, .png, .webP, .gif].contains(where: { $0.identifier == type }) else { return "" }
+              types.contains(where: { $0.identifier == type }) else { return "" }
         if let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let width = properties[kCGImagePropertyPixelWidth] as? Int, let height = properties[kCGImagePropertyPixelHeight] as? Int,
            width * height > imagePixels { return "" }
