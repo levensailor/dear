@@ -1,4 +1,5 @@
 import type { Note } from './library.ts';
+import { leadingHeading, markdownHeadings } from './markdownTree.ts';
 
 // Same rules as Dear/Integrations/PromptTemplate.swift, checked by shared/prompt-fixtures.json.
 
@@ -10,8 +11,7 @@ export const resultMinLength = 80;
 
 const promptRoot = /^Prompts(?: \d+)?$/;
 const variable = /\{\{\s*([^{}\r\n]+?)\s*\}\}/g;
-const heading = /^#{1,6}\s+/;
-const resultsHeading = /^##\s+Results\s*$/;
+const heading = /^#{1,6}(?:\s+|$)/;
 
 export type ClipKind = 'email' | 'url' | 'error' | 'code';
 
@@ -52,17 +52,23 @@ export function promptBody(title: string, template: string, results = ''): strin
 }
 
 function promptLines(body: string): { title: string; lines: string[]; results: string[] } {
-  const lines = body.replaceAll('\r\n', '\n').split('\n');
-  while (lines.length && !lines[0].trim()) lines.shift();
+  const text = body.replaceAll('\r\n', '\n');
+  const lines = text.split('\n');
+  const blank = (line: string) => !line.trim();
   let title = '';
-  if (lines.length && heading.test(lines[0].trim())) {
-    title = lines.shift()!.trim().replace(heading, '').trim();
+  let start = lines.findIndex(line => !blank(line));
+  if (start < 0) start = lines.length;
+  const leading = leadingHeading(lines);
+  if (leading) {
+    const first = lines[leading.first].trim();
+    title = leading.last === leading.first ? first.replace(heading, '').trim() : first;
+    start = leading.last + 1;
   }
-  while (lines.length && !lines[0].trim()) lines.shift();
-  const split = lines.findIndex(line => resultsHeading.test(line.trim()));
-  return split < 0
-    ? { title, lines, results: [] }
-    : { title, lines: lines.slice(0, split), results: lines.slice(split + 1) };
+  while (start < lines.length && blank(lines[start])) start += 1;
+  const split = markdownHeadings(text).find(found => found.level === 2 && found.text === 'Results' && found.first >= start);
+  return split
+    ? { title, lines: lines.slice(start, split.first), results: lines.slice(split.last + 1) }
+    : { title, lines: lines.slice(start), results: [] };
 }
 
 export function readPrompt(note: Pick<Note, 'title' | 'body'>): { title: string; template: string } {

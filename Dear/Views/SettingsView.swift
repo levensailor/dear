@@ -4,6 +4,7 @@ struct SettingsView: View {
     @Environment(AppSettings.self) private var settings
     @Environment(NoteStore.self) private var store
     @Environment(IntegrationStore.self) private var integrations
+    @Environment(SemanticSearchStore.self) private var semantic
     @State private var organizeResult: String?
     @State private var bridgeURL = ""
     @State private var bridgeToken = ""
@@ -48,6 +49,26 @@ struct SettingsView: View {
             Section("Notes") {
                 Picker("Default sort", selection: $settings.sortDirection) {
                     ForEach(SortDirection.allCases) { Text($0.title).tag($0) }
+                }
+            }
+            Section("Semantic Search") {
+                @Bindable var semantic = semantic
+                Toggle("Search by meaning, related notes, and duplicates", isOn: $semantic.isEnabled)
+                Text("On-device Apple Natural Language model (\(SemanticIndexEngine.modelDownloadSize), downloaded by macOS/iOS when turned on). Embeddings stay on this device and are never synced to iCloud.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if !semantic.statusMessage.isEmpty {
+                    Text(semantic.statusMessage).font(.caption).foregroundStyle(.secondary)
+                }
+                if semantic.isEnabled {
+                    HStack {
+                        Button("Rebuild Index") {
+                            let inputs = store.notes.map { SemanticNoteInput(id: $0.id.uuidString, path: $0.path, title: $0.title, body: $0.body) }
+                            Task { await semantic.reconcile(notes: inputs) }
+                        }
+                        .disabled(semantic.isIndexing)
+                        Button("Clear Index") { semantic.clearIndex() }
+                            .disabled(semantic.isIndexing)
+                    }
                 }
             }
             Section("Organization") {
