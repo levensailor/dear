@@ -59,6 +59,7 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Agents/SkillCatalog.swift
       - path: Dear/Integrations/BookmarkPlan.swift
       - path: Dear/Integrations/BookmarkMigration.swift
       - path: Dear/Integrations/RaindropModel.swift
