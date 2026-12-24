@@ -2298,9 +2298,9 @@ function App() {
     setSaving(true);
     try {
       await persist.current(target, text);
-      setStatus(note ? 'Gift updated in iCloud' : 'Gift added in iCloud');
+      setStatus(note ? 'Item updated in iCloud' : 'Item added in iCloud');
     } catch {
-      setStatus('Could not save the gift in iCloud. Try again.');
+      setStatus('Could not save the item in iCloud. Try again.');
     } finally { setSaving(false); }
   };
   const unfurlGift = (url: string) => unfurlProduct(demo ? null : shareDB.current, url);
@@ -2312,12 +2312,12 @@ function App() {
     const target = existing ?? notesRef.current.find(note => note.id === id) ?? noteFromFields(id, `${root}/${configFileBase}.md`, text, Date.now(), false);
     if (target.partial) { setStatus('Gifts are still loading. Try again in a moment.'); return; }
     if (existing && existing.body === text) return;
-    try { await persist.current(target, text); } catch { setStatus('Could not save the occasions in iCloud. Try again.'); }
+    try { await persist.current(target, text); } catch { setStatus('Could not save the lists in iCloud. Try again.'); }
   };
   const addGifts = async () => {
     const folder = 'Gifts';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'fa-gift' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
-    await saveGiftsConfig(freshConfig(new Date().getFullYear()), undefined, folder);
+    await saveGiftsConfig(freshConfig(), undefined, folder);
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
@@ -3138,7 +3138,7 @@ function App() {
           render={(tab, editRoot, doneEditingRoot) => tab.note.partial
             ? <p className="kanban-wait">Loading map…</p>
             : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
-        /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={note => { void removeNotes([note.id]); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">

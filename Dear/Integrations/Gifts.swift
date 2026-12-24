@@ -1,24 +1,41 @@
 import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 
-/// The Gifts board: an occasion, its recipients with budget against spent, and the gift pipeline from Idea to Given.
-/// Every gift is a note in the Gifts folder and `_gifts.md` holds the occasions. Matches `GiftsView` on the web.
-/// Text from a gift is shown with `Text(verbatim:)`, so nothing in it is read as markdown or a link.
+/// The Gifts board: a wish list first, then gift planning. Each list holds items as product cards with a status of Wanted,
+/// Purchased, or Received / Given. Paste a product link on the board to add it, filled in from the store.
+/// Every item is a note in the Gifts folder and `_gifts.md` holds the lists. Matches `GiftsView` on the web.
+/// Text from an item is shown with `Text(verbatim:)`, so nothing in it is read as markdown or a link.
 struct GiftsBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.horizontalSizeClass) private var sizeClass
     let folder: String
 
-    @State private var occasion = ""
-    @State private var recipient: String?
+    @State private var picked = ""
+    @State private var filter: Gifts.State?
+    @State private var showPurchased = true
+    @State private var sort = Gifts.Sort.added
+    @State private var person: String?
     @State private var editing: GiftEdit?
-    @State private var occasionForm: OccasionForm?
-    @State private var recipientForm: RecipientForm?
+    @State private var listForm: GiftListForm?
+    @State private var removing: String?
     @State private var settingsOpen = false
     @State private var exportOpen = false
     @State private var importOpen = false
+    @State private var pending: [GiftPending] = []
+    @State private var notice = ""
 
+    struct Item {
+        let note: Note
+        let fields: Gifts.Fields
+        let since: Int
+    }
+
+    private var compact: Bool { sizeClass == .compact }
     private var root: String { folder.split(separator: "/").first.map(String.init) ?? folder }
     private var tree: [Note] {
         store.ordered.filter { !$0.isTrashed && ($0.folder == root || $0.folder.hasPrefix(root + "/")) }
@@ -28,53 +45,55 @@ struct GiftsBoard: View {
         let configs = tree.filter { Gifts.isConfig(path: $0.path, body: $0.body) }
         return configs.first { $0.id == id } ?? configs.min { $0.id.uuidString < $1.id.uuidString }
     }
-    private var config: Gifts.Config {
-        configNote.map { Gifts.readConfig($0.body) } ?? Gifts.freshConfig(year: Self.thisYear)
-    }
-    private var gifts: [(note: Note, fields: Gifts.Fields)] {
-        tree.filter { !Gifts.isConfig(path: $0.path, body: $0.body) }.map { ($0, Gifts.read($0.body)) }
-    }
-    private var occasions: [String] { Gifts.occasionNames(config, gifts: gifts.map(\.fields)) }
-    private var current: String {
-        occasions.first { $0.lowercased() == occasion.lowercased() } ?? occasions.first ?? ""
-    }
-    private var totals: Gifts.Totals { Gifts.totals(config, occasion: current, gifts: gifts.map(\.fields)) }
-    private var shown: [(note: Note, fields: Gifts.Fields)] {
-        gifts.filter { item in
-            item.fields.occasion.lowercased() == current.lowercased()
-                && (recipient.map { item.fields.recipient.lowercased() == $0.lowercased() } ?? true)
+    private var items: [Item] {
+        tree.filter { !Gifts.isConfig(path: $0.path, body: $0.body) }.map { note in
+            let fields = Gifts.read(note.body)
+            return Item(note: note, fields: fields, since: Gifts.addedTime(fields, fallback: Int(note.modified.timeIntervalSince1970)))
         }
     }
-
-    private static var thisYear: Int { Calendar.current.component(.year, from: Date()) }
+    private var allFields: [Gifts.Fields] { items.map(\.fields) }
+    private var config: Gifts.Config {
+        Gifts.migrateConfig(configNote.map { Gifts.readConfig($0.body) } ?? Gifts.freshConfig(), gifts: allFields)
+    }
+    private var lists: [String] { Gifts.listNames(config, gifts: allFields) }
+    private var current: String {
+        lists.first { Gifts.same($0, picked) } ?? lists.first ?? Gifts.defaultListName
+    }
+    private var list: Gifts.GiftList? { config.lists.first { Gifts.same($0.name, current) } }
+    private var onList: [Item] { items.filter { Gifts.same($0.fields.occasion, current) } }
+    private var people: [Gifts.Recipient] { Gifts.recipients(config, list: current, gifts: allFields) }
+    private var totals: Gifts.Totals { Gifts.totals(config, list: current, gifts: allFields) }
+    private var shown: [Item] {
+        let kept = onList.filter { Gifts.matches($0.fields, state: filter, showPurchased: showPurchased, person: person) }
+        return Gifts.sorted(kept, by: sort, fields: \.fields, since: \.since)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            summary
-            chips
-            Divider().opacity(0.4)
-            pipeline
+        ScrollView(.vertical) {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                if totals.budget > 0 { budget }
+                if !onList.isEmpty { toolbar }
+                if !notice.isEmpty {
+                    Text(verbatim: notice).font(.system(size: 12)).foregroundStyle(theme.secondaryColor)
+                        .accessibilityAddTraits(.updatesFrequently)
+                }
+                if onList.isEmpty && pending.isEmpty { emptyState } else { content }
+            }
+            .padding(compact ? 12 : 18)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(theme.backgroundColor)
+        .foregroundStyle(theme.textColor)
+        #if os(macOS)
+        .onPasteCommand(of: [.url, .plainText]) { _ in pasteFromPasteboard() }
+        .background(GiftsPasteCatcher(onPaste: pasteFromPasteboard))
+        #endif
         .sheet(item: $editing) { edit in
-            GiftSheet(edit: edit, recipients: totals.recipients.map(\.name), occasions: occasions, currency: config.currency, folder: root)
+            GiftSheet(edit: edit, people: people.map(\.name), lists: lists, currency: config.currency, folder: root)
         }
-        .sheet(item: $occasionForm) { form in
-            OccasionSheet(form: form, occasions: occasions) { from, to in
-                if let from { saveConfig(Gifts.copyOccasion(config, from: from, to: to)) } else { saveConfig(Gifts.withOccasion(config, to)) }
-                occasion = Gifts.cleanName(to)
-                recipient = nil
-            }
-        }
-        .sheet(item: $recipientForm) { form in
-            RecipientSheet(form: form) { name, budget in
-                var next = config
-                if let old = form.original, old.lowercased() != Gifts.cleanName(name).lowercased() {
-                    next = Gifts.withoutRecipient(next, occasion: current, name: old)
-                }
-                saveConfig(Gifts.withRecipient(next, occasion: current, name: name, budget: budget))
-            }
+        .sheet(item: $listForm) { form in
+            GiftListSheet(form: form, taken: lists) { saveList(form, $0) }
         }
         .sheet(isPresented: $settingsOpen) {
             GiftSettingsSheet(currency: config.currency, tax: config.tax) { currency, tax in
@@ -85,183 +104,392 @@ struct GiftsBoard: View {
             }
         }
         .sheet(isPresented: $exportOpen) {
-            GiftExportSheet(gifts: gifts.map(\.fields), currentOccasion: current)
+            GiftExportSheet(gifts: allFields, currentList: current)
         }
         .sheet(isPresented: $importOpen) {
-            GiftImportSheet(occasions: occasions, initialOccasion: current, currency: config.currency) { items in
-                for item in items {
+            GiftImportSheet(lists: lists, initialList: current, currency: config.currency) { imported in
+                let now = ProductUnfurl.checkedStamp(Date())
+                for var item in imported {
+                    if item.added.isEmpty { item.added = now }
                     store.createNamed(in: root, body: Gifts.body(item), name: item.title)
                 }
             }
         }
+        .confirmationDialog(removing.map { "Delete \($0)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
+            Button("Delete list", role: .destructive) { removeList() }
+            Button("Cancel", role: .cancel) { removing = nil }
+        } message: {
+            let count = removing.map { name in items.filter { Gifts.same($0.fields.occasion, name) }.count } ?? 0
+            Text(verbatim: count == 0 ? "It has no items." : "Its \(count) \(count == 1 ? "item moves" : "items move") to the Trash.")
+        }
     }
 
-    // MARK: Parts
+    // MARK: Header
 
     private var header: some View {
-        HStack(spacing: 8) {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 12) {
+                title
+                Spacer(minLength: 8)
+                actions
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                title
+                actions
+            }
+        }
+    }
+
+    private var title: some View {
+        VStack(alignment: .leading, spacing: 2) {
             Menu {
-                ForEach(occasions, id: \.self) { name in
-                    Button { occasion = name; recipient = nil } label: { Text(verbatim: name) }
+                Picker("List", selection: Binding(get: { current }, set: pickList)) {
+                    ForEach(lists, id: \.self) { name in Text(verbatim: name).tag(name) }
                 }
+                .pickerStyle(.inline)
             } label: {
-                HStack(spacing: 4) {
-                    Text(verbatim: current.isEmpty ? "No occasion" : current)
-                        .font(.system(size: 16, weight: .bold))
-                    Image(systemName: "chevron.down").font(.system(size: 11, weight: .bold))
+                HStack(spacing: 6) {
+                    Text(verbatim: current)
+                        .font(.system(size: compact ? 22 : 26, weight: .heavy))
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
                 }
                 .foregroundStyle(theme.textColor)
             }
             .giftMenu()
-            .accessibilityLabel("Occasion")
-            Spacer(minLength: 8)
-            Button { occasionForm = OccasionForm(copyFrom: nil, name: "") } label: { Label("New occasion", systemImage: "plus") }
-            Button {
-                let from = current
-                occasionForm = OccasionForm(copyFrom: from, name: Gifts.nextOccasionName(from, thisYear: Self.thisYear))
-            } label: { Label("Copy last year's recipients and budgets", systemImage: "doc.on.doc") }
-                .disabled(current.isEmpty)
-            Button { settingsOpen = true } label: { Label("Tax and currency", systemImage: "gearshape") }
-            Button { exportOpen = true } label: { Label("Export CSV", systemImage: "square.and.arrow.up") }
-                .disabled(gifts.isEmpty)
-            Button { importOpen = true } label: { Label("Import CSV", systemImage: "square.and.arrow.down") }
-                .disabled(current.isEmpty)
-            Button {
-                editing = GiftEdit(note: nil, fields: Gifts.Fields(recipient: recipient ?? "", occasion: current, currency: config.currency))
-            } label: { Label("Add gift", systemImage: "gift") }
-                .buttonStyle(.borderedProminent)
-                .disabled(current.isEmpty)
+            .accessibilityLabel("List")
+            .accessibilityValue(Text(verbatim: current))
+            .help("Switch lists")
+            HStack(spacing: 10) {
+                Text(verbatim: "\(onList.count) \(onList.count == 1 ? "item" : "items")")
+                if let date = Self.dateLabel(list?.date ?? "") { Text(verbatim: date) }
+            }
+            .font(.system(size: 12))
+            .foregroundStyle(theme.secondaryColor)
         }
-        .labelStyle(.iconOnly)
-        .controlSize(.small)
-        .padding(.horizontal, 16)
-        .padding(.top, 14)
-        .padding(.bottom, 8)
     }
 
-    private var summary: some View {
+    private var actions: some View {
+        HStack(spacing: 8) {
+            Button { listForm = GiftListForm(mode: .new) } label: { Label("New list", systemImage: "plus") }
+                .buttonStyle(.bordered)
+                .help("Start another list, like Mom or Wedding registry")
+            Menu {
+                Button { editList() } label: { Label("Edit list…", systemImage: "pencil") }
+                Button {
+                    listForm = GiftListForm(mode: .duplicate, original: current, name: Gifts.nextListName(current))
+                } label: { Label("Duplicate list…", systemImage: "plus.square.on.square") }
+                Button { settingsOpen = true } label: { Label("Tax and currency…", systemImage: "percent") }
+                Divider()
+                Button { importOpen = true } label: { Label("Import CSV…", systemImage: "square.and.arrow.down") }
+                Button { exportOpen = true } label: { Label("Export CSV…", systemImage: "square.and.arrow.up") }
+                    .disabled(items.isEmpty)
+                Divider()
+                Button(role: .destructive) { removing = current } label: { Label("Delete list…", systemImage: "trash") }
+            } label: {
+                Label("List options", systemImage: "ellipsis")
+                    .labelStyle(.iconOnly)
+            }
+            .giftMenu()
+            .accessibilityLabel("List options")
+            .help("List options")
+            Button(action: openNew) { Label("Add item", systemImage: "plus") }
+                .buttonStyle(.borderedProminent)
+                .tint(theme.accentColor)
+                .help("Add an item to \(current)")
+        }
+        .controlSize(compact ? .regular : .large)
+    }
+
+    private var budget: some View {
         let t = totals
         let money = { (amount: Int) in Gifts.formatMoney(amount, currency: config.currency) }
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: t.budget > 0 ? "\(money(t.spent)) spent of \(money(t.budget))" : "\(money(t.spent)) spent")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(t.budget > 0 && t.spent > t.budget ? Color.red : theme.textColor)
-            HStack(spacing: 10) {
-                if t.planned > 0 { Text(verbatim: "\(money(t.planned)) still to buy") }
+        let over = t.spent > t.budget
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(verbatim: "\(money(t.spent)) spent of \(money(t.budget))")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(over ? Color.red : theme.textColor)
+                if t.planned > 0 { Text(verbatim: "\(money(t.planned)) still wanted") }
                 if !config.tax.isEmpty { Text(verbatim: "Includes \(config.tax)% tax") }
                 if t.otherCurrency > 0 { Text(verbatim: "\(t.otherCurrency) in another currency not counted") }
             }
-            .font(.system(size: 11))
+            .font(.system(size: 12))
             .foregroundStyle(theme.secondaryColor)
-        }
-        .padding(.horizontal, 16)
-        .padding(.bottom, 8)
-    }
-
-    private var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip(name: "All", spent: totals.spent, budget: totals.budget > 0 ? totals.budget : nil, selected: recipient == nil) { recipient = nil }
-                ForEach(totals.recipients, id: \.name) { row in
-                    chip(name: row.name, spent: row.spent, budget: row.budget, selected: recipient?.lowercased() == row.name.lowercased()) {
-                        recipient = row.name
-                    }
-                    .contextMenu {
-                        Button("Edit budget") {
-                            let listed = config.occasions.first { $0.name.lowercased() == current.lowercased() }?.recipients
-                                .first { $0.name.lowercased() == row.name.lowercased() }
-                            recipientForm = RecipientForm(original: row.name, name: row.name, budget: listed?.budget ?? "")
-                        }
-                        Button("Remove from this occasion", role: .destructive) {
-                            saveConfig(Gifts.withoutRecipient(config, occasion: current, name: row.name))
-                            if recipient?.lowercased() == row.name.lowercased() { recipient = nil }
-                        }
-                    }
-                }
-                Button { recipientForm = RecipientForm(original: nil, name: "", budget: "") } label: {
-                    Label("Recipient", systemImage: "plus")
-                        .font(.system(size: 12, weight: .semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .overlay(Capsule().strokeBorder(theme.textColor.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                }
-                .buttonStyle(.plain)
-                .disabled(current.isEmpty)
-                .accessibilityLabel("Add recipient")
-            }
-            .padding(.horizontal, 16)
-            .padding(.bottom, 10)
+            ProgressView(value: Double(min(t.spent, t.budget)), total: Double(max(t.budget, 1)))
+                .tint(over ? Color.red : theme.accentColor)
+                .frame(maxWidth: 420)
+                .accessibilityLabel("Spent of budget")
+                .accessibilityValue(Text(verbatim: "\(money(t.spent)) spent of \(money(t.budget))"))
         }
     }
 
-    private func chip(name: String, spent: Int, budget: Int?, selected: Bool, action: @escaping () -> Void) -> some View {
-        let over = budget.map { spent > $0 } ?? false
-        let amount = budget.map { "\(Gifts.formatMoney(spent, currency: config.currency)) / \(Gifts.formatMoney($0, currency: config.currency))" }
-            ?? Gifts.formatMoney(spent, currency: config.currency)
-        return Button(action: action) {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: name).font(.system(size: 12, weight: .bold)).lineLimit(1)
-                Text(verbatim: amount).font(.system(size: 10.5, design: .monospaced)).foregroundStyle(over ? Color.red : theme.secondaryColor)
+    // MARK: Filters
+
+    private var toolbar: some View {
+        let counts = Gifts.counts(onList.map(\.fields))
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                segments(counts)
+                Spacer(minLength: 8)
+                controls
             }
-            .foregroundStyle(theme.textColor)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(selected ? theme.accentColor.opacity(0.22) : theme.textColor.opacity(0.05)))
-            .overlay(Capsule().stroke(selected ? theme.accentColor : theme.textColor.opacity(0.12), lineWidth: 1))
+            VStack(alignment: .leading, spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) { segments(counts) }
+                controls
+            }
+        }
+    }
+
+    private func segments(_ counts: [Gifts.State: Int]) -> some View {
+        HStack(spacing: 2) {
+            segment(label: "All", count: onList.count, selected: filter == nil) { filter = nil }
+            ForEach(Gifts.State.allCases) { state in
+                segment(label: state.label, count: counts[state] ?? 0, selected: filter == state) { filter = state }
+            }
+        }
+        .padding(3)
+        .background(Capsule().fill(theme.textColor.opacity(0.05)))
+        .overlay(Capsule().strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Show items")
+    }
+
+    private func segment(label: String, count: Int, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                Text(label).font(.system(size: 12.5, weight: .semibold))
+                Text(verbatim: "\(count)")
+                    .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(theme.textColor.opacity(0.08)))
+            }
+            .foregroundStyle(selected ? theme.textColor : theme.secondaryColor)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(selected ? theme.backgroundColor : Color.clear).shadow(color: .black.opacity(selected ? 0.12 : 0), radius: 2, y: 1))
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(name), \(amount)")
+        .accessibilityLabel(Text(verbatim: "\(label), \(count)"))
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var pipeline: some View {
-        ScrollView(.horizontal) {
-            HStack(alignment: .top, spacing: 12) {
-                ForEach(Gifts.Status.allCases) { status in
-                    column(status)
+    private var controls: some View {
+        HStack(spacing: 12) {
+            if !people.isEmpty {
+                Picker("For", selection: Binding(get: { person ?? "" }, set: { person = $0.isEmpty ? nil : $0 })) {
+                    Text("Everyone").tag("")
+                    ForEach(people, id: \.name) { row in Text(verbatim: row.name).tag(row.name) }
                 }
+                .fixedSize()
             }
-            .padding(16)
+            Picker("Sort", selection: $sort) {
+                ForEach(Gifts.Sort.allCases) { option in Text(option.label).tag(option) }
+            }
+            .fixedSize()
+            if filter == nil {
+                Toggle("Show purchased", isOn: $showPurchased)
+                    #if os(macOS)
+                    .toggleStyle(.checkbox)
+                    #endif
+                    .fixedSize()
+            }
+        }
+        .font(.system(size: 12.5))
+    }
+
+    // MARK: Content
+
+    private var emptyState: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "gift")
+                .font(.system(size: 26, weight: .regular))
+                .foregroundStyle(theme.accentColor)
+                .frame(width: 60, height: 60)
+                .background(Circle().fill(theme.accentColor.opacity(0.13)))
+                .accessibilityHidden(true)
+            Text(verbatim: "Nothing on \(current) yet")
+                .font(.system(size: 20, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            Text("Keep everything you want from any store in one place, with its picture, price, and whether it's in stock.")
+                .font(.system(size: 14))
+                .foregroundStyle(theme.secondaryColor)
+                .multilineTextAlignment(.center)
+            HStack(spacing: 10) {
+                Image(systemName: "link").foregroundStyle(theme.accentColor).accessibilityHidden(true)
+                Text(Self.pasteHint).font(.system(size: 13))
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity)
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(theme.textColor.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [6, 4])))
+            pasteButton
+        }
+        .frame(maxWidth: 460)
+        .padding(.vertical, 36)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var pasteButton: some View {
+        PasteButton(payloadType: String.self) { strings in
+            let text = strings.joined(separator: " ")
+            Task { @MainActor in pasteText(text) }
+        }
+        .buttonBorderShape(.capsule)
+        .tint(theme.accentColor)
+        .accessibilityLabel("Paste link")
+        .help("Add the product link on the clipboard")
+    }
+
+    private static var pasteHint: String {
+        #if os(macOS)
+        "Copy a product link, then press ⌘V anywhere here to add it, filled in."
+        #else
+        "Copy a product link, then tap Paste to add it, filled in."
+        #endif
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        HStack(spacing: 10) {
+            Text(compact ? "Paste a product link to add it." : "Paste a product link anywhere on this list to add it.")
+                .font(.system(size: 12))
+                .foregroundStyle(theme.secondaryColor)
+            #if os(iOS)
+            Spacer(minLength: 0)
+            pasteButton.labelStyle(.titleAndIcon).controlSize(.small)
+            #endif
+        }
+        if shown.isEmpty && pending.isEmpty {
+            VStack(spacing: 10) {
+                Text("No items match these filters.").foregroundStyle(theme.secondaryColor)
+                Button("Show every item") { filter = nil; showPurchased = true; person = nil }
+                    .buttonStyle(.bordered)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 40)
+        } else if compact {
+            LazyVStack(spacing: 10) { cards }
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210, maximum: 320), spacing: 16)], alignment: .leading, spacing: 16) { cards }
         }
     }
 
-    private func column(_ status: Gifts.Status) -> some View {
-        let items = shown.filter { $0.fields.status == status }
-        return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(status.label).font(.system(size: 11, weight: .bold, design: .monospaced)).textCase(.uppercase)
-                Spacer()
-                Text("\(items.count)").font(.system(size: 11, design: .monospaced))
-            }
-            .foregroundStyle(theme.secondaryColor)
-            ScrollView(.vertical) {
-                LazyVStack(spacing: 8) {
-                    ForEach(items, id: \.note.id) { item in
-                        GiftCard(fields: item.fields, currency: config.currency,
-                                 onOpen: { editing = GiftEdit(note: item.note, fields: item.fields) },
-                                 onStatus: { setStatus(item.note, $0) },
-                                 onTrash: { store.trash(item.note.id) })
-                    }
-                    if items.isEmpty {
-                        Text("Nothing here").font(.system(size: 11)).foregroundStyle(theme.secondaryColor.opacity(0.7))
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                    }
-                }
-            }
+    @ViewBuilder
+    private var cards: some View {
+        ForEach(pending) { row in
+            GiftPendingCard(store: row.store, compact: compact)
         }
-        .padding(10)
-        .frame(width: 230)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .background(RoundedRectangle(cornerRadius: 10).fill(theme.textColor.opacity(0.04)))
+        ForEach(shown, id: \.note.id) { item in
+            GiftCard(
+                fields: item.fields, currency: config.currency, compact: compact,
+                onOpen: { editing = GiftEdit(note: item.note, fields: item.fields) },
+                onState: { setState(item.note, $0) }
+            )
+        }
     }
 
     // MARK: Changes
 
-    /// Rewrites the gift from its text as it is now, so a status change never undoes an edit made on another device.
-    private func setStatus(_ note: Note, _ status: Gifts.Status) {
+    private func pickList(_ name: String) {
+        picked = name
+        person = nil
+        filter = nil
+    }
+
+    private func openNew() {
+        editing = GiftEdit(note: nil, fields: Gifts.Fields(recipient: person ?? "", occasion: current, currency: config.currency))
+    }
+
+    private func editList() {
+        listForm = GiftListForm(mode: .edit, original: current, name: current, date: list?.date ?? "", budget: list?.budget ?? "", people: list?.recipients ?? [])
+    }
+
+    #if os(macOS)
+    private func pasteFromPasteboard() {
+        guard editing == nil, listForm == nil, !settingsOpen, !exportOpen, !importOpen else { return }
+        let board = NSPasteboard.general
+        let text = board.string(forType: .string) ?? board.string(forType: .URL) ?? ""
+        pasteText(text)
+    }
+    #endif
+
+    private func pasteText(_ text: String) {
+        let url = Gifts.linkFromPaste(text)
+        guard !url.isEmpty else {
+            notice = "There is no link on the clipboard. Copy a product link, then paste it here."
+            return
+        }
+        addFromLink(url)
+    }
+
+    /// Adds the item right away from the product page. A store that doesn't share details still adds it, named from the link.
+    private func addFromLink(_ url: String) {
+        let row = GiftPending(store: ProductUnfurl.store(for: url))
+        let target = current
+        let currency = config.currency
+        pending.append(row)
+        notice = "Adding an item from \(row.store)…"
+        if filter != nil && filter != .wanted { filter = nil }
+        Task { @MainActor in
+            let result = await ProductUnfurl.lookup(url, refresh: false)
+            let item = Gifts.pastedItem(url: url, list: target, currency: currency, result: result, now: Date())
+            store.createNamed(in: root, body: Gifts.body(item), name: item.title)
+            pending.removeAll { $0.id == row.id }
+            switch result {
+            case .ready: notice = "Added \(item.title) to \(target)."
+            case .manual: notice = "Added \(item.title) to \(target). \(item.store.isEmpty ? "This store" : item.store) doesn't share details, so open the item to add its price."
+            }
+        }
+    }
+
+    /// Rewrites the item from its text as it is now, so a status change never undoes an edit made on another device.
+    private func setState(_ note: Note, _ state: Gifts.State) {
         var next = Gifts.read(store.currentBody(note.id))
-        next.status = status
+        next.status = Gifts.status(for: state, current: next.status)
         let text = Gifts.body(next)
         if text != note.body { store.replaceBody(note.id, with: text) }
+    }
+
+    private func saveList(_ form: GiftListForm, _ result: GiftListForm) {
+        let name = Gifts.cleanName(result.name)
+        guard !name.isEmpty else { return }
+        switch form.mode {
+        case .new:
+            saveConfig(Gifts.withListDetails(Gifts.withList(config, name), original: name, name: name, date: result.date, budget: result.budget))
+        case .duplicate:
+            saveConfig(Gifts.duplicateList(config, from: form.original, to: name))
+        case .edit:
+            var next = Gifts.withListDetails(config, original: form.original, name: name, date: result.date, budget: result.budget)
+            var unique: [Gifts.Recipient] = []
+            for row in result.people {
+                let person = Gifts.cleanName(row.name)
+                guard !person.isEmpty, !unique.contains(where: { Gifts.same($0.name, person) }) else { continue }
+                unique.append(Gifts.Recipient(name: person, budget: Gifts.cleanMoney(row.budget)))
+            }
+            for index in next.lists.indices where Gifts.same(next.lists[index].name, name) { next.lists[index].recipients = unique }
+            saveConfig(next)
+            if name != form.original {
+                for item in items where Gifts.same(item.fields.occasion, form.original) {
+                    var moved = Gifts.read(store.currentBody(item.note.id))
+                    moved.occasion = name
+                    store.replaceBody(item.note.id, with: Gifts.body(moved))
+                }
+            }
+        }
+        pickList(name)
+    }
+
+    private func removeList() {
+        guard let name = removing else { return }
+        let doomed = items.filter { Gifts.same($0.fields.occasion, name) }
+        for item in doomed { store.trash(item.note.id) }
+        saveConfig(Gifts.withoutList(config, name))
+        notice = doomed.isEmpty ? "Deleted \(name)." : "Deleted \(name) and moved \(doomed.count) \(doomed.count == 1 ? "item" : "items") to the Trash."
+        removing = nil
+        pickList("")
     }
 
     private func saveConfig(_ next: Gifts.Config) {
@@ -272,13 +500,18 @@ struct GiftsBoard: View {
             store.createNamed(in: root, body: text, name: Gifts.configFileBase, id: Gifts.configID(folder: root))
         }
     }
+
+    static func dateLabel(_ date: String) -> String? {
+        guard !Gifts.cleanDate(date).isEmpty, let day = GiftListSheet.dayFormatter.date(from: date) else { return nil }
+        return day.formatted(.dateTime.month(.wide).day().year())
+    }
 }
 
 private extension View {
     @ViewBuilder
     func giftMenu() -> some View {
         #if os(macOS)
-        menuStyle(.borderlessButton).fixedSize()
+        menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
         #else
         fixedSize()
         #endif
@@ -291,82 +524,225 @@ struct GiftEdit: Identifiable {
     var fields: Gifts.Fields
 }
 
-struct OccasionForm: Identifiable {
+struct GiftPending: Identifiable {
     let id = UUID()
-    var copyFrom: String?
-    var name: String
+    var store: String
 }
 
-struct RecipientForm: Identifiable {
+struct GiftListForm: Identifiable {
+    enum Mode { case new, edit, duplicate }
     let id = UUID()
-    var original: String?
-    var name: String
-    var budget: String
+    var mode: Mode
+    var original = ""
+    var name = ""
+    var date = ""
+    var budget = ""
+    var people: [Gifts.Recipient] = []
+}
+
+/// The next step a card offers, worded for a wish list (Received) or a gift for someone (Given).
+private func nextStep(_ fields: Gifts.Fields) -> (state: Gifts.State, label: String) {
+    switch fields.status.state {
+    case .wanted: return (state: Gifts.State.purchased, label: "Mark purchased")
+    case .purchased: return (state: Gifts.State.received, label: fields.recipient.isEmpty ? "Mark received" : "Mark given")
+    case .received: return (state: Gifts.State.wanted, label: "Move back to Wanted")
+    }
 }
 
 private struct GiftCard: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.openURL) private var openURL
     let fields: Gifts.Fields
     let currency: String
+    let compact: Bool
     var onOpen: () -> Void
-    var onStatus: (Gifts.Status) -> Void
-    var onTrash: () -> Void
+    var onState: (Gifts.State) -> Void
+
+    private var state: Gifts.State { fields.status.state }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if !fields.image.isEmpty { GiftThumbnail(dataURL: fields.image, size: 48) }
-            Text(verbatim: fields.title).font(.system(size: 13, weight: .semibold)).lineLimit(3)
-            HStack(spacing: 6) {
-                if !fields.recipient.isEmpty { Text(verbatim: fields.recipient).font(.system(size: 11, weight: .bold)) }
-                if !fields.price.isEmpty {
-                    Text(verbatim: Gifts.formatMoney(Gifts.cents(fields.price), currency: fields.currency))
-                        .font(.system(size: 11, design: .monospaced))
-                        .foregroundStyle(fields.currency == currency ? theme.textColor : theme.secondaryColor)
-                }
-                if !fields.availability.isEmpty {
-                    Text(verbatim: Gifts.availabilityLabel(fields.availability))
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(fields.availability == "out_of_stock" ? Color.red : theme.secondaryColor)
-                }
-            }
-            if !fields.checkedAt.isEmpty {
-                Text(verbatim: "Price \(ProductUnfurl.asOf(fields.checkedAt))").font(.system(size: 10.5)).foregroundStyle(theme.secondaryColor)
-            }
-            if !fields.store.isEmpty { Text(verbatim: fields.store).font(.system(size: 11)).foregroundStyle(theme.secondaryColor).lineLimit(1) }
-            if !fields.hiddenWhere.isEmpty {
-                Label { Text(verbatim: fields.hiddenWhere) } icon: { Image(systemName: "eye.slash") }
-                    .font(.system(size: 10.5)).foregroundStyle(theme.secondaryColor).lineLimit(1)
-            }
-            HStack(spacing: 6) {
-                Menu {
-                    ForEach(Gifts.Status.allCases) { status in
-                        Button(status.label) { onStatus(status) }.disabled(status == fields.status)
+        let step = nextStep(fields)
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button(action: onOpen) {
+                if compact {
+                    HStack(alignment: .top, spacing: 12) {
+                        media.frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        details
                     }
-                } label: { Text(fields.status.label).font(.system(size: 11, weight: .semibold)) }
-                    .giftMenu()
-                    .accessibilityLabel("Status for \(fields.title)")
-                Spacer(minLength: 0)
-                if let next = fields.status.next {
-                    Button { onStatus(next) } label: { Image(systemName: "arrow.right") }
-                        .buttonStyle(.plain)
-                        .help("Move to \(next.label)")
-                        .accessibilityLabel("Move \(fields.title) to \(next.label)")
+                    .padding(10)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        media.aspectRatio(4 / 3, contentMode: .fit)
+                        details.padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 8)
+                    }
                 }
-                Button(action: onTrash) { Image(systemName: "trash") }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Trash \(fields.title)")
             }
-            .foregroundStyle(theme.textColor)
-            .padding(.top, 2)
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: summary))
+            .accessibilityHint("Opens the item")
+            HStack(spacing: 6) {
+                Text(state.label)
+                    .font(.system(size: 11, weight: .bold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(stateFill))
+                    .accessibilityHidden(true)
+                Spacer(minLength: 4)
+                Button(step.label) { onState(step.state) }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help(step.label)
+                    .accessibilityLabel(Text(verbatim: "\(step.label): \(fields.title)"))
+                if let url = URL(string: fields.url), !fields.url.isEmpty {
+                    Button { openURL(url) } label: { Label("View", systemImage: "arrow.up.right.square") }
+                        .buttonStyle(.borderless)
+                        .controlSize(.small)
+                        .help("Open \(fields.store.isEmpty ? "the store" : fields.store)")
+                        .accessibilityLabel(Text(verbatim: "View \(fields.title) at \(fields.store.isEmpty ? "the store" : fields.store)"))
+                }
+            }
+            .padding(.horizontal, compact ? 10 : 12)
+            .padding(.bottom, 10)
+        }
+        .background(shape.fill(theme.backgroundColor))
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
+        .contextMenu {
+            Button("Open") { onOpen() }
+            ForEach(Gifts.State.allCases.filter { $0 != state }) { other in
+                Button("Mark \(other.label)") { onState(other) }
+            }
+        }
+    }
+
+    private var stateFill: Color {
+        switch state {
+        case .wanted: theme.textColor.opacity(0.07)
+        case .purchased: theme.accentColor.opacity(0.16)
+        case .received: Color.green.opacity(0.18)
+        }
+    }
+
+    private var media: some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(theme.textColor.opacity(0.04))
+            if fields.image.isEmpty {
+                Image(systemName: "gift")
+                    .font(.system(size: compact ? 24 : 32, weight: .light))
+                    .foregroundStyle(theme.secondaryColor.opacity(0.7))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                GiftThumbnail(dataURL: fields.image, size: nil)
+                    .opacity(state == .received ? 0.6 : 1)
+            }
+            if fields.priority == .must && !compact {
+                mustHave.padding(8)
+            }
+        }
+        .clipped()
+    }
+
+    private var mustHave: some View {
+        HStack(spacing: 5) {
+            Circle().fill(theme.accentColor).frame(width: 6, height: 6)
+            Text("Must have").font(.system(size: 10.5, weight: .bold))
         }
         .foregroundStyle(theme.textColor)
-        .padding(10)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(theme.backgroundColor))
+        .overlay(Capsule().strokeBorder(theme.accentColor.opacity(0.45), lineWidth: 1))
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if compact && fields.priority == .must { mustHave }
+            Text(verbatim: fields.title)
+                .font(.system(size: 14, weight: .semibold))
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            let line = [fields.store, fields.recipient.isEmpty ? "" : "For \(fields.recipient)"].filter { !$0.isEmpty }.joined(separator: " · ")
+            if !line.isEmpty {
+                Text(verbatim: line).font(.system(size: 12)).foregroundStyle(theme.secondaryColor).lineLimit(1)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                if fields.price.isEmpty {
+                    Text("No price yet").font(.system(size: 13)).foregroundStyle(theme.secondaryColor)
+                } else {
+                    Text(verbatim: Gifts.formatMoney(Gifts.cents(fields.price), currency: fields.currency))
+                        .font(.system(size: 15, weight: .bold).monospacedDigit())
+                        .foregroundStyle(fields.currency == currency ? theme.textColor : theme.secondaryColor)
+                }
+                if fields.quantity > 1 {
+                    Text(verbatim: "Qty \(fields.quantity)").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(theme.secondaryColor)
+                }
+            }
+            if !fields.availability.isEmpty || !fields.checkedAt.isEmpty {
+                HStack(spacing: 8) {
+                    if !fields.availability.isEmpty {
+                        Text(verbatim: Gifts.availabilityLabel(fields.availability))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .foregroundStyle(stockColor)
+                    }
+                    if !fields.checkedAt.isEmpty {
+                        Text(verbatim: ProductUnfurl.asOf(fields.checkedAt)).font(.system(size: 11.5)).foregroundStyle(theme.secondaryColor)
+                    }
+                }
+            }
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .paperPlate()
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onOpen)
-        .accessibilityElement(children: .contain)
-        .accessibilityAction(named: "Edit") { onOpen() }
+        .foregroundStyle(theme.textColor)
+    }
+
+    private var stockColor: Color {
+        switch fields.availability {
+        case "in_stock": Color.green
+        case "out_of_stock": Color.red
+        default: theme.secondaryColor
+        }
+    }
+
+    private var summary: String {
+        var parts = [fields.title]
+        if fields.priority == .must { parts.append("Must have") }
+        if !fields.store.isEmpty { parts.append(fields.store) }
+        if !fields.recipient.isEmpty { parts.append("for \(fields.recipient)") }
+        parts.append(fields.price.isEmpty ? "No price yet" : Gifts.formatMoney(Gifts.cents(fields.price), currency: fields.currency))
+        if fields.quantity > 1 { parts.append("quantity \(fields.quantity)") }
+        if !fields.availability.isEmpty { parts.append(Gifts.availabilityLabel(fields.availability)) }
+        parts.append(state.label)
+        return parts.joined(separator: ", ")
+    }
+}
+
+private struct GiftPendingCard: View {
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let store: String
+    let compact: Bool
+    @State private var dim = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        VStack(alignment: .leading, spacing: 10) {
+            Rectangle().fill(theme.textColor.opacity(0.05))
+                .frame(height: compact ? 60 : 140)
+                .overlay(ProgressView())
+                .opacity(dim ? 0.55 : 1)
+            Text(verbatim: "Adding from \(store)…")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(theme.secondaryColor)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 12)
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.2).repeatForever(autoreverses: true)) { dim = true }
+        }
     }
 }
 
@@ -374,8 +750,8 @@ private struct GiftSheet: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     let edit: GiftEdit
-    let recipients: [String]
-    let occasions: [String]
+    let people: [String]
+    let lists: [String]
     let currency: String
     let folder: String
     @State private var fields: Gifts.Fields
@@ -387,10 +763,10 @@ private struct GiftSheet: View {
         case manual(String)
     }
 
-    init(edit: GiftEdit, recipients: [String], occasions: [String], currency: String, folder: String) {
+    init(edit: GiftEdit, people: [String], lists: [String], currency: String, folder: String) {
         self.edit = edit
-        self.recipients = recipients
-        self.occasions = occasions
+        self.people = people
+        self.lists = lists
         self.currency = currency
         self.folder = folder
         var start = edit.fields
@@ -398,66 +774,94 @@ private struct GiftSheet: View {
         _fields = State(initialValue: start)
     }
 
+    private var state: Binding<Gifts.State> {
+        Binding(get: { fields.status.state }, set: { fields.status = Gifts.status(for: $0, current: fields.status) })
+    }
+
     var body: some View {
         NavigationStack {
             Form {
-                HStack(alignment: .bottom) {
-                    EntryField(label: "Link", prompt: "Paste a product link", text: $fields.url)
-                    Button("Fill in") { lookUp(refresh: false) }
-                        .disabled(Gifts.cleanURL(fields.url).isEmpty || lookup == .loading)
-                }
-                if let message = lookupMessage {
-                    HStack(spacing: 6) {
-                        if lookup == .loading { ProgressView().controlSize(.small) }
-                        Text(verbatim: message).font(.footnote).foregroundStyle(.secondary)
+                Section {
+                    HStack(alignment: .bottom) {
+                        EntryField(label: "Link", prompt: "Paste a product link to fill in the rest", text: $fields.url)
+                        Button("Fill in") { lookUp(refresh: false) }
+                            .disabled(Gifts.cleanURL(fields.url).isEmpty || lookup == .loading)
                     }
-                }
-                if !fields.image.isEmpty { GiftThumbnail(dataURL: fields.image, size: 96) }
-                EntryField(label: "Gift", prompt: "Lego set", text: $fields.title)
-                HStack {
-                    EntryField(label: "For", prompt: "Mom", text: $fields.recipient)
-                    if !recipients.isEmpty {
-                        Menu {
-                            ForEach(recipients, id: \.self) { name in Button { fields.recipient = name } label: { Text(verbatim: name) } }
-                        } label: { Image(systemName: "person.crop.circle") }
-                            .giftMenu()
-                            .accessibilityLabel("Choose recipient")
+                    if let message = lookupMessage {
+                        HStack(spacing: 6) {
+                            if lookup == .loading { ProgressView().controlSize(.small) }
+                            Text(verbatim: message).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
                     }
-                }
-                Picker("Occasion", selection: $fields.occasion) {
-                    ForEach(occasions.contains(fields.occasion) ? occasions : occasions + [fields.occasion], id: \.self) { name in
-                        Text(verbatim: name).tag(name)
-                    }
-                }
-                Picker("Status", selection: $fields.status) {
-                    ForEach(Gifts.Status.allCases) { status in Text(status.label).tag(status) }
-                }
-                EntryField(label: "Store", prompt: "Toy Barn", text: $fields.store)
-                HStack {
-                    EntryField(label: "Price", prompt: "24.99", text: $fields.price)
-                    Picker("Currency", selection: $fields.currency) {
-                        ForEach(Gifts.currencies, id: \.self) { code in Text(code).tag(code) }
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                }
-                Picker("Availability", selection: $fields.availability) {
-                    ForEach(Gifts.availabilities.map { $0.value }, id: \.self) { value in Text(Gifts.availabilityLabel(value)).tag(value) }
-                }
-                if !fields.checkedAt.isEmpty {
+                    if !fields.image.isEmpty { GiftThumbnail(dataURL: fields.image, size: 120) }
+                    EntryField(label: "Item", prompt: "Wool scarf", text: $fields.title)
                     HStack {
-                        Text(verbatim: "Price and availability \(ProductUnfurl.asOf(fields.checkedAt))").font(.footnote).foregroundStyle(.secondary)
-                        Spacer()
-                        if let wait = ProductUnfurl.refreshWait(fields, now: Date()) {
-                            Button("Refresh") { lookUp(refresh: true) }
-                                .disabled(wait > 0 || lookup == .loading)
-                                .help(wait > 0 ? "Checked in the last 15 minutes" : "Read the product page again")
+                        EntryField(label: "Price", prompt: "24.99", text: $fields.price)
+                        Picker("Currency", selection: $fields.currency) {
+                            ForEach(Gifts.currencies, id: \.self) { code in Text(code).tag(code) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    EntryField(label: "Store", prompt: "Wool & Co", text: $fields.store)
+                    Stepper(value: $fields.quantity, in: 1...Gifts.maxQuantity) {
+                        Text(verbatim: "Quantity: \(fields.quantity)")
+                    }
+                }
+                Section {
+                    Picker("Priority", selection: $fields.priority) {
+                        ForEach(Gifts.Priority.allCases) { option in Text(option.label).tag(option) }
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("Status", selection: state) {
+                        ForEach(Gifts.State.allCases) { option in Text(option.label).tag(option) }
+                    }
+                    .pickerStyle(.segmented)
+                    Picker("List", selection: $fields.occasion) {
+                        ForEach(lists.contains(where: { Gifts.same($0, fields.occasion) }) ? lists : lists + [fields.occasion], id: \.self) { name in
+                            Text(verbatim: name).tag(name)
+                        }
+                    }
+                    HStack(alignment: .bottom) {
+                        EntryField(label: "For (optional)", prompt: "Me", text: $fields.recipient)
+                        if !people.isEmpty {
+                            Menu {
+                                ForEach(people, id: \.self) { name in Button { fields.recipient = name } label: { Text(verbatim: name) } }
+                            } label: { Image(systemName: "person.crop.circle") }
+                                .giftMenu()
+                                .accessibilityLabel("Choose who it's for")
+                        }
+                    }
+                    Picker("Availability", selection: $fields.availability) {
+                        ForEach(Gifts.availabilities.map { $0.value }, id: \.self) { value in Text(Gifts.availabilityLabel(value)).tag(value) }
+                    }
+                    if !fields.checkedAt.isEmpty {
+                        HStack {
+                            Text(verbatim: "Price and availability \(ProductUnfurl.asOf(fields.checkedAt))").font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            if let wait = ProductUnfurl.refreshWait(fields, now: Date()) {
+                                Button("Refresh") { lookUp(refresh: true) }
+                                    .disabled(wait > 0 || lookup == .loading)
+                                    .help(wait > 0 ? "Checked in the last 15 minutes" : "Read the product page again")
+                            }
                         }
                     }
                 }
-                EntryField(label: "Hidden where", prompt: "Hall closet, top shelf", text: $fields.hiddenWhere)
                 Section("Notes") {
-                    TextEditor(text: $fields.notes).frame(minHeight: 80)
+                    TextEditor(text: $fields.notes).frame(minHeight: 70)
+                        .accessibilityLabel("Notes")
+                }
+                Section {
+                    DisclosureGroup("Gift details") {
+                        Text("For a gift you're giving: whether it's wrapped and where it's hidden.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                        if fields.status.state == .purchased {
+                            Toggle("Wrapped", isOn: Binding(get: { fields.status == .wrapped }, set: { fields.status = Gifts.withWrapped(fields.status, $0) }))
+                        }
+                        EntryField(label: "Hidden where", prompt: "Hall closet, top shelf", text: $fields.hiddenWhere)
+                    }
                 }
                 if !fields.price.isEmpty, Gifts.cleanMoney(fields.price).isEmpty {
                     Text("Enter the price as a number, like 24.99.").font(.footnote).foregroundStyle(.red)
@@ -476,16 +880,16 @@ private struct GiftSheet: View {
             .onChange(of: fields.url) { old, new in
                 if old.trimmingCharacters(in: .whitespaces).isEmpty, !Gifts.cleanURL(new).isEmpty, lookup != .loading { lookUp(refresh: false) }
             }
-            .navigationTitle(edit.note == nil ? "Add gift" : "Edit gift")
+            .navigationTitle(edit.note == nil ? "Add item" : "Edit item")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { save() }.disabled(Gifts.cleanLine(fields.title, max: Gifts.Limit.title).isEmpty)
+                    Button("Save item") { save() }.disabled(Gifts.cleanLine(fields.title, max: Gifts.Limit.title).isEmpty)
                 }
             }
         }
         #if os(macOS)
-        .frame(width: 520, height: 760)
+        .frame(width: 540, height: 780)
         #endif
     }
 
@@ -513,8 +917,10 @@ private struct GiftSheet: View {
     }
 
     private func save() {
-        let text = Gifts.body(fields)
-        let title = Gifts.cleanLine(fields.title, max: Gifts.Limit.title)
+        var next = fields
+        if edit.note == nil, next.added.isEmpty { next.added = ProductUnfurl.checkedStamp(Date()) }
+        let text = Gifts.body(next)
+        let title = Gifts.cleanLine(next.title, max: Gifts.Limit.title)
         if let note = edit.note {
             store.replaceBody(note.id, with: text)
         } else {
@@ -524,10 +930,11 @@ private struct GiftSheet: View {
     }
 }
 
-/// A gift's stored thumbnail. Only the JPEG data URL in the note is drawn; nothing is loaded from the store's site.
+/// An item's stored thumbnail. Only the JPEG data URL in the note is drawn; nothing is loaded from the store's site.
+/// With no size it fills the space it is given.
 struct GiftThumbnail: View {
     let dataURL: String
-    let size: CGFloat
+    let size: CGFloat?
 
     private final class Box {
         let image: CGImage
@@ -538,12 +945,19 @@ struct GiftThumbnail: View {
 
     var body: some View {
         if let image = Self.decode(dataURL) {
-            Image(decorative: image, scale: 1)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size, height: size)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25), lineWidth: 1))
+            if let size {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: size, height: size)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25), lineWidth: 1))
+            } else {
+                Color.clear.overlay {
+                    Image(decorative: image, scale: 1).resizable().scaledToFill()
+                }
+                .clipped()
+            }
         }
     }
 
@@ -558,88 +972,111 @@ struct GiftThumbnail: View {
     }
 }
 
-private struct OccasionSheet: View {
+private struct GiftListSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let form: OccasionForm
-    let occasions: [String]
-    var onSave: (String?, String) -> Void
-    @State private var from: String
-    @State private var name: String
+    let form: GiftListForm
+    let taken: [String]
+    var onSave: (GiftListForm) -> Void
+    @State private var draft: GiftListForm
+    @State private var rows: [PersonRow]
+    @State private var hasDate: Bool
+    @State private var day: Date
 
-    init(form: OccasionForm, occasions: [String], onSave: @escaping (String?, String) -> Void) {
-        self.form = form
-        self.occasions = occasions
-        self.onSave = onSave
-        _from = State(initialValue: form.copyFrom ?? "")
-        _name = State(initialValue: form.name)
+    struct PersonRow: Identifiable {
+        let id = UUID()
+        var name: String
+        var budget: String
     }
+
+    static let dayFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+
+    init(form: GiftListForm, taken: [String], onSave: @escaping (GiftListForm) -> Void) {
+        self.form = form
+        self.taken = taken
+        self.onSave = onSave
+        _draft = State(initialValue: form)
+        _rows = State(initialValue: form.people.map { PersonRow(name: $0.name, budget: $0.budget) })
+        let parsed = Gifts.cleanDate(form.date).isEmpty ? nil : Self.dayFormatter.date(from: form.date)
+        _hasDate = State(initialValue: parsed != nil)
+        _day = State(initialValue: parsed ?? Date())
+    }
+
+    private var name: String { Gifts.cleanName(draft.name) }
+    private var duplicateName: Bool {
+        form.mode != .duplicate && taken.contains { Gifts.same($0, name) && !(form.mode == .edit && Gifts.same($0, form.original)) }
+    }
+    private var badBudget: Bool { !draft.budget.isEmpty && Gifts.cleanMoney(draft.budget).isEmpty }
 
     var body: some View {
         NavigationStack {
             Form {
-                if form.copyFrom != nil {
-                    Picker("Copy from", selection: $from) {
-                        ForEach(occasions, id: \.self) { name in Text(verbatim: name).tag(name) }
-                    }
-                    Text("Recipients and budgets are copied. Gifts stay with the occasion they belong to.")
+                if form.mode == .duplicate {
+                    Text(verbatim: "Copies the people and budgets from \(form.original). Its items stay where they are.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                EntryField(label: "Occasion", prompt: "Holiday 2026", text: $name)
+                EntryField(label: "Name", prompt: "Mom, Wedding registry, or Birthday – Sam", text: $draft.name)
+                if duplicateName {
+                    Text(verbatim: "There's already a list called \(name).").font(.footnote).foregroundStyle(.red)
+                }
+                if form.mode != .duplicate {
+                    Toggle("Date", isOn: $hasDate)
+                    if hasDate {
+                        DatePicker("List date", selection: $day, displayedComponents: .date)
+                    }
+                    EntryField(label: "Budget (optional)", prompt: "200", text: $draft.budget)
+                    if badBudget {
+                        Text("Enter the budget as a number, like 150.").font(.footnote).foregroundStyle(.red)
+                    }
+                }
+                if form.mode == .edit {
+                    Section("People and their budgets") {
+                        if rows.isEmpty {
+                            Text("No one yet. Add people to give each a budget.").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        ForEach($rows) { $row in
+                            HStack {
+                                TextField("Name", text: $row.name)
+                                    .accessibilityLabel("Person name")
+                                TextField("Budget", text: $row.budget)
+                                    .frame(width: 90)
+                                    .accessibilityLabel(Text(verbatim: "Budget for \(row.name.isEmpty ? "this person" : row.name)"))
+                                Button { rows.removeAll { $0.id == row.id } } label: { Label("Remove", systemImage: "minus.circle") }
+                                    .labelStyle(.iconOnly)
+                                    .buttonStyle(.borderless)
+                                    .help("Remove")
+                                    .accessibilityLabel(Text(verbatim: "Remove \(row.name.isEmpty ? "this person" : row.name)"))
+                            }
+                        }
+                        Button { rows.append(PersonRow(name: "", budget: "")) } label: { Label("Add person", systemImage: "plus") }
+                    }
+                }
             }
             .formStyle(.grouped)
-            .navigationTitle(form.copyFrom == nil ? "New occasion" : "Copy last year's recipients and budgets")
+            .navigationTitle(form.mode == .new ? "New list" : form.mode == .edit ? "Edit list" : "Duplicate list")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(form.copyFrom == nil ? "Add" : "Copy") {
-                        onSave(form.copyFrom == nil ? nil : from, name)
+                    Button(form.mode == .new ? "Create list" : form.mode == .edit ? "Save list" : "Duplicate") {
+                        var out = draft
+                        out.date = hasDate ? Self.dayFormatter.string(from: day) : ""
+                        out.people = rows.map { Gifts.Recipient(name: $0.name, budget: $0.budget) }
+                        onSave(out)
                         dismiss()
                     }
-                    .disabled(Gifts.cleanName(name).isEmpty)
+                    .disabled(name.isEmpty || duplicateName || badBudget)
                 }
             }
         }
         #if os(macOS)
-        .frame(width: 440, height: 280)
-        #endif
-    }
-}
-
-private struct RecipientSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    let form: RecipientForm
-    var onSave: (String, String) -> Void
-    @State private var name: String
-    @State private var budget: String
-
-    init(form: RecipientForm, onSave: @escaping (String, String) -> Void) {
-        self.form = form
-        self.onSave = onSave
-        _name = State(initialValue: form.name)
-        _budget = State(initialValue: form.budget)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                EntryField(label: "Name", prompt: "Mom", text: $name)
-                EntryField(label: "Budget", prompt: "150.00", text: $budget)
-                if !budget.isEmpty, Gifts.cleanMoney(budget).isEmpty {
-                    Text("Enter the budget as a number, like 150.").font(.footnote).foregroundStyle(.red)
-                }
-            }
-            .formStyle(.grouped)
-            .navigationTitle(form.original == nil ? "Add recipient" : "Edit recipient")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { onSave(name, budget); dismiss() }.disabled(Gifts.cleanName(name).isEmpty)
-                }
-            }
-        }
-        #if os(macOS)
-        .frame(width: 400, height: 260)
+        .frame(width: 460, height: form.mode == .edit ? 560 : 360)
         #endif
     }
 }
@@ -702,31 +1139,29 @@ private struct GiftsCSVDocument: FileDocument {
 private struct GiftExportSheet: View {
     @Environment(\.dismiss) private var dismiss
     let gifts: [Gifts.Fields]
-    let currentOccasion: String
+    let currentList: String
     @State private var scopeAll: Bool
     @State private var exporterOpen = false
     @State private var document = GiftsCSVDocument(text: "")
     @State private var filename = "gifts.csv"
     @State private var error = ""
 
-    init(gifts: [Gifts.Fields], currentOccasion: String) {
+    init(gifts: [Gifts.Fields], currentList: String) {
         self.gifts = gifts
-        self.currentOccasion = currentOccasion
-        _scopeAll = State(initialValue: currentOccasion.isEmpty)
+        self.currentList = currentList
+        _scopeAll = State(initialValue: !gifts.contains { Gifts.same($0.occasion, currentList) })
     }
 
-    private var occasionCount: Int {
-        gifts.filter { $0.occasion.lowercased() == currentOccasion.lowercased() }.count
+    private var listCount: Int {
+        gifts.filter { Gifts.same($0.occasion, currentList) }.count
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Export scope", selection: $scopeAll) {
-                    if !currentOccasion.isEmpty {
-                        Text(verbatim: "\(currentOccasion) (\(occasionCount))").tag(false)
-                    }
-                    Text(verbatim: "All gifts (\(gifts.count))").tag(true)
+                Picker("Export", selection: $scopeAll) {
+                    Text(verbatim: "\(currentList) (\(listCount))").tag(false)
+                    Text(verbatim: "Every list (\(gifts.count))").tag(true)
                 }
                 if !error.isEmpty {
                     Text(verbatim: error).font(.footnote).foregroundStyle(.red)
@@ -737,14 +1172,14 @@ private struct GiftExportSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Export") {
-                        let occasionFilter = scopeAll ? nil : currentOccasion
-                        document = GiftsCSVDocument(text: GiftsCSV.export(gifts, occasion: occasionFilter))
-                        let slug = (occasionFilter ?? "all")
+                    Button("Download CSV") {
+                        let listFilter = scopeAll ? nil : currentList
+                        document = GiftsCSVDocument(text: GiftsCSV.export(gifts, list: listFilter))
+                        let slug = (listFilter ?? "all")
                             .lowercased()
                             .replacingOccurrences(of: #"[^a-z0-9]+"#, with: "-", options: .regularExpression)
                             .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-                        filename = "gifts-\(slug.isEmpty ? "all" : slug).csv"
+                        filename = "gifts-\(slug.isEmpty ? "gifts" : slug).csv"
                         exporterOpen = true
                     }
                 }
@@ -764,36 +1199,37 @@ private struct GiftExportSheet: View {
 
 private struct GiftImportSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let occasions: [String]
+    let lists: [String]
     let currency: String
     var onImport: ([Gifts.Fields]) -> Void
 
-    @State private var targetOccasion: String
+    @State private var targetList: String
     @State private var pickerOpen = false
     @State private var fileName = ""
     @State private var parsed: GiftsCSV.Parsed?
     @State private var mapping: [GiftsCSV.Column: Int] = [:]
     @State private var readError = ""
 
-    init(occasions: [String], initialOccasion: String, currency: String, onImport: @escaping ([Gifts.Fields]) -> Void) {
-        self.occasions = occasions
+    init(lists: [String], initialList: String, currency: String, onImport: @escaping ([Gifts.Fields]) -> Void) {
+        self.lists = lists
         self.currency = currency
         self.onImport = onImport
-        _targetOccasion = State(initialValue: initialOccasion.isEmpty ? (occasions.first ?? "") : initialOccasion)
+        _targetList = State(initialValue: initialList.isEmpty ? (lists.first ?? Gifts.defaultListName) : initialList)
     }
 
     private var plan: GiftsCSV.ImportPlan? {
         guard let parsed else { return nil }
-        return GiftsCSV.planImport(parsed: parsed, mapping: mapping, targetOccasion: targetOccasion, defaultCurrency: currency)
+        return GiftsCSV.planImport(parsed: parsed, mapping: mapping, targetList: targetList, defaultCurrency: currency)
     }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Import into occasion", selection: $targetOccasion) {
-                        ForEach(occasions, id: \.self) { name in Text(verbatim: name).tag(name) }
+                    Picker("Import into list", selection: $targetList) {
+                        ForEach(lists, id: \.self) { name in Text(verbatim: name).tag(name) }
                     }
+                    Text("Rows with their own list or occasion column keep it.").font(.footnote).foregroundStyle(.secondary)
                     HStack {
                         Button(fileName.isEmpty ? "Choose CSV file…" : "Choose another file…") { pickerOpen = true }
                         if !fileName.isEmpty {
@@ -840,7 +1276,7 @@ private struct GiftImportSheet: View {
 
                     if let plan {
                         Section("Summary") {
-                            Text(verbatim: "\(plan.ready.count) \(plan.ready.count == 1 ? "gift" : "gifts") ready to import")
+                            Text(verbatim: "\(plan.ready.count) \(plan.ready.count == 1 ? "item" : "items") ready to import")
                                 .font(.callout.weight(.semibold))
                             if !plan.skipped.isEmpty {
                                 ForEach(Array(plan.skipped.prefix(10))) { item in
@@ -894,7 +1330,34 @@ private struct GiftImportSheet: View {
             }
         }
         #if os(macOS)
-        .frame(width: 520, height: 560)
+        .frame(width: 520, height: 600)
         #endif
     }
 }
+
+#if os(macOS)
+/// Takes ⌘V on the board when no text field has focus, so a pasted product link adds an item.
+private struct GiftsPasteCatcher: NSViewRepresentable {
+    var onPaste: () -> Void
+
+    func makeNSView(context: Context) -> GiftsPasteView {
+        let view = GiftsPasteView()
+        view.onPaste = onPaste
+        return view
+    }
+
+    func updateNSView(_ view: GiftsPasteView, context: Context) {
+        view.onPaste = onPaste
+        DispatchQueue.main.async {
+            guard let window = view.window, !(window.firstResponder is NSTextView) else { return }
+            window.makeFirstResponder(view)
+        }
+    }
+}
+
+private final class GiftsPasteView: NSView {
+    var onPaste: (() -> Void)?
+    override var acceptsFirstResponder: Bool { true }
+    @objc func paste(_ sender: Any?) { onPaste?() }
+}
+#endif
