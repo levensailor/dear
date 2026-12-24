@@ -1,6 +1,4 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Mac updates ship again after a build failure stopped them earlier today.
+Every Mac change is now built the same way as the update you download before it lands.
+Each change to the Mac and iPhone apps now finishes its automated checks instead of being skipped when another change follows quickly.
+This update has no other changes since the previous one.

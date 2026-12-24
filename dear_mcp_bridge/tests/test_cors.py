@@ -30,6 +30,18 @@ class CorsTests(unittest.TestCase):
         self.assertEqual(response.headers.get("access-control-allow-origin"), "https://my.dearnotes.app")
         self.assertEqual(response.headers.get("vary"), "Origin")
 
+    def test_an_unconfigured_feed_is_readable_from_the_web_app(self):
+        from tests.app_client import client
+        saved = os.environ["DEAR_READ_TOKEN"]
+        os.environ["DEAR_READ_TOKEN"] = "short"
+        try:
+            for path in ("/v1/bills", "/v1/bills/history", "/v1/gmail"):
+                response = client.get(path, headers={"Origin": "https://my.dearnotes.app"})
+                self.assertEqual(response.status_code, 503, path)
+                self.assertEqual(response.headers.get("access-control-allow-origin"), "https://my.dearnotes.app", path)
+        finally:
+            os.environ["DEAR_READ_TOKEN"] = saved
+
 
 if __name__ == "__main__":
     unittest.main()
