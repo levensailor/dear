@@ -1,6 +1,4 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Quick capture on Mac and iPhone now includes a Record button for voice notes.
+Recordings are transcribed on your device using Apple's Speech framework so audio never leaves your device.
+The finished transcript is inserted into Quick Capture and saved as a plain Markdown note in Inbox.
+Temporary audio files are removed right after transcription to keep notes compact and within iCloud sync limits.
