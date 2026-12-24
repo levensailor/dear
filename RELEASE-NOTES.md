@@ -1,6 +1,4 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+The README now describes the current Mind Map: the plus beside each node, multi-select, Focus, free dragging, and main nodes of their own.
+The iCloud schema notes for Mind Map nodes read correctly again, including how a stale save merges with the server copy.
+The bill service guide lists every route it serves, including Gmail status and the Sync Gmail scan, with the tokens each one accepts.
+The bill service guide also documents the setting that chooses which web pages may call it.
