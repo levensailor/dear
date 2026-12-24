@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24
+
+- Mind Map hover minus on the Mac, iPhone, and web: hovering a node (or selecting it on iPhone and touch screens) shows a minus on its top corner toward its parent, beside the plus that adds a child. It deletes the node and every subnode as one undo step and moves selection to the parent; the map name has none. Delete and Backspace still remove the highlighted branch and leave a title being edited alone.
+
 ## 2026-12-23
 
 - Gifts redesign on the Mac, iPhone, and web: a wish list first, with no holiday assumption. New boards start with "My wish list"; occasions become lists with an optional date and budget, and an untouched `Holiday <year>` list from before becomes My wish list while lists with items keep their names. Item cards show a picture, store, price "as of", stock, Must have or Nice to have, quantity, and an optional "for", as a grid on the Mac and web and a list on iPhone. One Add item button, and pasting a product link anywhere on the board adds a filled-in card. Status is Wanted, Purchased, and Received/Given segments (the six stored values still map onto them, so older clients read every note), wrapping and hiding sit in a collapsed Gift details section, the budget meter shows only when a budget exists, and Duplicate list, CSV, rename, and delete moved into a labeled ⋯ menu. Sort by priority, price, date added, or status, with a Show purchased toggle. Gift notes gain optional `priority`, `quantity`, and `added` lines, lists optional `date` and `budget` lines, and CSV a `list` column that still accepts `occasion`; no CloudKit schema change.
