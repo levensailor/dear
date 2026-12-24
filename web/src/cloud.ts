@@ -1,9 +1,10 @@
 import { changedFields, mergeCard, type Card, type CardField } from './kanban/model.ts';
 import { mergeBodies } from './kanban/model.ts';
 import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
-import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, nodeFields, nodeFromFields, nodeRecordType, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudLink, type CloudNode, type CloudStatement, type CloudValue } from './cloudSchema.ts';
-import { changedFields as changedNodeFields, mergeNode, type MapNode, type NodeField } from './mindmap/model.ts';
+import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, connectionFields, connectionFromFields, connectionRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, nodeFields, nodeFromFields, nodeRecordType, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudConnection, type CloudLink, type CloudNode, type CloudStatement, type CloudValue } from './cloudSchema.ts';
+import { changedFields as changedNodeFields, changedLinkFields, mergeLink, mergeNode, type ConnectionField, type MapConnection, type MapNode, type NodeField } from './mindmap/model.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
+import { readwiseID } from './readwise.ts';
 
 type RecordData = { recordName: string; recordType?: string; recordChangeTag?: string; deleted?: boolean; fields?: Record<string, { value: unknown }>; serverErrorCode?: string };
 type Zone = { records?: RecordData[]; errors?: unknown[]; moreComing?: boolean; syncToken?: string; serverErrorCode?: string };
@@ -132,8 +133,11 @@ export function signInAttemptFinished(error: unknown): boolean {
   return (error as { ckErrorCode?: unknown }).ckErrorCode === 'SIGN_IN_FAILED';
 }
 
-export type Snapshot = { notes: Map<string, Note>; token?: string; complete?: boolean; links?: Map<string, CloudLink>; cards?: Map<string, CloudCard>; nodes?: Map<string, CloudNode>; statements?: Map<string, CloudStatement> };
-export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), nodes: new Map(), statements: new Map() });
+export type Snapshot = {
+  notes: Map<string, Note>; token?: string; complete?: boolean; links?: Map<string, CloudLink>; cards?: Map<string, CloudCard>;
+  nodes?: Map<string, CloudNode>; connections?: Map<string, CloudConnection>; statements?: Map<string, CloudStatement>;
+};
+export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), nodes: new Map(), connections: new Map(), statements: new Map() });
 export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; desiredKeys?: string[]; allowPartial?: boolean };
 
 const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName'];
@@ -141,20 +145,36 @@ const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 
  * The first read skips note bodies but must bring links, cards, and statements whole: the sync token it ends on only
  * returns later changes, so a companion left out here would never arrive. desiredKeys applies to every record type.
  */
-const companionKeys = ['note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'parent', 'collapsed', 'color', 'offsetX', 'offsetY', 'floating', 'account', 'period', 'amount', 'source'];
+const companionKeys = [
+  'note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'parent', 'collapsed',
+  'color', 'offsetX', 'offsetY', 'floating', 'fromNode', 'toNode', 'curveX', 'curveY', 'startMarker', 'endMarker', 'lineWidth', 'dashed',
+  'account', 'period', 'amount', 'source',
+];
 /**
  * Record types an environment may not have yet, because the schema reaches Production only when it is deployed. A
  * zone read refused for one of them is read again without it, so notes keep loading.
  */
-const optionalRecordTypes = new Set([nodeRecordType]);
+const optionalRecordTypes = new Set([nodeRecordType, connectionRecordType]);
 const refusedTypeCodes = new Set(['BAD_REQUEST', 'INVALID_ARGUMENTS']);
-let skipOptionalTypes = false;
+const skippedTypes = new Set<string>();
+
+/** The optional record types a refused zone read names, so only those are left out of the next read. */
+export function refusedOptionalTypes(error: unknown): string[] {
+  if (!refusedTypeCodes.has(errorCode(error)) || !error || typeof error !== 'object') return [];
+  const detail = ['reason', 'message', 'serverErrorMessage'].map(key => (error as Record<string, unknown>)[key]).filter(item => typeof item === 'string').join(' ');
+  return [...optionalRecordTypes].filter(type => detail.includes(type));
+}
 
 /** True when CloudKit refused a zone read because its reason names a record type this environment lacks. */
 export function refusesOptionalType(error: unknown): boolean {
-  if (!refusedTypeCodes.has(errorCode(error)) || !error || typeof error !== 'object') return false;
-  const detail = ['reason', 'message', 'serverErrorMessage'].map(key => (error as Record<string, unknown>)[key]).filter(item => typeof item === 'string').join(' ');
-  return [...optionalRecordTypes].some(type => detail.includes(type));
+  return refusedOptionalTypes(error).length > 0;
+}
+
+/** Leaves the refused types out of later reads. False when there is nothing new to leave out, so the error stands. */
+function skipRefused(error: unknown): boolean {
+  const fresh = refusedOptionalTypes(error).filter(type => !skippedTypes.has(type));
+  for (const type of fresh) skippedTypes.add(type);
+  return fresh.length > 0;
 }
 const shellKeys = [...noteShellKeys, ...companionKeys.filter(key => !noteShellKeys.includes(key))];
 const shellRecordTypes = noteRecordTypes.filter(type => type !== 'Attachment');
@@ -579,6 +599,59 @@ export async function saveNodes(database: PrivateDatabase, writes: readonly { no
   return results;
 }
 
+async function fetchConnection(database: PrivateDatabase, id: string): Promise<CloudConnection | undefined> {
+  const result = await database.fetchRecords(id, { zoneID: { zoneName: notesZone } });
+  const record = result.records?.find(item => item.recordName === id);
+  if (!record || record.serverErrorCode) return undefined;
+  return connectionFromFields(record.recordName, record.fields, record.recordChangeTag);
+}
+
+export type ConnectionSaveResult = { node: CloudConnection } | { failed: string };
+
+/** Writes the changed groups of one mind map connection, the same way `saveNode` writes a node. */
+export async function saveConnection(database: PrivateDatabase, link: MapConnection, groups: readonly ConnectionField[], tag?: string): Promise<ConnectionSaveResult> {
+  let local = link;
+  let send = groups;
+  let base = tag;
+  for (let attempt = 1; attempt <= companionAttempts; attempt++) {
+    const payload: RecordData = { recordName: link.id, recordType: connectionRecordType, fields: connectionFields(local, send), ...(base ? { recordChangeTag: base } : {}) };
+    let failure: unknown;
+    try {
+      const result = await database.saveRecords(payload, { zoneID: { zoneName: notesZone } });
+      failure = recordFailure(result, link.id);
+      if (!failure) {
+        const saved = result.records?.find(item => item.recordName === link.id);
+        const full = saved?.fields ? connectionFromFields(link.id, saved.fields, saved.recordChangeTag) : undefined;
+        return { node: full ?? { ...local, ...(saved?.recordChangeTag ? { tag: saved.recordChangeTag } : {}) } };
+      }
+    } catch (error) {
+      failure = error;
+    }
+    const code = errorCode(failure);
+    if (!staleWriteCodes.has(code) || attempt === companionAttempts) {
+      console.error(`Dear could not save mind map connection ${link.id} to iCloud: ${code || 'UNKNOWN'}`);
+      return { failed: code || 'UNKNOWN' };
+    }
+    let server: CloudConnection | undefined;
+    try { server = await fetchConnection(database, link.id); } catch { server = undefined; }
+    if (!server) {
+      base = undefined;
+      send = changedLinkFields(undefined, local);
+      continue;
+    }
+    local = { ...mergeLink(server, local, new Set(send)), rev: Math.max(server.rev + 1, link.rev) };
+    send = [...new Set([...send, ...changedLinkFields(server, local)])];
+    base = server.tag;
+  }
+  return { failed: 'UNKNOWN' };
+}
+
+export async function saveConnections(database: PrivateDatabase, writes: readonly { node: MapConnection; groups: readonly ConnectionField[]; tag?: string }[]): Promise<Map<string, ConnectionSaveResult>> {
+  const results = new Map<string, ConnectionSaveResult>();
+  for (const write of writes) results.set(write.node.id, await saveConnection(database, write.node, write.groups, write.tag));
+  return results;
+}
+
 /** Deletes card records for good. Returns the ids that are gone. */
 export async function deleteCards(database: PrivateDatabase, ids: readonly string[]): Promise<string[]> {
   const gone: string[] = [];
@@ -602,6 +675,16 @@ export async function saveNoteCompanions(database: PrivateDatabase, note: Note, 
           kind: kind === 'repo' ? (stamp.host === 'gitlab' ? 'gitlab' : 'github') : kind,
           externalID: stamp.fullName || note.id,
         }),
+      }, zone);
+    }
+  }
+  if (kind === 'readwise') {
+    const id = readwiseID(body);
+    if (id !== undefined) {
+      await saveCompanion(database, {
+        recordName: linkRecordName(note.id),
+        recordType: 'ExternalLink',
+        fields: linkFields({ noteId: note.id, host: 'readwise', fullName: `readwise/${id}`, hidden: note.path.startsWith('_Trash/'), kind: 'readwise', externalID: String(id) }),
       }, zone);
     }
   }
@@ -694,6 +777,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const links = new Map(previous.links);
   const cards = new Map(previous.cards);
   const nodes = new Map(previous.nodes);
+  const connections = new Map(previous.connections);
   const statements = new Map(previous.statements);
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
@@ -708,25 +792,24 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const publish = async (complete: boolean, pageToken = token) => {
     applyExtras();
     collapseRepoCopies(notes);
-    await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), statements: new Map(statements), token: pageToken, complete });
+    await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), connections: new Map(connections), statements: new Map(statements), token: pageToken, complete });
   };
   for (;;) {
     signal.throwIfAborted();
-    const types = (options?.desiredKeys ? shellRecordTypes : noteRecordTypes).filter(type => !skipOptionalTypes || !optionalRecordTypes.has(type));
+    const types = (options?.desiredKeys ? shellRecordTypes : noteRecordTypes).filter(type => !skippedTypes.has(type));
     let result: Changes;
     try {
       result = await database.fetchRecordZoneChanges([
         { zoneID: { zoneName: 'Notes' }, desiredRecordTypes: types, ...(token ? { syncToken: token } : {}), ...(options?.desiredKeys ? { desiredKeys: options.desiredKeys } : {}) },
       ]);
     } catch (error) {
-      if (skipOptionalTypes || !refusesOptionalType(error)) throw error;
-      skipOptionalTypes = true;
+      if (!skipRefused(error)) throw error;
       continue;
     }
     signal.throwIfAborted();
     const zone = result.zones?.[0];
     const failure = result.errors?.[0] ?? zone?.errors?.[0];
-    if (failure && !skipOptionalTypes && refusesOptionalType(failure)) { skipOptionalTypes = true; continue; }
+    if (failure && skipRefused(failure)) continue;
     if (failure) throw failure;
     if (zone?.serverErrorCode) throw zone;
     if (result.hasErrors || !zone || !Array.isArray(zone.records)) throw new Error('Invalid CloudKit zone response');
@@ -738,12 +821,18 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
         links.delete(record.recordName);
         cards.delete(record.recordName);
         nodes.delete(record.recordName);
+        connections.delete(record.recordName);
         statements.delete(record.recordName);
         continue;
       }
       if (record.recordType === nodeRecordType) {
         const node = nodeFromFields(record.recordName, record.fields, record.recordChangeTag);
         if (node) nodes.set(record.recordName, node);
+        continue;
+      }
+      if (record.recordType === connectionRecordType) {
+        const link = connectionFromFields(record.recordName, record.fields, record.recordChangeTag);
+        if (link) connections.set(record.recordName, link);
         continue;
       }
       if (record.recordType === 'ExternalLink') {
@@ -778,7 +867,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
     if (!zone.moreComing) {
       applyExtras();
       collapseRepoCopies(notes);
-      const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), statements: new Map(statements), token: zone.syncToken, complete: true };
+      const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), connections: new Map(connections), statements: new Map(statements), token: zone.syncToken, complete: true };
       await options?.onPage?.(done);
       return done;
     }
