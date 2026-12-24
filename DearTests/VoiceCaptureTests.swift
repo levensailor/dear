@@ -20,7 +20,7 @@ private final class VoiceTestLibrary: NoteLibrary {
 
     var entries: [Entry] = []
 
-    func search(_ query: String, folder: String?, limit: Int) -> [LibraryNote] {
+    func search(_ query: String, folder: String?, tag: String?, includeBoards: Bool, limit: Int) -> [LibraryNote] {
         entries.filter { query.isEmpty || $0.body.localizedCaseInsensitiveContains(query) }
             .filter { folder == nil || $0.note.folder == folder }
             .prefix(limit).map(\.note)
