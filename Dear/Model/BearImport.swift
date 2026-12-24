@@ -303,7 +303,7 @@ enum BearImport {
                 let body = ImportFormats.rewriteEmbeds(ImportFormats.noteLinks(text)) { alt, target in
                     guard let path = ImportFormats.resolveAttachment(target, dir: dir, files: paths), let source = byPath[path] else { return nil }
                     if let known = names[path] { return assetLink(alt, known) }
-                    let name = NoteStore.uniqueName((path as NSString).lastPathComponent, taken: Set(names.values.map { $0.lowercased() }))
+                    let name = NotePaths.uniqueName((path as NSString).lastPathComponent, taken: Set(names.values.map { $0.lowercased() }))
                     names[path] = name
                     atts.append(ImportAttachment(name: name, read: source.read))
                     return assetLink(alt, name)
@@ -328,7 +328,7 @@ enum BearImport {
                         if let known = names[key] { return assetLink("", known) }
                         let subtype = hit.resource.mime.split(separator: "/").last.map(String.init) ?? "bin"
                         let wanted = hit.resource.name.isEmpty ? "\(key).\(subtype == "jpeg" ? "jpg" : subtype)" : hit.resource.name
-                        let name = NoteStore.uniqueName(wanted, taken: Set(names.values.map { $0.lowercased() }))
+                        let name = NotePaths.uniqueName(wanted, taken: Set(names.values.map { $0.lowercased() }))
                         names[key] = name
                         let bytes = hit.data
                         atts.append(ImportAttachment(name: name, read: { bytes }))
@@ -360,7 +360,7 @@ enum BearImport {
                         let key = md5(bytes)
                         if let known = names[key] { return assetLink(alt, known) }
                         let wanted = "\(key).\(subtype == "jpeg" ? "jpg" : subtype)"
-                        let name = NoteStore.uniqueName(wanted, taken: Set(names.values.map { $0.lowercased() }))
+                        let name = NotePaths.uniqueName(wanted, taken: Set(names.values.map { $0.lowercased() }))
                         names[key] = name
                         atts.append(ImportAttachment(name: name, read: { bytes }))
                         return assetLink(alt, name)
@@ -368,7 +368,7 @@ enum BearImport {
                     let decoded = src.removingPercentEncoding ?? src
                     guard let path = ImportFormats.resolveAttachment(decoded, dir: dir, files: paths), let source = byPath[path] else { return "" }
                     if let known = names[path] { return assetLink(alt, known) }
-                    let name = NoteStore.uniqueName((path as NSString).lastPathComponent, taken: Set(names.values.map { $0.lowercased() }))
+                    let name = NotePaths.uniqueName((path as NSString).lastPathComponent, taken: Set(names.values.map { $0.lowercased() }))
                     names[path] = name
                     atts.append(ImportAttachment(name: name, read: source.read))
                     return assetLink(alt, name)

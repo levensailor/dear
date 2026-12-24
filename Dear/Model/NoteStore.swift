@@ -315,7 +315,7 @@ final class NoteStore {
             f.dateFormat = "yyyyMMdd-HHmmss"
             wanted = "Image-\(f.string(from: Date())).\(ext)"
         }
-        let name = Self.uniqueName(wanted, taken: taken)
+        let name = NotePaths.uniqueName(wanted, taken: taken)
         let dest = dir.appendingPathComponent(name)
         let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
             let fm = FileManager.default
@@ -341,19 +341,6 @@ final class NoteStore {
         let att = register(noteID: noteID, name: name, url: dest)
         sync?.attachmentChanged(att)
         return att
-    }
-
-    /// "Photo.png", then "Photo 2.png", "Photo 3.png"...
-    nonisolated static func uniqueName(_ name: String, taken: Set<String>) -> String {
-        let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        guard taken.contains(clean.lowercased()) else { return clean }
-        let base = (clean as NSString).deletingPathExtension, ext = (clean as NSString).pathExtension
-        var n = 2
-        while true {
-            let candidate = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
-            if !taken.contains(candidate.lowercased()) { return candidate }
-            n += 1
-        }
     }
 
     /// Markdown that shows an attachment: an image inline, any other file as a link.
