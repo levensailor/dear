@@ -46,7 +46,7 @@ export function catalogNote(id: string, path: string, modified: number, pinned: 
 
 export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
-const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$/;
+const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|Raindrop|House|Gifts|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$/;
 
 /** An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list. */
 export function isReservedFolder(name: string): boolean {

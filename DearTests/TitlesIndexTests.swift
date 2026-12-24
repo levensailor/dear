@@ -21,6 +21,16 @@ final class TitlesIndexTests: XCTestCase {
         XCTAssertEqual(entries.first?.folder, "Home")
     }
 
+    func testGiftNotesStayOutOfTheLauncherIndex() {
+        let sources = [
+            source("Gifts/Lego.md", title: "Lego", kind: "gift", at: 300),
+            source("Gifts/_gifts.md", title: "_gifts", kind: "gift", at: 200),
+            source("Gifts 2/Archive/Scarf.md", title: "Scarf", kind: "gift", at: 250),
+            source("Gift ideas/Kite.md", title: "Kite", at: 100),
+        ]
+        XCTAssertEqual(TitlesIndex.entries(sources).map(\.title), ["Kite"])
+    }
+
     func testFileHoldsOnlyTheContractFieldsAndNoText() throws {
         let entries = TitlesIndex.entries([source("Work/Plan.md", title: "Plan", at: 1_766_000_000)])
         let data = try XCTUnwrap(TitlesIndex.encode(entries))
