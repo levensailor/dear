@@ -178,6 +178,8 @@ final class RaindropTests: XCTestCase {
     }
 
     private func sync(_ server: FakeRaindrop, _ library: RaindropLibrary, _ state: inout Raindrop.SyncState, confirmed: Set<UUID> = [], declined: Set<UUID> = []) async throws -> Raindrop.SyncResult {
+        // One poll interval passes between syncs, as in `web/test/raindrop.test.ts`, so a new note is past the planner's 5 second settle time.
+        library.clock += 61_000
         let result = try await Raindrop.sync(client: client(server), host: library, root: library.root, state: state, confirmed: confirmed, declined: declined)
         state = result.state
         return result
