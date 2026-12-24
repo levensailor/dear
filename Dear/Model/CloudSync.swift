@@ -17,6 +17,7 @@ final class CloudSync: CKSyncEngineDelegate {
     private static let linkType = "ExternalLink"
     private static let cardType = "KanbanCard"
     private static let nodeType = "MindMapNode"
+    private static let connectionType = "MindMapConnection"
     private static let statementType = "Statement"
 
     struct Persisted: Codable {
@@ -30,6 +31,8 @@ final class CloudSync: CKSyncEngineDelegate {
         var restoredKanbanCards = false
         /// Mind map node records read once. A version before mind maps skipped them, and the engine will not send them again.
         var restoredMindMapNodes = false
+        /// Mind map connection records read once. A version before connections skipped them, and the engine will not send them again.
+        var restoredMindMapConnections = false
 
         init() {}
 
@@ -43,6 +46,7 @@ final class CloudSync: CKSyncEngineDelegate {
             restoredHistoricalNotes = (try? c.decodeIfPresent(Bool.self, forKey: .restoredHistoricalNotes)) ?? false
             restoredKanbanCards = (try? c.decodeIfPresent(Bool.self, forKey: .restoredKanbanCards)) ?? false
             restoredMindMapNodes = (try? c.decodeIfPresent(Bool.self, forKey: .restoredMindMapNodes)) ?? false
+            restoredMindMapConnections = (try? c.decodeIfPresent(Bool.self, forKey: .restoredMindMapConnections)) ?? false
         }
     }
 
@@ -79,6 +83,9 @@ final class CloudSync: CKSyncEngineDelegate {
     /// Set when the server refuses MindMapNode records because Production has not been deployed yet.
     private var nodesBlockedUntil: Date?
     private var inflightNodes: [String: Int] = [:]
+    /// Set when the server refuses MindMapConnection records because Production has not been deployed yet.
+    private var linksBlockedUntil: Date?
+    private var inflightLinks: [String: Int] = [:]
     private var pendingLinks: [String: (ExternalLink, String)] = [:]
     private static let schemaRetry: TimeInterval = 15 * 60
     /// True while the status line shows an error, so the next clean send can clear it.
@@ -123,7 +130,7 @@ final class CloudSync: CKSyncEngineDelegate {
     /// The link record uses `link-` plus the note id. The note already owns the bare UUID.
     func linkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         let name = "link-\(id.uuidString)"
-        if let link, ["github", "gitlab", "dev"].contains(kind) {
+        if let link, ["github", "gitlab", "dev", "readwise"].contains(kind) {
             pendingLinks[name] = (link, kind)
             engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(name))])
         } else {
@@ -153,6 +160,12 @@ final class CloudSync: CKSyncEngineDelegate {
     /// A mind map node changed on this device. Its record carries only the field groups that changed.
     func nodeChanged(_ id: String) {
         if nodesBlocked { return }
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(id))])
+    }
+
+    /// A mind map connection changed on this device. Its record carries only the field groups that changed.
+    func connectionChanged(_ id: String) {
+        if linksBlocked { return }
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(id))])
     }
 
@@ -205,6 +218,11 @@ final class CloudSync: CKSyncEngineDelegate {
     /// Whether iCloud has sent or accepted any record, so this library is not a first sign-in.
     var knowsRecords: Bool { !p.systemFields.isEmpty }
 
+    /// Pulls server changes before an integration rewrites notes another device may have created or edited.
+    func catchUp() async throws {
+        try await engine.fetchChanges()
+    }
+
     func fetch() {
         guard store?.isLoaded == true, fetchTask == nil else { return }
         fetchTask = Task { [weak self] in
@@ -216,6 +234,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 if !p.restoredKanbanCards { try await restoreKanbanCards() }
                 store?.kanban.scheduleReconcile()
                 if !p.restoredMindMapNodes { try await restoreMindMapNodes() }
+                if !p.restoredMindMapConnections { try await restoreMindMapConnections() }
                 store?.mindmap.scheduleReconcile()
                 #if os(iOS)
                 try Task.checkCancellation()
@@ -285,6 +304,29 @@ final class CloudSync: CKSyncEngineDelegate {
         save()
     }
 
+    private static let connectionKeys = ["board", "fromNode", "toNode", "title", "curveX", "curveY", "startMarker", "endMarker", "lineWidth", "dashed",
+                                         "color", "rev", "trashed", "modified"]
+
+    /// Reads every MindMapConnection record once, for a device that ran a version before connections.
+    private func restoreMindMapConnections() async throws {
+        var token: CKServerChangeToken?
+        while true {
+            let page = try await container.privateCloudDatabase.recordZoneChanges(
+                inZoneWith: zoneID, since: token, desiredKeys: Self.connectionKeys, resultsLimit: 200)
+            try Task.checkCancellation()
+            guard let store else { return }
+            for (recordID, result) in page.modificationResultsByID {
+                guard let record = try? result.get().record, record.recordType == Self.connectionType, let link = Self.connection(from: record) else { continue }
+                p.systemFields[recordID.recordName] = archive(record)
+                store.mindmap.remoteLink(link)
+            }
+            if !page.moreComing { break }
+            token = page.changeToken
+        }
+        p.restoredMindMapConnections = true
+        save()
+    }
+
     #if os(iOS)
     /// An existing sync cursor only returns newer changes. Read the zone from the beginning once,
     /// without replacing the engine's cursor, queued writes, or conflict metadata for local notes.
@@ -294,7 +336,8 @@ final class CloudSync: CKSyncEngineDelegate {
         var token: CKServerChangeToken?
         while true {
             let page = try await container.privateCloudDatabase.recordZoneChanges(
-                inZoneWith: zoneID, since: token, desiredKeys: ["path", "body", "modified", "pinned", "board", "lane", "rank", "title", "text", "rev", "trashed", "parent", "collapsed", "color"], resultsLimit: 100)
+                inZoneWith: zoneID, since: token, desiredKeys: ["path", "body", "modified", "pinned", "board", "lane", "rank", "title", "text", "rev", "trashed", "parent", "collapsed", "color",
+                                                 "offsetX", "offsetY", "floating"] + Self.connectionKeys, resultsLimit: 100)
             try Task.checkCancellation()
             guard let store else { return }
             deletedDuringRestore.formUnion(page.deletions.map(\.recordID))
@@ -304,9 +347,10 @@ final class CloudSync: CKSyncEngineDelegate {
             })
             for (recordID, result) in page.modificationResultsByID {
                 guard let id = UUID(uuidString: recordID.recordName), store.note(id) == nil, store.kanban.card(recordID.recordName) == nil, store.mindmap.node(recordID.recordName) == nil,
+                      store.mindmap.connection(recordID.recordName) == nil,
                       !pendingDeletes.contains(recordID), !deletedDuringRestore.contains(recordID) else { continue }
                 let record = try result.get().record
-                if record.recordType == Self.recordType || record.recordType == Self.cardType || record.recordType == Self.nodeType { applyRemote(record) }
+                if [Self.recordType, Self.cardType, Self.nodeType, Self.connectionType].contains(record.recordType) { applyRemote(record) }
             }
             if !page.moreComing { break }
             token = page.changeToken
@@ -410,6 +454,10 @@ final class CloudSync: CKSyncEngineDelegate {
         if let node = store.mindmap.node(rid.recordName) {
             guard !nodesBlocked else { return nil }
             return nodeRecord(rid, node, fields: store.mindmap.fieldsToSend(node.id))
+        }
+        if let link = store.mindmap.connection(rid.recordName) {
+            guard !linksBlocked else { return nil }
+            return connectionRecord(rid, link, fields: store.mindmap.linkFieldsToSend(link.id))
         }
         return nil
     }
@@ -537,6 +585,54 @@ final class CloudSync: CKSyncEngineDelegate {
                                   floating: ((rec["floating"] as? NSNumber)?.int64Value ?? 0) != 0)
     }
 
+    /// Like a node: a new record gets every field, a known one only the groups that changed.
+    private func connectionRecord(_ rid: CKRecord.ID, _ link: MindMap.Connection, fields: Set<MindMap.ConnectionField>) -> CKRecord {
+        let existing = restore(p.systemFields[rid.recordName])
+        let rec = existing ?? CKRecord(recordType: Self.connectionType, recordID: rid)
+        let groups = existing == nil ? Set(MindMap.ConnectionField.allCases) : fields
+        rec["board"] = CKRecord.Reference(recordID: recordID(link.board.uppercased()), action: .none)
+        rec["rev"] = link.rev as CKRecordValue
+        rec["modified"] = Date(timeIntervalSince1970: Double(link.modified) / 1000) as CKRecordValue
+        if groups.contains(.ends) {
+            rec["fromNode"] = link.from as CKRecordValue
+            rec["toNode"] = link.to as CKRecordValue
+        }
+        if groups.contains(.title) { rec["title"] = link.title as CKRecordValue }
+        if groups.contains(.curve) {
+            rec["curveX"] = link.curveX as CKRecordValue
+            rec["curveY"] = link.curveY as CKRecordValue
+        }
+        if groups.contains(.style) {
+            rec["startMarker"] = link.startMarker as CKRecordValue
+            rec["endMarker"] = link.endMarker as CKRecordValue
+            rec["lineWidth"] = link.width as CKRecordValue
+            rec["dashed"] = (link.dashed ? 1 : 0) as CKRecordValue
+            rec["color"] = link.color as CKRecordValue
+        }
+        if groups.contains(.trashed) { rec["trashed"] = link.trashed as CKRecordValue }
+        inflightLinks[rid.recordName] = store?.mindmap.currentLinkGeneration(link.id)
+        return rec
+    }
+
+    /// A connection record from iCloud. One without a board or both ends is not drawn; missing style fields take the defaults.
+    static func connection(from rec: CKRecord) -> MindMap.Connection? {
+        guard let board = (rec["board"] as? CKRecord.Reference)?.recordID.recordName, !board.isEmpty,
+              let from = rec["fromNode"] as? String, !from.isEmpty, let to = rec["toNode"] as? String, !to.isEmpty else { return nil }
+        var link = MindMap.newConnection(board: board, from: from, to: to, now: 0, id: rec.recordID.recordName)
+        link.title = (rec["title"] as? String).map(Kanban.clean) ?? ""
+        link.curveX = (rec["curveX"] as? NSNumber)?.doubleValue ?? 0
+        link.curveY = (rec["curveY"] as? NSNumber)?.doubleValue ?? 0
+        link.startMarker = MindMap.cleanMarker(rec["startMarker"] as? String ?? "", fallback: link.startMarker)
+        link.endMarker = MindMap.cleanMarker(rec["endMarker"] as? String ?? "", fallback: link.endMarker)
+        if let width = rec["lineWidth"] as? NSNumber { link.width = MindMap.cleanLinkWidth(width.doubleValue) }
+        if let dashed = rec["dashed"] as? NSNumber { link.dashed = dashed.int64Value != 0 }
+        link.color = MindMap.cleanLinkColor(rec["color"] as? String ?? "")
+        link.rev = (rec["rev"] as? NSNumber)?.intValue ?? 1
+        link.trashed = (rec["trashed"] as? NSNumber)?.int64Value ?? 0
+        link.modified = (rec["modified"] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0
+        return link
+    }
+
     /// A deletion names its record type, so a companion record is never handled as the note it belongs to.
     private func applyRemoteDeletion(_ name: String, type: CKRecord.RecordType) {
         switch type {
@@ -548,6 +644,8 @@ final class CloudSync: CKSyncEngineDelegate {
             store?.kanban.remoteDeleted(name)
         case Self.nodeType:
             store?.mindmap.remoteDeleted(name)
+        case Self.connectionType:
+            store?.mindmap.remoteLinkDeleted(name)
         default:
             break   // Links and statements are rebuilt from their note.
         }
@@ -557,6 +655,7 @@ final class CloudSync: CKSyncEngineDelegate {
     private func resolveCompanionConflict(_ server: CKRecord) {
         if server.recordType == Self.cardType, let card = Self.card(from: server) { store?.kanban.conflict(card) }
         if server.recordType == Self.nodeType, let node = Self.node(from: server) { store?.mindmap.conflict(node) }
+        if server.recordType == Self.connectionType, let link = Self.connection(from: server) { store?.mindmap.linkConflict(link) }
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(server.recordID)])
     }
 
@@ -606,6 +705,10 @@ final class CloudSync: CKSyncEngineDelegate {
             if let node = Self.node(from: rec) { store?.mindmap.remote(node) }
             return
         }
+        if rec.recordType == Self.connectionType {
+            if let link = Self.connection(from: rec) { store?.mindmap.remoteLink(link) }
+            return
+        }
         if rec.recordType == Self.statementType {
             applyStatement(rec)
             return
@@ -632,6 +735,7 @@ final class CloudSync: CKSyncEngineDelegate {
             }
             if saved.recordType == Self.cardType { store?.kanban.saved(name, generation: inflightCards.removeValue(forKey: name)) }
             if saved.recordType == Self.nodeType { store?.mindmap.saved(name, generation: inflightNodes.removeValue(forKey: name)) }
+            if saved.recordType == Self.connectionType { store?.mindmap.linkSaved(name, generation: inflightLinks.removeValue(forKey: name)) }
             if let d = inflight[name] { p.digests[name] = d }
             if let b = inflightBase.removeValue(forKey: name) { p.bodyBase[name] = b }
         }
@@ -650,6 +754,11 @@ final class CloudSync: CKSyncEngineDelegate {
             if failed.record.recordType == Self.nodeType, Self.isMissingSchema(failed.error) {
                 nodesBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
                 store?.mindmap.blocked("Mind map changes stay on this device until the MindMapNode record type is deployed to the CloudKit Production schema. Retrying every 15 minutes.")
+                continue
+            }
+            if failed.record.recordType == Self.connectionType, Self.isMissingSchema(failed.error) {
+                linksBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
+                store?.mindmap.blocked("Mind map connections stay on this device until the MindMapConnection record type is deployed to the CloudKit Production schema. Retrying every 15 minutes.")
                 continue
             }
             if failed.record.recordType != Self.recordType, Self.isMissingSchema(failed.error) { continue }
@@ -716,6 +825,13 @@ final class CloudSync: CKSyncEngineDelegate {
         return false
     }
 
+    private var linksBlocked: Bool {
+        guard let until = linksBlockedUntil else { return false }
+        if Date() < until { return true }
+        linksBlockedUntil = nil
+        return false
+    }
+
     private var attachmentsBlocked: Bool {
         guard let until = attachmentsBlockedUntil else { return false }
         if Date() < until { return true }
@@ -747,6 +863,7 @@ final class CloudSync: CKSyncEngineDelegate {
         engine.state.add(pendingRecordZoneChanges: store.notes.map { .saveRecord(recordID($0.id.uuidString)) })
         engine.state.add(pendingRecordZoneChanges: store.kanban.allIDs.map { .saveRecord(recordID($0)) })
         engine.state.add(pendingRecordZoneChanges: store.mindmap.allIDs.map { .saveRecord(recordID($0)) })
+        engine.state.add(pendingRecordZoneChanges: store.mindmap.allLinkIDs.map { .saveRecord(recordID($0)) })
         store.resyncAttachments()
     }
 
@@ -817,6 +934,8 @@ enum CloudSchema {
         if body.contains(Kanban.anyMarker) { return "kanban" }
         if body.contains(MindMap.boardMarker) { return "mindmap" }
         if body.contains("<!-- dear-repo") { return "repo" }
+        if body.contains("<!-- dear-raindrop ") { return "bookmark" }
+        if body.contains(ReadwiseModel.marker) { return "readwise" }
         let top = path.split(separator: "/").dropLast().first.map(String.init) ?? ""
         let name = top.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
         switch name {
@@ -824,12 +943,14 @@ enum CloudSchema {
         case "GitHub", "GitLab": return "repo"
         case "Dev": return "dev"
         case "Accounts": return "account"
-        case "Bookmarks": return "bookmark"
+        case "Bookmarks", "Raindrop": return "bookmark"
         case "House": return "house"
+        case "Gifts": return "gift"
         case "Songs": return "song"
         case "Lightr": return "lightr"
         case "Inspiration": return "inspiration"
         case "Prompts": return "prompt"
+        case "Readwise": return "readwise"
         default: return "note"
         }
     }

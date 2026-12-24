@@ -182,9 +182,9 @@ private struct IntegrationSetup: View {
             }
         }
         .fileDialogDefaultDirectory(folderStart)
-        .onChange(of: token) { _, _ in if kind.usesToken { verified = nil; items = nil } }
+        .onChange(of: token) { _, _ in if kind.usesToken || kind == .raindrop || kind == .readwise { verified = nil; items = nil } }
         .onChange(of: host) { _, _ in if kind == .gitlab { verified = nil; items = nil } }
-        .onAppear { if kind.usesToken { tokenFocused = true } }
+        .onAppear { if kind.usesToken || kind == .raindrop || (kind == .readwise && !integrations.hasReadwiseToken) { tokenFocused = true } }
     }
 
     /// The user's home folder (in the sandbox, NSHomeDirectory() is the app's container).
@@ -203,6 +203,11 @@ private struct IntegrationSetup: View {
             }
         case .github:
             EmptyView()
+        case .readwise:
+            Section {
+                Label("Each item gets a note in the Readwise folder. Dear syncs on launch and every 15 minutes, and anything you write under My notes stays.", systemImage: "quote.bubble")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .skills:
             Section {
                 Label("Skills already in ~/.agents/skills are added automatically, named after their folder, with the default icon when a file has none. New skills start from the template and stay in step with SKILL.md.", systemImage: "doc.text")
@@ -216,6 +221,11 @@ private struct IntegrationSetup: View {
         case .house:
             Section {
                 Label("Dear adds household chores when the folder is empty. Each tile shows the time left. Done records that you did it today.", systemImage: "house")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        case .gifts:
+            Section {
+                Label("Dear starts with this year's holiday. Add the people you buy for, give each a budget, and move each gift from Idea to Given. Gift notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .songs:
@@ -247,12 +257,17 @@ private struct IntegrationSetup: View {
         case .mindmap:
             Section {
                 EntryField(label: "Map name", prompt: "Plans", text: $boardName)
-                Label("This name is the center of the map and shows under Integrations. You can add another map later.", systemImage: "point.3.connected.trianglepath.dotted")
+                Label("This name is the center of your first map and shows under Integrations. Add more maps with the + in the tab bar above the map.", systemImage: "point.3.connected.trianglepath.dotted")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .bookmarks:
             Section {
                 Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        case .raindrop:
+            Section {
+                Label("Each collection becomes a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, new notes, and moves go back to Raindrop; a trashed note goes to Raindrop's Trash.", systemImage: "bookmark")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .vault:
@@ -284,6 +299,20 @@ private struct IntegrationSetup: View {
                 items = fetched
                 return "Signed in as \(user): \(fetched.count) repositories"
             }
+        case .readwise:
+            if integrations.hasReadwiseToken && token.isEmpty {
+                Label("Using the Readwise token already saved in Dear.", systemImage: "checkmark.circle")
+                    .onAppear { if verified == nil { verified = "Ready" } }
+            } else {
+                EntryField(label: "Access token", prompt: "Paste your Readwise token here", text: $token, secure: true, paste: true, focused: $tokenFocused)
+                Link(destination: ReadwiseModel.tokenURL) {
+                    Label("Get a token from Readwise", systemImage: "arrow.up.forward.square")
+                }
+                verifyRow("Check Token", enabled: !token.isEmpty) {
+                    try await Readwise.checkToken(token)
+                    return "Token accepted"
+                }
+            }
         case .skills:
             #if os(macOS)
             HStack {
@@ -302,6 +331,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .house:
             Label("No sign-in is required. The schedule is the one you keep.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .gifts:
+            Label("No sign-in is required. Gifts stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .songs:
             Label("No sign-in is required. Songs stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
@@ -334,6 +366,20 @@ private struct IntegrationSetup: View {
             Label("The Mac app applies bookmark changes when Chrome is open.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
             #endif
+        case .raindrop:
+            if !RaindropTokenSync.token.isEmpty && token.isEmpty {
+                Label("Raindrop token active. Right-click the integration and choose Raindrop Token to update or revoke it.", systemImage: "checkmark.circle")
+                    .onAppear { if verified == nil { verified = "Ready" } }
+            } else {
+                EntryField(label: "Test token", prompt: "Paste your Raindrop test token here", text: $token, secure: true, paste: true, focused: $tokenFocused)
+                Link(destination: Raindrop.tokenSettingsURL) {
+                    Label("Create an app in Raindrop, then copy its Test token", systemImage: "arrow.up.forward.square")
+                }
+                verifyRow("Sign In", enabled: !token.isEmpty) {
+                    let name = try await Raindrop.Client(token: token).user()
+                    return "Signed in as \(name)"
+                }
+            }
         case .dev:
             HStack {
                 Text(folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen").foregroundStyle(folder == nil ? .secondary : .primary)
@@ -412,7 +458,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .vault:
+        case .readwise, .accounts, .bookmarks, .raindrop, .house, .gifts, .songs, .lightr, .inspiration, .prompts, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -425,7 +471,7 @@ private struct IntegrationSetup: View {
             c.folder = integrations.uniqueBoardFolder(base)
             c.name = c.folder
         }
-        integrations.add(c, token: kind.usesToken ? token : nil, items: items)
+        integrations.add(c, token: kind.usesToken || kind == .raindrop || kind == .readwise ? token : nil, items: items)
         done()
     }
 }
@@ -552,6 +598,152 @@ struct IntegrationOptionsSheet: View {
             }
             items = fetched
         } catch { self.error = error.localizedDescription }
+    }
+}
+
+/// "Raindrop Token…": once a token is saved, a compact control to update or revoke it on every device.
+struct RaindropTokenSheet: View {
+    @Environment(IntegrationStore.self) private var integrations
+    @Environment(\.dismiss) private var dismiss
+    @State private var active = !RaindropTokenSync.token.isEmpty
+    @State private var replacing = false
+    @State private var account: String?
+    @State private var newToken = ""
+    @State private var checking = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Token") {
+                    if active && !replacing {
+                        HStack {
+                            Label(account.map { "Raindrop token active · \($0)" } ?? "Raindrop token active", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(.green)
+                            Spacer()
+                            Button("Update") { replacing = true }
+                            Button("Revoke", role: .destructive) {
+                                RaindropTokenSync.save("", integrations: integrations)
+                                active = false
+                                account = nil
+                            }
+                        }
+                    } else {
+                        EntryField(label: "Test token", prompt: "Paste your Raindrop test token here", text: $newToken, secure: true, paste: true)
+                        Link(destination: Raindrop.tokenSettingsURL) {
+                            Label("Create an app in Raindrop, then copy its Test token", systemImage: "arrow.up.forward.square")
+                        }
+                        HStack {
+                            Text("This token is saved for the Mac, iPhone, and web app. It stays out of your notes.").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            if checking { ProgressView().controlSize(.small) }
+                            if replacing { Button("Cancel") { replacing = false; newToken = "" } }
+                            Button("Use This Token") { Task { await use() } }
+                                .disabled(checking || newToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                }
+                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Raindrop Token")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task { await loadAccount() }
+        }
+        #if os(macOS)
+        .frame(width: 520, height: 300)
+        #endif
+    }
+
+    private func loadAccount() async {
+        let token = RaindropTokenSync.token
+        guard !token.isEmpty else { return }
+        account = try? await Raindrop.Client(token: token).user()
+    }
+
+    private func use() async {
+        let token = newToken.trimmingCharacters(in: .whitespacesAndNewlines)
+        checking = true
+        error = nil
+        defer { checking = false }
+        do {
+            let name = try await Raindrop.Client(token: token).user()
+            RaindropTokenSync.save(token, integrations: integrations)
+            account = name
+            active = true
+            replacing = false
+            newToken = ""
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// The shared Readwise token. Once saved it is a compact control with Update and Revoke.
+struct ReadwiseTokenSheet: View {
+    @Environment(IntegrationStore.self) private var integrations
+    @Environment(\.dismiss) private var dismiss
+    @State private var saved = false
+    @State private var editing = false
+    @State private var token = ""
+    @State private var checking = false
+    @State private var error: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Token") {
+                    if saved && !editing {
+                        HStack {
+                            Label("Readwise token active", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                            Spacer()
+                            Button("Update") { editing = true }
+                            Button("Revoke", role: .destructive) {
+                                integrations.revokeReadwise()
+                                saved = false
+                            }
+                        }
+                    } else {
+                        EntryField(label: "Access token", prompt: "Paste your Readwise token here", text: $token, secure: true, paste: true)
+                        Link(destination: ReadwiseModel.tokenURL) {
+                            Label("Get a token from Readwise", systemImage: "arrow.up.forward.square")
+                        }
+                        HStack {
+                            if saved { Button("Cancel") { editing = false; token = "" } }
+                            Spacer()
+                            if checking { ProgressView().controlSize(.small) }
+                            Button("Save Token") { save() }
+                                .disabled(checking || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                    if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+                    Text("This token is saved for the Mac, iPhone, and web app. Revoking stops syncing; your Readwise notes stay.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Readwise")
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onAppear { saved = integrations.hasReadwiseToken }
+        }
+        #if os(macOS)
+        .frame(width: 480, height: 300)
+        #endif
+    }
+
+    private func save() {
+        checking = true
+        error = nil
+        Task {
+            do {
+                try await Readwise.checkToken(token)
+                integrations.setReadwiseToken(token)
+                token = ""
+                saved = true
+                editing = false
+            } catch { self.error = error.localizedDescription }
+            checking = false
+        }
     }
 }
 
