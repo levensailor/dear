@@ -2,14 +2,19 @@ import { expect, test, type Page } from '@playwright/test';
 import { configBody, emptyGift, freshConfig, giftBody, giftsConfigID } from '../src/gifts.ts';
 
 const holiday = 'Holiday 2025';
-const holidayConfig = configBody({ currency: 'USD', tax: '8', lists: [{ name: holiday, date: '', budget: '', recipients: [{ name: 'Mom', budget: '150.00' }, { name: 'Sam', budget: '' }] }] });
+// Written by an earlier version, with tax and budgets.
+const holidayConfig = '---\ngifts: config\ncurrency: USD\ntax: "8"\n---\n# _gifts\n\n## Holiday 2025\nbudget: 300.00\n- Mom: 150.00\n- Sam\n';
 const scarf = giftBody({ ...emptyGift(holiday, 'Mom'), title: 'Scarf', status: 'ordered', price: '40.00', store: 'Wool & Co' });
 const kite = giftBody({ ...emptyGift(holiday, 'Sam'), title: 'Kite', status: 'idea', price: '12.00' });
+const redPixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const mug = giftBody({ ...emptyGift(holiday, ''), title: 'Mug', price: '24.00', store: 'Mug Shop', url: 'https://shop.test/products/blue-mug' });
+const headphones = giftBody({ ...emptyGift(holiday, ''), title: 'Headphones', store: 'amazon.com', url: 'https://www.amazon.com/dp/B09XS7JWHH' });
 const thumb = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8=';
 
 type Seed = { config: string; gifts: { id: string; path: string; body: string }[] };
 const holidayBoard: Seed = { config: holidayConfig, gifts: [{ id: 'S1', path: 'Gifts/Scarf.md', body: scarf }, { id: 'K1', path: 'Gifts/Kite.md', body: kite }] };
 const newBoard: Seed = { config: configBody(freshConfig()), gifts: [] };
+const linkBoard: Seed = { config: holidayConfig, gifts: [{ id: 'M1', path: 'Gifts/Mug.md', body: mug }, { id: 'H1', path: 'Gifts/Headphones.md', body: headphones }] };
 
 async function openGifts(page: Page, seed: Seed = holidayBoard) {
   const configID = await giftsConfigID('Gifts');
@@ -46,9 +51,9 @@ async function openGifts(page: Page, seed: Seed = holidayBoard) {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Note collections' });
-  await nav.getByRole('button', { name: 'Gifts', exact: true }).click();
+  await nav.getByRole('button', { name: 'Wish List', exact: true }).click();
   await expect(page.locator('.list')).toBeHidden();
-  const board = page.getByRole('region', { name: 'Gifts' });
+  const board = page.getByRole('region', { name: 'Wish List' });
   if (seed.gifts.length) await expect(board.locator('.gifts-card')).toHaveCount(seed.gifts.length);
   else await expect(board.getByRole('heading', { level: 3 })).toBeVisible();
   return { nav, board, configID };
@@ -63,6 +68,21 @@ const pasteOnBoard = (page: Page, text: string) => page.evaluate(value => {
   data.setData('text/plain', value);
   document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
 }, text);
+/** A paste or drop carrying a small PNG, sent to `selector` the way the browser sends one. */
+const sendPhoto = (page: Page, selector: string, kind: 'paste' | 'drop') => page.evaluate(([css, type, pixel]) => {
+  const bytes = Uint8Array.from(atob(pixel), char => char.charCodeAt(0));
+  const data = new DataTransfer();
+  data.items.add(new File([bytes], 'photo.png', { type: 'image/png' }));
+  const target = document.querySelector(css)!;
+  if (type === 'paste') {
+    target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  } else {
+    target.dispatchEvent(new DragEvent('dragover', { dataTransfer: data, bubbles: true, cancelable: true }));
+    target.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  }
+}, [selector, kind, redPixel] as const);
+const pngFile = () => ({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(redPixel, 'base64') });
+
 const openMenu = async (page: Page, item: string) => {
   await page.getByRole('button', { name: 'List options' }).click();
   await page.getByRole('menuitem', { name: item }).click();
@@ -130,11 +150,14 @@ test('pasting into a text field types the link instead of adding an item', async
   await expect(board.locator('.gifts-card')).toHaveCount(0);
 });
 
-test('Holiday data carries over: the list, its people, prices, statuses, and budget stay', async ({ page }) => {
+test('an older board with tax and budgets keeps its list, people, prices, and statuses, and shows no budget', async ({ page }) => {
   const { nav, board } = await openGifts(page);
   await expect(board.getByRole('combobox', { name: 'List' })).toHaveValue(holiday);
-  await expect(board.locator('.gifts-budget strong')).toHaveText('$43.20 spent of $150.00');
-  await expect(board.getByRole('meter', { name: 'Spent of budget' })).toBeVisible();
+  await expect(board.getByRole('meter')).toHaveCount(0);
+  await expect(board).not.toContainText(/budget|spent of|tax/i);
+  await expect(board.getByRole('combobox', { name: 'For' })).toContainText('Mom');
+  await expect(board.getByRole('combobox', { name: 'For' })).toContainText('Sam');
+  await expect(nav).not.toContainText('Gifts');
   const segments = board.getByRole('group', { name: 'Show items' });
   await expect(segments.getByRole('button', { name: 'All 2' })).toHaveAttribute('aria-pressed', 'true');
   await expect(segments.getByRole('button', { name: 'Wanted 1' })).toBeVisible();
@@ -157,7 +180,6 @@ test('each card steps Wanted → Purchased → Given and saves a status old clie
   await expect.poll(() => lastBody(page, 'Gifts/Kite.md')).toContain('status: ordered');
   await board.getByRole('button', { name: 'Mark given: Scarf' }).click();
   await expect.poll(() => lastBody(page, 'Gifts/Scarf.md')).toContain('status: given');
-  await expect(board.locator('.gifts-budget strong')).toHaveText('$56.16 spent of $150.00');
 
   await board.getByRole('switch', { name: 'Show purchased' }).uncheck();
   await expect(board.locator('.gifts-card')).toHaveCount(0);
@@ -246,7 +268,7 @@ test('secondary actions live in the labeled ⋯ menu, which the keyboard can dri
   await trigger.focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'List options' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Edit list…', 'Duplicate list…', 'Tax and currency…', 'Import CSV…', 'Export CSV…', 'Delete list…']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Edit list…', 'Duplicate list…', 'Currency…', 'Import CSV…', 'Export CSV…', 'Delete list…']);
   await expect(menu.getByRole('menuitem', { name: 'Edit list…' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Duplicate list…' })).toBeFocused();
@@ -257,7 +279,7 @@ test('secondary actions live in the labeled ⋯ menu, which the keyboard can dri
   await expect(trigger).toBeFocused();
 });
 
-test('Duplicate list copies people and budgets but not items', async ({ page }) => {
+test('Duplicate list copies people but not items, and the rewrite drops old budgets', async ({ page }) => {
   const { board, configID } = await openGifts(page);
   const before = (await saves(page)).length;
   await openMenu(page, 'Duplicate list…');
@@ -269,25 +291,113 @@ test('Duplicate list copies people and budgets but not items', async ({ page }) 
   const after = (await saves(page)).slice(before);
   expect(after).toHaveLength(1);
   expect(after[0].recordName).toBe(configID);
-  expect(after[0].fields.body.value).toContain('## Holiday 2026\n- Mom: 150.00\n- Sam\n');
-  expect(after[0].fields.body.value).toContain('## Holiday 2025\n- Mom: 150.00\n- Sam\n');
+  expect(after[0].fields.body.value).toContain('## Holiday 2025\n- Mom\n- Sam\n');
+  expect(after[0].fields.body.value).toContain('## Holiday 2026\n- Mom\n- Sam\n');
+  expect(after[0].fields.body.value).not.toMatch(/budget|tax|150/);
 });
 
-test('a new list can have a date and budget, and the meter shows only with a budget', async ({ page }) => {
+test('a new list can have a date and asks for no budget', async ({ page }) => {
   const { board, configID } = await openGifts(page, newBoard);
   await board.getByRole('button', { name: 'New list' }).click();
   const dialog = page.getByRole('dialog', { name: 'New list' });
+  await expect(dialog).not.toContainText(/budget/i);
   await dialog.getByLabel('List name').fill('Wedding registry');
   await dialog.getByLabel('List date').fill('2027-06-12');
-  await dialog.getByLabel('List budget').fill('500');
   await dialog.getByRole('button', { name: 'Create list' }).click();
   await expect(board.getByRole('combobox', { name: 'List' })).toHaveValue('Wedding registry');
-  await expect(board.locator('.gifts-budget strong')).toHaveText('$0.00 spent of $500.00');
   await expect(board.locator('.gifts-sub')).toContainText('2027');
   await expect.poll(async () => (await saves(page)).filter(save => save.recordName === configID).at(-1)?.fields.body.value ?? '')
-    .toContain('## Wedding registry\ndate: 2027-06-12\nbudget: 500.00\n');
-  await board.getByRole('combobox', { name: 'List' }).selectOption('My wish list');
+    .toContain('## Wedding registry\ndate: 2027-06-12\n');
+  expect((await saves(page)).filter(save => save.recordName === configID).at(-1)?.fields.body.value).not.toContain('budget');
   await expect(board.getByRole('meter')).toHaveCount(0);
+});
+
+test('the Currency dialog sets only the currency', async ({ page }) => {
+  const { configID } = await openGifts(page);
+  await openMenu(page, 'Currency…');
+  const dialog = page.getByRole('dialog', { name: 'Currency' });
+  await expect(dialog).not.toContainText(/tax/i);
+  await dialog.getByLabel('Currency').selectOption('EUR');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(async () => (await saves(page)).filter(save => save.recordName === configID).at(-1)?.fields.body.value ?? '')
+    .toContain('currency: EUR\n---');
+});
+
+test('Add photo on a card takes a chosen file and saves only the photo', async ({ page }) => {
+  const { board } = await openGifts(page);
+  const kite = board.locator('.gifts-card', { hasText: 'Kite' });
+  await kite.getByRole('group', { name: 'Photo for Kite' }).getByLabel('Add photo').setInputFiles(pngFile());
+  await expect(kite.locator('.gifts-card-media img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await expect(kite.getByRole('group', { name: 'Photo for Kite' })).toHaveCount(0);
+  await expect(board.getByRole('status').first()).toHaveText('Added a photo to Kite.');
+  const body = await lastBody(page, 'Gifts/Kite.md');
+  expect(body).toMatch(/^image: data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/m);
+  expect(body).toContain('price: "12.00"');
+  expect(body).toContain('status: idea');
+});
+
+test('pasting or dropping an image on a card adds it as that item\'s photo', async ({ page }) => {
+  const { board } = await openGifts(page);
+  await sendPhoto(page, '[data-gift-id="K1"]', 'paste');
+  await expect(board.locator('[data-gift-id="K1"] .gifts-card-media img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await sendPhoto(page, '[data-gift-id="S1"]', 'drop');
+  await expect(board.locator('[data-gift-id="S1"] .gifts-card-media img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await expect.poll(() => lastBody(page, 'Gifts/Scarf.md')).toMatch(/^image: data:image\/jpeg;base64,/m);
+  await expect(board.locator('.gifts-card')).toHaveCount(2);
+
+  await sendPhoto(page, 'main', 'paste');
+  await expect(board.getByRole('status').first()).toHaveText('To add this photo, drop it on an item, or open the item and paste it there.');
+});
+
+test('Get photo reads the saved link again and keeps everything else', async ({ page }) => {
+  const asked: { url: string }[] = [];
+  await page.route('**/api/unfurl', async route => {
+    asked.push(route.request().postDataJSON());
+    await route.fulfill({ json: { state: 'ready', url: 'https://shop.test/products/blue-mug', product: { title: 'Blue Mug!', image: thumb, price: '99.00', currency: 'CAD', availability: 'out_of_stock', store: 'Other' } } });
+  });
+  const { board } = await openGifts(page, linkBoard);
+  const headphones = board.getByRole('group', { name: 'Photo for Headphones' });
+  await expect(headphones.getByLabel('Add photo')).toBeAttached();
+  await expect(headphones.getByRole('button', { name: 'Get photo' })).toHaveCount(0);
+  await board.getByRole('group', { name: 'Photo for Mug' }).getByRole('button', { name: 'Get photo' }).click();
+  const card = board.locator('[data-gift-id="M1"]');
+  await expect(card.locator('.gifts-card-media img')).toHaveAttribute('src', thumb);
+  expect(asked.map(item => item.url)).toEqual(['https://shop.test/products/blue-mug']);
+  const body = await lastBody(page, 'Gifts/Mug.md');
+  expect(body).toContain(`image: ${thumb}\n`);
+  expect(body).toContain('title: Mug\n');
+  expect(body).toContain('price: "24.00"');
+  expect(body).not.toContain('out_of_stock');
+});
+
+test('Get photo that finds none says so and offers Add photo', async ({ page }) => {
+  await page.route('**/api/unfurl', route => route.fulfill({ json: { state: 'manual', url: 'https://shop.test/products/blue-mug', store: 'shop.test', reason: 'no_product' } }));
+  const { board } = await openGifts(page, linkBoard);
+  await board.getByRole('group', { name: 'Photo for Mug' }).getByRole('button', { name: 'Get photo' }).click();
+  await expect(board.getByRole('status').first()).toHaveText("Mug Shop didn't share a photo. Use Add photo to paste, drop, or choose one.");
+  await expect(board.getByRole('group', { name: 'Photo for Mug' }).getByLabel('Add photo')).toBeAttached();
+});
+
+test('the item editor takes a pasted, dropped, or chosen photo and can remove it', async ({ page }) => {
+  const { board } = await openGifts(page, newBoard);
+  await board.getByRole('button', { name: 'Add item' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add item' });
+  await expect(dialog.locator('.gifts-photo-drop')).toContainText('No photo yet.');
+  await dialog.getByLabel('Item', { exact: true }).fill('Lamp');
+  await sendPhoto(page, '[role="dialog"] .gifts-photo-drop', 'paste');
+  await expect(dialog.locator('img.gifts-thumb-large')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await dialog.getByRole('button', { name: 'Remove photo' }).click();
+  await expect(dialog.locator('img.gifts-thumb-large')).toHaveCount(0);
+  await sendPhoto(page, '[role="dialog"] .gifts-photo-drop', 'drop');
+  await expect(dialog.locator('img.gifts-thumb-large')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await dialog.getByRole('button', { name: 'Remove photo' }).click();
+  await dialog.getByLabel('Add photo').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
+  await expect(dialog.getByRole('status')).toHaveText("That image couldn't be used. Try a JPEG or PNG.");
+  await dialog.getByLabel('Add photo').setInputFiles(pngFile());
+  await expect(dialog.locator('img.gifts-thumb-large')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  await dialog.getByRole('button', { name: 'Save item' }).click();
+  await expect(board.locator('.gifts-card .gifts-card-media img')).toHaveAttribute('src', /^data:image\/jpeg;base64,/);
+  expect(await bodyWith(page, 'Lamp')).toMatch(/^image: data:image\/jpeg;base64,/m);
 });
 
 test('export CSV writes a list column, and import reads a sheet into the current list', async ({ page }) => {

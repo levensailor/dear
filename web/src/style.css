@@ -1273,13 +1273,38 @@ article .skill-review {
 .shell .gifts-menu-popover button:focus-visible { background: var(--surface-hover); outline: none; }
 .shell .gifts-menu-popover .gifts-menu-danger { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; color: var(--gifts-danger); }
 
-.gifts-budget { display: flex; flex-direction: column; gap: 6px; max-width: 32rem; }
-.gifts-budget-text { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 0.82rem; color: var(--muted); }
-.gifts-budget-text strong { color: var(--text); font-size: 0.92rem; }
-.gifts-over { color: var(--gifts-danger) !important; }
-.gifts-meter { height: 6px; border-radius: 999px; background: color-mix(in srgb, var(--dear-text) 10%, transparent); overflow: hidden; }
-.gifts-meter-fill { display: block; height: 100%; border-radius: inherit; background: var(--accent); transition: width var(--transition-fast); }
-.gifts-meter-over { background: var(--gifts-danger); }
+.gifts-card-drop { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-border); }
+.gifts-photo-actions { position: absolute; top: 8px; right: 8px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; max-width: calc(100% - 16px); }
+.shell .gifts-photo-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 1.6rem;
+  padding: 2px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--dear-background);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+}
+.shell .gifts-photo-pick:hover:not(:disabled) { background: var(--surface-hover); }
+.shell .gifts-photo-pick:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
+.shell .gifts-photo-pick.is-disabled,
+.shell .gifts-photo-pick:disabled { opacity: 0.55; cursor: default; }
+.gifts-photo-pick .ui-icon { width: 0.9rem; height: 0.9rem; }
+.gifts-photo-busy { padding: 2px 9px; border-radius: 999px; background: var(--dear-background); font-size: 0.72rem; font-weight: 650; color: var(--muted); }
+.gifts-form-scope { display: contents; }
+.gifts-photo-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 12px; }
+.gifts-photo-row > .gifts-lookup { grid-column: 1 / -1; }
+.gifts-photo-drop { display: grid; place-items: center; gap: 4px; width: 120px; height: 120px; padding: 8px; border: 1.5px dashed var(--line-strong); border-radius: var(--radius-sm); color: var(--muted); font-size: 0.7rem; line-height: 1.25; text-align: center; }
+.gifts-photo-drop .ui-icon { width: 1.4rem; height: 1.4rem; }
+.gifts-photo-buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.shell .gifts-photo-buttons .gifts-photo-pick { min-height: 2rem; padding: 4px 12px; font-size: 0.82rem; }
 
 .gifts-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
 .gifts-segments { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 999px; background: var(--gifts-fill); border: 1px solid var(--line); }
@@ -1451,7 +1476,7 @@ article .skill-review {
 .gifts-details p { font-size: 0.82rem; }
 .gifts-people { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .gifts-people legend { padding: 0 4px; font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
-.gifts-person-row { display: grid; grid-template-columns: 1fr 7rem auto; gap: 6px; align-items: center; }
+.gifts-person-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
 .gifts-people > .btn-subtle { align-self: flex-start; }
 
 @media (max-width: 560px) {
@@ -1461,6 +1486,7 @@ article .skill-review {
   .shell button.gifts-card-open { flex-direction: row; flex: 1 1 100%; }
   .gifts-card-media { flex: none; width: 88px; aspect-ratio: 1; border-bottom: 0; border-right: 1px solid var(--line); }
   .gifts-card-foot { flex: 1 1 100%; padding-top: 0; }
+  .gifts-photo-actions { position: static; flex: 1 1 100%; justify-content: flex-start; max-width: none; padding: 0 12px 8px; }
   .shell .gifts-list-pick select { font-size: 1.3rem; }
   .gifts-head-actions { width: 100%; }
   .gifts-head-actions .gifts-add { margin-left: auto; }
@@ -1469,8 +1495,7 @@ article .skill-review {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gifts-card,
-  .gifts-meter-fill { transition: none; }
+  .gifts-card { transition: none; }
   .gifts-card-pending .gifts-card-media { animation: none; }
 }
 

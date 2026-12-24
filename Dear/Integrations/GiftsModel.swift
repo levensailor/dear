@@ -1,6 +1,7 @@
 import Foundation
 
-/// Gifts: one note per item in a Gifts folder, plus `_gifts.md` holding the lists, their people, budgets, tax, and currency.
+/// Wish List: one note per item in a Gifts folder, plus `_gifts.md` holding the lists, their people, and the currency.
+/// The stored folder, id, and kind stay `Gifts`/`gifts` so older clients keep finding the items; people see "Wish List".
 /// Mirrors web/src/gifts.ts; both check shared/gifts-fixtures.json.
 enum Gifts {
     /// What the `status` key stores. Older clients show all six, so an item keeps its stored value while its state is unchanged.
@@ -112,38 +113,18 @@ enum Gifts {
 
     struct Recipient: Equatable {
         var name: String
-        var budget: String
     }
 
-    /// A list. `date` is `YYYY-MM-DD` or ""; `budget` is two decimals or "".
+    /// A list. `date` is `YYYY-MM-DD` or "".
     struct GiftList: Equatable {
         var name: String
         var date = ""
-        var budget = ""
         var recipients: [Recipient] = []
     }
 
     struct Config: Equatable {
         var currency = Gifts.defaultCurrency
-        var tax = ""
         var lists: [GiftList] = []
-    }
-
-    struct RecipientTotal: Equatable {
-        var name: String
-        var budget: Int?
-        var spent: Int
-        var planned: Int
-        var gifts: Int
-    }
-
-    /// `budget` is 0 when the list has none.
-    struct Totals: Equatable {
-        var recipients: [RecipientTotal]
-        var budget: Int
-        var spent: Int
-        var planned: Int
-        var otherCurrency: Int
     }
 
     static let currencies = ["USD", "EUR", "GBP", "CAD", "AUD", "NZD", "JPY", "CHF", "CNY", "HKD", "SGD", "INR", "KRW", "MXN", "BRL", "ZAR", "SEK", "NOK", "DKK", "PLN"]
@@ -152,6 +133,7 @@ enum Gifts {
     static let maxQuantity = 99
     static let configFileBase = "_gifts"
     static let marker = "config"
+    static let wishListName = "Wish List"
 
     /// Longest value kept for each field, in characters. A 40 KB JPEG is about 54,700 characters of data URL.
     enum Limit {
@@ -168,6 +150,20 @@ enum Gifts {
 
     static func isRoot(_ folder: String) -> Bool {
         folder.range(of: #"^Gifts(?: \d+)?$"#, options: .regularExpression) != nil
+    }
+
+    /// What people see for a folder: a stored `Gifts` or `Gifts 2` reads as Wish List or Wish List 2. Anything else is unchanged.
+    static func displayName(_ folder: String) -> String {
+        guard let m = full(#"^Gifts( \d+)?$"#, folder) else { return folder }
+        return wishListName + m[1]
+    }
+
+    /// A folder path with its top folder shown the same way, like Wish List/2026.
+    static func displayPath(_ path: String) -> String {
+        var parts = path.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        guard let top = parts.first else { return path }
+        parts[0] = displayName(top)
+        return parts.joined(separator: "/")
     }
 
     /// A Gifts folder or anything under one. Gift notes stay out of All Notes, Spotlight, Siri, and Shortcuts.
@@ -207,7 +203,7 @@ enum Gifts {
         return cap(collapsed.trimmingCharacters(in: .whitespacesAndNewlines), max)
     }
 
-    /// A person or list name. A colon would read as a budget in `_gifts.md`, and a leading # as a heading.
+    /// A person or list name. A colon would read as an older client's budget in `_gifts.md`, and a leading # as a heading.
     static func cleanName(_ text: String) -> String {
         let noColon = text.replacingOccurrences(of: ":", with: " ")
             .replacingOccurrences(of: #"^[\s#*-]+"#, with: "", options: .regularExpression)
@@ -238,16 +234,6 @@ enum Gifts {
         guard let m = full(#"^(\d{1,7})(?:\.(\d{1,2}))?$"#, stripped) else { return "" }
         let whole = m[1].replacingOccurrences(of: #"^0+(?=\d)"#, with: "", options: .regularExpression)
         return whole + "." + m[2].padding(toLength: 2, withPad: "0", startingAt: 0)
-    }
-
-    /// A tax rate in percent, up to 99.999. "07.250" becomes "7.25".
-    static func cleanTax(_ text: String) -> String {
-        let stripped = text.replacingOccurrences(of: #"[\s%]"#, with: "", options: .regularExpression)
-        guard let m = full(#"^(\d{1,2})(?:\.(\d{1,3}))?$"#, stripped) else { return "" }
-        let whole = m[1].replacingOccurrences(of: #"^0+(?=\d)"#, with: "", options: .regularExpression)
-        let fraction = m[2].replacingOccurrences(of: #"0+$"#, with: "", options: .regularExpression)
-        let rate = fraction.isEmpty ? whole : whole + "." + fraction
-        return rate == "0" ? "" : rate
     }
 
     static func cleanCurrency(_ text: String) -> String {
@@ -396,8 +382,9 @@ enum Gifts {
 
     static func same(_ a: String, _ b: String) -> Bool { a.lowercased() == b.lowercased() }
 
-    /// Lists are `## Name` sections. A section may start with `date:` and `budget:` lines, which older clients skip,
-    /// then one `- Person: budget` line per person.
+    /// Lists are `## Name` sections. A section may start with a `date:` line, then one `- Person` line per person.
+    /// Files from earlier versions also hold `tax:`, `budget:` lines, and `- Person: budget`; those amounts are skipped,
+    /// so every list and person still reads, and the next rewrite drops them.
     static func readConfig(_ body: String) -> Config {
         let read = properties(body)
         var lists: [GiftList] = []
@@ -418,24 +405,20 @@ enum Gifts {
             }
             guard let index = current else { continue }
             if let detail = full(#"^(date|budget):[ \t]*(.*)$"#, line, options: .caseInsensitive) {
-                if detail[1].lowercased() == "date" {
-                    if lists[index].date.isEmpty { lists[index].date = cleanDate(detail[2]) }
-                } else if lists[index].budget.isEmpty {
-                    lists[index].budget = cleanMoney(detail[2])
-                }
+                if detail[1].lowercased() == "date", lists[index].date.isEmpty { lists[index].date = cleanDate(detail[2]) }
                 continue
             }
-            guard let item = full(#"^[-*][ \t]+(.*?)(?::[ \t]*([^:]*))?$"#, line) else { continue }
+            guard let item = full(#"^[-*][ \t]+(.*?)(?::[ \t]*[^:]*)?$"#, line) else { continue }
             let name = cleanName(item[1])
             guard !name.isEmpty, !lists[index].recipients.contains(where: { same($0.name, name) }) else { continue }
-            lists[index].recipients.append(Recipient(name: name, budget: cleanMoney(item[2])))
+            lists[index].recipients.append(Recipient(name: name))
         }
-        return Config(currency: cleanCurrency(read["currency"] ?? ""), tax: cleanTax(read["tax"] ?? ""), lists: lists)
+        return Config(currency: cleanCurrency(read["currency"] ?? ""), lists: lists)
     }
 
     /// `_gifts.md`. The heading keeps the file name, so the note never moves.
     static func configBody(_ config: Config) -> String {
-        var lines = ["---", "gifts: \(marker)", "currency: \(cleanCurrency(config.currency))", "tax: \(quoted(cleanTax(config.tax)))", "---", "# \(configFileBase)"]
+        var lines = ["---", "gifts: \(marker)", "currency: \(cleanCurrency(config.currency))", "---", "# \(configFileBase)"]
         var seen: [String] = []
         for list in config.lists {
             let name = cleanName(list.name)
@@ -443,31 +426,28 @@ enum Gifts {
             seen.append(name)
             lines += ["", "## \(name)"]
             let date = cleanDate(list.date)
-            let budget = cleanMoney(list.budget)
             if !date.isEmpty { lines.append("date: \(date)") }
-            if !budget.isEmpty { lines.append("budget: \(budget)") }
             var people: [String] = []
             for recipient in list.recipients {
                 let person = cleanName(recipient.name)
                 guard !person.isEmpty, !people.contains(where: { same($0, person) }) else { continue }
                 people.append(person)
-                let personBudget = cleanMoney(recipient.budget)
-                lines.append(personBudget.isEmpty ? "- \(person)" : "- \(person): \(personBudget)")
+                lines.append("- \(person)")
             }
         }
         return lines.joined(separator: "\n") + "\n"
     }
 
     static func freshConfig() -> Config {
-        Config(currency: defaultCurrency, tax: "", lists: [GiftList(name: defaultListName)])
+        Config(currency: defaultCurrency, lists: [GiftList(name: defaultListName)])
     }
 
     /// Earlier versions started every board with an empty "Holiday <year>". While that is still the only list and nothing
-    /// uses it, it reads as "My wish list". A list with items, people, a date, or a budget keeps its name.
+    /// uses it, it reads as "My wish list". A list with items, people, or a date keeps its name.
     static func migrateConfig(_ config: Config, gifts: [Fields]) -> Config {
         guard config.lists.count == 1, let only = config.lists.first else { return config }
         let untouched = only.name.range(of: #"^Holiday \d{4}$"#, options: .regularExpression) != nil
-            && only.recipients.isEmpty && only.date.isEmpty && only.budget.isEmpty
+            && only.recipients.isEmpty && only.date.isEmpty
         guard untouched, !gifts.contains(where: { same($0.occasion, only.name) }) else { return config }
         var out = config
         out.lists[0].name = defaultListName
@@ -482,18 +462,17 @@ enum Gifts {
         return "\(name) (copy)".trimmingCharacters(in: .whitespaces)
     }
 
-    /// Copies a list's people and budgets into another, adding the list if it is new. Items and the date never copy.
+    /// Copies a list's people into another, adding the list if it is new. Items and the date never copy.
     static func duplicateList(_ config: Config, from: String, to: String) -> Config {
         let target = cleanName(to)
         guard !target.isEmpty, let source = config.lists.first(where: { same($0.name, from) }) else { return config }
         var out = config
         if let index = out.lists.firstIndex(where: { same($0.name, target) }) {
-            if out.lists[index].budget.isEmpty { out.lists[index].budget = source.budget }
             for recipient in source.recipients where !out.lists[index].recipients.contains(where: { same($0.name, recipient.name) }) {
                 out.lists[index].recipients.append(recipient)
             }
         } else {
-            out.lists.append(GiftList(name: target, date: "", budget: source.budget, recipients: source.recipients))
+            out.lists.append(GiftList(name: target, date: "", recipients: source.recipients))
         }
         return out
     }
@@ -506,15 +485,14 @@ enum Gifts {
         return out
     }
 
-    /// Renames a list and sets its date and budget. A list only items name is added. The caller moves its items.
-    static func withListDetails(_ config: Config, original: String, name: String, date: String, budget: String) -> Config {
+    /// Renames a list and sets its date. A list only items name is added. The caller moves its items.
+    static func withListDetails(_ config: Config, original: String, name: String, date: String) -> Config {
         let clean = cleanName(name)
         guard !clean.isEmpty else { return config }
         var out = config.lists.contains(where: { same($0.name, original) }) ? config : withList(config, original)
         for index in out.lists.indices where same(out.lists[index].name, original) {
             out.lists[index].name = clean
             out.lists[index].date = cleanDate(date)
-            out.lists[index].budget = cleanMoney(budget)
         }
         return out
     }
@@ -525,16 +503,13 @@ enum Gifts {
         return out
     }
 
-    /// Adds the person, or sets the budget of one already there.
-    static func withRecipient(_ config: Config, list: String, name: String, budget: String) -> Config {
+    /// Adds the person unless they are already on the list.
+    static func withRecipient(_ config: Config, list: String, name: String) -> Config {
         let person = cleanName(name)
         var out = withList(config, list)
-        guard !person.isEmpty, let index = out.lists.firstIndex(where: { same($0.name, cleanName(list)) }) else { return out }
-        if let found = out.lists[index].recipients.firstIndex(where: { same($0.name, person) }) {
-            out.lists[index].recipients[found].budget = cleanMoney(budget)
-        } else {
-            out.lists[index].recipients.append(Recipient(name: person, budget: cleanMoney(budget)))
-        }
+        guard !person.isEmpty, let index = out.lists.firstIndex(where: { same($0.name, cleanName(list)) }),
+              !out.lists[index].recipients.contains(where: { same($0.name, person) }) else { return out }
+        out.lists[index].recipients.append(Recipient(name: person))
         return out
     }
 
@@ -554,11 +529,11 @@ enum Gifts {
         return names.isEmpty ? [defaultListName] : names
     }
 
-    /// The list's people in order, then anyone only its items name. Someone only items name has no budget.
+    /// The list's people in order, then anyone only its items name.
     static func recipients(_ config: Config, list: String, gifts: [Fields]) -> [Recipient] {
         var out = config.lists.first(where: { same($0.name, list) })?.recipients ?? []
         for gift in gifts where same(gift.occasion, list) && !gift.recipient.isEmpty && !out.contains(where: { same($0.name, gift.recipient) }) {
-            out.append(Recipient(name: gift.recipient, budget: ""))
+            out.append(Recipient(name: gift.recipient))
         }
         return out
     }
@@ -570,60 +545,6 @@ enum Gifts {
         let parts = clean.split(separator: ".")
         guard parts.count == 2, let whole = Int(parts[0]), let fraction = Int(parts[1]) else { return 0 }
         return whole * 100 + fraction
-    }
-
-    /// Price times quantity, in cents.
-    static func lineTotal(_ gift: Fields) -> Int {
-        cents(gift.price) * cleanQuantity(gift.quantity)
-    }
-
-    /// Spent plus tax, rounded half up to the cent, in whole-number arithmetic so every client gets the same total.
-    static func withTax(_ amount: Int, tax: String) -> Int {
-        let rate = cleanTax(tax)
-        guard !rate.isEmpty else { return amount }
-        let parts = rate.split(separator: ".", omittingEmptySubsequences: false)
-        let whole = Int(parts[0]) ?? 0
-        let fraction = parts.count > 1 ? Int(String(parts[1]).padding(toLength: 3, withPad: "0", startingAt: 0)) ?? 0 : 0
-        let thousandths = whole * 1000 + fraction
-        return amount + (amount * thousandths + 50_000) / 100_000
-    }
-
-    /// Spent (purchased or received) and planned (wanted) per person and for the list, with tax. Only items in the board's
-    /// currency add in. The list's budget is its own, or else the sum of its people's budgets.
-    static func totals(_ config: Config, list: String, gifts: [Fields]) -> Totals {
-        let people = recipients(config, list: list, gifts: gifts)
-        let onList = gifts.filter { same($0.occasion, list) }
-        func spends(_ gift: Fields) -> Bool { gift.status.state != .wanted }
-        var otherCurrency = 0
-        let rows = people.map { person -> RecipientTotal in
-            var spent = 0
-            var planned = 0
-            var count = 0
-            for gift in onList where same(gift.recipient, person.name) {
-                count += 1
-                if gift.currency != config.currency {
-                    if !gift.price.isEmpty { otherCurrency += 1 }
-                    continue
-                }
-                if spends(gift) { spent += lineTotal(gift) } else { planned += lineTotal(gift) }
-            }
-            return RecipientTotal(
-                name: person.name, budget: person.budget.isEmpty ? nil : cents(person.budget),
-                spent: withTax(spent, tax: config.tax), planned: withTax(planned, tax: config.tax), gifts: count
-            )
-        }
-        otherCurrency += onList.filter { $0.recipient.isEmpty && $0.currency != config.currency && !$0.price.isEmpty }.count
-        let unassigned = onList.filter { $0.recipient.isEmpty && $0.currency == config.currency }
-        let looseSpent = withTax(unassigned.filter(spends).reduce(0) { $0 + lineTotal($1) }, tax: config.tax)
-        let loosePlanned = withTax(unassigned.filter { !spends($0) }.reduce(0) { $0 + lineTotal($1) }, tax: config.tax)
-        let own = cents(config.lists.first(where: { same($0.name, list) })?.budget ?? "")
-        return Totals(
-            recipients: rows,
-            budget: own > 0 ? own : rows.reduce(0) { $0 + ($1.budget ?? 0) },
-            spent: rows.reduce(looseSpent) { $0 + $1.spent },
-            planned: rows.reduce(loosePlanned) { $0 + $1.planned },
-            otherCurrency: otherCurrency
-        )
     }
 
     static func formatMoney(_ amount: Int, currency: String) -> String {

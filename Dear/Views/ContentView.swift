@@ -1123,7 +1123,7 @@ struct SidebarView: View {
                 } else if c.kind == .mindmap {
                     Text(Self.mapRemovalMessage)
                 } else {
-                    Text(c.folder.isEmpty ? "Your notes are not changed." : "Its notes stay in the \(c.folder) folder as ordinary notes.")
+                    Text(c.folder.isEmpty ? "Your notes are not changed." : "Its notes stay in the \(Gifts.displayPath(c.folder)) folder as ordinary notes.")
                 }
             }
         }
@@ -1735,7 +1735,7 @@ struct NoteRow: View {
             if !note.snippet.isEmpty { Text(note.snippet).font(.subheadline).foregroundStyle(theme.secondaryColor).lineLimit(2) }
             HStack {
                 Text(note.modified, format: .dateTime.month(.abbreviated).day().year())
-                if !note.folder.isEmpty && !note.isTrashed { Text("· " + (note.folder as NSString).lastPathComponent) }
+                if !note.folder.isEmpty && !note.isTrashed { Text("· " + Gifts.displayName((note.folder as NSString).lastPathComponent)) }
             }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(theme.secondaryColor)
@@ -2556,7 +2556,7 @@ struct BacklinksBar: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.uturn.backward").font(.caption2)
                                 Text(n.title).lineLimit(1)
-                                if !n.folder.isEmpty { Text(n.folder).font(.caption).foregroundStyle(theme.secondaryColor) }
+                                if !n.folder.isEmpty { Text(Gifts.displayPath(n.folder)).font(.caption).foregroundStyle(theme.secondaryColor) }
                             }
                         }
                         .buttonStyle(.plain)

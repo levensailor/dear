@@ -1,22 +1,23 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import {
-  addedTime, availabilityLabel, cents, cleanCurrency, cleanDate, cleanLine, cleanMoney, cleanName, cleanTax, cleanURL, defaultListName, duplicateList, emptyGift,
+  addedTime, availabilityLabel, cents, cleanCurrency, cleanDate, cleanLine, cleanMoney, cleanName, cleanURL, defaultListName, duplicateList, emptyGift,
   filterGifts, formatMoney, freshConfig, giftAvailabilities, giftCurrencies, giftLimits, giftPriorities, giftSorts, giftStates, isConfigNote, isWrapped,
-  linkFromPaste, listNames, listTotals, maxQuantity, migrateConfig, nextListName, readConfig, readGift, recipientsFor, sortGifts, stateCounts,
-  stateLabel, stateOf, statusFor, withList, withListDetails, withoutList, withWrapped,
+  linkFromPaste, listNames, maxQuantity, migrateConfig, nextListName, readConfig, readGift, recipientsFor, sortGifts, stateCounts,
+  stateLabel, stateOf, statusFor, wishListName, withList, withListDetails, withoutList, withWrapped,
   type GiftAvailability, type GiftFields, type GiftPriority, type GiftRecipient, type GiftSort, type GiftState, type GiftsConfig,
 } from './gifts.ts';
 import {
   exportGiftsCsv, giftCsvColumns, giftCsvLabels, parseCsv, planCsvImport, suggestCsvMapping,
   type CsvMapping, type GiftCsvColumn, type ParsedCsv,
 } from './giftsCsv.ts';
+import { carriesFiles, photoFromTransfer, photoThumbnail } from './giftPhoto.ts';
 import type { Note } from './library.ts';
-import { applyProduct, asOf, checkedStamp, pastedGift, refreshWait, storeFromURL, type UnfurlResult } from './unfurl.ts';
+import { applyProduct, asOf, checkedStamp, hostOf, isManualOnlyHost, pastedGift, refreshWait, storeFromURL, type UnfurlResult } from './unfurl.ts';
 
 type Lookup = '' | 'loading' | 'ready' | 'manual';
-type ItemForm = { note?: Note; fields: GiftFields; error: string; lookup?: Lookup; source?: string };
-type ListForm = { mode: 'new' | 'edit' | 'duplicate'; original: string; name: string; date: string; budget: string; people: GiftRecipient[]; error: string };
-type SettingsForm = { currency: string; tax: string; error: string };
+type ItemForm = { note?: Note; fields: GiftFields; error: string; lookup?: Lookup; source?: string; photo?: string };
+type ListForm = { mode: 'new' | 'edit' | 'duplicate'; original: string; name: string; date: string; people: GiftRecipient[]; error: string };
+type SettingsForm = { currency: string };
 type ExportForm = { scope: 'list' | 'all' };
 type ImportForm = { list: string; fileName: string; parsed?: ParsedCsv; mapping: CsvMapping; busy: boolean; error: string };
 type Item = { note: Note; fields: GiftFields; since: number };
@@ -24,9 +25,12 @@ type Pending = { id: string; store: string };
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 const pasteKeys = () => /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘V' : 'Ctrl+V';
+/** The web app reads product pages through its server, which never fetches Amazon or Target, so those only take Add photo here. */
+const canGetPhoto = (fields: GiftFields) => !fields.image && !!cleanURL(fields.url) && !isManualOnlyHost(hostOf(fields.url));
 
-function Icon({ name }: { name: 'plus' | 'more' | 'gift' | 'external' | 'link' | 'check' }) {
+function Icon({ name }: { name: 'plus' | 'more' | 'gift' | 'external' | 'link' | 'check' | 'image' }) {
   const paths = {
+    image: 'M4 5h16v14H4z M4 16l5-5 4 4 2-2 5 5 M15.5 9.5h.01',
     plus: 'M12 5v14 M5 12h14',
     more: 'M5 12h.01 M12 12h.01 M19 12h.01',
     gift: 'M20 12v9H4v-9 M2 7h20v5H2z M12 21V7 M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7z M12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z',
@@ -95,9 +99,22 @@ function Dialog({ title, id, onClose, onSubmit, wide, busy, children }: { title:
   </form>;
 }
 
+/** Choose a photo from a file. The input sits inside the label, so the button needs no script to open the picker. */
+function PhotoPicker({ label, className, onPick, disabled }: { label: string; className?: string; onPick: (file: File) => void; disabled?: boolean }) {
+  return <label className={`gifts-photo-pick${className ? ` ${className}` : ''}${disabled ? ' is-disabled' : ''}`}>
+    <Icon name="image" /><span>{label}</span>
+    <input type="file" accept="image/*" className="sr-only" disabled={disabled} onChange={event => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      if (file) onPick(file);
+    }} />
+  </label>;
+}
+
 /**
- * The Gifts board: a wish list first, then gift planning. Each list holds items as product cards with a status of Wanted,
+ * The Wish List board: a wish list first, then gift planning. Each list holds items as product cards with a status of Wanted,
  * Purchased, or Received / Given. Paste a product link anywhere on the board to add it, filled in from the store.
+ * An item without a photo offers Add photo (paste, drop, or choose a file) and, when it has a link, Get photo.
  * Matches `GiftsBoard` on the Mac and iPhone. Item text is only ever rendered as React text, never as markdown or HTML.
  */
 export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSaveConfig, onUnfurl }: {
@@ -122,6 +139,8 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
   const [importForm, setImportForm] = useState<ImportForm | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
   const [notice, setNotice] = useState('');
+  const [photoBusy, setPhotoBusy] = useState<string[]>([]);
+  const [dropOn, setDropOn] = useState('');
 
   const configNote = useMemo(() => {
     const configs = notes.filter(note => !note.partial && isConfigNote(note));
@@ -140,8 +159,6 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
   const people = useMemo(() => recipientsFor(config, current, fields), [config, current, fields]);
   const counts = useMemo(() => stateCounts(onList), [onList]);
   const shown = useMemo(() => sortGifts(filterGifts(onList, { state: filter, showPurchased, person }), sort), [onList, filter, showPurchased, person, sort]);
-  const totals = useMemo(() => listTotals(config, current, fields), [config, current, fields]);
-  const money = (amount: number) => formatMoney(amount, config.currency);
   const loading = notes.some(note => note.partial);
   const dialogOpen = !!(itemForm || listForm || removing || settingsForm || exportForm || importForm);
 
@@ -168,8 +185,48 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
       setPending(rows => rows.filter(row => row.id !== id));
     }
   };
+  /** Saves a photo onto a saved item, reading the item as it is now so an edit made meanwhile is kept. */
+  const savePhoto = async (item: Item, image: string) => {
+    const latest = notes.find(note => note.id === item.note.id) ?? item.note;
+    await onSaveGift(latest, { ...readGift(latest.body), image });
+  };
+
+  const addPhoto = async (item: Item, file: Blob) => {
+    setPhotoBusy(ids => [...ids, item.note.id]);
+    try {
+      const image = await photoThumbnail(file);
+      if (!image) { setNotice("That image couldn't be used. Try a JPEG or PNG."); return; }
+      await savePhoto(item, image);
+      setNotice(`Added a photo to ${item.fields.title}.`);
+    } finally {
+      setPhotoBusy(ids => ids.filter(id => id !== item.note.id));
+    }
+  };
+
+  /** Reads the product page again for its photo only. Nothing else on the item changes. */
+  const getPhoto = async (item: Item) => {
+    setPhotoBusy(ids => [...ids, item.note.id]);
+    setNotice(`Getting the photo for ${item.fields.title}…`);
+    try {
+      const result = await onUnfurl(item.fields.url);
+      if (result.state === 'ready' && result.product.image) {
+        await savePhoto(item, result.product.image);
+        setNotice(`Added a photo to ${item.fields.title}.`);
+      } else {
+        const store = item.fields.store || (result.state === 'ready' ? result.product.store : result.store);
+        setNotice(`${store || 'This store'} didn't share a photo. Use Add photo to paste, drop, or choose one.`);
+      }
+    } finally {
+      setPhotoBusy(ids => ids.filter(id => id !== item.note.id));
+    }
+  };
+
   const addRef = useRef(addFromLink);
   addRef.current = addFromLink;
+  const photoRef = useRef(addPhoto);
+  photoRef.current = addPhoto;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const blocked = useRef(false);
   blocked.current = dialogOpen;
 
@@ -177,15 +234,72 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     const onPaste = (event: globalThis.ClipboardEvent) => {
       if (blocked.current) return;
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (target?.closest('input:not([type="file"]), textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      const photo = photoFromTransfer(event.clipboardData);
+      const card = target?.closest<HTMLElement>('[data-gift-id]');
+      if (photo && card) {
+        const item = itemsRef.current.find(row => row.note.id === card.dataset.giftId);
+        if (!item) return;
+        event.preventDefault();
+        void photoRef.current(item, photo);
+        return;
+      }
       const url = linkFromPaste(event.clipboardData?.getData('text') ?? '');
-      if (!url) return;
+      if (!url) {
+        if (photo) setNotice('To add this photo, drop it on an item, or open the item and paste it there.');
+        return;
+      }
       event.preventDefault();
       void addRef.current(url);
     };
     document.addEventListener('paste', onPaste);
     return () => document.removeEventListener('paste', onPaste);
   }, []);
+
+  const dragOverCard = (event: DragEvent, id: string) => {
+    if (!carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    if (dropOn !== id) setDropOn(id);
+  };
+  const dropOnCard = (event: DragEvent, item: Item) => {
+    if (!carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDropOn('');
+    const photo = photoFromTransfer(event.dataTransfer);
+    if (photo) void addPhoto(item, photo);
+    else setNotice('Drop an image file, like a JPEG or PNG.');
+  };
+
+  /** The editor's photo: scaled the same way and kept on the form until Save. */
+  const formPhoto = async (file: Blob) => {
+    setItemForm(form => form && { ...form, photo: 'loading' });
+    const image = await photoThumbnail(file);
+    setItemForm(form => form && (image
+      ? { ...form, fields: { ...form.fields, image }, photo: '' }
+      : { ...form, photo: "That image couldn't be used. Try a JPEG or PNG." }));
+  };
+  const formGetPhoto = async (url: string) => {
+    setItemForm(form => form && { ...form, photo: 'loading' });
+    const result = await onUnfurl(url);
+    const image = result.state === 'ready' ? result.product.image : '';
+    const found = result.state === 'ready' ? result.product.store : result.store;
+    setItemForm(form => form && (image
+      ? { ...form, fields: { ...form.fields, image }, photo: '' }
+      : { ...form, photo: `${form.fields.store || found || 'This store'} didn't share a photo. Paste, drop, or choose one instead.` }));
+  };
+  const pasteIntoForm = (event: ClipboardEvent) => {
+    const photo = photoFromTransfer(event.clipboardData);
+    if (!photo || event.defaultPrevented) return;
+    event.preventDefault();
+    void formPhoto(photo);
+  };
+  const dropIntoForm = (event: DragEvent) => {
+    if (!carriesFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    const photo = photoFromTransfer(event.dataTransfer);
+    if (photo) void formPhoto(photo);
+  };
 
   const pasteFromClipboard = async () => {
     try {
@@ -240,16 +354,14 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     if (!listForm) return;
     const name = cleanName(listForm.name);
     if (!name) { setListForm({ ...listForm, error: 'Enter a name for the list.' }); return; }
-    if (listForm.budget.trim() && !cleanMoney(listForm.budget)) { setListForm({ ...listForm, error: 'Enter the budget as a number, like 150.' }); return; }
-    if (listForm.people.some(row => row.budget.trim() && !cleanMoney(row.budget))) { setListForm({ ...listForm, error: 'Enter each budget as a number, like 50.' }); return; }
     const taken = lists.some(item => same(item, name) && !(listForm.mode === 'edit' && same(item, listForm.original)));
     if (taken && listForm.mode !== 'duplicate') { setListForm({ ...listForm, error: `There's already a list called ${name}.` }); return; }
     let next: GiftsConfig;
-    if (listForm.mode === 'new') next = withListDetails(withList(config, name), name, { name, date: listForm.date, budget: listForm.budget });
+    if (listForm.mode === 'new') next = withListDetails(withList(config, name), name, { name, date: listForm.date });
     else if (listForm.mode === 'duplicate') next = duplicateList(config, listForm.original, name);
     else {
-      next = withListDetails(config, listForm.original, { name, date: listForm.date, budget: listForm.budget });
-      const rows = listForm.people.map(row => ({ name: cleanName(row.name), budget: cleanMoney(row.budget) })).filter(row => row.name);
+      next = withListDetails(config, listForm.original, { name, date: listForm.date });
+      const rows = listForm.people.map(row => ({ name: cleanName(row.name) })).filter(row => row.name);
       const unique = rows.filter((row, index) => rows.findIndex(other => same(other.name, row.name)) === index);
       next = { ...next, lists: next.lists.map(item => same(item.name, name) ? { ...item, recipients: unique } : item) };
     }
@@ -274,8 +386,7 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
   const submitSettings = async (event: FormEvent) => {
     event.preventDefault();
     if (!settingsForm) return;
-    if (settingsForm.tax.trim() && !cleanTax(settingsForm.tax)) { setSettingsForm({ ...settingsForm, error: 'Enter a rate below 100, like 7.25.' }); return; }
-    await saveConfig({ ...config, currency: cleanCurrency(settingsForm.currency), tax: settingsForm.tax });
+    await saveConfig({ ...config, currency: cleanCurrency(settingsForm.currency) });
     setSettingsForm(null);
   };
 
@@ -284,11 +395,11 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     if (!exportForm) return;
     const scope = exportForm.scope === 'list' ? current : undefined;
     const csv = exportGiftsCsv(fields, scope);
-    const slug = (scope ?? 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'gifts';
+    const slug = (scope ?? 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'items';
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = `gifts-${slug}.csv`;
+    link.download = `wish-list-${slug}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -335,25 +446,23 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     });
   };
 
-  const editList = () => setListForm({ mode: 'edit', original: current, name: current, date: list?.date ?? '', budget: list?.budget ?? '', people: (list?.recipients ?? []).map(row => ({ ...row })), error: '' });
+  const editList = () => setListForm({ mode: 'edit', original: current, name: current, date: list?.date ?? '', people: (list?.recipients ?? []).map(row => ({ ...row })), error: '' });
   const menu = [
     { label: 'Edit list…', onSelect: editList },
-    { label: 'Duplicate list…', onSelect: () => setListForm({ mode: 'duplicate', original: current, name: nextListName(current), date: '', budget: '', people: [], error: '' }) },
-    { label: 'Tax and currency…', onSelect: () => setSettingsForm({ currency: config.currency, tax: config.tax, error: '' }) },
+    { label: 'Duplicate list…', onSelect: () => setListForm({ mode: 'duplicate', original: current, name: nextListName(current), date: '', people: [], error: '' }) },
+    { label: 'Currency…', onSelect: () => setSettingsForm({ currency: config.currency }) },
     { label: 'Import CSV…', onSelect: () => setImportForm({ list: current, fileName: '', mapping: {}, busy: false, error: '' }), disabled: saving },
     { label: 'Export CSV…', onSelect: () => setExportForm({ scope: onList.length ? 'list' : 'all' }), disabled: !items.length },
     { label: 'Delete list…', onSelect: () => setRemoving(current), danger: true },
   ];
 
   const dateLabel = list?.date ? new Date(`${list.date}T12:00:00`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }) : '';
-  const over = totals.budget > 0 && totals.spent > totals.budget;
-  const meter = totals.budget > 0 ? Math.min(100, Math.round((totals.spent / totals.budget) * 100)) : 0;
   const stateFilters: { value: GiftState | 'all'; label: string; count: number }[] = [
     { value: 'all', label: 'All', count: onList.length },
     ...giftStates.map(item => ({ value: item.state, label: item.label, count: counts[item.state] })),
   ];
 
-  return <section className="gifts" aria-label="Gifts">
+  return <section className="gifts" aria-label={wishListName}>
     <header className="gifts-head">
       <div className="gifts-title">
         <label className="gifts-list-pick">
@@ -369,25 +478,13 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
         </p>
       </div>
       <div className="gifts-head-actions">
-        <button type="button" className="btn-subtle" title="Start another list, like Mom or Wedding registry" onClick={() => setListForm({ mode: 'new', original: '', name: '', date: '', budget: '', people: [], error: '' })}>
+        <button type="button" className="btn-subtle" title="Start another list, like Mom or Wedding registry" onClick={() => setListForm({ mode: 'new', original: '', name: '', date: '', people: [], error: '' })}>
           <Icon name="plus" />New list
         </button>
         <ListMenu items={menu} />
         <button type="button" className="btn-primary-soft gifts-add" disabled={saving} onClick={openNew}><Icon name="plus" />Add item</button>
       </div>
     </header>
-
-    {totals.budget > 0 && <div className="gifts-budget">
-      <div className="gifts-budget-text">
-        <strong className={over ? 'gifts-over' : undefined}>{money(totals.spent)} spent of {money(totals.budget)}</strong>
-        {totals.planned > 0 && <span>{money(totals.planned)} still wanted</span>}
-        {config.tax && <span>Includes {config.tax}% tax</span>}
-        {totals.otherCurrency > 0 && <span>{totals.otherCurrency} in another currency not counted</span>}
-      </div>
-      <div className="gifts-meter" role="meter" aria-label="Spent of budget" aria-valuemin={0} aria-valuemax={totals.budget} aria-valuenow={Math.min(totals.spent, totals.budget)} aria-valuetext={`${money(totals.spent)} spent of ${money(totals.budget)}`}>
-        <span className={over ? 'gifts-meter-fill gifts-meter-over' : 'gifts-meter-fill'} style={{ width: `${meter}%` }} />
-      </div>
-    </div>}
 
     {onList.length > 0 && <div className="gifts-toolbar">
       <div className="gifts-segments" role="group" aria-label="Show items">
@@ -447,7 +544,9 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
               const state = stateOf(item.fields.status);
               const step = nextStep(item.fields);
               const quantity = item.fields.quantity ?? 1;
-              return <li key={item.note.id} className="gifts-card" data-state={state}>
+              const busy = photoBusy.includes(item.note.id);
+              return <li key={item.note.id} className={dropOn === item.note.id ? 'gifts-card gifts-card-drop' : 'gifts-card'} data-state={state} data-gift-id={item.note.id}
+                onDragOver={event => dragOverCard(event, item.note.id)} onDragLeave={() => setDropOn(id => id === item.note.id ? '' : id)} onDrop={event => dropOnCard(event, item)}>
                 <button type="button" className="gifts-card-open" onClick={() => setItemForm({ note: item.note, fields: item.fields, error: '' })}>
                   <span className="gifts-card-media">
                     {item.fields.image ? <img src={item.fields.image} alt="" /> : <Icon name="gift" />}
@@ -470,6 +569,16 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
                     </span>}
                   </span>
                 </button>
+                {!item.fields.image && <div className="gifts-photo-actions" role="group" aria-label={`Photo for ${item.fields.title}`}>
+                  {busy
+                    ? <span className="gifts-photo-busy" role="status">Adding photo…</span>
+                    : <>
+                      <PhotoPicker label="Add photo" disabled={saving} onPick={file => { void addPhoto(item, file); }} />
+                      {canGetPhoto(item.fields) && <button type="button" className="gifts-photo-pick" disabled={saving} title="Read the product page again for its photo" onClick={() => { void getPhoto(item); }}>
+                        <Icon name="link" /><span>Get photo</span>
+                      </button>}
+                    </>}
+                </div>}
                 <div className="gifts-card-foot">
                   <span className={`gifts-state gifts-state-${state}`}>{stateLabel(state)}</span>
                   <button type="button" className="gifts-step" aria-label={`${step.label}: ${item.fields.title}`} title={step.label} onClick={() => setState(item, step.state)}>{step.label}</button>
@@ -483,6 +592,7 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
       </>}
 
     {itemForm && <Dialog title={itemForm.note ? 'Edit item' : 'Add item'} id="gift-form-title" wide onClose={() => setItemForm(null)} onSubmit={event => { void submitItem(event); }}>
+      <div className="gifts-form-scope" onPaste={pasteIntoForm} onDragOver={event => { if (carriesFiles(event.dataTransfer)) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; } }} onDrop={dropIntoForm}>
       <div className="gifts-link-row">
         <label>Link<input aria-label="Link" type="url" value={itemForm.fields.url} maxLength={giftLimits.url} placeholder="Paste a product link to fill in the rest" onPaste={pasteLink} onChange={event => setItemForm({ ...itemForm, fields: { ...itemForm.fields, url: event.target.value }, error: '', lookup: '' })} /></label>
         <button type="button" className="btn-subtle" disabled={!cleanURL(itemForm.fields.url) || itemForm.lookup === 'loading'} onClick={() => { void lookUp(itemForm.fields.url); }}>Fill in</button>
@@ -492,7 +602,17 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
           : itemForm.lookup === 'ready' ? `Filled in from ${itemForm.source || 'the store'}. Check the details before saving.`
           : `${itemForm.source || 'This store'} doesn't share product details, so enter them below.`}
       </p>}
-      {itemForm.fields.image && <img className="gifts-thumb-large" src={itemForm.fields.image} alt="" width={120} height={120} />}
+      <div className="gifts-photo-row">
+        {itemForm.fields.image
+          ? <img className="gifts-thumb-large" src={itemForm.fields.image} alt="" width={120} height={120} />
+          : <div className="gifts-photo-drop"><Icon name="image" /><span>No photo yet. Paste one with {pasteKeys()}, drop it here, or choose a file.</span></div>}
+        <div className="gifts-photo-buttons">
+          <PhotoPicker label={itemForm.fields.image ? 'Replace photo' : 'Add photo'} className="btn-subtle" disabled={itemForm.photo === 'loading'} onPick={file => { void formPhoto(file); }} />
+          {canGetPhoto(itemForm.fields) && <button type="button" className="btn-subtle" disabled={itemForm.photo === 'loading' || itemForm.lookup === 'loading'} onClick={() => { void formGetPhoto(itemForm.fields.url); }}>Get photo</button>}
+          {itemForm.fields.image && <button type="button" className="btn-ghost" onClick={() => setItemForm({ ...itemForm, fields: { ...itemForm.fields, image: '' }, photo: '' })}>Remove photo</button>}
+        </div>
+        {itemForm.photo && <p className="gifts-lookup" role="status">{itemForm.photo === 'loading' ? 'Adding the photo…' : itemForm.photo}</p>}
+      </div>
       <label>Item<input aria-label="Item" value={itemForm.fields.title} maxLength={giftLimits.title} placeholder="Wool scarf" onChange={event => setItemForm({ ...itemForm, fields: { ...itemForm.fields, title: event.target.value }, error: '' })} /></label>
       <div className="gifts-form-row">
         <label>Price<input aria-label="Price" inputMode="decimal" value={itemForm.fields.price} placeholder="24.99" onChange={event => setItemForm({ ...itemForm, fields: { ...itemForm.fields, price: event.target.value }, error: '' })} /></label>
@@ -546,26 +666,23 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
       <div className="skill-name-actions">
         {itemForm.note && <button type="button" className="btn-ghost gifts-trash" onClick={() => { onTrash([itemForm.note!]); setItemForm(null); }}>Move to Trash</button>}
         <button type="button" className="btn-ghost" onClick={() => setItemForm(null)}>Cancel</button>
-        <button type="submit" className="btn-primary-soft gifts-add" disabled={saving || !itemForm.fields.title.trim()}>Save item</button>
+        <button type="submit" className="btn-primary-soft gifts-add" disabled={saving || itemForm.photo === 'loading' || !itemForm.fields.title.trim()}>Save item</button>
+      </div>
       </div>
     </Dialog>}
 
     {listForm && <Dialog title={listForm.mode === 'new' ? 'New list' : listForm.mode === 'edit' ? 'Edit list' : 'Duplicate list'} id="gift-list-title" wide={listForm.mode === 'edit'} onClose={() => setListForm(null)} onSubmit={event => { void submitList(event); }}>
-      {listForm.mode === 'duplicate' && <p>Copies the people and budgets from {listForm.original}. Its items stay where they are.</p>}
+      {listForm.mode === 'duplicate' && <p>Copies the people from {listForm.original}. Its items stay where they are.</p>}
       <label>Name<input aria-label="List name" value={listForm.name} maxLength={giftLimits.name} placeholder="Mom, Wedding registry, or Birthday – Sam" onChange={event => setListForm({ ...listForm, name: event.target.value, error: '' })} /></label>
-      {listForm.mode !== 'duplicate' && <div className="gifts-form-row gifts-form-row-even">
-        <label>Date (optional)<input aria-label="List date" type="date" value={cleanDate(listForm.date)} onChange={event => setListForm({ ...listForm, date: event.target.value })} /></label>
-        <label>Budget (optional)<input aria-label="List budget" inputMode="decimal" value={listForm.budget} placeholder="200" onChange={event => setListForm({ ...listForm, budget: event.target.value, error: '' })} /></label>
-      </div>}
+      {listForm.mode !== 'duplicate' && <label>Date (optional)<input aria-label="List date" type="date" value={cleanDate(listForm.date)} onChange={event => setListForm({ ...listForm, date: event.target.value })} /></label>}
       {listForm.mode === 'edit' && <fieldset className="gifts-people">
-        <legend>People and their budgets</legend>
-        {!listForm.people.length && <p>No one yet. Add people to give each a budget.</p>}
+        <legend>People</legend>
+        {!listForm.people.length && <p>No one yet. Add the people you're shopping for.</p>}
         {listForm.people.map((row, index) => <div key={index} className="gifts-person-row">
           <input aria-label={`Person ${index + 1} name`} value={row.name} maxLength={giftLimits.name} placeholder="Name" onChange={event => setListForm({ ...listForm, people: listForm.people.map((item, at) => at === index ? { ...item, name: event.target.value } : item), error: '' })} />
-          <input aria-label={`Person ${index + 1} budget`} inputMode="decimal" value={row.budget} placeholder="Budget" onChange={event => setListForm({ ...listForm, people: listForm.people.map((item, at) => at === index ? { ...item, budget: event.target.value } : item), error: '' })} />
           <button type="button" className="btn-ghost" aria-label={`Remove ${row.name || `person ${index + 1}`}`} title="Remove" onClick={() => setListForm({ ...listForm, people: listForm.people.filter((_, at) => at !== index) })}>Remove</button>
         </div>)}
-        <button type="button" className="btn-subtle" onClick={() => setListForm({ ...listForm, people: [...listForm.people, { name: '', budget: '' }] })}><Icon name="plus" />Add person</button>
+        <button type="button" className="btn-subtle" onClick={() => setListForm({ ...listForm, people: [...listForm.people, { name: '' }] })}><Icon name="plus" />Add person</button>
       </fieldset>}
       {listForm.error && <p className="skill-name-error" role="alert">{listForm.error}</p>}
       <div className="skill-name-actions">
@@ -585,12 +702,11 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
       </div>
     </Dialog>}
 
-    {settingsForm && <Dialog title="Tax and currency" id="gift-settings-title" onClose={() => setSettingsForm(null)} onSubmit={event => { void submitSettings(event); }}>
-      <label>Currency<select aria-label="Board currency" value={settingsForm.currency} onChange={event => setSettingsForm({ ...settingsForm, currency: event.target.value })}>
+    {settingsForm && <Dialog title="Currency" id="gift-settings-title" onClose={() => setSettingsForm(null)} onSubmit={event => { void submitSettings(event); }}>
+      <p>New items start in this currency. Each item keeps its own.</p>
+      <label>Currency<select aria-label="Board currency" value={settingsForm.currency} onChange={event => setSettingsForm({ currency: event.target.value })}>
         {giftCurrencies.map(code => <option key={code} value={code}>{code}</option>)}
       </select></label>
-      <label>Sales tax %<input aria-label="Sales tax" inputMode="decimal" value={settingsForm.tax} placeholder="Optional, like 7.25" onChange={event => setSettingsForm({ ...settingsForm, tax: event.target.value, error: '' })} /></label>
-      {settingsForm.error && <p className="skill-name-error" role="alert">{settingsForm.error}</p>}
       <div className="skill-name-actions">
         <button type="button" className="btn-ghost" onClick={() => setSettingsForm(null)}>Cancel</button>
         <button type="submit" className="btn-primary-soft gifts-add" disabled={saving}>Save</button>

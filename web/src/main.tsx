@@ -35,7 +35,7 @@ import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, ope
 import { hostAccount, listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID, type RemoteProject } from './hostProjects.ts';
 import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { HouseTiles } from './HouseTiles.tsx';
-import { configBody, configFileBase, freshConfig, giftBody, giftsConfigID, giftsRoots, isGiftsFolder, readGift, type GiftFields, type GiftsConfig } from './gifts.ts';
+import { configBody, configFileBase, freshConfig, giftBody, giftsConfigID, giftsDisplayName, giftsRoots, isGiftsFolder, isGiftsRoot, readGift, wishListName, type GiftFields, type GiftsConfig } from './gifts.ts';
 import { GiftsView } from './GiftsView.tsx';
 import { billDefaults, billSchedule, withBillSchedule, type BillSchedule } from './bills.ts';
 import { AccountTiles } from './AccountTiles.tsx';
@@ -2310,7 +2310,7 @@ function App() {
     const text = configBody(config);
     const id = await giftsConfigID(root);
     const target = existing ?? notesRef.current.find(note => note.id === id) ?? noteFromFields(id, `${root}/${configFileBase}.md`, text, Date.now(), false);
-    if (target.partial) { setStatus('Gifts are still loading. Try again in a moment.'); return; }
+    if (target.partial) { setStatus(`${wishListName} is still loading. Try again in a moment.`); return; }
     if (existing && existing.body === text) return;
     try { await persist.current(target, text); } catch { setStatus('Could not save the lists in iCloud. Try again.'); }
   };
@@ -2895,7 +2895,7 @@ function App() {
     const map = !droppable && isMindMapFolder(folder, library);
     const board = map || (!droppable && isKanbanFolder(folder, library));
     const mapped = map ? mapNoteIn(library, folder, mapIDs[folder]) : undefined;
-    const label = mapped && !mapped.partial ? mapped.title : folder;
+    const label = mapped && !mapped.partial ? mapped.title : !droppable && isGiftsRoot(folder) ? giftsDisplayName(folder) : folder;
     return <button key={`folder:${folder}`} type="button" className={dropFolder === folder ? 'nav drop-over' : 'nav'} aria-pressed={filter === `folder:${folder}`} aria-dropeffect={droppable ? 'move' : undefined} onClick={() => show(`folder:${folder}`)} onContextMenu={board ? event => { event.preventDefault(); setBoardMenu({ folder, x: event.clientX, y: event.clientY }); } : undefined} onDragEnter={event => {
       takeDrop(event);
       if (!droppable) return;
@@ -3289,7 +3289,7 @@ function App() {
             {integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => { const folder = integrationFolder(addIntegration); setAddIntegration(null); if (folder) show(`folder:${folder}`); }}>Open</button>}
             {addIntegration === 'accounts' && !integrationFolder('accounts') && <button type="button" className="btn-primary-soft" onClick={() => void createAccounts()} disabled={!persist.current}>Create Accounts</button>}
             {addIntegration === 'house' && !integrationFolder('house') && <button type="button" className="btn-primary-soft" onClick={() => void createHouse()} disabled={!persist.current}>Create House</button>}
-            {addIntegration === 'gifts' && !integrationFolder('gifts') && <button type="button" className="btn-primary-soft" onClick={() => void addGifts()} disabled={!persist.current}>Add Gifts</button>}
+            {addIntegration === 'gifts' && !integrationFolder('gifts') && <button type="button" className="btn-primary-soft" onClick={() => void addGifts()} disabled={!persist.current}>Add {wishListName}</button>}
             {addIntegration === 'songs' && !integrationFolder('songs') && <button type="button" className="btn-primary-soft" onClick={addSongs} disabled={!persist.current}>Add Songs</button>}
             {addIntegration === 'lightr' && !integrationFolder('lightr') && <button type="button" className="btn-primary-soft" onClick={addLightr} disabled={!persist.current}>Add Lightr</button>}
             {addIntegration === 'prompts' && !integrationFolder('prompts') && <button type="button" className="btn-primary-soft" onClick={addPrompts} disabled={!persist.current}>Add Prompts</button>}

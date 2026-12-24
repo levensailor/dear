@@ -1,4 +1,5 @@
-// Gifts: one note per item in a Gifts folder, plus `_gifts.md` holding the lists, their people, budgets, tax, and currency.
+// Wish List: one note per item in a Gifts folder, plus `_gifts.md` holding the lists, their people, and the currency.
+// The stored folder, id, and kind stay `Gifts`/`gifts` so older clients keep finding the items; people see "Wish List".
 // Mirrors Dear/Integrations/GiftsModel.swift; both check shared/gifts-fixtures.json.
 
 import { frontMatterProperties, frontMatterText, splitFrontMatter, yamlString } from './frontMatter.ts';
@@ -104,15 +105,22 @@ export type GiftFields = {
   added?: string;
 };
 
-export type GiftRecipient = { name: string; budget: string };
-/** A list. `date` is `YYYY-MM-DD` or ''; `budget` is two decimals or ''. */
-export type GiftList = { name: string; date: string; budget: string; recipients: GiftRecipient[] };
-export type GiftsConfig = { currency: string; tax: string; lists: GiftList[] };
+export type GiftRecipient = { name: string };
+/** A list. `date` is `YYYY-MM-DD` or ''. */
+export type GiftList = { name: string; date: string; recipients: GiftRecipient[] };
+export type GiftsConfig = { currency: string; lists: GiftList[] };
 
 export const configFileBase = '_gifts';
 export const giftsMarker = 'config';
+export const wishListName = 'Wish List';
 
 const giftsRoot = /^Gifts(?: \d+)?$/;
+
+/** What people see for a folder: a stored `Gifts` or `Gifts 2` reads as Wish List or Wish List 2. Anything else is unchanged. */
+export function giftsDisplayName(folder: string): string {
+  const match = /^Gifts( \d+)?$/.exec(folder);
+  return match ? `${wishListName}${match[1] ?? ''}` : folder;
+}
 
 export function giftsRoots(folders: readonly string[]): string[] {
   return [...new Set(folders.map(folder => folder.split('/')[0]).filter(folder => giftsRoot.test(folder)))].sort();
@@ -145,7 +153,7 @@ export function cleanLine(text: string, max: number): string {
   return cap(text.replace(controls, ' ').replace(/\s+/g, ' ').trim(), max);
 }
 
-/** A person or list name. A colon would read as a budget in `_gifts.md`, and a leading # as a heading. */
+/** A person or list name. A colon would read as an older client's budget in `_gifts.md`, and a leading # as a heading. */
 export function cleanName(text: string): string {
   return cleanLine(text.replace(/:/g, ' ').replace(/^[\s#*-]+/, ''), giftLimits.name);
 }
@@ -167,16 +175,6 @@ export function cleanMoney(text: string): string {
   const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(text.replace(/[\s,$€£¥]/g, ''));
   if (!match) return '';
   return `${match[1].replace(/^0+(?=\d)/, '')}.${(match[2] ?? '').padEnd(2, '0')}`;
-}
-
-/** A tax rate in percent, up to 99.999. "07.250" becomes "7.25". */
-export function cleanTax(text: string): string {
-  const match = /^(\d{1,2})(?:\.(\d{1,3}))?$/.exec(text.replace(/[\s%]/g, ''));
-  if (!match) return '';
-  const whole = match[1].replace(/^0+(?=\d)/, '');
-  const fraction = (match[2] ?? '').replace(/0+$/, '');
-  const rate = fraction ? `${whole}.${fraction}` : whole;
-  return rate === '0' ? '' : rate;
 }
 
 export function cleanCurrency(text: string): string {
@@ -329,8 +327,9 @@ export function isConfigNote(note: Pick<Note, 'path' | 'body'>): boolean {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Lists are `## Name` sections. A section may start with `date:` and `budget:` lines, which older clients skip,
- * then one `- Person: budget` line per person.
+ * Lists are `## Name` sections. A section may start with a `date:` line, then one `- Person` line per person.
+ * Files from earlier versions also hold `tax:`, `budget:` lines, and `- Person: budget`; those amounts are skipped,
+ * so every list and person still reads, and the next rewrite drops them.
  */
 export function readConfig(body: string): GiftsConfig {
   const read = properties(body);
@@ -342,29 +341,27 @@ export function readConfig(body: string): GiftsConfig {
     if (heading) {
       const name = cleanName(heading[1]);
       current = name ? lists.find(item => same(item.name, name)) : undefined;
-      if (name && !current) lists.push(current = { name, date: '', budget: '', recipients: [] });
+      if (name && !current) lists.push(current = { name, date: '', recipients: [] });
       continue;
     }
     if (!current) continue;
     const detail = /^(date|budget):[ \t]*(.*)$/i.exec(line);
     if (detail) {
       if (detail[1].toLowerCase() === 'date') current.date ||= cleanDate(detail[2]);
-      else current.budget ||= cleanMoney(detail[2]);
       continue;
     }
-    const item = /^[-*][ \t]+(.*?)(?::[ \t]*([^:]*))?$/.exec(line);
+    const item = /^[-*][ \t]+(.*?)(?::[ \t]*[^:]*)?$/.exec(line);
     if (!item) continue;
     const name = cleanName(item[1]);
     if (!name || current.recipients.some(recipient => same(recipient.name, name))) continue;
-    current.recipients.push({ name, budget: cleanMoney(item[2] ?? '') });
+    current.recipients.push({ name });
   }
-  return { currency: cleanCurrency(read.get('currency') ?? ''), tax: cleanTax(read.get('tax') ?? ''), lists };
+  return { currency: cleanCurrency(read.get('currency') ?? ''), lists };
 }
 
 /** `_gifts.md`. The heading keeps the file name, so the note never moves. */
 export function configBody(config: GiftsConfig): string {
-  const tax = cleanTax(config.tax);
-  const lines = ['---', `gifts: ${giftsMarker}`, `currency: ${cleanCurrency(config.currency)}`, `tax: ${quoted(tax)}`, '---', `# ${configFileBase}`];
+  const lines = ['---', `gifts: ${giftsMarker}`, `currency: ${cleanCurrency(config.currency)}`, '---', `# ${configFileBase}`];
   const seen: string[] = [];
   for (const list of config.lists) {
     const name = cleanName(list.name);
@@ -372,37 +369,34 @@ export function configBody(config: GiftsConfig): string {
     seen.push(name);
     lines.push('', `## ${name}`);
     const date = cleanDate(list.date);
-    const budget = cleanMoney(list.budget);
     if (date) lines.push(`date: ${date}`);
-    if (budget) lines.push(`budget: ${budget}`);
     const people: string[] = [];
     for (const recipient of list.recipients) {
       const person = cleanName(recipient.name);
       if (!person || people.some(item => same(item, person))) continue;
       people.push(person);
-      const personBudget = cleanMoney(recipient.budget);
-      lines.push(personBudget ? `- ${person}: ${personBudget}` : `- ${person}`);
+      lines.push(`- ${person}`);
     }
   }
   return `${lines.join('\n')}\n`;
 }
 
 export function blankList(name: string): GiftList {
-  return { name, date: '', budget: '', recipients: [] };
+  return { name, date: '', recipients: [] };
 }
 
 export function freshConfig(): GiftsConfig {
-  return { currency: defaultCurrency, tax: '', lists: [blankList(defaultListName)] };
+  return { currency: defaultCurrency, lists: [blankList(defaultListName)] };
 }
 
 /**
  * Earlier versions started every board with an empty "Holiday <year>". While that is still the only list and nothing
- * uses it, it reads as "My wish list". A list with items, people, a date, or a budget keeps its name.
+ * uses it, it reads as "My wish list". A list with items, people, or a date keeps its name.
  */
 export function migrateConfig(config: GiftsConfig, gifts: readonly GiftFields[]): GiftsConfig {
   if (config.lists.length !== 1) return config;
   const [only] = config.lists;
-  const untouched = /^Holiday \d{4}$/.test(only.name) && !only.recipients.length && !only.date && !only.budget;
+  const untouched = /^Holiday \d{4}$/.test(only.name) && !only.recipients.length && !only.date;
   if (!untouched || gifts.some(gift => same(gift.occasion, only.name))) return config;
   return { ...config, lists: [{ ...only, name: defaultListName }] };
 }
@@ -414,15 +408,15 @@ export function nextListName(name: string): string {
   return `${name} (copy)`.trim();
 }
 
-/** Copies a list's people and budgets into another, adding the list if it is new. Items and the date never copy. */
+/** Copies a list's people into another, adding the list if it is new. Items and the date never copy. */
 export function duplicateList(config: GiftsConfig, from: string, to: string): GiftsConfig {
   const target = cleanName(to);
   const source = config.lists.find(item => same(item.name, from));
   if (!target || !source) return config;
   const existing = config.lists.find(item => same(item.name, target));
-  if (!existing) return { ...config, lists: [...config.lists, { name: target, date: '', budget: source.budget, recipients: source.recipients.map(recipient => ({ ...recipient })) }] };
+  if (!existing) return { ...config, lists: [...config.lists, { name: target, date: '', recipients: source.recipients.map(recipient => ({ ...recipient })) }] };
   const added = source.recipients.filter(recipient => !existing.recipients.some(item => same(item.name, recipient.name)));
-  return { ...config, lists: config.lists.map(item => item === existing ? { ...item, budget: item.budget || source.budget, recipients: [...item.recipients, ...added.map(recipient => ({ ...recipient }))] } : item) };
+  return { ...config, lists: config.lists.map(item => item === existing ? { ...item, recipients: [...item.recipients, ...added.map(recipient => ({ ...recipient }))] } : item) };
 }
 
 export function withList(config: GiftsConfig, name: string): GiftsConfig {
@@ -431,14 +425,14 @@ export function withList(config: GiftsConfig, name: string): GiftsConfig {
   return { ...config, lists: [...config.lists, blankList(clean)] };
 }
 
-/** Renames a list and sets its date and budget. A list only items name is added. The caller moves its items. */
-export function withListDetails(config: GiftsConfig, original: string, details: { name: string; date: string; budget: string }): GiftsConfig {
+/** Renames a list and sets its date. A list only items name is added. The caller moves its items. */
+export function withListDetails(config: GiftsConfig, original: string, details: { name: string; date: string }): GiftsConfig {
   const name = cleanName(details.name);
   if (!name) return config;
   const base = config.lists.some(item => same(item.name, original)) ? config : withList(config, original);
   return {
     ...base,
-    lists: base.lists.map(item => same(item.name, original) ? { ...item, name, date: cleanDate(details.date), budget: cleanMoney(details.budget) } : item),
+    lists: base.lists.map(item => same(item.name, original) ? { ...item, name, date: cleanDate(details.date) } : item),
   };
 }
 
@@ -446,20 +440,16 @@ export function withoutList(config: GiftsConfig, name: string): GiftsConfig {
   return { ...config, lists: config.lists.filter(item => !same(item.name, name)) };
 }
 
-/** Adds the person, or sets the budget of one already there. */
-export function withRecipient(config: GiftsConfig, list: string, name: string, budget: string): GiftsConfig {
+/** Adds the person unless they are already on the list. */
+export function withRecipient(config: GiftsConfig, list: string, name: string): GiftsConfig {
   const person = cleanName(name);
   const base = withList(config, list);
   if (!person) return base;
   return {
     ...base,
     lists: base.lists.map(item => {
-      if (!same(item.name, cleanName(list))) return item;
-      const found = item.recipients.some(recipient => same(recipient.name, person));
-      const recipients = found
-        ? item.recipients.map(recipient => same(recipient.name, person) ? { ...recipient, budget: cleanMoney(budget) } : recipient)
-        : [...item.recipients, { name: person, budget: cleanMoney(budget) }];
-      return { ...item, recipients };
+      if (!same(item.name, cleanName(list)) || item.recipients.some(recipient => same(recipient.name, person))) return item;
+      return { ...item, recipients: [...item.recipients, { name: person }] };
     }),
   };
 }
@@ -476,13 +466,13 @@ export function listNames(config: GiftsConfig, gifts: readonly GiftFields[]): st
   return all.length ? all : [defaultListName];
 }
 
-/** The list's people in order, then anyone only its items name. Someone only items name has no budget. */
+/** The list's people in order, then anyone only its items name. */
 export function recipientsFor(config: GiftsConfig, list: string, gifts: readonly GiftFields[]): GiftRecipient[] {
   const listed = config.lists.find(item => same(item.name, list))?.recipients ?? [];
   const out = listed.map(recipient => ({ ...recipient }));
   for (const gift of gifts) {
     if (!same(gift.occasion, list) || !gift.recipient || out.some(item => same(item.name, gift.recipient))) continue;
-    out.push({ name: gift.recipient, budget: '' });
+    out.push({ name: gift.recipient });
   }
   return out;
 }
@@ -492,62 +482,6 @@ export function cents(money: string): number {
   if (!clean) return 0;
   const [whole, fraction] = clean.split('.');
   return Number(whole) * 100 + Number(fraction);
-}
-
-/** Price times quantity, in cents. */
-export function lineTotal(gift: GiftFields): number {
-  return cents(gift.price) * cleanQuantity(gift.quantity);
-}
-
-/** Spent plus tax, rounded half up to the cent, in whole-number arithmetic so every client gets the same total. */
-export function withTax(amount: number, tax: string): number {
-  const rate = cleanTax(tax);
-  if (!rate) return amount;
-  const [whole, fraction = ''] = rate.split('.');
-  const thousandths = Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
-  return amount + Math.floor((amount * thousandths + 50_000) / 100_000);
-}
-
-export type RecipientTotal = { name: string; budget: number | null; spent: number; planned: number; gifts: number };
-/** `budget` is 0 when the list has none. */
-export type ListTotals = { recipients: RecipientTotal[]; budget: number; spent: number; planned: number; otherCurrency: number };
-
-/**
- * Spent (purchased or received) and planned (wanted) per person and for the list, with tax. Only items in the board's
- * currency add in. The list's budget is its own, or else the sum of its people's budgets.
- */
-export function listTotals(config: GiftsConfig, list: string, gifts: readonly GiftFields[]): ListTotals {
-  const people = recipientsFor(config, list, gifts);
-  const onList = gifts.filter(gift => same(gift.occasion, list));
-  const spends = (gift: GiftFields) => stateOf(gift.status) !== 'wanted';
-  let otherCurrency = 0;
-  const recipients = people.map(person => {
-    let spent = 0;
-    let planned = 0;
-    let count = 0;
-    for (const gift of onList) {
-      if (!same(gift.recipient, person.name)) continue;
-      count += 1;
-      if (gift.currency !== config.currency) { if (gift.price) otherCurrency += 1; continue; }
-      if (spends(gift)) spent += lineTotal(gift);
-      else planned += lineTotal(gift);
-    }
-    return { name: person.name, budget: person.budget ? cents(person.budget) : null, spent: withTax(spent, config.tax), planned: withTax(planned, config.tax), gifts: count };
-  });
-  for (const gift of onList) if (!gift.recipient && gift.currency !== config.currency && gift.price) otherCurrency += 1;
-  const unassigned = onList.filter(gift => !gift.recipient && gift.currency === config.currency);
-  const loose = {
-    spent: withTax(unassigned.filter(spends).reduce((sum, gift) => sum + lineTotal(gift), 0), config.tax),
-    planned: withTax(unassigned.filter(gift => !spends(gift)).reduce((sum, gift) => sum + lineTotal(gift), 0), config.tax),
-  };
-  const own = cents(config.lists.find(item => same(item.name, list))?.budget ?? '');
-  return {
-    recipients,
-    budget: own || recipients.reduce((sum, item) => sum + (item.budget ?? 0), 0),
-    spent: recipients.reduce((sum, item) => sum + item.spent, loose.spent),
-    planned: recipients.reduce((sum, item) => sum + item.planned, loose.planned),
-    otherCurrency,
-  };
 }
 
 export function formatMoney(amount: number, currency: string): string {

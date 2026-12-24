@@ -225,7 +225,7 @@ private struct IntegrationSetup: View {
             }
         case .gifts:
             Section {
-                Label("Dear starts with My wish list. Paste a product link or choose Add item, then mark each item Wanted, Purchased, or Received. Item notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
+                Label("Dear starts with My wish list. Paste a product link or choose Add item, then mark each item Wanted, Purchased, or Received. An item without a photo takes one you paste, drop, or choose. Item notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .songs:
@@ -328,7 +328,7 @@ private struct IntegrationSetup: View {
             Label("No sign-in is required. The schedule is the one you keep.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .gifts:
-            Label("No sign-in is required. Gifts stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
+            Label("No sign-in is required. Your wish lists stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .songs:
             Label("No sign-in is required. Songs stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
