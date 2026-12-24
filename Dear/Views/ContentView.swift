@@ -37,6 +37,56 @@ private struct FolderDropTarget<Content: View>: View {
     }
 }
 
+/// Raindrop delete confirmation and the Chrome Bookmarks retirement prompts. Kept out of `ContentView.body` so its modifier chain type-checks in time.
+private struct BookmarkAlerts: ViewModifier {
+    let store: NoteStore
+    let integrations: IntegrationStore
+    @Binding var addIntegration: AddIntegrationRequest?
+
+    func body(content: Content) -> some View {
+        content
+            // Dismissal goes through the buttons only, so closing the alert can't race the choice.
+            .alert(deleteTitle, isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
+                Button("Delete Bookmarks", role: .destructive) { integrations.confirmPendingDeletes(true) }
+                Button("Keep Bookmarks", role: .cancel) { integrations.confirmPendingDeletes(false) }
+            } message: {
+                Text(deleteMessage)
+            }
+            .alert("Chrome Bookmarks has been retired", isPresented: Binding(get: { store.isLoaded && integrations.showRetiredBookmarksNotice }, set: { if !$0 { integrations.dismissRetiredBookmarksNotice() } })) {
+                Button("Set up Raindrop") {
+                    integrations.dismissRetiredBookmarksNotice()
+                    addIntegration = AddIntegrationRequest(kind: .raindrop)
+                }
+                Button("Dismiss", role: .cancel) { integrations.dismissRetiredBookmarksNotice() }
+            } message: {
+                Text("Raindrop.io now replaces Chrome Bookmarks across Mac, iPhone, and web. Your existing notes in the Bookmarks folder are untouched and stay as ordinary notes until you choose to import them.")
+            }
+            .alert("Import my Dear bookmarks into Raindrop?", isPresented: Binding(get: { store.isLoaded && integrations.showImportBookmarksOffer }, set: { if !$0 { integrations.declineLegacyBookmarksImport() } })) {
+                Button("Import my Dear bookmarks into Raindrop") {
+                    Task { _ = try? await integrations.importLegacyBookmarksToRaindrop() }
+                }
+                Button("Keep as ordinary notes", role: .cancel) { integrations.declineLegacyBookmarksImport() }
+            } message: {
+                Text(importMessage)
+            }
+    }
+
+    private var deleteTitle: String {
+        let count: Int = integrations.pendingDeletes?.items.count ?? 0
+        return "Delete \(count) bookmarks from Raindrop?"
+    }
+
+    private var deleteMessage: String {
+        let names: String = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
+        return "These notes were moved to the Trash: \(names). Move the bookmarks to Raindrop's Trash too? Keeping them brings their notes back on the next sync."
+    }
+
+    private var importMessage: String {
+        let count: Int = integrations.legacyBookmarkCount
+        return "Dear found \(count) bookmark notes in your Bookmarks folder. Importing creates matching collections in Raindrop and links each note so nothing is duplicated."
+    }
+}
+
 enum SidebarItem: Hashable {
     case all, pinned, untagged, todo, trash
     case folder(String)
@@ -140,18 +190,24 @@ struct ContentView: View {
         .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText, .html,
                                                                       UTType(filenameExtension: "md") ?? .plainText,
                                                                       UTType(filenameExtension: "enex") ?? .xml,
-                                                                      UTType(filenameExtension: "bear2bk") ?? .data]) { result in
+                                                                      UTType(filenameExtension: "bear2bk") ?? .data,
+                                                                      UTType(filenameExtension: "paprikarecipes") ?? .data,
+                                                                      UTType(filenameExtension: "paprikarecipe") ?? .data]) { result in
             guard case .success(let url) = result else { return }
             Task {
                 do {
-                    let r = try await store.importFrom(url)
+                    let paprika = ["paprikarecipes", "paprikarecipe"].contains(url.pathExtension.lowercased())
+                    let recipes = paprika ? integrations.ensureRecipes() : (integrations.recipesFolder ?? RecipeFormat.folderName)
+                    let r = try await store.importFrom(url, recipes: recipes)
                     var msg = "Imported \(r.imported) notes."
+                    if r.updated > 0 { msg += " Updated \(r.updated) recipes." }
                     if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
                     if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked)." }
                     if r.attachmentsAdded > 0 { msg += " Added \(r.attachmentsAdded) attachments." }
                     importMessage = msg
                 } catch {
-                    importMessage = "Import failed: \(error.localizedDescription)"
+                    let reason: String = error.localizedDescription
+                    importMessage = "Import failed: " + reason
                 }
             }
         }
@@ -169,14 +225,7 @@ struct ContentView: View {
         .sheet(item: $addIntegration) { request in
             ThemedRoot { AddIntegrationSheet(initial: request.kind) }.environment(store).environment(settings).environment(integrations)
         }
-        // Dismissal goes through the buttons only, so closing the alert can't race the choice.
-        .alert("Delete \(integrations.pendingDeletes?.items.count ?? 0) bookmarks from Chrome?", isPresented: Binding(get: { integrations.pendingDeletes != nil }, set: { _ in })) {
-            Button("Delete Bookmarks", role: .destructive) { integrations.confirmPendingDeletes(true) }
-            Button("Keep Bookmarks", role: .cancel) { integrations.confirmPendingDeletes(false) }
-        } message: {
-            let names = integrations.pendingDeletes?.items.map(\.title).prefix(8).joined(separator: ", ") ?? ""
-            Text("These notes were moved to the Trash: \(names). Delete the bookmarks from Chrome too? Keeping them brings their notes back on the next sync.")
-        }
+        .modifier(BookmarkAlerts(store: store, integrations: integrations, addIntegration: $addIntegration))
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
         #endif
@@ -229,6 +278,36 @@ struct ContentView: View {
 
     private var houseOpen: Bool { houseFolder != nil }
 
+    /// The Top 10 folder open in the sidebar, from an integration or from a Top 10 folder in the library.
+    private var topTenFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .topten { return config.folder }
+        case .folder(let folder) where TopTen.isTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var topTenOpen: Bool { topTenFolder != nil }
+
+    /// The Gifts folder open in the sidebar, from the integration or from a Gifts folder in the library.
+    private var giftsFolder: String? {
+        switch sidebar {
+        case .integration(let id):
+            if let config = integrations.config(id), config.kind == .gifts { return config.folder }
+        case .folder(let folder) where Gifts.isTree(folder):
+            return folder.split(separator: "/").first.map(String.init) ?? folder
+        default:
+            break
+        }
+        return nil
+    }
+
+    private var giftsOpen: Bool { giftsFolder != nil }
+
     /// The Songs folder open in the sidebar.
     private var songsFolder: String? {
         switch sidebar {
@@ -266,6 +345,14 @@ struct ContentView: View {
 
     private var promptsOpen: Bool { promptsFolder != nil }
 
+    /// Like Prompts, a Recipes folder is the card board only once the integration owns it.
+    private var recipesFolder: String? {
+        if case .integration(let id) = sidebar, let config = integrations.config(id), config.kind == .recipes { return config.folder }
+        return nil
+    }
+
+    private var recipesOpen: Bool { recipesFolder != nil }
+
     private var inspirationFolder: String? {
         switch sidebar {
         case .integration(let id):
@@ -296,7 +383,7 @@ struct ContentView: View {
 
     private var kanbanOpen: Bool { kanbanFolder != nil }
 
-    /// The mind map open in the sidebar. The folder holds one map note.
+    /// The mind map integration open in the sidebar. The folder holds one note per map tab.
     private var mindMapFolder: String? {
         switch sidebar {
         case .integration(let id):
@@ -322,7 +409,7 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || topTenOpen || giftsOpen || songsOpen || lightrOpen || promptsOpen || recipesOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
         addIntegration = AddIntegrationRequest(kind: kind)
@@ -398,18 +485,24 @@ struct ContentView: View {
                 AccountBoard(folder: folder)
             } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
                 HouseBoard(folder: folder)
+            } else if topTenOpen && !accountsUseDetail, let folder = topTenFolder {
+                TopTenBoard(folder: folder)
+            } else if giftsOpen && !accountsUseDetail, let folder = giftsFolder {
+                GiftsBoard(folder: folder)
             } else if songsOpen && !accountsUseDetail, let folder = songsFolder {
                 SongsBoard(folder: folder)
             } else if lightrOpen && !accountsUseDetail, let folder = lightrFolder {
                 LightrBoard(folder: folder)
             } else if promptsOpen && !accountsUseDetail, let folder = promptsFolder {
                 PromptsBoard(folder: folder)
+            } else if recipesOpen && !accountsUseDetail, let folder = recipesFolder {
+                RecipesBoard(folder: folder)
             } else if inspirationOpen && !accountsUseDetail, let folder = inspirationFolder {
                 InspirationBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
                 KanbanBoardView(folder: folder)
             } else if mindMapOpen && !accountsUseDetail, let folder = mindMapFolder {
-                MindMapBoardView(folder: folder)
+                MindMapTabsView(folder: folder)
             } else if clipboardOpen && !accountsUseDetail {
                 ClipboardBoard()
             } else if marketplaceOpen && !accountsUseDetail {
@@ -453,18 +546,24 @@ struct ContentView: View {
             AccountBoard(folder: folder)
         } else if let folder = houseFolder, accountsUseDetail {
             HouseBoard(folder: folder)
+        } else if let folder = topTenFolder, accountsUseDetail {
+            TopTenBoard(folder: folder)
+        } else if let folder = giftsFolder, accountsUseDetail {
+            GiftsBoard(folder: folder)
         } else if let folder = songsFolder, accountsUseDetail {
             SongsBoard(folder: folder)
         } else if let folder = lightrFolder, accountsUseDetail {
             LightrBoard(folder: folder)
         } else if let folder = promptsFolder, accountsUseDetail {
             PromptsBoard(folder: folder)
+        } else if let folder = recipesFolder, accountsUseDetail {
+            RecipesBoard(folder: folder)
         } else if let folder = inspirationFolder, accountsUseDetail {
             InspirationBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
             KanbanBoardView(folder: folder)
         } else if let folder = mindMapFolder, accountsUseDetail {
-            MindMapBoardView(folder: folder)
+            MindMapTabsView(folder: folder)
         } else if detailSelection.count > 1 {
             MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
                 store.deleteNotes(detailSelection)
@@ -494,6 +593,8 @@ struct ContentView: View {
         case .integration(let id):
             if let c = integrations.config(id), c.kind == .vault {
                 VaultView(selection: $selection)
+            } else if let c = integrations.config(id), c.kind == .wordpress {
+                WordPressPanel(configID: c.id).id(c.id)
             } else if let c = integrations.config(id) {
                 notesList(.folder(c.folder), title: c.displayName, integration: c.id)
             } else {
@@ -661,12 +762,12 @@ struct ContentView: View {
         switch sidebar {
         case .folder(let f):
             if SkillsSync.isSkillTree(f) { namingSkill = true; return }
-            if Accounts.isAccountTree(f) || House.isHouseTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) || MindMap.containsMap(f, store: store) { return }
+            if Accounts.isAccountTree(f) || House.isHouseTree(f) || TopTen.isTree(f) || Gifts.isTree(f) || Songs.isTree(f) || Lightr.isTree(f) || Inspiration.isTree(f) || Kanban.containsBoard(f.split(separator: "/").first.map(String.init) ?? f, store: store) || MindMap.containsMap(f, store: store) { return }
             folder = f
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .topten || config.kind == .gifts || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .recipes || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -859,6 +960,8 @@ struct SidebarView: View {
     @State private var removing: IntegrationConfig?
     @State private var removingBoard: String?
     @State private var editing: IntegrationConfig?
+    @State private var raindropToken = false
+    @State private var readwiseToken = false
     @State private var iconRequest: FolderIconRequest?
     @State private var skillsGrantID: UUID?
 
@@ -906,9 +1009,11 @@ struct SidebarView: View {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
                         .contextMenu {
-                            if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
+                            if c.kind != .vault && c.kind != .wordpress { Button("Sync Now") { integrations.sync(c.id) } }
                             if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
+                            if c.kind == .raindrop { Button("Raindrop Token…") { raindropToken = true } }
+                            if c.kind == .readwise { Button("Readwise Token…") { readwiseToken = true } }
                             if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
                             Button("Remove Integration…", role: .destructive) { removing = c }
                         }
@@ -1022,6 +1127,12 @@ struct SidebarView: View {
         .sheet(item: $editing) { c in
             ThemedRoot { IntegrationOptionsSheet(config: c) }.environment(store).environment(settings).environment(integrations)
         }
+        .sheet(isPresented: $raindropToken) {
+            ThemedRoot { RaindropTokenSheet() }.environment(store).environment(settings).environment(integrations)
+        }
+        .sheet(isPresented: $readwiseToken) {
+            ThemedRoot { ReadwiseTokenSheet() }.environment(store).environment(settings).environment(integrations)
+        }
         .popover(item: $iconRequest, arrowEdge: .trailing) { request in
             FolderIconGrid(folder: request.folder, fallback: request.fallback) { iconRequest = nil }
                 .environment(settings)
@@ -1050,7 +1161,7 @@ struct SidebarView: View {
                 } else if c.kind == .mindmap {
                     Text(Self.mapRemovalMessage)
                 } else {
-                    Text(c.folder.isEmpty ? "Your notes are not changed." : "Its notes stay in the \(c.folder) folder as ordinary notes.")
+                    Text(c.folder.isEmpty ? "Your notes are not changed." : "Its notes stay in the \(Gifts.displayPath(c.folder)) folder as ordinary notes.")
                 }
             }
         }
@@ -1065,9 +1176,9 @@ struct SidebarView: View {
     }
 
     private static let boardRemovalMessage = "The board and its cards move to the Trash on every device. Restore the board from the Trash to bring it back."
-    private static let mapRemovalMessage = "The map and its branches move to the Trash on every device. Restore the map from the Trash to bring it back."
+    private static let mapRemovalMessage = "Every map and its branches move to the Trash on every device. Restore a map from the Trash to bring it back."
 
-    /// A map shows its own name, which a rename on any device changes, rather than its folder name.
+    /// The integration shows its first map's name, which a rename on any device changes, rather than its folder name.
     private func mapLabel(_ folder: String) -> String {
         guard let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) else { return folder }
         return doc.name
@@ -1102,7 +1213,7 @@ struct SidebarView: View {
     }
 
     private func isLibraryFolder(_ folder: String, owned: Set<String>) -> Bool {
-        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store) && !MindMap.containsMap(folder, store: store)
+        folder != Note.trashFolder && !owned.contains { folder == $0 || folder.hasPrefix($0 + "/") } && !SkillsSync.isSkillTree(folder) && !Accounts.isAccountTree(folder) && !House.isHouseTree(folder) && !TopTen.isTree(folder) && !Gifts.isTree(folder) && !Songs.isTree(folder) && !Lightr.isTree(folder) && !Inspiration.isTree(folder) && !Kanban.containsBoard(folder, store: store) && !MindMap.containsMap(folder, store: store)
     }
 
     private func makeFolder() {
@@ -1184,7 +1295,7 @@ struct TypingCaret: View {
 func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
     let notes = notes.filter { !BookmarkSync.isMarker($0) }
     switch item {
-    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !MindMap.looksLikeMap(note.body) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
+    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !MindMap.looksLikeMap(note.body) && !Gifts.isTree(note.folder) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
     case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }
     case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
     case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }
@@ -1235,6 +1346,8 @@ struct NoteListView: View {
         var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
         excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
         excluding.formUnion(store.folders.filter(Accounts.isAccountRoot))
+        excluding.formUnion(store.folders.filter(Gifts.isRoot))
+        excluding = excluding.filter { !ReadwiseModel.isRoot($0) }
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {
             let q = Note.fold(search)
@@ -1660,7 +1773,7 @@ struct NoteRow: View {
             if !note.snippet.isEmpty { Text(note.snippet).font(.subheadline).foregroundStyle(theme.secondaryColor).lineLimit(2) }
             HStack {
                 Text(note.modified, format: .dateTime.month(.abbreviated).day().year())
-                if !note.folder.isEmpty && !note.isTrashed { Text("· " + (note.folder as NSString).lastPathComponent) }
+                if !note.folder.isEmpty && !note.isTrashed { Text("· " + Gifts.displayName((note.folder as NSString).lastPathComponent)) }
             }
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(theme.secondaryColor)
@@ -2022,12 +2135,17 @@ struct EditorPane: View {
     @State private var attachError: String?
     @State private var sentMessage: String?
     @State private var copied = false
+    @State private var publishing = false
+    @State private var publishAlert: PublishAlert?
     @State private var welcomeSource = false
     @State private var titleDraft = ""
     @FocusState private var titleFocused: Bool
     #if os(macOS)
     /// A new key so a stored showPreview=false from earlier builds does not keep the source view.
     @AppStorage("renderMarkdown") private var renderMarkdown = true
+    #else
+    /// Typing stays in the Markdown editor on iPhone; the rendered page is a read-only view of the same note.
+    @AppStorage("renderMarkdownPhone") private var renderOnPhone = false
     #endif
 
     var body: some View {
@@ -2060,21 +2178,23 @@ struct EditorPane: View {
             VStack(spacing: 0) {
                 #if os(iOS)
                 // Sits above the keyboard while typing; the navigation bar is too narrow for these.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
-                        HStack(spacing: 8) {
-                            ForEach(controller.wikiSuggestions, id: \.self) { title in
-                                Button(title) { controller.completeWiki(title) }
-                                    .buttonStyle(.bordered).lineLimit(1)
+                if !showRendered {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+                            HStack(spacing: 8) {
+                                ForEach(controller.wikiSuggestions, id: \.self) { title in
+                                    Button(title) { controller.completeWiki(title) }
+                                        .buttonStyle(.bordered).lineLimit(1)
+                                }
                             }
+                            .padding(.horizontal, 16).padding(.vertical, 6)
+                        } else {
+                            HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
+                                .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 6)
-                    } else {
-                        HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
-                            .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
                     }
+                    .background(theme.sidebarColor)
                 }
-                .background(theme.sidebarColor)
                 #endif
                 BacklinksBar(noteID: noteID)
                 AttachmentBar(noteID: noteID)
@@ -2087,6 +2207,15 @@ struct EditorPane: View {
                 ToolbarItem {
                     Button { integrations.launch(noteID) } label: { Label(kind.launchHelp, systemImage: "arrow.up.forward.app") }
                         .help(kind.launchHelp)
+                }
+            }
+            if !isSkillDocument && !store.isWelcome(noteID) {
+                ToolbarItem {
+                    Button { renderOnPhone.toggle() } label: {
+                        Label(renderOnPhone ? "Show Markdown" : "Render Markdown",
+                              systemImage: renderOnPhone ? "chevron.left.forwardslash.chevron.right" : "eye")
+                    }
+                    .help(renderOnPhone ? "Show Markdown" : "Render Markdown")
                 }
             }
             ToolbarItem {
@@ -2172,6 +2301,42 @@ struct EditorPane: View {
             Button("OK") { attachError = nil }
         } message: {
             Text(attachError ?? "")
+        }
+        .alert(publishAlert?.title ?? "", isPresented: Binding(get: { publishAlert != nil }, set: { if !$0 { publishAlert = nil } }), presenting: publishAlert) { alert in
+            if let url = alert.editURL { Button("Edit in WordPress") { openURL(url) } }
+            Button("OK", role: .cancel) {}
+        } message: { alert in
+            Text(alert.message)
+        }
+    }
+
+    struct PublishAlert {
+        var title: String
+        var message: String
+        var editURL: URL?
+    }
+
+    /// Publishes this note to one WordPress site. Images are left out until media upload lands, and the alert says so.
+    private func publishToWordPress(_ site: IntegrationConfig) {
+        guard !publishing else { return }
+        publishing = true
+        let id = noteID
+        Task { @MainActor in
+            defer { publishing = false }
+            do {
+                let outcome = try await WordPress.publish(noteID: id, config: site, notes: store, integrations: integrations)
+                let saved = outcome.created ? "Draft saved to WordPress" : "WordPress post updated"
+                if outcome.skippedImages > 0 {
+                    let images = outcome.skippedImages == 1 ? "1 image was" : "\(outcome.skippedImages) images were"
+                    publishAlert = PublishAlert(title: "\(saved) Without Images",
+                                                message: "\(images) left out. Uploading images to WordPress comes in a later update; add them in WordPress for now.",
+                                                editURL: outcome.editURL)
+                } else {
+                    showSent(saved)
+                }
+            } catch {
+                publishAlert = PublishAlert(title: "Couldn't Publish to WordPress", message: error.localizedDescription, editURL: nil)
+            }
         }
     }
 
@@ -2286,15 +2451,20 @@ struct EditorPane: View {
                 sourceEditor(style: style)
             }
             #else
-            VStack(spacing: 0) {
-                if store.isWelcome(noteID) {
-                    Button("View guide") { welcomeSource = false }
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+            if showRendered {
+                let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
+                RenderedNoteView(text: store.currentBody(noteID), style: style, files: files, onOpenLink: follow)
+            } else {
+                VStack(spacing: 0) {
+                    if store.isWelcome(noteID) {
+                        Button("View guide") { welcomeSource = false }
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                    }
+                    sourceEditor(style: style)
                 }
-                sourceEditor(style: style)
             }
             #endif
         }
@@ -2336,7 +2506,7 @@ struct EditorPane: View {
         #if os(macOS)
         renderMarkdown && !isSkillDocument
         #else
-        false
+        renderOnPhone && !isSkillDocument && !store.isWelcome(noteID)
         #endif
     }
 
@@ -2383,6 +2553,16 @@ struct EditorPane: View {
         Divider()
         ForEach(NoteExport.Format.allCases) { format in
             Button("Export as \(format.title)…") { NoteExporter.export(format, to: .save, noteID: noteID, store: store) }
+        }
+        let sites = integrations.configs.filter { $0.kind == .wordpress }
+        if !sites.isEmpty {
+            Divider()
+            ForEach(sites) { site in
+                let target = sites.count == 1 ? "WordPress" : site.name
+                let linked = integrations.post(noteID, site: site.id) != nil
+                Button(linked ? "Update on \(target)" : "Publish to \(target) (draft)") { publishToWordPress(site) }
+                    .disabled(publishing)
+            }
         }
         #endif
     }
@@ -2481,7 +2661,7 @@ struct BacklinksBar: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "arrow.uturn.backward").font(.caption2)
                                 Text(n.title).lineLimit(1)
-                                if !n.folder.isEmpty { Text(n.folder).font(.caption).foregroundStyle(theme.secondaryColor) }
+                                if !n.folder.isEmpty { Text(Gifts.displayPath(n.folder)).font(.caption).foregroundStyle(theme.secondaryColor) }
                             }
                         }
                         .buttonStyle(.plain)

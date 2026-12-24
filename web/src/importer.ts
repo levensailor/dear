@@ -1,12 +1,20 @@
-// Notes from other apps: Markdown files and folders, ZIP exports (Obsidian, Notion, Bear, Lex, Mem), and Evernote .enex files.
-// The text rules match Dear/Model/ImportFormats.swift; shared/import-fixtures.json keeps the two in step.
+// Notes from other apps: Markdown files and folders, ZIP exports (Obsidian, Notion, Bear, Lex, Mem), Evernote .enex
+// files, Apple Notes HTML exports, and Paprika recipe exports. The text rules match Dear/Model/ImportFormats.swift and RecipeFormat.swift;
+// shared/import-fixtures.json keeps them in step.
 import { isReservedFolder } from './library.ts';
 import { imageMarkdown } from './pasteImage.ts';
+import { createdTime, photoLine, readPaprikaRecipe, recipeMarker, recipeMarkdown, recipePhoto, recipesFolderName, type RecipeMarker } from './recipes.ts';
 
 export type ImportFile = { path: string; modified: number; read: () => Promise<Uint8Array<ArrayBuffer> | undefined> };
-export type ImportedNote = { folder: string; body: string; modified: number };
+/** `recipe` is set on a Paprika recipe, so a second import updates or skips it instead of adding a copy. */
+export type ImportedNote = { folder: string; body: string; modified: number; recipe?: RecipeMarker };
 /** `left` counts pictures and attachments that did not fit in a web note. */
 export type ImportSummary = { notes: ImportedNote[]; images: number; left: number };
+/**
+ * `recipes` is the folder Paprika recipes go to. `photo` turns a recipe's base64 JPEG into a note picture,
+ * smaller when it needs to be; without it the picture is kept only when it already fits.
+ */
+export type ImportOptions = { recipes?: string; photo?: (base64: string) => Promise<string | undefined> };
 export type EnexResource = { mime: string; name: string; data: string };
 export type EnexNote = { title: string; created?: number; updated?: number; tags: string[]; content: string; resources: EnexResource[] };
 export type HtmlNote = { title: string; created?: number; updated?: number; tags: string[]; body: string };
@@ -14,6 +22,7 @@ export type HtmlNote = { title: string; created?: number; updated?: number; tags
 const noteFile = /\.(?:md|markdown|txt)$/i;
 const enexFile = /\.enex$/i;
 const htmlFile = /\.html?$/i;
+const recipeFile = /\.paprikarecipe$/i;
 const imageTypes: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 /** A CloudKit record holds at most 1 MB, so pictures stop once a note body reaches this size. */
 const bodyBudget = 900_000;
@@ -493,7 +502,7 @@ async function expand(files: readonly ImportFile[]): Promise<ImportFile[]> {
   const out: ImportFile[] = [];
   const open = async (file: ImportFile, depth: number): Promise<void> => {
     if (skipPath(file.path)) return;
-    if (!/\.(?:zip|bear2bk)$/i.test(file.path) || depth > 1) { out.push(file); return; }
+    if (!/\.(?:zip|bear2bk|paprikarecipes)$/i.test(file.path) || depth > 1) { out.push(file); return; }
     const data = await file.read();
     const entries = data && zipEntries(data);
     if (!data || !entries) {
@@ -529,10 +538,16 @@ function fromBase64(data: string): Uint8Array | undefined {
 
 const imageType = (path: string) => imageTypes[path.split('.').pop()?.toLowerCase() ?? ''];
 
+/** A recipe picture as note Markdown, or nothing when it would not fit in the note. */
+async function recipePicture(base64: string, photo: ImportOptions['photo']): Promise<string | undefined> {
+  const line = photo ? await photo(base64) : imageMarkdown(base64.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', base64, 'photo');
+  return line && line.length <= largestImage ? line : undefined;
+}
+
 /** Reads the chosen files, folders, and archives into Dear notes. Pictures are stored in the note, as when pasted. */
-export async function collectImport(files: readonly ImportFile[]): Promise<ImportSummary> {
+export async function collectImport(files: readonly ImportFile[], options: ImportOptions = {}): Promise<ImportSummary> {
   const all = (await expand(files)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const others = all.filter(file => !noteFile.test(file.path) && !enexFile.test(file.path) && !htmlFile.test(file.path));
+  const others = all.filter(file => !noteFile.test(file.path) && !enexFile.test(file.path) && !htmlFile.test(file.path) && !recipeFile.test(file.path));
   const byPath = new Map(others.map(file => [file.path, file]));
   const paths = others.map(file => file.path);
   const summary: ImportSummary = { notes: [], images: 0, left: 0 };
@@ -636,6 +651,26 @@ export async function collectImport(files: readonly ImportFile[]): Promise<Impor
       const text = tags ? `${markdown}${markdown ? '\n' : ''}${tags}\n` : markdown;
       const name = parsed.title || cleanName(file.path.split('/').pop() ?? '');
       summary.notes.push({ folder: importFolder(file.path), body: titled(name, text), modified: parsed.updated ?? parsed.created ?? file.modified });
+    } else if (recipeFile.test(file.path)) {
+      const data = await file.read();
+      const recipe = data && await readPaprikaRecipe(data);
+      if (!recipe) continue;
+      const choice = recipePhoto(recipe);
+      let photo: string | undefined;
+      if (choice?.source === 'url') photo = photoLine(choice.url);
+      else if (choice) {
+        photo = await recipePicture(choice.data, options.photo);
+        if (!photo && choice.source === 'photos' && recipe.photoData) photo = await recipePicture(recipe.photoData, options.photo);
+        if (photo) summary.images++;
+        else summary.left++;
+      }
+      const marker = recipeMarker(recipe);
+      summary.notes.push({
+        folder: options.recipes ?? recipesFolderName,
+        body: recipeMarkdown(recipe, photo),
+        modified: createdTime(recipe.created) ?? file.modified,
+        ...(marker ? { recipe: marker } : {}),
+      });
     }
   }
   return summary;

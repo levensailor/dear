@@ -11,13 +11,19 @@ enum MCPTools {
         Dear is the person's markdown notes app. Search, then read a note before editing it. \
         Detected secrets (passwords, keys, codes) appear as [redacted …] and are never sent; text around them can't be \
         matched for edits. Every edit takes the version from your latest read and fails if the note changed since, \
-        so read again and retry. Dear keeps the previous text as a version the person can restore.
+        so read again and retry. Dear keeps the previous text as a version the person can restore. \
+        The person's agent skills are served as skill:// resources: skills/list names them, and resources/read reads \
+        SKILL.md and the files beside it.
         """
+    /// Listings change whenever a note or skill does, so clients shouldn't hold them, and they are this person's alone.
+    static let cacheHints: [String: Any] = ["resultType": "complete", "ttlMs": 0, "cacheScope": "private"]
 
     struct Context {
         let actions: NoteActions
         let allowWrites: Bool
         let appVersion: String
+        /// The skills folder for this request, or nil when no Skills integration is set up on this Mac.
+        var skills: SkillCatalog? = nil
     }
 
     // MARK: JSON-RPC
@@ -40,7 +46,11 @@ enum MCPTools {
             let asked = params["protocolVersion"] as? String ?? latestProtocol
             return success(id: id, [
                 "protocolVersion": supportedProtocols.contains(asked) ? asked : latestProtocol,
-                "capabilities": ["tools": ["listChanged": false]],
+                "capabilities": [
+                    "tools": ["listChanged": false],
+                    "resources": ["listChanged": false, "subscribe": false],
+                    "extensions": [SkillCatalog.extensionID: ["directoryRead": true]],
+                ],
                 "serverInfo": ["name": serverName, "title": "Dear", "version": context.appVersion],
                 "instructions": instructions,
             ])
@@ -53,9 +63,31 @@ enum MCPTools {
                 return failure(id: id, code: -32602, "Unknown tool: \(params["name"] as? String ?? "")")
             }
             return success(id: id, call(name, params["arguments"] as? [String: Any] ?? [:], context))
+        case "skills/list":
+            return success(id: id, cached(["skills": context.skills?.list() ?? []]))
+        case "resources/list":
+            return success(id: id, cached(["resources": context.skills?.resources() ?? []]))
+        case "resources/templates/list":
+            return success(id: id, cached(["resourceTemplates": [Any]()]))
+        case "skills/get", "resources/read", "resources/directory/read":
+            let uri = params["uri"] as? String ?? ""
+            guard let skills = context.skills else { return failure(id: id, code: -32602, "No skill resource is served at \(uri)") }
+            do {
+                switch method {
+                case "skills/get": return success(id: id, cached(["skill": try skills.entry(uri: uri)]))
+                case "resources/read": return success(id: id, cached(["contents": [try skills.read(uri)]]))
+                default: return success(id: id, cached(["resources": try skills.children(uri)]))
+                }
+            } catch {
+                return failure(id: id, code: -32602, error.localizedDescription)
+            }
         default:
             return failure(id: id, code: -32601, "Method not found: \(method)")
         }
+    }
+
+    private static func cached(_ result: [String: Any]) -> [String: Any] {
+        result.merging(cacheHints) { a, _ in a }
     }
 
     private static func success(id: Any, _ result: [String: Any]) -> [String: Any] {
@@ -68,7 +100,7 @@ enum MCPTools {
 
     // MARK: Tools
 
-    static let readTools = ["search_notes", "list_folders", "read_note", "read_section"]
+    static let readTools = ["search_notes", "list_notes", "list_folders", "read_note", "read_section"]
     static let writeTools = ["create_note", "append_to_note", "replace_section", "str_replace"]
 
     static func toolNames(allowWrites: Bool) -> [String] { allowWrites ? readTools + writeTools : readTools }
@@ -88,6 +120,13 @@ enum MCPTools {
         base.merging(extra) { a, _ in a }
     }
 
+    private static let listFilters: [String: [String: Any]] = [
+        "folder": ["type": "string", "description": "Only notes in this folder or its subfolders."],
+        "tag": ["type": "string", "description": "Only notes with this tag, with or without #."],
+        "include_boards": ["type": "boolean", "description": "Also include integration boards such as Songs and Kanban (default false)."],
+        "limit": ["type": "integer", "minimum": 1, "maximum": NoteActions.maxResults, "description": "At most this many notes (default 20)."],
+    ]
+
     private static let versionField: [String: Any] = ["type": "string", "description": "The version from your latest read_note or read_section."]
 
     static func tools(allowWrites: Bool) -> [[String: Any]] {
@@ -95,12 +134,14 @@ enum MCPTools {
         let write: [String: Any] = ["readOnlyHint": false, "destructiveHint": false, "openWorldHint": false]
         var list: [[String: Any]] = [
             ["name": "search_notes", "title": "Search notes",
-             "description": "Finds notes that contain the text, pinned first, then newest. An empty query lists the most recent notes.",
-             "inputSchema": schema([
-                "query": ["type": "string", "description": "Text to find. Matching ignores case."],
-                "folder": ["type": "string", "description": "Only notes in this folder or its subfolders."],
-                "limit": ["type": "integer", "minimum": 1, "maximum": NoteActions.maxResults, "description": "At most this many notes (default 20)."],
-             ]), "annotations": read],
+             "description": "Finds notes whose title or text contains the query, pinned first, then newest, with a short snippet. "
+                + "An empty query lists the most recent notes. Trashed notes are never included.",
+             "inputSchema": schema(with(listFilters, ["query": ["type": "string", "description": "Text to find. Matching ignores case."]])),
+             "annotations": read],
+            ["name": "list_notes", "title": "List notes",
+             "description": "Notes newest first, optionally only one folder or tag. Trashed notes are never included, and "
+                + "integration boards (Songs, Lightr, Inspiration, Kanban, House, Mind Map, Accounts) only with include_boards.",
+             "inputSchema": schema(listFilters), "annotations": read],
             ["name": "list_folders", "title": "List folders",
              "description": "Every folder with the number of notes in it, including subfolders.",
              "inputSchema": schema([:]), "annotations": read],
@@ -146,7 +187,9 @@ enum MCPTools {
     }()
 
     private static func summary(_ n: LibraryNote) -> [String: Any] {
-        ["id": n.id.uuidString, "title": n.title, "folder": n.folder, "modified": dates.string(from: n.modified)]
+        var s: [String: Any] = ["id": n.id.uuidString, "title": n.title, "folder": n.folder, "modified": dates.string(from: n.modified)]
+        if !n.tags.isEmpty { s["tags"] = n.tags }
+        return s
     }
 
     private static func reading(_ r: NoteReading, sectionOnly: Bool) -> [String: Any] {
@@ -165,9 +208,11 @@ enum MCPTools {
         do {
             let payload: Any
             switch name {
-            case "search_notes":
+            case "search_notes", "list_notes":
                 let limit = (args["limit"] as? NSNumber)?.intValue ?? 20
-                payload = actions.search(string(args, "query") ?? "", folder: string(args, "folder"), limit: limit).map { n -> [String: Any] in
+                let query = name == "search_notes" ? string(args, "query") ?? "" : ""
+                payload = actions.search(query, folder: string(args, "folder"), tag: string(args, "tag"),
+                                         includeBoards: args["include_boards"] as? Bool ?? false, limit: limit).map { n -> [String: Any] in
                     var s = summary(n)
                     s["snippet"] = n.snippet
                     return s
