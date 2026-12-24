@@ -20,6 +20,10 @@ A personal access token with the `repo` and `read:org` scopes. A token saved her
 
 A personal access token with the `read_api` scope, for gitlab.com or your own server. A token saved here, on iPhone, or on the web works in all three. The list matches GitLab, and selecting a project opens the README and the files.
 
+### Readwise
+
+A Readwise access token. A token saved here, on iPhone, or on the web works in all three. Each book, article, or podcast becomes a note in the Readwise folder with its author, source, tags, and highlights. Dear syncs on launch and every 15 minutes, and keeps what you write under `## My notes`. Right-click Readwise for Sync Now or to update or revoke the token.
+
 ### Dev folder
 
 Point Dear at a folder of projects, usually `~/dev`. Each project folder becomes a note, and edits are saved in that folder. The launch button opens the project in Visual Studio Code when it is installed. This integration is only on the Mac.
@@ -90,6 +94,10 @@ A personal access token with the `repo` and `read:org` scopes. A token saved her
 
 A personal access token with the `read_api` scope, for gitlab.com or your own server. A token saved here, on the Mac, or on the web works in all three. Selecting a project opens the README and the files.
 
+### Readwise
+
+A Readwise access token. A token saved here, on the Mac, or on the web works in all three. Each book, article, or podcast becomes a note in the Readwise folder with its highlights, and what you write under `## My notes` stays.
+
 ### Skills
 
 The skill notes sync here through iCloud. Creating and editing the `SKILL.md` files in `~/.agents/skills` happens on a Mac. This device shows the notes.
@@ -155,6 +163,10 @@ Open the GitHub folder and save a personal access token, or save it on the Mac o
 ### GitLab
 
 Open the GitLab folder and save a personal access token, or save it on the Mac or iPhone, for gitlab.com or your own server. The scope is `read_api`. Dear then lists the projects that token can see.
+
+### Readwise
+
+Open the Readwise folder and save a Readwise access token, or save it on the Mac or iPhone. Each book, article, or podcast becomes a note with its highlights. Sync runs when you open Dear, every 15 minutes, and from the Sync button, and what you write under `## My notes` stays.
 
 ### Skills
 

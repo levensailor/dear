@@ -1,6 +1,5 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Raindrop.io is now the only bookmarks integration across Mac, iPhone, and web, and the Chrome Bookmarks integration has been retired.
+The Mac app no longer ships the Chrome native-messaging host or Unix socket.
+Existing bookmark notes in your Bookmarks folder are never deleted and stay as ordinary notes if you decline or do not connect Raindrop.
+When you connect Raindrop, Dear offers a one-time import that preserves your folder structure as collections and links each note without creating duplicates.
+Older versions of Dear that still have Chrome Bookmarks will not trash or rewrite your notes after this update.
