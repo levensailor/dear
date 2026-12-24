@@ -3,10 +3,10 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { frontMatterProperties, noteTitle, splitFrontMatter } from '../src/frontMatter.ts';
 import {
-  addedTime, cleanAvailability, cleanCheckedAt, cleanCurrency, cleanDate, cleanImage, cleanLine, cleanMoney, cleanName, cleanNotes, cleanPriority, cleanQuantity,
+  addedTime, cleanAmazonListURL, cleanAvailability, cleanCheckedAt, cleanCurrency, cleanDate, cleanImage, cleanLine, cleanMoney, cleanName, cleanNotes, cleanPriority, cleanQuantity,
   cleanStatus, cleanURL, configBody, duplicateList, emptyGift, filterGifts, freshConfig, giftBody, giftLimits, giftStatuses, giftsConfigID, giftsDisplayName,
   giftsRoots, isConfigNote, isGiftsFolder, isWrapped, linkFromPaste, listNames, migrateConfig, nextListName, readConfig, readGift, recipientsFor, sortGifts,
-  stateCounts, stateLabel, stateOf, statusFor, titleFromURL, wishListName, withListDetails, withoutList, withRecipient, withWrapped,
+  stateCounts, stateLabel, stateOf, statusFor, titleFromURL, wishListName, withAmazonList, withListDetails, withoutList, withRecipient, withWrapped,
   type GiftFields, type GiftList, type GiftSort, type GiftState, type GiftStatus, type GiftsConfig,
 } from '../src/gifts.ts';
 import { namedNoteID } from '../src/kanban/model.ts';
@@ -22,6 +22,7 @@ type Fixtures = {
   hostile: { name: string; body: string; read: GiftFields }[];
   config: { name: string; body: string; read: GiftsConfig; written: string; title: string };
   lists_config: { name: string; body: string; read: GiftsConfig; written: string; fresh: string };
+  amazon: { urls: [string, string][]; body: string; read: GiftsConfig; written: string; older: string; hostile: { url: string; written: string } };
   migrations: { name: string; lists: GiftList[]; gifts: Partial<GiftFields>[]; expected: string[] }[];
   duplicates: { name: string; from: string; to: string; lists: GiftList[] }[];
   next_list: [string, string][];
@@ -132,6 +133,35 @@ test('a list keeps an optional date, an older budget line keeps its people, and 
   assert.equal(configBody(freshConfig()), lists.fresh);
   assert.doesNotMatch(lists.fresh, /holiday|christmas/i);
   assert.doesNotMatch(lists.written, /budget|: 50/);
+});
+
+test('a list keeps one Amazon list link, https on an Amazon site only, on a single line older clients skip', () => {
+  const { amazon } = fixtures;
+  for (const [input, output] of amazon.urls) assert.equal(cleanAmazonListURL(input), output, `amazon ${JSON.stringify(input)}`);
+  const read = readConfig(amazon.body);
+  assert.deepEqual(read, amazon.read);
+  assert.equal(configBody(read), amazon.written);
+  assert.deepEqual(readConfig(amazon.written), amazon.read);
+  assert.equal(amazon.written.replace(/^amazon: .*\n/gm, ''), amazon.older);
+  const withoutLinks = amazon.read.lists.map(({ amazon: _link, ...rest }) => rest);
+  assert.deepEqual(readConfig(amazon.older).lists, withoutLinks);
+
+  const fresh = freshConfig();
+  const linked = withAmazonList(fresh, 'my wish list', amazon.urls[0][0]);
+  assert.equal(linked.lists[0].amazon, amazon.urls[0][1]);
+  const edited = withAmazonList(linked, 'My wish list', 'https://a.co/d/abc123');
+  assert.equal(edited.lists[0].amazon, 'https://a.co/d/abc123');
+  assert.deepEqual(withAmazonList(edited, 'My wish list', ''), fresh);
+  assert.deepEqual(withAmazonList(edited, 'My wish list', 'http://www.amazon.com/x'), fresh);
+  assert.equal(withAmazonList(fresh, 'Later', 'https://a.co/d/x').lists.at(-1)?.amazon, 'https://a.co/d/x');
+  assert.equal(configBody(freshConfig()), fixtures.lists_config.fresh);
+
+  const hostile = configBody(withAmazonList(fresh, 'My wish list', amazon.hostile.url));
+  assert.equal(hostile, amazon.hostile.written);
+  assert.deepEqual(readConfig(hostile).lists.map(item => [item.name, item.recipients.length]), [['My wish list', 0]]);
+  const renamed = withListDetails(edited, 'My wish list', { name: 'Birthday', date: '' });
+  assert.equal(renamed.lists[0].amazon, 'https://a.co/d/abc123');
+  assert.equal(duplicateList(edited, 'My wish list', 'Copy').lists.at(-1)?.amazon, undefined);
 });
 
 test('an older file with tax and budgets still gives every list, person, and item', () => {

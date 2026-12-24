@@ -3,7 +3,7 @@ import {
   addedTime, availabilityLabel, cents, cleanCurrency, cleanDate, cleanLine, cleanMoney, cleanName, cleanURL, defaultListName, duplicateList, emptyGift,
   filterGifts, formatMoney, freshConfig, giftAvailabilities, giftCurrencies, giftLimits, giftPriorities, giftSorts, giftStates, isConfigNote, isWrapped,
   linkFromPaste, listNames, maxQuantity, migrateConfig, nextListName, readConfig, readGift, recipientsFor, sortGifts, stateCounts,
-  stateLabel, stateOf, statusFor, wishListName, withList, withListDetails, withoutList, withWrapped,
+  stateLabel, stateOf, statusFor, wishListName, withAmazonList, withList, withListDetails, withoutList, withWrapped, cleanAmazonListURL,
   type GiftAvailability, type GiftFields, type GiftPriority, type GiftRecipient, type GiftSort, type GiftState, type GiftsConfig,
 } from './gifts.ts';
 import {
@@ -18,6 +18,7 @@ type Lookup = '' | 'loading' | 'ready' | 'manual';
 type ItemForm = { note?: Note; fields: GiftFields; error: string; lookup?: Lookup; source?: string; photo?: string };
 type ListForm = { mode: 'new' | 'edit' | 'duplicate'; original: string; name: string; date: string; people: GiftRecipient[]; error: string };
 type SettingsForm = { currency: string };
+type AmazonForm = { list: string; url: string; error: string };
 type ExportForm = { scope: 'list' | 'all' };
 type ImportForm = { list: string; fileName: string; parsed?: ParsedCsv; mapping: CsvMapping; busy: boolean; error: string };
 type Item = { note: Note; fields: GiftFields; since: number };
@@ -135,6 +136,7 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
   const [listForm, setListForm] = useState<ListForm | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
   const [settingsForm, setSettingsForm] = useState<SettingsForm | null>(null);
+  const [amazonForm, setAmazonForm] = useState<AmazonForm | null>(null);
   const [exportForm, setExportForm] = useState<ExportForm | null>(null);
   const [importForm, setImportForm] = useState<ImportForm | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -390,6 +392,21 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
     setSettingsForm(null);
   };
 
+  const submitAmazon = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!amazonForm) return;
+    const url = cleanAmazonListURL(amazonForm.url);
+    if (!url) { setAmazonForm({ ...amazonForm, error: 'Paste a link to an Amazon list that starts with https://.' }); return; }
+    await saveConfig(withAmazonList(config, amazonForm.list, url));
+    setAmazonForm(null);
+  };
+
+  const removeAmazon = async () => {
+    if (!amazonForm) return;
+    await saveConfig(withAmazonList(config, amazonForm.list, ''));
+    setAmazonForm(null);
+  };
+
   const downloadCsv = (event: FormEvent) => {
     event.preventDefault();
     if (!exportForm) return;
@@ -450,6 +467,7 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
   const menu = [
     { label: 'Edit list…', onSelect: editList },
     { label: 'Duplicate list…', onSelect: () => setListForm({ mode: 'duplicate', original: current, name: nextListName(current), date: '', people: [], error: '' }) },
+    { label: list?.amazon ? 'Edit Amazon list link…' : 'Link an Amazon list…', onSelect: () => setAmazonForm({ list: current, url: list?.amazon ?? '', error: '' }) },
     { label: 'Currency…', onSelect: () => setSettingsForm({ currency: config.currency }) },
     { label: 'Import CSV…', onSelect: () => setImportForm({ list: current, fileName: '', mapping: {}, busy: false, error: '' }), disabled: saving },
     { label: 'Export CSV…', onSelect: () => setExportForm({ scope: onList.length ? 'list' : 'all' }), disabled: !items.length },
@@ -481,6 +499,9 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
         <button type="button" className="btn-subtle" title="Start another list, like Mom or Wedding registry" onClick={() => setListForm({ mode: 'new', original: '', name: '', date: '', people: [], error: '' })}>
           <Icon name="plus" />New list
         </button>
+        {list?.amazon && <a className="btn-subtle gifts-amazon" href={list.amazon} target="_blank" rel="noopener noreferrer nofollow" title="Open the linked Amazon list in a new tab" aria-label={`Open ${current} on Amazon, opens in a new tab`}>
+          Open on Amazon<Icon name="external" />
+        </a>}
         <ListMenu items={menu} />
         <button type="button" className="btn-primary-soft gifts-add" disabled={saving} onClick={openNew}><Icon name="plus" />Add item</button>
       </div>
@@ -710,6 +731,17 @@ export function GiftsView({ notes, configID, saving, onSaveGift, onTrash, onSave
       <div className="skill-name-actions">
         <button type="button" className="btn-ghost" onClick={() => setSettingsForm(null)}>Cancel</button>
         <button type="submit" className="btn-primary-soft gifts-add" disabled={saving}>Save</button>
+      </div>
+    </Dialog>}
+
+    {amazonForm && <Dialog title={list?.amazon ? 'Amazon list link' : 'Link an Amazon list'} id="gift-amazon-title" onClose={() => setAmazonForm(null)} onSubmit={event => { void submitAmazon(event); }}>
+      <p>Paste the share link of a list on Amazon. Dear saves the link so you can open the list on Amazon; it never reads the list.</p>
+      <label>Amazon list link<input aria-label="Amazon list link" type="url" value={amazonForm.url} maxLength={giftLimits.url} placeholder="https://www.amazon.com/hz/wishlist/ls/…" onChange={event => setAmazonForm({ ...amazonForm, url: event.target.value, error: '' })} /></label>
+      {amazonForm.error && <p className="skill-name-error" role="alert">{amazonForm.error}</p>}
+      <div className="skill-name-actions">
+        {list?.amazon && <button type="button" className="btn-ghost gifts-trash" disabled={saving} onClick={() => { void removeAmazon(); }}>Remove link</button>}
+        <button type="button" className="btn-ghost" onClick={() => setAmazonForm(null)}>Cancel</button>
+        <button type="submit" className="btn-primary-soft gifts-add" disabled={saving || !amazonForm.url.trim()}>Save link</button>
       </div>
     </Dialog>}
 

@@ -106,8 +106,8 @@ export type GiftFields = {
 };
 
 export type GiftRecipient = { name: string };
-/** A list. `date` is `YYYY-MM-DD` or ''. */
-export type GiftList = { name: string; date: string; recipients: GiftRecipient[] };
+/** A list. `date` is `YYYY-MM-DD` or ''. `amazon` is a linked Amazon list, set only when there is one. */
+export type GiftList = { name: string; date: string; recipients: GiftRecipient[]; amazon?: string };
 export type GiftsConfig = { currency: string; lists: GiftList[] };
 
 export const configFileBase = '_gifts';
@@ -185,6 +185,15 @@ export function cleanCurrency(text: string): string {
 export function cleanStatus(text: string): GiftStatus {
   const value = text.trim().toLowerCase().replace(/[\s-]+/g, '_');
   return giftStatuses.find(item => item.status === value)?.status ?? 'idea';
+}
+
+const amazonHost = /^(?:[a-z0-9-]+\.)*amazon\.(?:com|ca|com\.mx|com\.br|co\.uk|de|fr|it|es|nl|se|pl|com\.be|com\.tr|ie|ae|sa|eg|in|co\.jp|sg|com\.au|cn)$|^(?:a\.co|amzn\.to|amzn\.com|amzn\.eu|amzn\.asia)$/;
+
+/** An https address on an Amazon site or Amazon's short links, with no user name or port, or ''. Dear only opens it, never reads it. */
+export function cleanAmazonListURL(text: string): string {
+  const url = cleanURL(text);
+  const match = /^https:\/\/([^/?#@:\\]+)(?:[/?#]|$)/i.exec(url);
+  return match && amazonHost.test(match[1].toLowerCase()) ? url : '';
 }
 
 export function cleanPriority(text: string | undefined): GiftPriority {
@@ -327,7 +336,8 @@ export function isConfigNote(note: Pick<Note, 'path' | 'body'>): boolean {
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Lists are `## Name` sections. A section may start with a `date:` line, then one `- Person` line per person.
+ * Lists are `## Name` sections. A section may start with `date:` and `amazon:` lines, then one `- Person` line per person.
+ * Older clients skip the `amazon:` line, since it is not a person.
  * Files from earlier versions also hold `tax:`, `budget:` lines, and `- Person: budget`; those amounts are skipped,
  * so every list and person still reads, and the next rewrite drops them.
  */
@@ -345,9 +355,14 @@ export function readConfig(body: string): GiftsConfig {
       continue;
     }
     if (!current) continue;
-    const detail = /^(date|budget):[ \t]*(.*)$/i.exec(line);
+    const detail = /^(date|budget|amazon):[ \t]*(.*)$/i.exec(line);
     if (detail) {
-      if (detail[1].toLowerCase() === 'date') current.date ||= cleanDate(detail[2]);
+      const key = detail[1].toLowerCase();
+      if (key === 'date') current.date ||= cleanDate(detail[2]);
+      if (key === 'amazon' && !current.amazon) {
+        const amazon = cleanAmazonListURL(detail[2]);
+        if (amazon) current.amazon = amazon;
+      }
       continue;
     }
     const item = /^[-*][ \t]+(.*?)(?::[ \t]*[^:]*)?$/.exec(line);
@@ -370,6 +385,8 @@ export function configBody(config: GiftsConfig): string {
     lines.push('', `## ${name}`);
     const date = cleanDate(list.date);
     if (date) lines.push(`date: ${date}`);
+    const amazon = cleanAmazonListURL(list.amazon ?? '');
+    if (amazon) lines.push(`amazon: ${amazon}`);
     const people: string[] = [];
     for (const recipient of list.recipients) {
       const person = cleanName(recipient.name);
@@ -433,6 +450,20 @@ export function withListDetails(config: GiftsConfig, original: string, details: 
   return {
     ...base,
     lists: base.lists.map(item => same(item.name, original) ? { ...item, name, date: cleanDate(details.date) } : item),
+  };
+}
+
+/** Links an Amazon list to a list, or removes the link when `url` is not an Amazon address. A list only items name is added. */
+export function withAmazonList(config: GiftsConfig, list: string, url: string): GiftsConfig {
+  const amazon = cleanAmazonListURL(url);
+  const base = config.lists.some(item => same(item.name, list)) ? config : withList(config, list);
+  return {
+    ...base,
+    lists: base.lists.map(item => {
+      if (!same(item.name, list)) return item;
+      const { amazon: _old, ...rest } = item;
+      return amazon ? { ...rest, amazon } : rest;
+    }),
   };
 }
 

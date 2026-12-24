@@ -115,11 +115,12 @@ enum Gifts {
         var name: String
     }
 
-    /// A list. `date` is `YYYY-MM-DD` or "".
+    /// A list. `date` is `YYYY-MM-DD` or "". `amazon` is a linked Amazon list, or "".
     struct GiftList: Equatable {
         var name: String
         var date = ""
         var recipients: [Recipient] = []
+        var amazon = ""
     }
 
     struct Config: Equatable {
@@ -245,6 +246,16 @@ enum Gifts {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             .replacingOccurrences(of: #"[\s-]+"#, with: "_", options: .regularExpression)
         return Status(rawValue: value) ?? .idea
+    }
+
+    private static let amazonHost = #"^(?:[a-z0-9-]+\.)*amazon\.(?:com|ca|com\.mx|com\.br|co\.uk|de|fr|it|es|nl|se|pl|com\.be|com\.tr|ie|ae|sa|eg|in|co\.jp|sg|com\.au|cn)$|^(?:a\.co|amzn\.to|amzn\.com|amzn\.eu|amzn\.asia)$"#
+
+    /// An https address on an Amazon site or Amazon's short links, with no user name or port, or "". Dear only opens it, never reads it.
+    static func cleanAmazonListURL(_ text: String) -> String {
+        let url = cleanURL(text)
+        guard let m = full(#"^https://([^/?#@:\\]+)(?:[/?#]|$)"#, url, options: .caseInsensitive),
+              m[1].lowercased().range(of: amazonHost, options: .regularExpression) != nil else { return "" }
+        return url
     }
 
     static func cleanPriority(_ text: String) -> Priority {
@@ -382,7 +393,8 @@ enum Gifts {
 
     static func same(_ a: String, _ b: String) -> Bool { a.lowercased() == b.lowercased() }
 
-    /// Lists are `## Name` sections. A section may start with a `date:` line, then one `- Person` line per person.
+    /// Lists are `## Name` sections. A section may start with `date:` and `amazon:` lines, then one `- Person` line per person.
+    /// Older clients skip the `amazon:` line, since it is not a person.
     /// Files from earlier versions also hold `tax:`, `budget:` lines, and `- Person: budget`; those amounts are skipped,
     /// so every list and person still reads, and the next rewrite drops them.
     static func readConfig(_ body: String) -> Config {
@@ -404,8 +416,10 @@ enum Gifts {
                 continue
             }
             guard let index = current else { continue }
-            if let detail = full(#"^(date|budget):[ \t]*(.*)$"#, line, options: .caseInsensitive) {
-                if detail[1].lowercased() == "date", lists[index].date.isEmpty { lists[index].date = cleanDate(detail[2]) }
+            if let detail = full(#"^(date|budget|amazon):[ \t]*(.*)$"#, line, options: .caseInsensitive) {
+                let key = detail[1].lowercased()
+                if key == "date", lists[index].date.isEmpty { lists[index].date = cleanDate(detail[2]) }
+                if key == "amazon", lists[index].amazon.isEmpty { lists[index].amazon = cleanAmazonListURL(detail[2]) }
                 continue
             }
             guard let item = full(#"^[-*][ \t]+(.*?)(?::[ \t]*[^:]*)?$"#, line) else { continue }
@@ -427,6 +441,8 @@ enum Gifts {
             lines += ["", "## \(name)"]
             let date = cleanDate(list.date)
             if !date.isEmpty { lines.append("date: \(date)") }
+            let amazon = cleanAmazonListURL(list.amazon)
+            if !amazon.isEmpty { lines.append("amazon: \(amazon)") }
             var people: [String] = []
             for recipient in list.recipients {
                 let person = cleanName(recipient.name)
@@ -493,6 +509,15 @@ enum Gifts {
         for index in out.lists.indices where same(out.lists[index].name, original) {
             out.lists[index].name = clean
             out.lists[index].date = cleanDate(date)
+        }
+        return out
+    }
+
+    /// Links an Amazon list to a list, or removes the link when `url` is not an Amazon address. A list only items name is added.
+    static func withAmazonList(_ config: Config, list: String, url: String) -> Config {
+        var out = config.lists.contains(where: { same($0.name, list) }) ? config : withList(config, list)
+        for index in out.lists.indices where same(out.lists[index].name, list) {
+            out.lists[index].amazon = cleanAmazonListURL(url)
         }
         return out
     }
