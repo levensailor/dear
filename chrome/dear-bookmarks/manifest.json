@@ -1,9 +1,19 @@
 {
   "manifest_version": 3,
   "name": "Dear Bookmarks",
-  "version": "0.1.0",
-  "description": "Syncs Chrome bookmarks with Dear. Dear is the only app that asks for a change.",
-  "permissions": ["bookmarks", "nativeMessaging"],
+  "version": "0.2.0",
+  "description": "Syncs Chrome bookmarks with Dear and clips web pages as Markdown notes. Talks only to Dear on your Mac.",
+  "permissions": ["bookmarks", "nativeMessaging", "activeTab", "scripting"],
+  "action": {
+    "default_title": "Clip page to Dear",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",

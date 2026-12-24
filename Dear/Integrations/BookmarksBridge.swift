@@ -17,6 +17,7 @@ final class BookmarksBridge: @unchecked Sendable {
     private var waiter: ((Result<[String: Any], Error>) -> Void)?
     private var waiterID = 0
     private var onChanged: (@MainActor () -> Void)?
+    private var onClip: (@MainActor (WebClip.Request) -> WebClip.Response)?
 
     private init() {}
 
@@ -45,6 +46,22 @@ final class BookmarksBridge: @unchecked Sendable {
         lock.lock()
         onChanged = handler
         lock.unlock()
+    }
+
+    func setClipHandler(_ handler: @escaping @MainActor (WebClip.Request) -> WebClip.Response) {
+        lock.lock()
+        onClip = handler
+        lock.unlock()
+    }
+
+    private func send(_ object: [String: Any]) {
+        guard var line = try? JSONSerialization.data(withJSONObject: object) else { return }
+        line.append(10)
+        lock.lock()
+        let fd = clientFD
+        lock.unlock()
+        guard fd >= 0 else { return }
+        _ = line.withUnsafeBytes { raw in write(fd, raw.baseAddress, line.count) }
     }
 
     func roundTrip(_ object: [String: Any]) async throws -> [String: Any] {
@@ -169,7 +186,30 @@ final class BookmarksBridge: @unchecked Sendable {
             DispatchQueue.main.async { handler?() }
             return
         }
+        if type == "clip" {
+            handleClip(object)
+            return
+        }
         finish(waiterID, .success(object))
+    }
+
+    private func handleClip(_ object: [String: Any]) {
+        guard let request = WebClip.Request.parse(object) else {
+            let id = object["id"] as? String ?? ""
+            send(WebClip.Response.failure(id: id, error: "Invalid clip request.").jsonObject)
+            return
+        }
+        lock.lock()
+        let handler = onClip
+        lock.unlock()
+        guard let handler else {
+            send(WebClip.Response.failure(id: request.id, error: "Dear is not ready to save clips.").jsonObject)
+            return
+        }
+        Task { @MainActor [weak self] in
+            let response = handler(request)
+            self?.send(response.jsonObject)
+        }
     }
 
     private func finish(_ id: Int, _ result: Result<[String: Any], Error>) {

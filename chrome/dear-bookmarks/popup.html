@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Dear</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        margin: 0;
+        padding: 14px;
+        width: 240px;
+        font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #ffffff;
+        color: #111111;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #1c1c1e;
+          color: #f2f2f7;
+        }
+        button {
+          background: #f2f2f7;
+          color: #111111;
+        }
+        .hint {
+          color: #aeaeb2;
+        }
+      }
+      .header {
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        margin-bottom: 10px;
+      }
+      button {
+        width: 100%;
+        padding: 9px 12px;
+        border: 0;
+        border-radius: 6px;
+        background: #111111;
+        color: #ffffff;
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      .status {
+        margin-top: 10px;
+        min-height: 18px;
+        font-size: 12px;
+      }
+      .status.ok {
+        color: #1b7f46;
+      }
+      .status.error {
+        color: #c62828;
+      }
+      .hint {
+        margin-top: 8px;
+        font-size: 11px;
+        color: #666666;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">DEAR</div>
+    <button id="clip" type="button">Clip page</button>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div class="hint">Saves to Inbox in Dear on this Mac. Select text to clip only the selection.</div>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -362,7 +362,15 @@ final class IntegrationStore {
         notes.onTrash = { [weak self] id in self?.noteTrashed(id) }
         notes.onRestore = { [weak self] id in self?.noteRestored(id) }
         #if os(macOS)
-        if configs.contains(where: { $0.kind == .bookmarks }) { watchBookmarks() }
+        BookmarksBridge.shared.setClipHandler { [weak notes] request in
+            guard let notes else { return .failure(id: request.id, error: "Dear is not ready to save clips.") }
+            return WebClip.save(request, to: notes)
+        }
+        if configs.contains(where: { $0.kind == .bookmarks }) {
+            watchBookmarks()
+        } else if BookmarksAccess.usable() {
+            BookmarksBridge.shared.start()
+        }
         #endif
         timer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
