@@ -1,5 +1,8 @@
-Hovering a Mind Map node now shows a small minus on its top corner, next to the plus that adds a child.
-Clicking the minus deletes that node and every node under it, and Undo brings the whole branch back.
-The map name in the center has no minus, so a map can never be left empty.
-Pressing Delete or Backspace still removes the highlighted node and its branch, and selection moves to its parent.
-While you edit a node's title, Delete and Backspace edit the text and never remove the node.
+Hovering a Mind Map node now shows a small minus next to its plus: clicking it deletes that node and every node under it, Undo brings the branch back, and the center map name has no minus so a map is never empty.
+Delete and Backspace still remove the highlighted node and its branch (selection moves to its parent), but while you edit a node's title they only edit the text.
+Gifts is now a wish list first: paste a product link or choose Add item to add cards with picture, store, price, and stock; mark items Wanted, Purchased, or Received with priority, quantity, recipient, sorting, optional dates/budgets, duplicate, and CSV import/export while existing gifts carry over unchanged.
+The Mind Map zoom buttons on the web show their icons again as evenly sized round controls, and on narrow web windows "Data Encrypted At Rest" under the DEAR wordmark shrinks to fit the sidebar instead of being cut off.
+The bill service now signs ChatGPT out completely on replayed sign-in tokens, prevents concurrent reuse of ChatGPT sign-in/refresh tokens and Connect Gmail links, and returns a clear "not configured" response instead of a blocked request.
+Naming a pasted Inspiration image no longer fails with a server error when the vision model sends an unexpected reply.
+The bill service, one-time share links, Inspiration image naming, marketing site, marketplace, and web gift link previews now use patched PDF, HTTP, encryption, parsing, and image libraries with stricter limits (allowing only JPEG, PNG, WebP, and GIF store previews).
+Routine housekeeping removed leftover bill feed files and an unused code-highlighting helper, browser tests run on every web change, and docs now cover current Mind Map features, its iCloud schema notes, and every bill service route and setting.

@@ -1,4 +1,4 @@
-/** Two-way Chrome bookmark sync. The Mac app ports these same rules. */
+/** Two-way bookmark sync for Chrome and Raindrop. The Mac app ports these same rules. */
 
 export type RemoteNode = {
   id: string;
@@ -7,6 +7,8 @@ export type RemoteNode = {
   url?: string;
   unmodifiable?: boolean;
   separator?: boolean;
+  /** Fields beyond the title and URL that take part in the merge. Chrome has none. */
+  extra?: string;
 };
 
 export type BookmarkNote = {
@@ -19,6 +21,7 @@ export type BookmarkNote = {
   modified: number;
   editing: boolean;
   marker: boolean;
+  extra?: string;
 };
 
 export type BookmarkLink = { noteId: string; chromeId: string; baseHash: string };
@@ -33,9 +36,9 @@ export type BookmarkAction =
   | { type: 'deleteChrome'; noteId: string; chromeId: string; title: string }
   | { type: 'trashNote'; noteId: string; title: string }
   | { type: 'unlink'; noteId: string }
-  | { type: 'conflictCopy'; folderPath: string; title: string; url: string };
+  | { type: 'conflictCopy'; chromeId: string; folderPath: string; title: string; url: string };
 
-type View = { title: string; url: string; hashParent: string; folderPath: string; marker: boolean; unmodifiable: boolean };
+type View = { title: string; url: string; hashParent: string; folderPath: string; marker: boolean; unmodifiable: boolean; extra: string };
 
 const chromeRoot = '0';
 
@@ -69,17 +72,32 @@ export function isBookmarksFolder(folder: string | undefined, integrationFolders
   return integrationFolders.includes(top) && bookmarkRoot.test(top);
 }
 
-export function bookmarkSnapshot(title: string, url: string, parentPath: string): string {
-  return `${title}\0${url}\0${parentPath}`;
+const encoder = new TextEncoder();
+
+/** Two FNV-1a 32-bit passes over the UTF-8 bytes. The Swift port computes the same value. */
+export function syncDigest(text: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x050c5d1f;
+  for (const byte of encoder.encode(text)) {
+    a = Math.imul(a ^ byte, 0x01000193) >>> 0;
+    b = Math.imul(b ^ byte, 0x01000193) >>> 0;
+  }
+  return `r1-${a.toString(16).padStart(8, '0')}${b.toString(16).padStart(8, '0')}`;
+}
+
+/** The merge base. Chrome keeps the readable form; a source with extra fields stores a digest of all of them. */
+export function bookmarkSnapshot(title: string, url: string, parentPath: string, extra = ''): string {
+  if (!extra) return `${title}\0${url}\0${parentPath}`;
+  return syncDigest(`${title}\0${url}\0${parentPath}\0${extra}`);
 }
 
 function localView(note: BookmarkNote): View {
   if (note.marker) {
     const parts = note.parentPath.split('/').filter(Boolean);
     const title = parts.pop() || note.title;
-    return { title, url: '', hashParent: parts.join('/'), folderPath: note.parentPath, marker: true, unmodifiable: false };
+    return { title, url: '', hashParent: parts.join('/'), folderPath: note.parentPath, marker: true, unmodifiable: false, extra: note.extra ?? '' };
   }
-  return { title: note.title, url: note.url, hashParent: note.parentPath, folderPath: note.parentPath, marker: false, unmodifiable: false };
+  return { title: note.title, url: note.url, hashParent: note.parentPath, folderPath: note.parentPath, marker: false, unmodifiable: false, extra: note.extra ?? '' };
 }
 
 function adoptKey(view: View): string {
@@ -113,11 +131,11 @@ function index(nodes: RemoteNode[]) {
       const folderPath = folderFull(node.id);
       const parts = folderPath.split('/').filter(Boolean);
       const title = parts.pop() || node.title;
-      return { title, url: '', hashParent: parts.join('/'), folderPath, marker: true, unmodifiable: node.unmodifiable === true };
+      return { title, url: '', hashParent: parts.join('/'), folderPath, marker: true, unmodifiable: node.unmodifiable === true, extra: node.extra ?? '' };
     }
     const parent = node.parentId ? byId.get(node.parentId) : undefined;
     const hashParent = parent && parent.url == null ? folderFull(parent.id) : '';
-    return { title: node.title, url: node.url, hashParent, folderPath: hashParent, marker: false, unmodifiable: node.unmodifiable === true };
+    return { title: node.title, url: node.url, hashParent, folderPath: hashParent, marker: false, unmodifiable: node.unmodifiable === true, extra: node.extra ?? '' };
   };
   return { visible, viewOf };
 }
@@ -149,8 +167,8 @@ export function planBookmarks(input: { nodes: RemoteNode[]; notes: BookmarkNote[
 
   const reconcile = (note: BookmarkNote, view: View, chromeId: string, base: string | undefined) => {
     const local = localView(note);
-    const localHash = bookmarkSnapshot(local.title, local.url, local.hashParent);
-    const remoteHash = bookmarkSnapshot(view.title, view.url, view.hashParent);
+    const localHash = bookmarkSnapshot(local.title, local.url, local.hashParent, local.extra);
+    const remoteHash = bookmarkSnapshot(view.title, view.url, view.hashParent, view.extra);
     if (localHash === remoteHash) {
       if (base !== remoteHash) actions.push({ type: 'link', noteId: note.id, chromeId, baseHash: remoteHash });
       return;
@@ -170,7 +188,7 @@ export function planBookmarks(input: { nodes: RemoteNode[]; notes: BookmarkNote[
     } else {
       ensure(parentToEnsure);
       actions.push({ type: 'push', noteId: note.id, chromeId, folderPath: local.folderPath, title: local.title, url: local.url, marker: local.marker });
-      actions.push({ type: 'conflictCopy', folderPath: view.folderPath, title: view.title, url: view.url });
+      actions.push({ type: 'conflictCopy', chromeId, folderPath: view.folderPath, title: view.title, url: view.url });
     }
   };
 
@@ -235,7 +253,7 @@ export function planBookmarks(input: { nodes: RemoteNode[]; notes: BookmarkNote[
   return actions;
 }
 
-export function holdBulkDeletes(actions: BookmarkAction[], linkedCount: number): { actions: BookmarkAction[]; pending: { noteId: string; chromeId: string; title: string }[]; warning?: string } {
+export function holdBulkDeletes(actions: BookmarkAction[], linkedCount: number, source = 'Chrome'): { actions: BookmarkAction[]; pending: { noteId: string; chromeId: string; title: string }[]; warning?: string } {
   let next = actions.slice();
   const deletes = next.filter(action => action.type === 'deleteChrome');
   let pending: { noteId: string; chromeId: string; title: string }[] = [];
@@ -247,7 +265,7 @@ export function holdBulkDeletes(actions: BookmarkAction[], linkedCount: number):
   let warning: string | undefined;
   if (trashes.length > 3 && trashes.length * 2 > linkedCount) {
     next = next.filter(action => action.type !== 'trashNote');
-    warning = `Chrome listed fewer bookmarks, ${trashes.length} fewer than before. Dear kept those notes; check Chrome.`;
+    warning = `${source} listed fewer bookmarks, ${trashes.length} fewer than before. Dear kept those notes; check ${source}.`;
   }
   return { actions: next, pending, warning };
 }

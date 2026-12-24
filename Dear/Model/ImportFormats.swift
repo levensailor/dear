@@ -3,7 +3,7 @@ import Foundation
 /// Text rules for notes from other apps: Obsidian vaults, Notion and Lex exports, Bear folders, and Evernote .enex files.
 /// They match web/src/importer.ts; shared/import-fixtures.json keeps the two in step.
 enum ImportFormats {
-    static let reservedFolderPattern = #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#
+    static let reservedFolderPattern = #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|Raindrop|House|Gifts|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#
 
     static func isReservedFolder(_ name: String) -> Bool {
         name.range(of: reservedFolderPattern, options: .regularExpression) != nil
