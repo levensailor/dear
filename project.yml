@@ -67,6 +67,7 @@ targets:
       - path: Dear/Integrations/GiftsModel.swift
       - path: Dear/Integrations/GiftsCSV.swift
       - path: Dear/Integrations/ProductUnfurl.swift
+      - path: Dear/Integrations/AmazonWishListImport.swift
       - path: Dear/Intents/SearchExposure.swift
       - path: shared/demo-library
         type: folder

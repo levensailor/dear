@@ -29,6 +29,7 @@ struct GiftsBoard: View {
     @State private var removing: String?
     @State private var settingsOpen = false
     @State private var amazonFor: String?
+    @State private var amazonImportOpen = false
     @State private var exportOpen = false
     @State private var importOpen = false
     @State private var pending: [GiftPending] = []
@@ -131,6 +132,18 @@ struct GiftsBoard: View {
                 }
             }
         }
+        .sheet(isPresented: $amazonImportOpen) {
+            let linked = config.lists.first { Gifts.same($0.name, current) }?.amazon ?? ""
+            AmazonWishListSheet(initialURL: linked, list: current, currency: config.currency) { imported in
+                let now = ProductUnfurl.checkedStamp(Date())
+                for var item in imported {
+                    if item.added.isEmpty { item.added = now }
+                    store.createNamed(in: root, body: Gifts.body(item), name: item.title)
+                }
+            } onAddManual: {
+                editing = GiftEdit(note: nil, fields: Gifts.empty(list: current, recipient: person ?? ""))
+            }
+        }
         .confirmationDialog(removing.map { "Delete \($0)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Delete list", role: .destructive) { removeList() }
             Button("Cancel", role: .cancel) { removing = nil }
@@ -206,6 +219,9 @@ struct GiftsBoard: View {
                 }
                 Button { settingsOpen = true } label: { Label("Currency…", systemImage: "dollarsign.circle") }
                 Divider()
+                if AmazonWishListImport.isEnabled {
+                    Button { amazonImportOpen = true } label: { Label("Import from Amazon…", systemImage: "square.and.arrow.down") }
+                }
                 Button { importOpen = true } label: { Label("Import CSV…", systemImage: "square.and.arrow.down") }
                 Button { exportOpen = true } label: { Label("Export CSV…", systemImage: "square.and.arrow.up") }
                     .disabled(items.isEmpty)
