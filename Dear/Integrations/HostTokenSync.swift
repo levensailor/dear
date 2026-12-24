@@ -1,7 +1,7 @@
 import CloudKit
 import Foundation
 
-/// A GitHub or GitLab token saved on any Dear app. The Keychain copy stays on this device.
+/// A GitHub, GitLab, or Readwise token saved on any Dear app. The Keychain copy stays on this device.
 /// The private `Dear-Host-Tokens-v1` record (the existing DearAppearance payload field) is what
 /// the Mac, iPhone, and web app read. The token is never written into a note.
 @MainActor
@@ -22,6 +22,7 @@ enum HostTokenSync {
     struct Book: Equatable {
         var github: Slot?
         var gitlab: [String: Slot] = [:]
+        var readwise: Slot?
     }
 
     struct SlotMerge {
@@ -117,6 +118,14 @@ enum HostTokenSync {
             record["modified"] = Date(timeIntervalSince1970: slot.modified / 1000) as CKRecordValue
             records.append(record)
         }
+        if let readwise = book.readwise, !readwise.token.isEmpty {
+            let record = CKRecord(recordType: "HostToken", recordID: CKRecord.ID(recordName: "readwise"))
+            record["host"] = "readwise.io" as CKRecordValue
+            record["origin"] = "" as CKRecordValue
+            record["token"] = readwise.token as CKRecordValue
+            record["modified"] = Date(timeIntervalSince1970: readwise.modified / 1000) as CKRecordValue
+            records.append(record)
+        }
         guard !records.isEmpty else { return }
         _ = try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)
     }
@@ -143,6 +152,10 @@ enum HostTokenSync {
             let when = modified["gitlab:\(host)"] ?? 0
             if !token.isEmpty || when > 0 { book.gitlab[host] = Slot(token: token, modified: when) }
         }
+        let readwise = Keychain.get(Readwise.tokenAccount) ?? ""
+        if !readwise.isEmpty || (modified["readwise"] ?? 0) > 0 {
+            book.readwise = Slot(token: readwise, modified: modified["readwise"] ?? 0)
+        }
         return book
     }
 
@@ -162,6 +175,10 @@ enum HostTokenSync {
             writeLocal = writeLocal || slot.writeLocal
             writeRemote = writeRemote || slot.writeRemote
         }
+        let readwise = mergeSlot(local.readwise, remote?.readwise, now: now, localIsSource: true)
+        book.readwise = readwise.slot
+        writeLocal = writeLocal || readwise.writeLocal
+        writeRemote = writeRemote || readwise.writeRemote
         return (book, writeLocal, writeRemote)
     }
 
@@ -175,11 +192,19 @@ enum HostTokenSync {
             integrations.useSharedToken(slot.token, kind: .gitlab, host: host)
             modified["gitlab:\(host)"] = slot.modified
         }
+        if let readwise = book.readwise {
+            integrations.useSharedToken(readwise.token, kind: .readwise, host: "")
+            modified["readwise"] = readwise.modified
+        }
         saveModified(modified)
     }
 
     private static func slotKey(_ kind: IntegrationKind, _ host: String) -> String {
-        kind == .gitlab ? "gitlab:\(RepoSources.normalizedHost(host))" : "github"
+        switch kind {
+        case .gitlab: "gitlab:\(RepoSources.normalizedHost(host))"
+        case .readwise: "readwise"
+        default: "github"
+        }
     }
 
     private static func modifiedMap() -> [String: Double] {
@@ -205,6 +230,7 @@ enum HostTokenSync {
                 if let entry = try slot(value) { book.gitlab[host] = entry }
             }
         }
+        if raw.keys.contains("readwise") { book.readwise = try slot(raw["readwise"]) }
         return book
     }
 
@@ -229,6 +255,7 @@ enum HostTokenSync {
             for (host, slot) in book.gitlab { rows[host] = ["token": slot.token, "modified": slot.modified.rounded()] }
             payload["gitlab"] = rows
         }
+        if let readwise = book.readwise { payload["readwise"] = ["token": readwise.token, "modified": readwise.modified.rounded()] }
         guard JSONSerialization.isValidJSONObject(payload), let data = try? JSONSerialization.data(withJSONObject: payload) else { return nil }
         return String(data: data, encoding: .utf8)
     }

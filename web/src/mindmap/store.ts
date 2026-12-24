@@ -1,13 +1,26 @@
-import type { CloudNode } from '../cloudSchema.ts';
-import { changedFields, expiredNodes, mergeNode, restoreNode, toggleCollapsed, trashNode, type MapNode, type NodeField } from './model.ts';
+import {
+  changedFields, changedLinkFields, expiredLinks, expiredNodes, mergeLink, mergeNode, restoreNode, toggleCollapsed, trashNode,
+  type ConnectionField, type MapConnection, type MapNode, type NodeField,
+} from './model.ts';
 
-export type NodeSave = { node: CloudNode } | { failed: string };
-export type NodeWriter = {
-  save(writes: { node: MapNode; groups: readonly NodeField[]; tag?: string }[]): Promise<Map<string, NodeSave>>;
+type Saved<T> = T & { tag?: string };
+export type RecordSave<T> = { node: Saved<T> } | { failed: string };
+export type RecordWriter<T, F> = {
+  save(writes: { node: T; groups: readonly F[]; tag?: string }[]): Promise<Map<string, RecordSave<T>>>;
   remove(ids: readonly string[]): Promise<string[]>;
 };
+export type NodeSave = RecordSave<MapNode>;
+export type NodeWriter = RecordWriter<MapNode, NodeField>;
+export type ConnectionWriter = RecordWriter<MapConnection, ConnectionField>;
 
-type Pending = { groups: Set<NodeField>; generation: number };
+type Pending<F> = { groups: Set<F>; generation: number };
+type MapRecord = { id: string; board: string; rev: number; modified: number; trashed: number };
+type Rules<T, F> = {
+  changed(before: T | undefined, after: T): F[];
+  merge(server: T, local: T | undefined, dirty: ReadonlySet<F>): T;
+  expired(records: Iterable<T>, now: number): T[];
+  schemaProblem: string;
+};
 
 const retryMs = 5_000;
 const schemaRetryMs = 15 * 60_000;
@@ -16,25 +29,28 @@ const batchSize = 50;
 const schemaCodes = new Set(['BAD_REQUEST', 'INVALID_ARGUMENTS']);
 
 /**
- * Nodes for every mind map on this tab. Local edits show at once and save in the background, one record per node.
- * Remote nodes replace local ones unless a field is still waiting to save; those fields stay as this tab set them.
+ * One kind of mind map record for every map on this tab. Local edits show at once and save in the background, one
+ * record at a time. Remote records replace local ones unless a field is still waiting to save; those fields stay as
+ * this tab set them.
  */
-export class MindMapStore {
-  private remote = new Map<string, CloudNode>();
-  private local = new Map<string, MapNode>();
-  private pending = new Map<string, Pending>();
-  private confirmed = new Map<string, { node: CloudNode; at: number }>();
+class MapRecordStore<T extends MapRecord, F> {
+  private remote = new Map<string, Saved<T>>();
+  private local = new Map<string, T>();
+  private pending = new Map<string, Pending<F>>();
+  private confirmed = new Map<string, { node: Saved<T>; at: number }>();
   private saving = new Set<string>();
-  private writer?: NodeWriter;
+  private writer?: RecordWriter<T, F>;
   private blockedUntil = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private removing = new Set<string>();
   private listeners = new Set<() => void>();
-  private view: ReadonlyMap<string, MapNode> = new Map();
+  protected view: ReadonlyMap<string, T> = new Map();
   private problem = '';
-  private now: () => number;
+  protected now: () => number;
+  private rules: Rules<T, F>;
 
-  constructor(now: () => number = Date.now) {
+  constructor(rules: Rules<T, F>, now: () => number = Date.now) {
+    this.rules = rules;
     this.now = now;
   }
 
@@ -43,12 +59,12 @@ export class MindMapStore {
     return () => { this.listeners.delete(listener); };
   };
 
-  getSnapshot = (): ReadonlyMap<string, MapNode> => this.view;
+  getSnapshot = (): ReadonlyMap<string, T> => this.view;
 
-  /** A short message while nodes cannot reach iCloud, or an empty string. */
+  /** A short message while these records cannot reach iCloud, or an empty string. */
   status(): string { return this.problem; }
 
-  connect(writer: NodeWriter | undefined) {
+  connect(writer: RecordWriter<T, F> | undefined) {
     this.writer = writer;
     this.schedule(0);
   }
@@ -61,10 +77,10 @@ export class MindMapStore {
     this.publish();
   }
 
-  /** The node records from the latest iCloud read. */
-  receive(nodes: ReadonlyMap<string, CloudNode>) {
+  /** The records from the latest iCloud read. */
+  receive(records: ReadonlyMap<string, Saved<T>>) {
     const now = this.now();
-    const next = new Map(nodes);
+    const next = new Map(records);
     for (const [id, saved] of this.confirmed) {
       const incoming = next.get(id);
       if (now - saved.at > confirmMs || (incoming?.tag && incoming.tag === saved.node.tag)) { this.confirmed.delete(id); continue; }
@@ -75,27 +91,27 @@ export class MindMapStore {
       const pending = this.pending.get(id);
       const server = this.remote.get(id);
       if (!pending) { this.local.delete(id); continue; }
-      if (server) this.local.set(id, mergeNode(server, local, pending.groups));
+      if (server) this.local.set(id, this.rules.merge(server, local, pending.groups));
     }
     this.publish();
   }
 
-  node(id: string): MapNode | undefined { return this.view.get(id); }
+  node(id: string): T | undefined { return this.view.get(id); }
 
-  nodes(board: string): MapNode[] {
+  nodes(board: string): T[] {
     const key = board.toUpperCase();
     return [...this.view.values()].filter(node => node.board.toUpperCase() === key);
   }
 
   /** Records a local change. Only the changed groups are sent. */
-  change(next: MapNode) {
+  change(next: T) {
     if (!this.stage(next)) return;
     this.publish();
     this.schedule(0);
   }
 
   /** Records several local changes at once (e.g. subtree delete or undo/redo). */
-  changeAll(list: readonly MapNode[]) {
+  changeAll(list: readonly T[]) {
     let any = false;
     for (const next of list) if (this.stage(next)) any = true;
     if (!any) return;
@@ -103,8 +119,8 @@ export class MindMapStore {
     this.schedule(0);
   }
 
-  /** Restores node snapshots for undo/redo, advancing rev and modified so CloudKit accepts them. */
-  applySnapshots(snapshots: readonly MapNode[]) {
+  /** Restores snapshots for undo/redo, advancing rev and modified so CloudKit accepts them. */
+  applySnapshots(snapshots: readonly T[]) {
     const now = this.now();
     this.changeAll(snapshots.map(snap => {
       const current = this.view.get(snap.id);
@@ -113,10 +129,10 @@ export class MindMapStore {
     }));
   }
 
-  private stage(next: MapNode): boolean {
-    const groups = changedFields(this.view.get(next.id), next);
+  private stage(next: T): boolean {
+    const groups = this.rules.changed(this.view.get(next.id), next);
     if (!groups.length) return false;
-    const pending = this.pending.get(next.id) ?? { groups: new Set<NodeField>(), generation: 0 };
+    const pending = this.pending.get(next.id) ?? { groups: new Set<F>(), generation: 0 };
     for (const group of groups) pending.groups.add(group);
     pending.generation++;
     this.pending.set(next.id, pending);
@@ -124,29 +140,12 @@ export class MindMapStore {
     return true;
   }
 
-  toggle(id: string) {
-    const node = this.view.get(id);
-    if (node) this.change(toggleCollapsed(node, this.now()));
-  }
-
-  trash(id: string): MapNode | undefined {
-    const node = this.view.get(id);
-    if (!node || node.trashed) return;
-    this.change(trashNode(node, this.now()));
-    return node;
-  }
-
-  restore(id: string) {
-    const node = this.view.get(id);
-    if (node?.trashed) this.change(restoreNode(node, this.now()));
-  }
-
-  /** After a full iCloud read: deletes nodes trashed more than thirty days ago and nodes whose map note is gone for good. */
+  /** After a full iCloud read: deletes records trashed more than thirty days ago and records whose map note is gone for good. */
   reconcile(knownNotes: ReadonlySet<string>) {
     const now = this.now();
     const notes = new Set([...knownNotes].map(id => id.toUpperCase()));
     const gone = [...this.remote.values()].filter(node => node.board && !notes.has(node.board.toUpperCase()));
-    const purge = [...new Set([...expiredNodes(this.remote.values(), now), ...(notes.size ? gone : [])].map(node => node.id))]
+    const purge = [...new Set([...this.rules.expired(this.remote.values(), now), ...(notes.size ? gone : [])].map(node => node.id))]
       .filter(id => !this.pending.has(id) && !this.removing.has(id));
     if (!purge.length || !this.writer) return;
     for (const id of purge) this.removing.add(id);
@@ -157,7 +156,7 @@ export class MindMapStore {
   }
 
   private publish() {
-    const view = new Map<string, MapNode>(this.remote);
+    const view = new Map<string, T>(this.remote);
     for (const [id, node] of this.local) view.set(id, node);
     this.view = view;
     for (const listener of this.listeners) listener();
@@ -178,7 +177,7 @@ export class MindMapStore {
       .map(([id, pending]) => ({ node: this.local.get(id)!, groups: [...pending.groups], tag: this.remote.get(id)?.tag, generation: pending.generation }));
     if (!writes.length) return;
     for (const write of writes) this.saving.add(write.node.id);
-    let results: Map<string, NodeSave>;
+    let results: Map<string, RecordSave<T>>;
     try {
       results = await this.writer.save(writes.map(({ node, groups, tag }) => ({ node, groups, tag })));
     } catch {
@@ -200,13 +199,50 @@ export class MindMapStore {
     }
     if (failure) {
       this.blockedUntil = this.now() + (schemaCodes.has(failure) ? schemaRetryMs : retryMs);
-      this.problem = schemaCodes.has(failure)
-        ? 'Mind map changes stay on this tab until the MindMapNode record type is deployed to the CloudKit Production schema.'
-        : 'Mind map changes could not reach iCloud. Retrying.';
+      this.problem = schemaCodes.has(failure) ? this.rules.schemaProblem : 'Mind map changes could not reach iCloud. Retrying.';
     } else {
       this.problem = '';
     }
     this.publish();
     if (this.pending.size) this.schedule(failure ? Math.max(0, this.blockedUntil - this.now()) : 0);
   }
+}
+
+/** Nodes for every mind map on this tab, one MindMapNode record per node. */
+export class MindMapStore extends MapRecordStore<MapNode, NodeField> {
+  constructor(now: () => number = Date.now) {
+    super({
+      changed: changedFields, merge: mergeNode, expired: expiredNodes,
+      schemaProblem: 'Mind map changes stay on this tab until the MindMapNode record type is deployed to the CloudKit Production schema.',
+    }, now);
+  }
+
+
+  toggle(id: string) {
+    const node = this.view.get(id);
+    if (node) this.change(toggleCollapsed(node, this.now()));
+  }
+
+  trash(id: string): MapNode | undefined {
+    const node = this.view.get(id);
+    if (!node || node.trashed) return;
+    this.change(trashNode(node, this.now()));
+    return node;
+  }
+
+  restore(id: string) {
+    const node = this.view.get(id);
+    if (node?.trashed) this.change(restoreNode(node, this.now()));
+  }
+}
+
+/** Cross connections for every mind map on this tab, one MindMapConnection record per line. */
+export class MindMapLinkStore extends MapRecordStore<MapConnection, ConnectionField> {
+  constructor(now: () => number = Date.now) {
+    super({
+      changed: changedLinkFields, merge: mergeLink, expired: expiredLinks,
+      schemaProblem: 'Mind map connections stay on this tab until the MindMapConnection record type is deployed to the CloudKit Production schema.',
+    }, now);
+  }
+
 }
