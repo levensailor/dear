@@ -1,6 +1,6 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Raindrop is a new integration on the Mac, iPhone, and web that keeps your Raindrop.io bookmarks as notes.
+Paste a Raindrop Test token once and it syncs to your other devices, with a compact control to update or revoke it.
+Each collection becomes a folder, and each bookmark a note with its link, excerpt, tags, note, and highlights.
+Edits, new notes, and moves in Dear go back to Raindrop, and changes made in Raindrop show up within a minute.
+Trashing a note moves the bookmark to Raindrop's Trash, and Dear never deletes a bookmark for good.
+Deleting more than three bookmarks asks first, and a sync that would remove most of them is stopped.

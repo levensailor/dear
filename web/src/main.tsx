@@ -21,6 +21,10 @@ import { DevBrowser, DevRows } from './dev.tsx';
 import { GitLabRows, HostTokenForm, RepoBrowser, RepoCards } from './repo.tsx';
 import { gitlabTokenOrigins, hasHostToken, normalizeOrigin, subscribeHostTokens } from './hostTokens.ts';
 import { syncHostTokens } from './hostTokenSync.ts';
+import { hasRaindropStamp, isRaindropFolder, isRaindropRoot, parseRaindrop, RaindropClient, raindropPollMs, raindropRoots } from './raindrop.ts';
+import { freshState as freshRaindropState, syncRaindrop, type PendingDelete as RaindropPending, type SyncNote as RaindropSyncNote, type SyncState as RaindropSyncState } from './raindropSync.ts';
+import { raindropToken, subscribeRaindropToken, syncRaindropToken } from './raindropToken.ts';
+import { RaindropDeletes, RaindropTokenForm } from './RaindropPanel.tsx';
 import { chosenProjects, editedEntry, emptyEntry, encodeSelectionBook, needsAccount, readRepoSelection, saveRepoSelection, selectionFor, type SelectionBook, type SelectionDraft, type SelectionEntry } from './repoSelection.ts';
 import { RepoChooser } from './RepoChooser.tsx';
 import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
@@ -924,6 +928,7 @@ function App() {
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         void syncAppearance();
         void syncHostTokens(database).catch(() => {});
+        void syncRaindropToken(database).catch(() => {});
         const selectionSession = session;
         void readRepoSelection(database).then(book => { if (!stopped && session === selectionSession) takeRepoSelection(book); }).catch(() => {});
         void syncBridge(database).catch(() => {});
@@ -1249,7 +1254,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...houseRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...kanbanRoots(library), ...mapRoots];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...bookmarkRoots(folders), ...raindropRoots(folders), ...houseRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...kanbanRoots(library), ...mapRoots];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library, mapRoots]);
@@ -1607,6 +1612,7 @@ function App() {
     if (id === 'dev') return match(/^Dev(?: \d+)?$/);
     if (id === 'skills') return match(/^Skills(?: \d+)?$/);
     if (id === 'bookmarks') return match(/^Bookmarks(?: \d+)?$/);
+    if (id === 'raindrop') return integrationFolders.find(isRaindropRoot) ?? match(/^Raindrop(?: \d+)?$/);
     if (id === 'house') return match(/^House(?: \d+)?$/);
     if (id === 'songs') return match(/^Songs(?: \d+)?$/);
     if (id === 'lightr') return match(/^Lightr(?: \d+)?$/);
@@ -1658,6 +1664,13 @@ function App() {
     const folder = id === 'github' ? 'GitHub' : 'GitLab';
     const icon = id === 'github' ? 'code' : 'git-branch';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? icon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
+  /** Raindrop starts as an empty folder under Integrations; the folder asks for the Test token, then fills on the first sync. */
+  const addRaindrop = () => {
+    const folder = 'Raindrop';
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'bookmark' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
@@ -2351,6 +2364,91 @@ function App() {
     })();
     return () => { stop = true; };
   }, [demo, librarySettled, github, gitlab, activeFolder, gitlabHosts.join('\0'), tokenEpoch, folderShells, selectionKey]);
+  const raindrop = isRaindropFolder(activeFolder, integrationFolders);
+  const raindropRoot = integrationFolders.find(isRaindropRoot);
+  const [raindropEpoch, setRaindropEpoch] = useState(0);
+  const [raindropPending, setRaindropPending] = useState<RaindropPending[]>([]);
+  const raindropState = useRef<RaindropSyncState>(freshRaindropState());
+  const raindropAnswer = useRef<{ confirmed: Set<string>; declined: Set<string> }>({ confirmed: new Set(), declined: new Set() });
+  const raindropKick = useRef<() => void>(() => {});
+  useEffect(() => subscribeRaindropToken(() => setRaindropEpoch(value => value + 1)), []);
+  useEffect(() => {
+    if (demo || !librarySettled || !persist.current || !raindropRoot) return;
+    const token = raindropToken();
+    if (!token) return;
+    const root = raindropRoot;
+    const client = new RaindropClient(token);
+    let stop = false;
+    let running = false;
+    const loadedBodies = new Map<string, Note>();
+    const candidate = (note: Note) => note.folder === root || note.folder.startsWith(`${root}/`) || (isTrashed(note) && (note.kind === 'bookmark' || hasRaindropStamp(note.body)));
+    const pass = async () => {
+      if (stop || running || document.hidden || !navigator.onLine) return;
+      const save = persist.current;
+      if (!save) return;
+      running = true;
+      try {
+        // The planner reads every Raindrop note's stamp, so bodies that have not loaded yet are fetched first.
+        const known = new Map<string, Note>();
+        for (const note of notesRef.current) {
+          if (!candidate(note)) continue;
+          const cached = loadedBodies.get(note.id);
+          const loaded = !note.partial ? note : cached && cached.changeTag === note.changeTag && cached.path === note.path ? cached : await load.current?.(note.id);
+          if (stop) return;
+          if (loaded && note.partial) loadedBodies.set(note.id, { ...loaded, changeTag: note.changeTag ?? loaded.changeTag });
+          if (loaded && (!isTrashed(loaded) || hasRaindropStamp(loaded.body))) known.set(loaded.id, loaded);
+        }
+        const working = () => [...notesRef.current.filter(note => !known.has(note.id)), ...known.values()];
+        const host = {
+          notes: (): RaindropSyncNote[] => [...known.values()].map(note => ({ id: note.id, path: note.path, body: note.body, modified: note.modified, trashed: isTrashed(note), editing: Object.hasOwn(draftsRef.current, note.id) })),
+          save: async (id: string, path: string, body: string) => {
+            const existing = known.get(id) ?? notesRef.current.find(note => note.id.toUpperCase() === id.toUpperCase());
+            const note = existing ? { ...existing, path } : noteFromFields(id, path, body, Date.now(), false);
+            let saved: Note | undefined;
+            try { saved = await save(note, body); }
+            catch (error) {
+              if (errorCode(error) !== 'CONFLICT' && errorCode(error) !== 'SERVER_RECORD_CHANGED') throw error;
+              const server = await load.current?.(id);
+              if (!server) throw error;
+              saved = await save({ ...server, path }, body);
+            }
+            if (saved) known.set(saved.id, saved);
+          },
+          trash: async (id: string) => {
+            const note = known.get(id);
+            if (!note) return;
+            await host.save(id, trashPath(working(), note), note.body);
+          },
+          uniquePath: (folder: string, base: string) => uniquePath(working(), folder, base),
+          now: () => Date.now(),
+        };
+        const answer = raindropAnswer.current;
+        raindropAnswer.current = { confirmed: new Set(), declined: new Set() };
+        const result = await syncRaindrop({ client, host, root, state: raindropState.current, confirmed: answer.confirmed, declined: answer.declined });
+        if (stop) return;
+        raindropState.current = result.state;
+        setRaindropPending(result.pending);
+        if (result.warning) setStatus(result.warning);
+        else if (result.changes) setStatus(result.changes === 1 ? 'Synced 1 Raindrop change' : `Synced ${result.changes} Raindrop changes`);
+      } catch (error) {
+        if (!stop) setStatus(error instanceof Error ? error.message : 'Raindrop did not sync. Dear will try again.');
+      } finally {
+        running = false;
+      }
+    };
+    raindropKick.current = () => { void pass(); };
+    void pass();
+    const id = window.setInterval(() => { void pass(); }, raindropPollMs);
+    const wake = () => { if (!document.hidden) void pass(); };
+    document.addEventListener('visibilitychange', wake);
+    return () => { stop = true; window.clearInterval(id); document.removeEventListener('visibilitychange', wake); raindropKick.current = () => {}; };
+  }, [demo, librarySettled, raindropRoot, raindropEpoch]);
+  const answerRaindropDeletes = (remove: boolean) => {
+    const ids = new Set(raindropPending.map(item => item.noteId));
+    raindropAnswer.current = remove ? { confirmed: ids, declined: new Set() } : { confirmed: new Set(), declined: ids };
+    setRaindropPending([]);
+    raindropKick.current();
+  };
   /** The GitLab server this folder's choices belong to: the one already chosen, else the first with a token. */
   const chooserOrigin = gitlab
     ? (folderSelection?.host === 'gitlab' && hasHostToken('gitlab', folderSelection.origin) ? normalizeOrigin(folderSelection.origin) : [...gitlabTokenOrigins(), ...gitlabHosts].find(origin => hasHostToken('gitlab', origin)) ?? '')
@@ -2610,6 +2708,7 @@ function App() {
             </>}
           </span>
         </div>
+        {raindrop && <div className="host-tokens"><RaindropTokenForm /></div>}
         {(github || gitlab) && <div className="host-tokens">
           {github && <HostTokenForm kind="github" />}
           {gitlab && (gitlabHosts.length ? gitlabHosts : ['https://gitlab.com']).map(origin => <HostTokenForm key={origin} kind="gitlab" origin={origin} />)}
@@ -2710,6 +2809,7 @@ function App() {
                 {!demo && <small className="save-pill" aria-live="polite">{current.partial ? 'Loading…' : saving ? 'Saving…' : hasDraft ? 'Edited' : 'Saved'}</small>}
                 <span className="typing-caret" aria-hidden="true"><TextMorph>{typing && caretOn ? '▌' : ''}</TextMorph></span>
                 {current && isBookmarksFolder(current.folder, integrationFolders) && parseBookmark(body).url && <a className="btn-ghost" href={parseBookmark(body).url} target="_blank" rel="noreferrer">Open bookmark</a>}
+                {current && isRaindropFolder(current.folder, integrationFolders) && parseRaindrop(body).fields.url && <a className="btn-ghost" href={parseRaindrop(body).fields.url} target="_blank" rel="noreferrer">Open bookmark</a>}
                 <button type="button" className="btn-ghost" title={openRepo ? 'Copy repository' : openSkill ? 'Copy skill' : 'Copy note'} onClick={() => void copyNote()} disabled={!!current.partial}>
                   <TextMorph>{copied ? 'Copied' : 'Copy'}</TextMorph>
                 </button>
@@ -2837,6 +2937,7 @@ function App() {
             {addIntegration === 'inspiration' && !integrationFolder('inspiration') && <button type="button" className="btn-primary-soft" onClick={addInspiration} disabled={!persist.current}>Add Inspiration</button>}
             {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
             {addIntegration === 'mindmap' && <button type="button" className="btn-primary-soft" onClick={() => void createMindMap()} disabled={!persist.current || !mapName.trim()}>Create map</button>}
+            {addIntegration === 'raindrop' && !integrationFolder('raindrop') && <button type="button" className="btn-primary-soft" onClick={addRaindrop} disabled={!persist.current}>Add Raindrop</button>}
             {(addIntegration === 'github' || addIntegration === 'gitlab') && !integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => addHostIntegration(addIntegration)} disabled={!persist.current}>Add {addIntegration === 'github' ? 'GitHub' : 'GitLab'}</button>}
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration('list')}>All integrations</button>
             <button type="button" className="btn-ghost" onClick={() => setAddIntegration(null)}>Close</button>
@@ -2844,6 +2945,7 @@ function App() {
         </> : null}
       </div>
     </div>}
+    {raindropPending.length > 0 && <RaindropDeletes titles={raindropPending.map(item => item.title)} onDelete={() => answerRaindropDeletes(true)} onKeep={() => answerRaindropDeletes(false)} />}
     {repoChooser && <RepoChooser host={repoChooser.host} base={repoChooser.base} projects={repoChooser.projects} account={repoChooser.account} error={repoChooser.error} saving={repoChooser.saving} onCancel={() => setRepoChooser(null)} onSave={draft => void saveRepoChooser(draft)} />}
     {accountForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="account-form-title" onSubmit={event => { void saveAccount(event); }} onKeyDown={event => { if (event.key === 'Escape') setAccountForm(null); }} onClick={event => { if (event.target === event.currentTarget) setAccountForm(null); }}>
       <div className="skill-name-card">

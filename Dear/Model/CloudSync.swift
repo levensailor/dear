@@ -817,6 +817,7 @@ enum CloudSchema {
         if body.contains(Kanban.anyMarker) { return "kanban" }
         if body.contains(MindMap.boardMarker) { return "mindmap" }
         if body.contains("<!-- dear-repo") { return "repo" }
+        if body.contains("<!-- dear-raindrop ") { return "bookmark" }
         let top = path.split(separator: "/").dropLast().first.map(String.init) ?? ""
         let name = top.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
         switch name {
@@ -824,7 +825,7 @@ enum CloudSchema {
         case "GitHub", "GitLab": return "repo"
         case "Dev": return "dev"
         case "Accounts": return "account"
-        case "Bookmarks": return "bookmark"
+        case "Bookmarks", "Raindrop": return "bookmark"
         case "House": return "house"
         case "Songs": return "song"
         case "Lightr": return "lightr"

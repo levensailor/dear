@@ -48,6 +48,10 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Integrations/BookmarkPlan.swift
+      - path: Dear/Integrations/RaindropModel.swift
+      - path: Dear/Integrations/RaindropAPI.swift
+      - path: Dear/Integrations/RaindropEngine.swift
       - path: shared/demo-library
         type: folder
         buildPhase: resources
@@ -94,6 +98,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/note-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/raindrop-fixtures.json
         type: file
         buildPhase: resources
     settings:
