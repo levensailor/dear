@@ -117,7 +117,7 @@ final class Waits: @unchecked Sendable {
 }
 
 @MainActor
-final class FakeLibrary: RaindropHost {
+final class RaindropLibrary: RaindropHost {
     struct Row { var path: String; var body: String; var modified: Double; var trashed: Bool }
     var rows: [UUID: Row] = [:]
     var clock: Double = 1_798_000_000_000
@@ -177,7 +177,7 @@ final class RaindropTests: XCTestCase {
         Raindrop.Client(token: "test-token", transport: server.transport, sleep: { _ in }, now: { 1_798_000_000_000 }, limiter: Raindrop.Limiter())
     }
 
-    private func sync(_ server: FakeRaindrop, _ library: FakeLibrary, _ state: inout Raindrop.SyncState, confirmed: Set<UUID> = [], declined: Set<UUID> = []) async throws -> Raindrop.SyncResult {
+    private func sync(_ server: FakeRaindrop, _ library: RaindropLibrary, _ state: inout Raindrop.SyncState, confirmed: Set<UUID> = [], declined: Set<UUID> = []) async throws -> Raindrop.SyncResult {
         let result = try await Raindrop.sync(client: client(server), host: library, root: library.root, state: state, confirmed: confirmed, declined: declined)
         state = result.state
         return result
@@ -298,7 +298,7 @@ final class RaindropTests: XCTestCase {
         server.collections = [(1, "Work", nil), (2, "Reading", 1)]
         _ = server.add("Dear", "https://dearnotes.app", in: 2, tags: ["notes"])
         _ = server.add("Loose", "https://loose.example")
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
         XCTAssertEqual(library.note(titled: "Dear")?.row.path, "Raindrop/Work/Reading/Dear.md")
@@ -314,7 +314,7 @@ final class RaindropTests: XCTestCase {
     func testPagingReadsEveryPage() async throws {
         let server = FakeRaindrop()
         for i in 0..<120 { _ = server.add("Item \(i)", "https://example.com/\(i)") }
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
         XCTAssertEqual(library.rows.count, 120)
@@ -324,7 +324,7 @@ final class RaindropTests: XCTestCase {
     func testEditsSyncBothWays() async throws {
         let server = FakeRaindrop()
         let id = server.add("Before", "https://edit.example")
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
 
@@ -341,7 +341,7 @@ final class RaindropTests: XCTestCase {
     func testANewNoteBecomesARaindrop() async throws {
         let server = FakeRaindrop()
         server.collections = [(1, "Work", nil)]
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
         library.save(id: UUID(), path: "Raindrop/Work/New.md", body: "# New\n\nhttps://new.example\n")
@@ -353,7 +353,7 @@ final class RaindropTests: XCTestCase {
     func testTrashingANoteMovesTheRaindropToTrashAndNeverDeletesForGood() async throws {
         let server = FakeRaindrop()
         let id = server.add("Old", "https://old.example")
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
         let note = try XCTUnwrap(library.note(titled: "Old"))
@@ -369,7 +369,7 @@ final class RaindropTests: XCTestCase {
     func testARemoteDeleteIsFoundInTrash() async throws {
         let server = FakeRaindrop()
         let id = server.add("Gone", "https://gone.example")
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
         server.drops[server.drops.firstIndex { $0.id == id }!].collection = -99
@@ -383,7 +383,7 @@ final class RaindropTests: XCTestCase {
     func testManyDeletesWaitForConfirmation() async throws {
         let server = FakeRaindrop()
         for i in 0..<10 { _ = server.add("Keep \(i)", "https://keep.example/\(i)") }
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
         let doomed = library.rows.keys.sorted { $0.uuidString < $1.uuidString }.prefix(4)
@@ -398,7 +398,7 @@ final class RaindropTests: XCTestCase {
     func testASyncThatWouldTrashMostNotesIsBlocked() async throws {
         let server = FakeRaindrop()
         for i in 0..<6 { _ = server.add("Item \(i)", "https://item.example/\(i)") }
-        let library = FakeLibrary()
+        let library = RaindropLibrary()
         var state = Raindrop.SyncState()
         _ = try await sync(server, library, &state)
         for i in server.drops.indices.prefix(5) { server.drops[i].collection = -99 }

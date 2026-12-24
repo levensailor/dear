@@ -322,7 +322,7 @@ enum GiftsCSV {
                 }
             }
 
-            let title = Gifts.cleanLine(cellAt(row.cells, .title), max: Gifts.limitTitle)
+            let title = Gifts.cleanLine(cellAt(row.cells, .title), max: Gifts.Limit.title)
             if title.isEmpty {
                 skipped.append(SkippedRow(line: row.line, reason: "Missing gift title"))
                 continue

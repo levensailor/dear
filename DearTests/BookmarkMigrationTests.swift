@@ -29,14 +29,15 @@ struct BookmarkMigrationTests {
         func now() -> Double { 2000 }
     }
 
-    @MainActor
-    private final class FakeServer {
+    /// The transport is a `@Sendable` closure, so the server is not main-actor isolated. Tests call it one request at a time.
+    private final class FakeServer: @unchecked Sendable {
         var nextColID = 100
         var nextItemID = 1000
         var collections: [[String: Any]] = []
         var items: [[String: Any]] = []
         var batchSizes: [Int] = []
 
+        @MainActor
         func client() -> Raindrop.Client {
             Raindrop.Client(token: "test-token", transport: { [self] request in
                 let path = request.url?.path ?? ""
@@ -95,7 +96,7 @@ struct BookmarkMigrationTests {
         let server = FakeServer()
         let host = MemoryHost(notes)
 
-        let result = try await BookmarkMigration.run(client: server.client(), host: host)
+        let result = try await BookmarkMigration.run(client: server.client(), host: host, notes: host.raindropNotes())
         #expect(result == BookmarkMigration.Result(imported: 105, skipped: 0, collectionsCreated: 3))
         #expect(server.batchSizes == [100, 5])
         #expect(server.items.count == 105)
@@ -115,11 +116,11 @@ struct BookmarkMigrationTests {
         ])
         let server = FakeServer()
 
-        let first = try await BookmarkMigration.run(client: server.client(), host: host)
+        let first = try await BookmarkMigration.run(client: server.client(), host: host, notes: host.raindropNotes())
         #expect(first == BookmarkMigration.Result(imported: 1, skipped: 0, collectionsCreated: 1))
         #expect(server.items.count == 1)
 
-        let second = try await BookmarkMigration.run(client: server.client(), host: host)
+        let second = try await BookmarkMigration.run(client: server.client(), host: host, notes: host.raindropNotes())
         #expect(second == BookmarkMigration.Result(imported: 0, skipped: 0, collectionsCreated: 0))
         #expect(server.items.count == 1)
     }

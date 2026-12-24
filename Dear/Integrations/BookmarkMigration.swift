@@ -38,19 +38,20 @@ enum BookmarkMigration {
 
     /// Batch-imports legacy bookmark notes into Raindrop (at most 100 per request, throttled),
     /// preserving the folder hierarchy as collections and linking each note to its new raindrop
-    /// so re-running creates no duplicates.
+    /// so re-running creates no duplicates. `notes` is every note in the library: the host only lists Raindrop notes,
+    /// and the legacy `Bookmarks/...` notes are outside that folder.
     @MainActor
-    static func run(client: Raindrop.Client, host: RaindropHost, legacyRoot: String = "Bookmarks", raindropRoot: String = "Raindrop") async throws -> Result {
-        let allNotes = host.raindropNotes()
+    static func run(client: Raindrop.Client, host: RaindropHost, notes allNotes: [Raindrop.SyncNote], legacyRoot: String = "Bookmarks", raindropRoot: String = "Raindrop") async throws -> Result {
         let candidates = legacyNotes(from: allNotes, legacyRoot: legacyRoot)
         guard !candidates.isEmpty else { return Result(imported: 0, skipped: 0, collectionsCreated: 0) }
 
-        // Map existing Raindrop collections by lowercased path.
+        // Existing Raindrop collections by lowercased path, with the path as the planner spells it.
         let existingCollections = try await client.collections()
-        let tree = Raindrop.collectionPaths(existingCollections)
         var pathToID: [String: Int] = [:]
-        for (id, path) in tree.paths {
+        var canonical: [String: String] = [:]
+        for (path, id) in Raindrop.collectionPaths(existingCollections) {
             pathToID[path.lowercased()] = id
+            canonical[path.lowercased()] = path
         }
 
         // Collect all unique relative folder paths needed, shallowest first.
@@ -74,11 +75,13 @@ enum BookmarkMigration {
         for relPath in sortedPaths {
             if pathToID[relPath.lowercased()] != nil { continue }
             let parts = relPath.split(separator: "/").map(String.init)
-            let name = parts.last ?? relPath
+            let name = Raindrop.folderTitle(parts.last ?? relPath)
             let parentRel = parts.dropLast().joined(separator: "/")
             let parentID = parentRel.isEmpty ? nil : pathToID[parentRel.lowercased()]
             let newID = try await client.createCollection(name, parent: parentID)
             pathToID[relPath.lowercased()] = newID
+            let parentPath = parentRel.isEmpty ? "" : (canonical[parentRel.lowercased()] ?? parentRel)
+            canonical[relPath.lowercased()] = parentPath.isEmpty ? name : "\(parentPath)/\(name)"
             collectionsCreated += 1
         }
 
@@ -86,15 +89,15 @@ enum BookmarkMigration {
         let existingItems = try await client.all(0)
         var existingByKey: [String: Int] = [:]
         for item in existingItems {
-            let key = dedupeKey(url: item.fields.url, collection: item.collection)
+            let key = dedupeKey(url: item.link, collection: item.collection)
             if existingByKey[key] == nil { existingByKey[key] = item.id }
         }
 
         // Track raindrop IDs already linked to a note in Dear.
         var linkedIDs = Set<Int>()
         for note in allNotes where !note.trashed {
-            if let stamp = Raindrop.parse(note.body).stamp {
-                linkedIDs.insert(stamp.id)
+            if let stamp = Raindrop.parse(note.body).stamp, let id = Int(stamp.id) {
+                linkedIDs.insert(id)
             }
         }
 
@@ -103,9 +106,10 @@ enum BookmarkMigration {
         var skipped = 0
 
         for note in candidates {
-            let rel = BookmarkSync.relative(note.folder, root: legacyRoot)
-            let collectionID = rel.isEmpty ? Raindrop.unsorted : (pathToID[rel.lowercased()] ?? Raindrop.unsorted)
-            let fields = Raindrop.Fields(title: note.title, url: note.url)
+            let legacyRel = BookmarkSync.relative(note.folder, root: legacyRoot)
+            let collectionID = legacyRel.isEmpty ? Raindrop.unsorted : (pathToID[legacyRel.lowercased()] ?? Raindrop.unsorted)
+            let rel = collectionID == Raindrop.unsorted ? "" : (canonical[legacyRel.lowercased()] ?? legacyRel)
+            let fields = Raindrop.Fields(title: note.title, url: note.url, tags: [], excerpt: "", note: "", highlights: [])
             let key = dedupeKey(url: fields.url, collection: collectionID)
             if let existingID = existingByKey[key] {
                 if linkedIDs.contains(existingID) {
@@ -139,8 +143,8 @@ enum BookmarkMigration {
     private static func linkNote(_ note: LegacyNote, relFolder: String, raindropID: Int, fields: Raindrop.Fields, raindropRoot: String, host: RaindropHost) {
         let targetFolder = relFolder.isEmpty ? raindropRoot : "\(raindropRoot)/\(relFolder)"
         let clean = Raindrop.normalize(fields)
-        let base = Raindrop.hash(clean, folder: relFolder)
-        let body = Raindrop.compose(clean, stamp: Raindrop.Stamp(id: raindropID, base: base))
+        let base = Raindrop.noteHash(folderPath: relFolder, fields: clean)
+        let body = Raindrop.compose(clean, stamp: Raindrop.Stamp(id: String(raindropID), base: base, folder: relFolder))
         let baseName = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
         let targetPath = host.uniquePath(folder: targetFolder, base: baseName)
         host.save(id: note.id, path: targetPath, body: body)

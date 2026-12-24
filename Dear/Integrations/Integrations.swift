@@ -656,13 +656,16 @@ final class IntegrationStore {
         save()
     }
 
-    var legacyBookmarkCount: Int {
-        guard let notes else { return 0 }
-        let syncNotes = notes.notes.map {
+    private static func syncNotes(_ notes: NoteStore) -> [Raindrop.SyncNote] {
+        notes.notes.map {
             Raindrop.SyncNote(id: $0.id, path: $0.path, body: notes.currentBody($0.id),
                               modified: $0.modified.timeIntervalSince1970 * 1000, trashed: $0.isTrashed, editing: notes.isEditing($0.id))
         }
-        return BookmarkMigration.legacyNotes(from: syncNotes).count
+    }
+
+    var legacyBookmarkCount: Int {
+        guard let notes else { return 0 }
+        return BookmarkMigration.legacyNotes(from: Self.syncNotes(notes)).count
     }
 
     var showRetiredBookmarksNotice: Bool {
@@ -694,7 +697,7 @@ final class IntegrationStore {
         let token = RaindropTokenSync.token
         guard !token.isEmpty else { throw IntegrationError("Add your Raindrop Test token first.") }
         let library = RaindropSync.Library(notes: notes, root: raindrop.folder)
-        let result = try await BookmarkMigration.run(client: Raindrop.Client(token: token), host: library, legacyRoot: "Bookmarks", raindropRoot: raindrop.folder)
+        let result = try await BookmarkMigration.run(client: Raindrop.Client(token: token), host: library, notes: Self.syncNotes(notes), legacyRoot: "Bookmarks", raindropRoot: raindrop.folder)
         UserDefaults.standard.set(true, forKey: BookmarkMigration.migrationDoneKey)
         UserDefaults.standard.set(true, forKey: BookmarkMigration.noticeDismissedKey)
         lastRun[raindrop.id] = nil

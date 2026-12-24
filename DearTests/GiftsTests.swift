@@ -234,7 +234,7 @@ final class GiftsTests: XCTestCase {
     private struct CSVFixtures: Decodable {
         struct ExportCase: Decodable {
             let name: String
-            let gifts: [FieldsJSON]
+            let gifts: [GiftJSON]
             let occasion_filter: String
             let filtered_csv: String
             let all_csv: String
@@ -249,7 +249,7 @@ final class GiftsTests: XCTestCase {
             let csv: String
             let target_occasion: String
             let default_currency: String
-            let ready: [FieldsJSON]
+            let ready: [GiftJSON]
             let skipped_lines: [Int]
         }
         let columns: [String]
