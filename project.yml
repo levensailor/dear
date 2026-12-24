@@ -5,6 +5,11 @@ options:
     macOS: "15.0"
     iOS: "18.0"
   createIntermediateGroups: true
+packages:
+  # CommonMark and GFM parsing (cmark-gfm), so Swift reads notes the way the web's remark does. Apache-2.0.
+  swift-markdown:
+    url: https://github.com/swiftlang/swift-markdown
+    minorVersion: 0.9.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -24,8 +29,11 @@ targets:
       - path: Dear/Integrations/Kanban/FractionalIndex.swift
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
+      - path: Dear/Integrations/TopTenModel.swift
+      - path: Dear/Integrations/ReadwiseModel.swift
       - path: Dear/Integrations/MindMap/MindMapModel.swift
       - path: Dear/Integrations/MindMap/MindMapExport.swift
+      - path: Dear/Integrations/MindMap/MindMapTabs.swift
       - path: Dear/Integrations/SkillCheck.swift
       - path: Dear/Editor/CodeBlocks.swift
       - path: Dear/Editor/CodeDetect.swift
@@ -33,13 +41,18 @@ targets:
       - path: Dear/Editor/CodeThemeColors.swift
       - path: Dear/Integrations/BillSchedule.swift
       - path: Dear/Model/ImportFormats.swift
+      - path: Dear/Model/RecipeFormat.swift
       - path: Dear/Actions/DearLink.swift
       - path: Dear/Actions/TitlesIndex.swift
       - path: Dear/Integrations/RepoSelection.swift
       - path: Dear/Model/FrontMatter.swift
+      - path: Dear/Model/MarkdownTree.swift
       - path: Dear/Editor/MarkdownHTML.swift
+      - path: Dear/Editor/BlockMarkup.swift
+      - path: Dear/Integrations/WordPressModel.swift
       - path: Dear/Editor/EditorAttributes.swift
       - path: Dear/Model/Note.swift
+      - path: Dear/Model/SemanticIndex.swift
       - path: Dear/Model/NoteExport.swift
       - path: Dear/Integrations/SecretScanner.swift
       - path: Dear/Model/NotePaths.swift
@@ -48,6 +61,18 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Capture/VoiceCapture.swift
+      - path: Dear/Agents/SkillCatalog.swift
+      - path: Dear/Integrations/BookmarkPlan.swift
+      - path: Dear/Integrations/BookmarkMigration.swift
+      - path: Dear/Integrations/RaindropModel.swift
+      - path: Dear/Integrations/RaindropAPI.swift
+      - path: Dear/Integrations/RaindropEngine.swift
+      - path: Dear/Integrations/GiftsModel.swift
+      - path: Dear/Integrations/GiftsCSV.swift
+      - path: Dear/Integrations/ProductUnfurl.swift
+      - path: Dear/Integrations/AmazonWishListImport.swift
+      - path: Dear/Intents/SearchExposure.swift
       - path: shared/demo-library
         type: folder
         buildPhase: resources
@@ -63,7 +88,13 @@ targets:
       - path: shared/mindmap-starter.json
         type: file
         buildPhase: resources
+      - path: shared/mindmap-tabs-fixtures.json
+        type: file
+        buildPhase: resources
       - path: shared/prompt-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/top10.json
         type: file
         buildPhase: resources
       - path: shared/skill-checks.json
@@ -85,6 +116,8 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/import-fixtures.json
+      - path: shared/import-fixtures
+        type: folder
         type: file
         buildPhase: resources
       - path: shared/repo-selection-fixtures.json
@@ -93,9 +126,42 @@ targets:
       - path: shared/frontmatter-fixtures.json
         type: file
         buildPhase: resources
+      - path: shared/share-fixtures.json
+        type: file
+        buildPhase: resources
       - path: shared/note-fixtures.json
         type: file
         buildPhase: resources
+      - path: shared/voice-sample.wav
+        type: file
+        buildPhase: resources
+      - path: shared/rich-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/rich-note.md
+        type: file
+        buildPhase: resources
+      - path: shared/raindrop-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/gifts-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/gifts-csv-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/unfurl-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/readwise-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/wordpress-fixtures.json
+        type: file
+        buildPhase: resources
+    dependencies:
+      - package: swift-markdown
+        product: Markdown
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -117,6 +183,9 @@ targets:
       - path: shared/house-chores.json
         type: file
         buildPhase: resources
+      - path: shared/top10.json
+        type: file
+        buildPhase: resources
       - path: shared/skill-checks.json
         type: file
         buildPhase: resources
@@ -135,13 +204,12 @@ targets:
       - path: shared/inspiration
         type: folder
         buildPhase: resources
-      - path: chrome/dear-bookmarks
+      - path: shared/render
         type: folder
         buildPhase: resources
-      - path: chrome/dear-bookmarks-host.pl
-        type: file
-        buildPhase: resources
     dependencies:
+      - package: swift-markdown
+        product: Markdown
       # Auto update. scripts/fetch-sparkle.sh downloads it (run it once before building).
       - framework: Vendor/Sparkle/Sparkle.framework
         embed: true
@@ -162,6 +230,8 @@ targets:
         # Device builds sync with the released Mac app. Override with Development for schema work.
         "DEAR_CLOUDKIT_ENVIRONMENT[sdk=iphone*]": Production
         INFOPLIST_KEY_NSFaceIDUsageDescription: Dear uses Face ID to unlock the Vault.
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: Dear uses the microphone to record voice notes and transcribe them on your device. Audio never leaves your device.
+        INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Dear uses on-device speech recognition to transcribe your voice notes. Audio never leaves your device.
         # The web view's image picker offers Take Photo, which needs this key.
         "INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphone*]": Dear uses the camera when you take a photo for an Inspiration bubble.
         INFOPLIST_KEY_CFBundleDisplayName: Dear
