@@ -37,7 +37,7 @@ export function RecipesView({ notes, canEdit, onOpen, onCreate, onImport, onDele
       </div>
     </header>
     {notes.length === 0
-      ? <p className="recipes-empty">No recipes yet. Add one, or import a Paprika export (.paprikarecipes).</p>
+      ? <p className="recipes-empty">No recipes yet. Add one with New recipe, or bring a Paprika export (.paprikarecipes) in with Import from Paprika.</p>
       : <ul className="recipes-grid">
         {notes.map(note => {
           const photo = cardPhoto(note);

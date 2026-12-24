@@ -236,18 +236,19 @@ enum RecipeFormat {
         value.replacingOccurrences(of: "[^A-Za-z0-9_-]", with: "", options: .regularExpression)
     }
 
-    static func markerLine(uid: String, hash: String) -> String {
-        let id = markerPart(uid), version = markerPart(hash)
-        return version.isEmpty ? "<!-- paprika:\(id) -->" : "<!-- paprika:\(id) \(version) -->"
-    }
-
     private static let markerPattern = try! NSRegularExpression(pattern: "<!-- paprika:([A-Za-z0-9_-]+)(?: ([A-Za-z0-9_-]+))? -->")
 
+    /// The line earlier imports ended a recipe note with. Notes keep it only until `migrate` moves it to the store.
     static func marker(in body: String) -> Marker? {
         let ns = body as NSString
         guard let m = markerPattern.firstMatch(in: body, range: NSRange(location: 0, length: ns.length)) else { return nil }
         let hash = m.range(at: 2).location == NSNotFound ? "" : ns.substring(with: m.range(at: 2))
         return Marker(uid: ns.substring(with: m.range(at: 1)), hash: hash)
+    }
+
+    static func stripMarker(_ body: String) -> String {
+        guard let range = body.range(of: #"\n*<!-- paprika:[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)? -->[ \t]*"#, options: .regularExpression) else { return body }
+        return body.replacingCharacters(in: range, with: "")
     }
 
     static func marker(for recipe: Recipe) -> Marker? {
@@ -272,7 +273,6 @@ enum RecipeFormat {
         if !nutrition.isEmpty { blocks.append("## Nutrition\n\(nutrition)") }
         let notes = [clean(recipe.notes), sourceLine(recipe)].filter { !$0.isEmpty }.joined(separator: "\n\n")
         if !notes.isEmpty { blocks.append("## Notes\n\(notes)") }
-        if let m = marker(for: recipe) { blocks.append(markerLine(uid: m.uid, hash: m.hash)) }
         return blocks.joined(separator: "\n\n") + "\n"
     }
 
@@ -296,13 +296,266 @@ enum RecipeFormat {
     /// The Markdown line for a recipe picture at `target`.
     static func photoLine(_ target: String) -> String { "![photo](\(target))" }
 
-    private static let photoPattern = try! NSRegularExpression(pattern: #"!\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?"#)
+    private static let photoPattern = try! NSRegularExpression(pattern: #"!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?"#)
 
-    /// The first picture in a recipe note, for its card.
-    static func photoTarget(_ body: String) -> String? {
+    private static func isPlaceholderAlt(_ alt: String) -> Bool { matches(alt, "^placeholder(?: · |$)") }
+
+    /// Every picture in a note: its alt text and target.
+    private static func pictures(_ body: String) -> [(alt: String, target: String)] {
         let ns = body as NSString
-        guard let m = photoPattern.firstMatch(in: body, range: NSRange(location: 0, length: ns.length)) else { return nil }
+        return photoPattern.matches(in: body, range: NSRange(location: 0, length: ns.length)).map {
+            (ns.substring(with: $0.range(at: 1)), ns.substring(with: $0.range(at: 2)))
+        }
+    }
+
+    /// A recipe note's card picture: the first real photo, or else the placeholder found for it.
+    static func photoTarget(_ body: String) -> String? {
+        let all = pictures(body)
+        return (all.first { !isPlaceholderAlt($0.alt) } ?? all.first)?.target
+    }
+
+    static func hasRealPhoto(_ body: String) -> Bool { pictures(body).contains { !isPlaceholderAlt($0.alt) } }
+
+    // MARK: The store
+
+    /// `_recipes.md` in a Recipes folder: which note each Paprika recipe became, so a re-import updates or skips it, and
+    /// whether its placeholder photo was looked for. The note bodies stay free of import bookkeeping.
+    static let storeBase = "_recipes"
+
+    struct StoreEntry: Equatable { var uid: String; var hash: String; var note: UUID; var checked: Bool }
+    struct NoteText: Equatable { var id: UUID; var body: String }
+    enum ImportAction: String { case add, same, update }
+
+    /// The same note id for one Recipes folder's `_recipes.md` on every client, matching `recipeStoreID` on the web.
+    static func storeID(folder: String) -> UUID {
+        Kanban.noteID(kind: "recipes", folder: folder.split(separator: "/").first.map(String.init) ?? folder)
+    }
+
+    private static let storeHead = "---\nrecipes: paprika\n---\n"
+    private static let storeLine = try! NSRegularExpression(pattern: "^- ([A-Za-z0-9_-]+) ([A-Za-z0-9_-]+|-) ([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})( checked)?$")
+
+    static func isStore(path: String, body: String) -> Bool {
+        let file = ((path as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+        return file == storeBase || file.hasPrefix(storeBase + " ") || body.hasPrefix(storeHead)
+    }
+
+    static func readStore(_ body: String) -> [StoreEntry] {
+        var out: [StoreEntry] = []
+        for raw in body.components(separatedBy: "\n") {
+            let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            let ns = line as NSString
+            guard let m = storeLine.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)),
+                  let note = UUID(uuidString: ns.substring(with: m.range(at: 3))) else { continue }
+            let uid = ns.substring(with: m.range(at: 1))
+            let hash = ns.substring(with: m.range(at: 2))
+            let entry = StoreEntry(uid: uid, hash: hash == "-" ? "" : hash, note: note, checked: m.range(at: 4).location != NSNotFound)
+            if let i = out.firstIndex(where: { $0.uid == uid }) { out[i] = entry } else { out.append(entry) }
+        }
+        return out
+    }
+
+    /// Sorted by uid, so two clients writing the same entries write the same text.
+    static func storeBody(_ entries: [StoreEntry]) -> String {
+        var byUid: [String: StoreEntry] = [:]
+        for entry in entries {
+            let uid = markerPart(entry.uid)
+            if !uid.isEmpty { byUid[uid] = StoreEntry(uid: uid, hash: markerPart(entry.hash), note: entry.note, checked: entry.checked) }
+        }
+        let lines = byUid.values.sorted { Array($0.uid.utf16).lexicographicallyPrecedes(Array($1.uid.utf16)) }
+            .map { "- \($0.uid) \($0.hash.isEmpty ? "-" : $0.hash) \($0.note.uuidString)\($0.checked ? " checked" : "")" }
+        let list = lines.isEmpty ? "" : "\n" + lines.joined(separator: "\n") + "\n"
+        return "\(storeHead)# \(storeBase)\n\nDear keeps this note to match Paprika re-imports. Leave it as it is.\n\(list)"
+    }
+
+    /// Notes still ending in an earlier import's marker: the marker moves into the store and comes off the note.
+    /// `changed` lists the notes to save, after the store is saved.
+    static func migrate(_ notes: [NoteText], entries: [StoreEntry]) -> (entries: [StoreEntry], changed: [NoteText]) {
+        var out = entries
+        var changed: [NoteText] = []
+        for note in notes {
+            guard let m = marker(in: note.body) else { continue }
+            let entry = StoreEntry(uid: m.uid, hash: m.hash, note: note.id, checked: false)
+            if let i = out.firstIndex(where: { $0.uid == m.uid }) {
+                if out[i].note != note.id { out[i] = entry }
+            } else {
+                out.append(entry)
+            }
+            changed.append(NoteText(id: note.id, body: stripMarker(note.body)))
+        }
+        return (out, changed)
+    }
+
+    /// What a re-import does with one recipe: add a note, leave its note alone, or rewrite it because the recipe changed.
+    static func importAction(_ entry: StoreEntry?, hash: String, exists: (UUID) -> Bool) -> ImportAction {
+        guard let entry, exists(entry.note) else { return .add }
+        return entry.hash == hash ? .same : .update
+    }
+
+    // MARK: Placeholder photos
+
+    /// A picture found for a recipe without one. `credit` says where it came from and under what license.
+    struct PlaceholderPhoto: Equatable, Sendable { var url: String; var credit: String }
+    enum PlaceholderResult: Equatable { case found(PlaceholderPhoto), notFound, failed }
+    typealias PhotoLookup = () async throws -> PlaceholderPhoto?
+
+    /// How a placeholder is looked for, injected so tests can stand in for the network. Each may throw on a failed request.
+    struct PlaceholderSources {
+        var pagePhoto: (String) async throws -> PlaceholderPhoto?
+        var getJSON: (String) async throws -> Any
+    }
+
+    private static let titlesWithoutSearch: Set<String> = [newTitle.lowercased(), "untitled"]
+
+    static func cleanCredit(_ value: String) -> String {
+        var text = value.replacingOccurrences(of: "<[^>]*>", with: " ", options: .regularExpression)
+        for (entity, char) in [("&amp;", "&"), ("&quot;", "\""), ("&#39;", "'"), ("&#039;", "'"), ("&nbsp;", " ")] {
+            text = text.replacingOccurrences(of: entity, with: char)
+        }
+        text = text.replacingOccurrences(of: #"[\[\]()<>\\]"#, with: " ", options: .regularExpression)
+        let line = oneLine(text)
+        guard line.unicodeScalars.count > 160 else { return line }
+        return String(String.UnicodeScalarView(line.unicodeScalars.prefix(160))).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A picture address that stays one Markdown link target.
+    private static func linkTarget(_ url: String) -> String {
+        var out = ""
+        for ch in url.trimmingCharacters(in: .whitespacesAndNewlines) {
+            switch ch {
+            case " ": out += "%20"
+            case "(": out += "%28"
+            case ")": out += "%29"
+            case "<": out += "%3C"
+            case ">": out += "%3E"
+            default: out.append(ch)
+            }
+        }
+        return out
+    }
+
+    /// The placeholder's Markdown line. Its alt text marks it, so a real photo added later wins the card and replaces it.
+    static func placeholderLine(_ photo: PlaceholderPhoto) -> String {
+        let credit = cleanCredit(photo.credit)
+        return "![\(credit.isEmpty ? "placeholder" : "placeholder · \(credit)")](\(linkTarget(photo.url)))"
+    }
+
+    /// The placeholder goes where an imported photo would: right under the title. A note that has any picture is left alone.
+    static func withPlaceholder(_ body: String, _ photo: PlaceholderPhoto) -> String {
+        if photoTarget(body) != nil { return body }
+        let line = placeholderLine(photo)
+        guard body.hasPrefix("# ") else { return "\(line)\n\n\(body)" }
+        let head = body.firstIndex(of: "\n").map { String(body[..<$0]) } ?? body
+        let rest = String(body.dropFirst(head.count))
+        return "\(head)\n\n\(line)\(rest.hasPrefix("\n") ? rest : "\n" + rest)"
+    }
+
+    /// Once a note has a real photo, its placeholder line comes out.
+    static func withoutPlaceholder(_ body: String) -> String {
+        guard hasRealPhoto(body) else { return body }
+        return body.replacingOccurrences(of: #"\n*!\[placeholder(?: · [^\]\n]*)?\]\([^)\n]*\)[ \t]*"#, with: "", options: .regularExpression)
+    }
+
+    private static let sourcePattern = try! NSRegularExpression(pattern: #"^Source:.*<(https?://[^\s>]+)>[ \t]*$"#, options: [.anchorsMatchLines])
+
+    /// The recipe page from the note's `Source:` line.
+    static func sourceURL(in body: String) -> String? {
+        let ns = body as NSString
+        guard let m = sourcePattern.firstMatch(in: body, range: NSRange(location: 0, length: ns.length)) else { return nil }
         return ns.substring(with: m.range(at: 1))
+    }
+
+    static func searchTitle(_ title: String) -> String {
+        let shown = oneLine(title)
+        return !shown.isEmpty && !titlesWithoutSearch.contains(shown.lowercased()) ? shown : ""
+    }
+
+    /// The characters JavaScript's `encodeURIComponent` leaves alone, so both apps ask for the same address.
+    private static let uriComponent = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!~*'()")
+
+    private static func encodeComponent(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: uriComponent) ?? ""
+    }
+
+    static func openverseURL(_ title: String) -> String {
+        "https://api.openverse.org/v1/images/?q=\(encodeComponent(searchTitle(title)))&page_size=5&mature=false"
+    }
+
+    static func commonsURL(_ title: String) -> String {
+        let search = encodeComponent("\(searchTitle(title)) filetype:bitmap")
+        return "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=\(search)&prop=imageinfo&iiprop=url%7Cextmetadata&iiextmetadatafilter=Artist%7CLicenseShortName%7CObjectName&iiurlwidth=640"
+    }
+
+    private static func https(_ value: Any?) -> String {
+        guard let s = value as? String, s.range(of: #"^https://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil else { return "" }
+        return s
+    }
+
+    private static func licenseName(_ license: String, _ version: String) -> String {
+        switch license.lowercased() {
+        case "cc0": return "CC0"
+        case "pdm": return "Public Domain Mark"
+        case "": return ""
+        case let name: return oneLine("CC \(name.uppercased()) \(version)")
+        }
+    }
+
+    private static func credit(title: String, by person: String, license: String, via site: String) -> String {
+        let named = [title.isEmpty ? "" : "\"\(title)\"", person.isEmpty ? "" : "by \(person)"].filter { !$0.isEmpty }.joined(separator: " ")
+        return [named, license, "via \(site)"].filter { !$0.isEmpty }.joined(separator: ", ")
+    }
+
+    /// The first Openverse result with a picture: its thumbnail, with title, creator, and license as the credit.
+    static func openversePhoto(_ data: Any?) -> PlaceholderPhoto? {
+        guard let results = (data as? [String: Any])?["results"] as? [Any] else { return nil }
+        for case let row as [String: Any] in results {
+            if (row["mature"] as? Bool) == true { continue }
+            var url = https(row["thumbnail"])
+            if url.isEmpty { url = https(row["url"]) }
+            guard !url.isEmpty else { continue }
+            return PlaceholderPhoto(url: url, credit: credit(title: cleanCredit(text(row["title"])), by: cleanCredit(text(row["creator"])),
+                                                             license: licenseName(text(row["license"]), text(row["license_version"])), via: "Openverse"))
+        }
+        return nil
+    }
+
+    /// The best-ranked Wikimedia Commons file with a thumbnail, credited from its file page.
+    static func commonsPhoto(_ data: Any?) -> PlaceholderPhoto? {
+        guard let pages = ((data as? [String: Any])?["query"] as? [String: Any])?["pages"] as? [Any] else { return nil }
+        let ranked = pages.compactMap { $0 as? [String: Any] }
+            .sorted { (($0["index"] as? NSNumber)?.doubleValue ?? .infinity) < (($1["index"] as? NSNumber)?.doubleValue ?? .infinity) }
+        for page in ranked {
+            guard let info = (page["imageinfo"] as? [Any])?.first as? [String: Any] else { continue }
+            let url = https(info["thumburl"])
+            guard !url.isEmpty else { continue }
+            let meta = info["extmetadata"] as? [String: Any] ?? [:]
+            func value(_ key: String) -> String { cleanCredit(text((meta[key] as? [String: Any])?["value"])) }
+            return PlaceholderPhoto(url: url, credit: credit(title: value("ObjectName"), by: value("Artist"), license: value("LicenseShortName"), via: "Wikimedia Commons"))
+        }
+        return nil
+    }
+
+    /// In order: the recipe page's own picture, then Openverse, then Wikimedia Commons.
+    static func placeholderLookups(title: String, source: String?, sources: PlaceholderSources) -> [PhotoLookup] {
+        var lookups: [PhotoLookup] = []
+        if let source, !source.isEmpty { lookups.append { try await sources.pagePhoto(source) } }
+        if !searchTitle(title).isEmpty {
+            lookups.append { openversePhoto(try await sources.getJSON(openverseURL(title))) }
+            lookups.append { commonsPhoto(try await sources.getJSON(commonsURL(title))) }
+        }
+        return lookups
+    }
+
+    /// The first lookup that finds a picture. When none does, `failed` means a request failed and the next pass tries again.
+    static func findPlaceholder(_ lookups: [PhotoLookup]) async -> PlaceholderResult {
+        var failed = false
+        for lookup in lookups {
+            do {
+                if let photo = try await lookup(), !photo.url.isEmpty { return .found(photo) }
+            } catch {
+                failed = true
+            }
+        }
+        return failed ? .failed : .notFound
     }
 
     // MARK: Dates

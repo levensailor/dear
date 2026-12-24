@@ -174,3 +174,11 @@ test('shared/import-fixtures produces the exact expected Markdown for Evernote, 
     if (row.modified !== undefined) assert.equal(result.notes[0].modified, row.modified, row.name);
   }
 });
+
+test('Import Notes no longer reads Paprika exports; it counts them for the Recipes board', async () => {
+  const recipe = JSON.stringify({ uid: 'GZ-1', hash: 'abc', name: 'Tiny' });
+  const result = await collectImport([file('Tiny.paprikarecipe', recipe), file('Notes/Plan.md', '# Plan\n')]);
+  assert.deepEqual(result.notes.map(note => note.body), ['# Plan\n']);
+  assert.equal(result.recipes, 1);
+  assert.equal(result.notes.some(note => /paprika:/.test(note.body)), false);
+});

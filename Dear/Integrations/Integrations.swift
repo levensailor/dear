@@ -68,7 +68,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .lightr: "A lighter-wrap studio: collage, 3D preview, background removal, and a Letter print sheet."
         case .inspiration: "A plus adds a bubble. Click it to name it or fill it with a photo, then drag it. Click the globe to save its place."
         case .prompts: "A note for each prompt. Write {{name}} where a value goes; each name becomes a field, and Copy fills them in and keeps the text in clipboard history."
-        case .recipes: "A photo card for each recipe. Opening one shows its note: the photo, times and stars, ingredients, and instructions. Import Notes reads a Paprika export (.paprikarecipes) into this folder, and importing it again updates changed recipes instead of adding copies."
+        case .recipes: "A photo card for each recipe. Opening one shows its note: the photo, times and stars, ingredients, and instructions. Import from Paprika on the board reads a Paprika export (.paprikarecipes), and importing it again updates changed recipes instead of adding copies. A recipe without a photo gets a matching picture when one can be found."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .raindrop: "Your Raindrop.io bookmarks from a Test token. Each collection is a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash."
