@@ -82,7 +82,7 @@ final class VoiceCaptureTests: XCTestCase {
 
         XCTAssertEqual(note.folder, NoteActions.inboxFolder)
         XCTAssertEqual(note.title, "Pick up coffee beans")
-        XCTAssertEqual(library.body(note.id), "Pick up coffee beans\nAnd oat milk on the way home.")
+        XCTAssertEqual(library.body(note.id), "# Pick up coffee beans\n\nPick up coffee beans\nAnd oat milk on the way home.\n")
         XCTAssertFalse(FileManager.default.fileExists(atPath: tempAudio.path))
     }
 
