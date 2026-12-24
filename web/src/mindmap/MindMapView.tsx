@@ -1,14 +1,19 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
-import { Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node, type NodeChange, type NodeProps } from '@xyflow/react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import {
+  Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal,
+  type Edge, type EdgeProps, type Node, type NodeChange, type NodeProps, type Viewport,
+} from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { Note } from '../library.ts';
 import {
-  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, canReparent, deleteNodes, deleteSingleNode, deleteSubtree, detachNode, dragPreview,
-  dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap, MindMapHistory, moveNode, moveRoot,
-  navigateMap, nodeBounds, parseMap, renameNode, reorderNode, reparentNode, resetPositions, revealRect, rootID, shiftNode, toggleCollapsed, trashNode,
-  type LayoutNode, type MapNode, type NavDirection,
+  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, arrowHead, canConnect, canReparent, curveLink, deleteNodes, deleteSingleNode, deleteSubtree,
+  detachNode, dotRadius, dragPreview, dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap,
+  linkDash, linkHandleRadius, linkMarkers, linkPaths, maxLinkWidth, minLinkWidth, MindMapHistory, moveNode, moveRoot, navigateMap, newConnection, newNodeTitle, nodeBounds,
+  palette, parseMap, renameNode, reorderNode, reparentNode, resetPositions, restyleLink, retitleLink, revealRect, rootID, shiftNode, textLinkColor,
+  toggleCollapsed, trashLink, trashLinksTouching, trashNode,
+  type LayoutNode, type LinkPath, type LinkStyle, type MapConnection, type MapNode, type NavDirection,
 } from './model.ts';
-import type { MindMapStore } from './store.ts';
+import type { MindMapLinkStore, MindMapStore } from './store.ts';
 import { downloadBlob, exportFileName, exportFormats, exportMap, themeOf, type ExportFormat } from './export.ts';
 
 type MapNodeData = {
@@ -21,8 +26,10 @@ type MapNodeData = {
   onStartEdit: (id: string) => void;
   onCommitEdit: (id: string, title: string) => void;
   onCancelEdit: () => void;
+  onDraft: (id: string, title: string) => void;
   onToggle: (id: string) => void;
   onAddChild: (id: string) => void;
+  onRemove: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
 };
 type DrawnNode = Node<MapNodeData, 'mind'>;
@@ -40,7 +47,7 @@ const fitOptions = { padding: 0.2, maxZoom: 1.25 };
 const revealMs = 250;
 
 const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
-  const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onToggle, onAddChild, onMenu } = data;
+  const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onDraft, onToggle, onAddChild, onRemove, onMenu } = data;
   const root = item.depth === 0;
   const foldable = item.id !== rootID && item.children > 0;
   const label = item.collapsed ? `Expand ${item.title}, ${item.hidden} hidden` : `Collapse ${item.title}`;
@@ -49,16 +56,19 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
   const committed = useRef(false);
   const wellFolds = optionHeld && selected && foldable;
   const left = item.side < 0;
+  /** While editing, the layout draws this node with the draft title, so the title it opened with is kept apart. */
+  const openTitle = useRef(item.title);
+  if (!editing) openTitle.current = item.title;
 
   useEffect(() => {
     if (!editing) return;
     committed.current = false;
-    setDraft(item.title);
+    setDraft(openTitle.current);
     requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true });
       inputRef.current?.select();
     });
-  }, [editing, item.title]);
+  }, [editing]);
 
   const commit = () => {
     if (committed.current) return;
@@ -96,7 +106,9 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
           className="mindmap-inline-input nodrag nopan"
           aria-label="Node title"
           value={draft}
-          onChange={event => setDraft(event.target.value)}
+          placeholder={newNodeTitle}
+          spellCheck={false}
+          onChange={event => { setDraft(event.target.value); onDraft(item.id, event.target.value); }}
           onBlur={commit}
           onClick={event => event.stopPropagation()}
           onKeyDown={event => {
@@ -119,22 +131,156 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
         onDoubleClick={event => event.stopPropagation()}
         data-glyph={wellGlyph}
       />}
+      {!editing && item.id !== rootID && <button
+        type="button"
+        className={['mindmap-remove', 'nodrag', 'nopan', left ? 'mindmap-remove-right' : ''].filter(Boolean).join(' ')}
+        aria-label={item.children > 0 ? `Delete ${item.title} and its subnodes` : `Delete ${item.title}`}
+        onClick={event => { event.stopPropagation(); onRemove(item.id); }}
+        onDoubleClick={event => event.stopPropagation()}
+      />}
     </div>
   );
 });
 
 const nodeTypes = { mind: MindNode };
 
-type Props = { note: Note; store: MindMapStore; dark: boolean; onRename: (note: Note, name: string) => Promise<unknown> };
+/** Names for the connection colors: the theme's own two, then the branch palette in order. */
+const linkColorNames: readonly { value: string; name: string }[] = [
+  { value: '', name: 'Accent' }, { value: textLinkColor, name: 'Text' },
+  ...['Orange', 'Blue', 'Green', 'Purple', 'Amber', 'Teal', 'Pink', 'Indigo'].map((name, index) => ({ value: palette[index], name })),
+];
+const markerNames: Record<string, string> = { none: 'None', arrow: 'Arrow', dot: 'Dot' };
+const linkWidths = Array.from({ length: maxLinkWidth - minLinkWidth + 1 }, (_, index) => minLinkWidth + index);
+
+/** A connection's color on screen: the theme accent, the theme text color, or its own. */
+function linkStroke(value: string): string {
+  if (!value) return 'var(--dear-accent)';
+  return value === textLinkColor ? 'var(--dear-text)' : value;
+}
+
+type LinkEdgeData = {
+  path: LinkPath;
+  label: string;
+  selected: boolean;
+  editing: boolean;
+  onCommitTitle: (id: string, title: string) => void;
+  onCancelTitle: () => void;
+  onCurveStart: (id: string, event: ReactPointerEvent<HTMLDivElement>) => void;
+  onStraighten: (id: string) => void;
+};
+type DrawnLink = Edge<LinkEdgeData, 'link'>;
+
+function markerShape(marker: string, tip: { x: number; y: number }, control: { x: number; y: number }, other: { x: number; y: number }, width: number, color: string) {
+  if (marker === 'arrow') {
+    const points = arrowHead(tip, control, other, width).map(point => `${point.x},${point.y}`).join(' ');
+    return <polygon points={points} style={{ fill: color }} />;
+  }
+  if (marker === 'dot') return <circle cx={tip.x} cy={tip.y} r={dotRadius(width)} style={{ fill: color }} />;
+  return null;
+}
+
+/** A cross connection: a curve from node edge to node edge, with its markers, title, and on the selected line the bend handle. */
+const LinkEdge = memo(function LinkEdge({ data }: EdgeProps<DrawnLink>) {
+  const [draft, setDraft] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+  const committed = useRef(false);
+  const editing = !!data?.editing;
+  const pathTitle = data?.path.title ?? '';
+  useEffect(() => {
+    if (!editing) return;
+    committed.current = false;
+    setDraft(pathTitle);
+    requestAnimationFrame(() => { inputRef.current?.focus({ preventScroll: true }); inputRef.current?.select(); });
+  }, [editing, pathTitle]);
+  if (!data) return null;
+  const { path, selected, label } = data;
+  const d = `M ${path.startX} ${path.startY} Q ${path.controlX} ${path.controlY} ${path.endX} ${path.endY}`;
+  const color = linkStroke(path.color);
+  const control = { x: path.controlX, y: path.controlY };
+  const start = { x: path.startX, y: path.startY };
+  const end = { x: path.endX, y: path.endY };
+  const commit = () => {
+    if (committed.current) return;
+    committed.current = true;
+    data.onCommitTitle(path.id, draft);
+  };
+  const at = `translate(-50%, -50%) translate(${path.midX}px, ${path.midY}px)`;
+  return (
+    <>
+      <g className="mindmap-link" data-link={path.id} data-selected={selected ? 'true' : undefined}>
+        {selected && <path d={d} className="mindmap-link-glow" style={{ strokeWidth: path.width + 6 }} />}
+        <path d={d} className="mindmap-link-line" style={{ stroke: color, strokeWidth: path.width, strokeDasharray: path.dashed ? linkDash(path.width).join(' ') : undefined }} />
+        {markerShape(path.endMarker, end, control, start, path.width, color)}
+        {markerShape(path.startMarker, start, control, end, path.width, color)}
+        <path d={d} className="mindmap-link-hit" role="button" aria-label={label} aria-pressed={selected} />
+      </g>
+      <EdgeLabelRenderer>
+        {editing
+          ? <input
+              ref={inputRef}
+              className="mindmap-link-input nodrag nopan"
+              aria-label="Connection title"
+              style={{ transform: at }}
+              value={draft}
+              onChange={event => setDraft(event.target.value)}
+              onBlur={commit}
+              onKeyDown={event => {
+                event.stopPropagation();
+                if (event.key === 'Enter') { event.preventDefault(); commit(); }
+                if (event.key === 'Escape') { event.preventDefault(); committed.current = true; data.onCancelTitle(); }
+              }}
+            />
+          : path.title && <div className="mindmap-link-title" style={{ transform: at, borderColor: color }}>{path.title}</div>}
+        {selected && !editing && <div
+          className="mindmap-link-handle nodrag nopan"
+          role="button"
+          aria-label="Bend connection"
+          title="Drag to bend; double-click to straighten"
+          style={{ transform: at, width: linkHandleRadius * 2, height: linkHandleRadius * 2 }}
+          onPointerDown={event => data.onCurveStart(path.id, event)}
+          onDoubleClick={event => { event.stopPropagation(); data.onStraighten(path.id); }}
+        />}
+      </EdgeLabelRenderer>
+    </>
+  );
+});
+
+const edgeTypes = { link: LinkEdge };
+
+/** `editRoot` opens the map name for typing once, for a map just made with the tab bar's plus; `onEditRoot` clears it. */
+type Props = {
+  note: Note; store: MindMapStore; links: MindMapLinkStore; dark: boolean; onRename: (note: Note, name: string) => Promise<unknown>;
+  editRoot?: boolean; onEditRoot?: () => void;
+};
+
+const viewKey = (board: string) => `dear.mindmap.view.${board}`;
+
+/** Where this browser last left a map's zoom and pan, so switching tabs comes back to the same view. */
+function savedView(board: string): Viewport | undefined {
+  try {
+    const raw = JSON.parse(localStorage.getItem(viewKey(board)) ?? 'null') as Partial<Viewport> | null;
+    if (!raw || ![raw.x, raw.y, raw.zoom].every(value => typeof value === 'number' && Number.isFinite(value)) || raw.zoom! <= 0) return;
+    return { x: raw.x!, y: raw.y!, zoom: raw.zoom! };
+  } catch {
+    return;
+  }
+}
+
+function saveView(board: string, view: Viewport) {
+  try { localStorage.setItem(viewKey(board), JSON.stringify({ x: view.x, y: view.y, zoom: view.zoom })); } catch { /* private mode keeps no view */ }
+}
 
 /** One mind map: the map name at the center and its branches drawn with the shared tidy-tree layout. */
 export function MindMapView(props: Props) {
   return <ReactFlowProvider><MindMapCanvas {...props} /></ReactFlowProvider>;
 }
 
-function MindMapCanvas({ note, store, dark, onRename }: Props) {
+function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoot }: Props) {
   const all = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const status = useSyncExternalStore(store.subscribe, () => store.status());
+  const allLinks = useSyncExternalStore(links.subscribe, links.getSnapshot);
+  const nodeStatus = useSyncExternalStore(store.subscribe, () => store.status());
+  const linkStatus = useSyncExternalStore(links.subscribe, () => links.status());
+  const status = nodeStatus || linkStatus;
   const flow = useReactFlow();
   const doc = useMemo(() => parseMap(note.body), [note.body]);
   const [shownName, setShownName] = useState<string | null>(null);
@@ -147,6 +293,8 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
   /** Drawn node ids; the last one is where keyboard actions start. In focus mode the drawn root stands for the focused node. */
   const [selection, setSelection] = useState<string[]>([rootID]);
   const [editingID, setEditingID] = useState<string | null>(null);
+  /** The open title as typed, so the edited node grows by the layout's width rules. */
+  const [editDraft, setEditDraft] = useState<{ id: string; title: string } | null>(null);
   const [focusID, setFocusID] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [optionHeld, setOptionHeld] = useState(false);
@@ -164,19 +312,43 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
+  /** The selected cross connection. Selecting a node clears it. */
+  const [selectedLink, setSelectedLink] = useState<string | null>(null);
+  const [editingLink, setEditingLink] = useState<string | null>(null);
+  const [linkMenu, setLinkMenu] = useState<MenuState | null>(null);
+  /** Set by Command-L or Create Connection: the next node clicked becomes the other end. A drawn id. */
+  const [connectFrom, setConnectFrom] = useState<string | null>(null);
+  /** A Shift-drag from a node draws a line to the pointer, in map coordinates. */
+  const [connectDrag, setConnectDrag] = useState<{ from: string; x: number; y: number } | null>(null);
+  const connectRef = useRef<string | null>(null);
+  /** The connection whose midpoint is being dragged, and where that midpoint is now. */
+  const [curving, setCurving] = useState<{ id: string; x: number; y: number } | null>(null);
+  const linkMenuRef = useRef<HTMLDivElement>(null);
 
   const board = note.id.toUpperCase();
   const nodes = useMemo(() => [...all.values()].filter(node => node.board.toUpperCase() === board), [all, board]);
+  const boardLinks = useMemo(() => [...allLinks.values()].filter(link => link.board.toUpperCase() === board), [allLinks, board]);
   const fullLayout = useMemo(() => layoutMap(name, nodes), [name, nodes]);
-  const focused = focusID ? nodes.find(node => node.id === focusID && !node.trashed) : undefined;
+  const real = useCallback((id: string) => (id === rootID && focusID ? focusID : id), [focusID]);
+  const editingRoot = editingID === rootID && !focusID;
+  const shapedName = editingRoot && editDraft?.id === rootID ? editDraft.title : name;
+  const shapedNodes = useMemo(() => {
+    if (!editingID || editDraft?.id !== editingID || editingRoot) return nodes;
+    const target = real(editingID);
+    return nodes.map(node => (node.id === target ? { ...node, title: editDraft.title } : node));
+  }, [nodes, editingID, editDraft, real, editingRoot]);
+  const shapedFull = useMemo(() => (shapedNodes === nodes && shapedName === name ? fullLayout : layoutMap(shapedName, shapedNodes)), [shapedNodes, nodes, fullLayout, name, shapedName]);
+  const focused = focusID ? shapedNodes.find(node => node.id === focusID && !node.trashed) : undefined;
   const layout = useMemo(() => {
-    if (!focused) return fullLayout;
-    const color = fullLayout.nodes.find(item => item.id === focused.id)?.color ?? '';
-    return layoutMap(focused.title, focusNodes(nodes, focused.id, color));
-  }, [focused, fullLayout, nodes]);
+    if (!focused) return shapedFull;
+    const color = shapedFull.nodes.find(item => item.id === focused.id)?.color ?? '';
+    return layoutMap(focused.title, focusNodes(shapedNodes, focused.id, color));
+  }, [focused, shapedFull, shapedNodes]);
   const primary = selection[selection.length - 1] ?? rootID;
 
-  const real = useCallback((id: string) => (id === rootID && focusID ? focusID : id), [focusID]);
+  useEffect(() => { setEditDraft(null); }, [editingID]);
+  const handleDraft = useCallback((id: string, title: string) => setEditDraft({ id, title }), []);
+
   const drawnID = useCallback((id: string) => (focusID && id === focusID ? rootID : id), [focusID]);
   const selectOne = useCallback((id: string) => setSelection([id]), []);
 
@@ -187,8 +359,42 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     setFocusID(null);
     setMenu(null);
     setReveal(null);
+    setSelectedLink(null);
+    setEditingLink(null);
+    setLinkMenu(null);
+    setConnectFrom(null);
+    setConnectDrag(null);
+    setCurving(null);
     setHistoryTick(tick => tick + 1);
   }, [board]);
+
+  useEffect(() => {
+    if (!editRoot) return;
+    onEditRoot?.();
+    setSelection([rootID]);
+    setEditingID(rootID);
+  }, [board, editRoot, onEditRoot]);
+  const [initialView] = useState(() => savedView(board));
+
+  useEffect(() => {
+    if (!linkMenu) return;
+    const close = (event: Event) => {
+      if (event.type === 'keydown') {
+        if ((event as { key?: string }).key !== 'Escape') return;
+        setLinkMenu(null);
+        canvasRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      if (!linkMenuRef.current?.contains(event.target as Element | null)) setLinkMenu(null);
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    requestAnimationFrame(() => linkMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus());
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, [linkMenu]);
 
   /** Pans, and zooms out only if it must, so a node that was just added or reached by keyboard is in view. */
   useEffect(() => {
@@ -272,7 +478,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     setExporting(true);
     setExportError('');
     try {
-      const blob = await exportMap(format, fullLayout, themeOf(sectionRef.current));
+      const blob = await exportMap(format, fullLayout, themeOf(sectionRef.current), linkPaths(fullLayout, boardLinks));
       downloadBlob(blob, exportFileName(name, format));
     } catch (error) {
       setExportError(error instanceof Error ? error.message : 'Could not export the map.');
@@ -285,21 +491,149 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     canvasRef.current?.focus({ preventScroll: true });
   }, []);
 
-  const record = useCallback((before: MapNode[], after: MapNode[], selectBefore: string, selectAfter: string) => {
-    historyRef.current.push({ before, after, selectBefore, selectAfter });
+  const record = useCallback((before: MapNode[], after: MapNode[], selectBefore: string, selectAfter: string, linksBefore?: MapConnection[], linksAfter?: MapConnection[]) => {
+    historyRef.current.push({ before, after, selectBefore, selectAfter, ...(linksAfter?.length ? { linksBefore, linksAfter } : {}) });
     setHistoryTick(tick => tick + 1);
   }, []);
 
-  /** Saves one edit as one undo step. A node that did not exist before undoes to trashed. */
+  /**
+   * Saves one edit as one undo step. A node that did not exist before undoes to trashed. Deleting a node trashes the
+   * connections that end at it in the same step, so undo brings them back with it.
+   */
   const apply = useCallback((after: MapNode[], selectAfter: string) => {
     if (!after.length) return;
     const before = after.map(item => store.node(item.id) ?? trashNode(item, item.modified));
-    record(before, after, real(primary), selectAfter);
+    const removed = new Set(after.filter(item => item.trashed && !store.node(item.id)?.trashed).map(item => item.id));
+    const linksAfter = removed.size ? trashLinksTouching(removed, boardLinks, Date.now()) : [];
+    const linksBefore = linksAfter.map(link => links.node(link.id)!).filter(Boolean);
+    record(before, after, real(primary), selectAfter, linksBefore, linksAfter);
     store.changeAll(after);
+    links.changeAll(linksAfter);
     selectOne(drawnID(selectAfter));
-  }, [store, record, real, primary, selectOne, drawnID]);
+  }, [store, links, boardLinks, record, real, primary, selectOne, drawnID]);
+
+  /** Saves one connection edit as one undo step. A connection that did not exist before undoes to trashed. */
+  const applyLinks = useCallback((after: MapConnection[]) => {
+    if (!after.length) return;
+    const before = after.map(link => links.node(link.id) ?? trashLink(link, link.modified));
+    record([], [], real(primary), real(primary), before, after);
+    links.changeAll(after);
+  }, [links, record, real, primary]);
+
+  /** Connections as the drawn layout uses them: in focus mode the focused node is the drawn root, and the map name is not drawn. */
+  const drawnLinks = useMemo(() => boardLinks.flatMap(link => {
+    if (!focusID) return [link];
+    if (link.from === rootID || link.to === rootID) return [];
+    return [{ ...link, from: drawnID(link.from), to: drawnID(link.to) }];
+  }), [boardLinks, focusID, drawnID]);
+
+  const selectLink = useCallback((id: string) => {
+    setSelectedLink(id);
+    setEditingID(null);
+    setMenu(null);
+    canvasRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const createLink = useCallback((from: string, to: string) => {
+    const a = real(from), b = real(to);
+    if (!canConnect(a, b, nodes, boardLinks)) return;
+    const link = newConnection(board, a, b, Date.now());
+    applyLinks([link]);
+    setConnectFrom(null);
+    selectLink(link.id);
+  }, [real, nodes, boardLinks, board, applyLinks, selectLink]);
+
+  const startConnect = useCallback((id: string) => {
+    setMenu(null);
+    setEditingID(null);
+    setSelectedLink(null);
+    setSelection([id]);
+    setConnectFrom(id);
+    canvasRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const restyle = useCallback((id: string, style: LinkStyle) => {
+    const link = links.node(id);
+    const next = link && restyleLink(link, style, Date.now());
+    if (next) applyLinks([next]);
+  }, [links, applyLinks]);
+
+  const straighten = useCallback((id: string) => {
+    const link = links.node(id);
+    const next = link && curveLink(link, 0, 0, Date.now());
+    if (next) applyLinks([next]);
+  }, [links, applyLinks]);
+
+  const deleteLink = useCallback((id: string) => {
+    const link = links.node(id);
+    if (!link || link.trashed) return;
+    applyLinks([trashLink(link, Date.now())]);
+    setSelectedLink(current => (current === id ? null : current));
+    setEditingLink(null);
+    canvasRef.current?.focus({ preventScroll: true });
+  }, [links, applyLinks]);
+
+  const startLinkTitle = useCallback((id: string) => {
+    setLinkMenu(null);
+    setSelectedLink(id);
+    setEditingLink(id);
+  }, []);
+
+  const commitLinkTitle = useCallback((id: string, title: string) => {
+    setEditingLink(null);
+    const link = links.node(id);
+    const next = link && retitleLink(link, title, Date.now());
+    if (next) applyLinks([next]);
+    canvasRef.current?.focus({ preventScroll: true });
+  }, [links, applyLinks]);
+
+  const cancelLinkTitle = useCallback(() => {
+    setEditingLink(null);
+    canvasRef.current?.focus({ preventScroll: true });
+  }, []);
+
+  const layoutRef = useRef(layout);
+  useEffect(() => { layoutRef.current = layout; }, [layout]);
+
+  /** Drags the midpoint of a connection; letting go bends the line through where it was let go. */
+  const startCurve = useCallback((id: string, event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const startX = event.clientX, startY = event.clientY;
+    let moved = false;
+    let last = { x: 0, y: 0 };
+    const move = (next: PointerEvent) => {
+      if (!moved && Math.hypot(next.clientX - startX, next.clientY - startY) < 3) return;
+      moved = true;
+      last = flow.screenToFlowPosition({ x: next.clientX, y: next.clientY });
+      setCurving({ id, ...last });
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      setCurving(null);
+      if (!moved) return;
+      const link = links.node(id);
+      const byID = new Map(layoutRef.current.nodes.map(item => [item.id, item]));
+      const from = link && byID.get(drawnID(link.from)), to = link && byID.get(drawnID(link.to));
+      if (!link || !from || !to) return;
+      const next = curveLink(link, last.x - (from.x + to.x) / 2, last.y - (from.y + to.y) / 2, Date.now());
+      if (next) applyLinks([next]);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  }, [flow, links, drawnID, applyLinks]);
 
   const handleSelect = useCallback((id: string, extend: boolean) => {
+    if (connectFrom) {
+      if (id !== connectFrom) createLink(connectFrom, id);
+      focusCanvas();
+      return;
+    }
+    setSelectedLink(null);
     if (extend) {
       setSelection(prev => prev.includes(id) ? (prev.length > 1 ? prev.filter(item => item !== id) : prev) : [...prev, id]);
     } else {
@@ -308,22 +642,25 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     if (editingID && editingID !== id) setEditingID(null);
     setMenu(null);
     focusCanvas();
-  }, [editingID, focusCanvas, selectOne]);
+  }, [connectFrom, createLink, editingID, focusCanvas, selectOne]);
 
   const handleStartEdit = useCallback((id: string) => {
     setMenu(null);
-    if (id === rootID && !focusID) {
-      editingHeader.current = true;
-      setDraft(name);
-      setRenaming(true);
-      return;
-    }
     selectOne(id);
     setEditingID(id);
-  }, [name, focusID, selectOne]);
+  }, [selectOne]);
 
   const handleCommitEdit = useCallback((id: string, title: string) => {
     setEditingID(null);
+    if (id === rootID && !focusID) {
+      const next = title.trim().replace(/\s+/g, ' ');
+      if (next && next !== name) {
+        setShownName(next);
+        void Promise.resolve(onRename(note, next)).catch(() => setShownName(null));
+      }
+      focusCanvas();
+      return;
+    }
     const target = real(id);
     const current = store.node(target);
     if (current) {
@@ -334,7 +671,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       }
     }
     focusCanvas();
-  }, [store, record, focusCanvas, real]);
+  }, [store, record, focusCanvas, real, focusID, name, note, onRename]);
 
   const handleCancelEdit = useCallback(() => {
     setEditingID(null);
@@ -462,6 +799,13 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     setEditingID(null);
   }, [nodes, real, apply, afterDelete]);
 
+  /** The hover minus: the node and its subtree go, and keyboard actions continue from its parent. */
+  const handleRemove = useCallback((id: string) => {
+    setMenu(null);
+    handleDelete(id);
+    focusCanvas();
+  }, [handleDelete, focusCanvas]);
+
   const handleDeleteSingle = useCallback((id: string) => {
     if (!id || id === rootID) return;
     const changed = deleteSingleNode(nodes, real(id), Date.now());
@@ -518,19 +862,23 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     const entry = historyRef.current.popUndo();
     if (!entry) return;
     store.applySnapshots(entry.before);
+    links.applySnapshots(entry.linksBefore ?? []);
     selectOne(drawnID(entry.selectBefore));
     setEditingID(null);
+    setEditingLink(null);
     setHistoryTick(tick => tick + 1);
-  }, [store, selectOne, drawnID]);
+  }, [store, links, selectOne, drawnID]);
 
   const handleRedo = useCallback(() => {
     const entry = historyRef.current.popRedo();
     if (!entry) return;
     store.applySnapshots(entry.after);
+    links.applySnapshots(entry.linksAfter ?? []);
     selectOne(drawnID(entry.selectAfter));
     setEditingID(null);
+    setEditingLink(null);
     setHistoryTick(tick => tick + 1);
-  }, [store, selectOne, drawnID]);
+  }, [store, links, selectOne, drawnID]);
 
   const openMenu = useCallback((id: string, x: number, y: number) => {
     const box = canvasRef.current?.getBoundingClientRect();
@@ -548,9 +896,24 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
   }, [openMenu]);
 
   const handleKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => {
-    if (editingID || renaming || menu) return;
+    if (editingID || editingLink || renaming || menu || linkMenu) return;
     const mod = event.metaKey || event.ctrlKey;
     const key = event.key;
+    if (mod && !event.altKey && !event.shiftKey && key.toLowerCase() === 'l') {
+      event.preventDefault();
+      if (connectFrom) setConnectFrom(null); else startConnect(primary);
+      return;
+    }
+    if (key === 'Escape' && connectFrom) {
+      event.preventDefault();
+      setConnectFrom(null);
+      return;
+    }
+    if (selectedLink && !mod && !event.altKey) {
+      if (key === 'Backspace' || key === 'Delete') { event.preventDefault(); deleteLink(selectedLink); return; }
+      if (key === 'Escape') { event.preventDefault(); setSelectedLink(null); return; }
+      if (key === 'Enter' || key === 'F2') { event.preventDefault(); startLinkTitle(selectedLink); return; }
+    }
     if (mod && key.toLowerCase() === 'z') {
       event.preventDefault();
       if (event.shiftKey) handleRedo(); else handleUndo();
@@ -628,7 +991,8 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       event.preventDefault();
       handleStartEdit(primary);
     }
-  }, [editingID, renaming, menu, layout, selection, primary, focusID, selectOne, exitFocus, openMenuAtNode, handleUndo, handleRedo, handleReorder, handleShift,
+  }, [editingID, editingLink, renaming, menu, linkMenu, connectFrom, selectedLink, startConnect, deleteLink, startLinkTitle,
+    layout, selection, primary, focusID, selectOne, exitFocus, openMenuAtNode, handleUndo, handleRedo, handleReorder, handleShift,
     handleInsertParent, handleAddChild, handleAddSibling, handleAddMain, handleResetPositions, handleDetach, handleDeleteSingle, handleDeleteSelected,
     handleDelete, handleFoldSelection, handleStartEdit]);
 
@@ -643,15 +1007,36 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     return null;
   }, [layout, nodes, real]);
 
+  /** The drawn node under (x, y) that `from` may connect to. */
+  const findConnectTarget = useCallback((from: string, x: number, y: number): string | null => {
+    for (const candidate of [...layout.nodes].reverse()) {
+      if (candidate.id === from || !canConnect(real(from), real(candidate.id), nodes, boardLinks)) continue;
+      if (Math.abs(x - candidate.x) <= candidate.width / 2 && Math.abs(y - candidate.y) <= candidate.height / 2) return candidate.id;
+    }
+    return null;
+  }, [layout, nodes, boardLinks, real]);
+
+  /** A drag that starts with Shift held draws a new connection instead of moving the node. */
   const handleNodeDragStart = useCallback((event: MouseEvent | TouchEvent, dragged: DrawnNode) => {
     const at = 'touches' in event ? event.touches[0] ?? event.changedTouches[0] : event;
     if (!at) return;
     const point = flow.screenToFlowPosition({ x: at.clientX, y: at.clientY });
     grabRef.current = { x: point.x - dragged.position.x, y: point.y - dragged.position.y };
+    connectRef.current = event.shiftKey ? dragged.id : null;
+    if (connectRef.current) {
+      setSelectedLink(null);
+      setConnectDrag({ from: dragged.id, x: point.x, y: point.y });
+    }
   }, [flow]);
 
   const handleNodesChange = useCallback((changes: NodeChange<DrawnNode>[]) => {
     for (const change of changes) {
+      if (change.type === 'position' && change.position && change.dragging && connectRef.current === change.id) {
+        const x = change.position.x + grabRef.current.x, y = change.position.y + grabRef.current.y;
+        setConnectDrag({ from: change.id, x, y });
+        setDropTargetID(findConnectTarget(change.id, x, y));
+        continue;
+      }
       if (change.type === 'position' && change.position && change.dragging) {
         if (dragRef.current?.done && dragRef.current.id === change.id) continue;
         const { x, y } = change.position;
@@ -661,13 +1046,23 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
         setDropTargetID(findDropTarget(change.id, x + grab.x, y + grab.y));
       }
     }
-  }, [findDropTarget]);
+  }, [findDropTarget, findConnectTarget]);
 
   /**
    * With the pointer over another node the drop reconnects to it, and Option or Command keeps the node's color.
-   * Anywhere else the node and its subtree stay exactly where they were let go.
+   * Anywhere else the node and its subtree stay exactly where they were let go. A Shift-drag connects to the node
+   * it is let go on.
    */
   const handleNodeDragStop = useCallback((event: { altKey: boolean; metaKey: boolean }, dragged: DrawnNode) => {
+    const connecting = connectRef.current;
+    if (connecting) {
+      connectRef.current = null;
+      setConnectDrag(null);
+      setDropTargetID(null);
+      const target = findConnectTarget(connecting, dragged.position.x + grabRef.current.x, dragged.position.y + grabRef.current.y);
+      if (target) createLink(connecting, target);
+      return;
+    }
     const drag = dragRef.current;
     dragRef.current = null;
     setDragPos(null);
@@ -681,7 +1076,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     const target = findDropTarget(dragged.id, dragged.position.x + drag.grabX, dragged.position.y + drag.grabY);
     if (target) handleReparent(dragged.id, target, event.altKey || event.metaKey);
     else handleMove(dragged.id, x, y);
-  }, [layout, findDropTarget, handleReparent, handleMove, handleMoveRoot]);
+  }, [layout, findDropTarget, findConnectTarget, createLink, handleReparent, handleMove, handleMoveRoot]);
 
   const draggingID = dragPos?.id ?? null;
   /** While dragging, Space connects to the node under the pointer at once and `d` detaches the dragged subtree. */
@@ -739,8 +1134,10 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
         onStartEdit: handleStartEdit,
         onCommitEdit: handleCommitEdit,
         onCancelEdit: handleCancelEdit,
+        onDraft: handleDraft,
         onToggle: handleToggle,
         onAddChild: handleAddChild,
+        onRemove: handleRemove,
         onMenu: openMenu,
       },
       draggable: editingID !== item.id,
@@ -748,19 +1145,73 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       selectable: false,
       focusable: false,
     };
-  }), [shown, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleToggle, handleAddChild, openMenu]);
+  }), [shown, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleDraft, handleToggle, handleAddChild,
+    handleRemove, openMenu]);
 
-  const edges = useMemo<Edge[]>(() => layout.edges.map(edge => ({
-    id: `${edge.from}->${edge.to}`,
-    source: edge.from,
-    target: edge.to,
-    sourceHandle: edge.side > 0 ? 'r-src' : 'l-src',
-    targetHandle: edge.side > 0 ? 'l-tgt' : 'r-tgt',
-    type: 'default',
-    style: { stroke: edge.color, strokeWidth: 2 },
-    selectable: false,
-    focusable: false,
-  })), [layout]);
+  /** The connections drawn on the shown layout, following a dragged node and a midpoint being bent. */
+  const paths = useMemo(() => {
+    const byID = new Map(shown.nodes.map(item => [item.id, item]));
+    const bent = !curving ? drawnLinks : drawnLinks.map(link => {
+      const from = byID.get(link.from), to = byID.get(link.to);
+      if (link.id !== curving.id || !from || !to) return link;
+      return { ...link, curveX: curving.x - (from.x + to.x) / 2, curveY: curving.y - (from.y + to.y) / 2 };
+    });
+    return linkPaths(shown, bent);
+  }, [shown, drawnLinks, curving]);
+
+  const linkLabel = useCallback((path: LinkPath) => {
+    const link = drawnLinks.find(item => item.id === path.id);
+    const title = (id: string) => shown.nodes.find(item => item.id === id)?.title ?? '';
+    const ends = link ? `${title(link.from)} to ${title(link.to)}` : '';
+    return path.title ? `Connection ${path.title}, ${ends}` : `Connection, ${ends}`;
+  }, [drawnLinks, shown]);
+
+  const edges = useMemo<Edge[]>(() => [
+    ...layout.edges.map(edge => ({
+      id: `${edge.from}->${edge.to}`,
+      source: edge.from,
+      target: edge.to,
+      sourceHandle: edge.side > 0 ? 'r-src' : 'l-src',
+      targetHandle: edge.side > 0 ? 'l-tgt' : 'r-tgt',
+      type: 'default',
+      style: { stroke: edge.color, strokeWidth: 2 },
+      selectable: false,
+      focusable: false,
+    })),
+    ...paths.map((path): DrawnLink => {
+      const link = drawnLinks.find(item => item.id === path.id)!;
+      return {
+        id: `link:${path.id}`,
+        source: link.from,
+        target: link.to,
+        sourceHandle: 'r-src',
+        targetHandle: 'l-tgt',
+        type: 'link',
+        className: 'nopan',
+        selectable: false,
+        focusable: false,
+        data: {
+          path,
+          label: linkLabel(path),
+          selected: selectedLink === path.id,
+          editing: editingLink === path.id,
+          onCommitTitle: commitLinkTitle,
+          onCancelTitle: cancelLinkTitle,
+          onCurveStart: startCurve,
+          onStraighten: straighten,
+        },
+      };
+    }),
+  ], [layout, paths, drawnLinks, linkLabel, selectedLink, editingLink, commitLinkTitle, cancelLinkTitle, startCurve, straighten]);
+
+  const linkID = (edge: Edge) => (edge.type === 'link' ? edge.id.slice('link:'.length) : null);
+
+  const openLinkMenu = useCallback((id: string, x: number, y: number) => {
+    const box = canvasRef.current?.getBoundingClientRect();
+    if (!box) return;
+    selectLink(id);
+    setLinkMenu({ id, x: x - box.left, y: y - box.top });
+  }, [selectLink]);
 
   /** The focused node's ancestors, outermost first, for the breadcrumb. */
   const trail = useMemo(() => {
@@ -789,6 +1240,10 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     void Promise.resolve(onRename(note, next)).catch(() => setShownName(null));
   };
 
+  const activeLink = selectedLink ? boardLinks.find(link => link.id === selectedLink && !link.trashed) : undefined;
+  const menuLink = linkMenu ? boardLinks.find(link => link.id === linkMenu.id && !link.trashed) : undefined;
+  const connectName = connectFrom ? layout.nodes.find(item => item.id === connectFrom)?.title ?? name : '';
+  const connectStart = connectDrag ? layout.nodes.find(item => item.id === connectDrag.from) : undefined;
   const menuItem = menu ? layout.nodes.find(item => item.id === menu.id) : undefined;
   const menuIsRoot = menu?.id === rootID;
   const menuIsMain = menuItem?.depth === 0;
@@ -811,6 +1266,13 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
           : <h2 className="mindmap-name">{name}</h2>}
         {!renaming && <button type="button" className="btn-subtle" onClick={() => { editingHeader.current = true; setDraft(name); setRenaming(true); }}>Rename</button>}
         <div className="mindmap-actions">
+          <button
+            type="button"
+            className="btn-subtle"
+            aria-pressed={!!connectFrom}
+            title={connectFrom ? 'Cancel Connection' : 'Create Connection (⌘L)'}
+            onClick={() => { if (connectFrom) setConnectFrom(null); else startConnect(primary); }}
+          >{connectFrom ? 'Cancel Connection' : 'Create Connection'}</button>
           <button type="button" className="btn-subtle" aria-label="Undo" disabled={!historyRef.current.canUndo} onClick={handleUndo}>Undo</button>
           <button type="button" className="btn-subtle" aria-label="Redo" disabled={!historyRef.current.canRedo} onClick={handleRedo}>Redo</button>
           <div ref={exportRef} className="mindmap-export">
@@ -829,6 +1291,40 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       </nav>}
       {status && <p className="kanban-status" role="status">{status}</p>}
       {exportError && <p className="kanban-status" role="alert">{exportError}</p>}
+      {connectFrom && <p className="mindmap-connect-hint" role="status">
+        Choose a node to connect to {connectName}.
+        <button type="button" className="btn-subtle" onClick={() => { setConnectFrom(null); focusCanvas(); }}>Cancel</button>
+      </p>}
+      {activeLink && <div className="mindmap-link-bar" role="toolbar" aria-label="Connection">
+        <span className="mindmap-link-bar-name">{activeLink.title || 'Connection'}</span>
+        <button type="button" className="btn-subtle" onClick={() => startLinkTitle(activeLink.id)}>{activeLink.title ? 'Edit Title' : 'Add Title'}</button>
+        {(activeLink.curveX !== 0 || activeLink.curveY !== 0) && <button type="button" className="btn-subtle" onClick={() => straighten(activeLink.id)}>Straighten</button>}
+        <label>Start
+          <select value={activeLink.startMarker} onChange={event => restyle(activeLink.id, { startMarker: event.target.value })}>
+            {linkMarkers.map(marker => <option key={marker} value={marker}>{markerNames[marker]}</option>)}
+          </select>
+        </label>
+        <label>End
+          <select value={activeLink.endMarker} onChange={event => restyle(activeLink.id, { endMarker: event.target.value })}>
+            {linkMarkers.map(marker => <option key={marker} value={marker}>{markerNames[marker]}</option>)}
+          </select>
+        </label>
+        <label>Width
+          <select value={activeLink.width} onChange={event => restyle(activeLink.id, { width: Number(event.target.value) })}>
+            {linkWidths.map(width => <option key={width} value={width}>{width} pt</option>)}
+          </select>
+        </label>
+        <label>
+          <input type="checkbox" checked={activeLink.dashed} onChange={event => restyle(activeLink.id, { dashed: event.target.checked })} />
+          Dashed
+        </label>
+        <label>Color
+          <select value={activeLink.color} onChange={event => restyle(activeLink.id, { color: event.target.value })}>
+            {linkColorNames.map(item => <option key={item.name} value={item.value}>{item.name}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn-subtle mindmap-link-delete" onClick={() => deleteLink(activeLink.id)}>Delete Connection</button>
+      </div>}
       <div
         ref={canvasRef}
         className="mindmap-canvas"
@@ -839,8 +1335,11 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
           nodes={drawn}
           edges={edges}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           colorMode={dark ? 'dark' : 'light'}
-          fitView
+          fitView={!initialView}
+          defaultViewport={initialView}
+          onMoveEnd={(_, view) => saveView(board, view)}
           fitViewOptions={fitOptions}
           minZoom={0.2}
           maxZoom={2.5}
@@ -857,11 +1356,57 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
           onNodesChange={handleNodesChange}
           onNodeDragStart={handleNodeDragStart}
           onNodeDragStop={handleNodeDragStop}
-          onPaneClick={() => { setEditingID(null); setMenu(null); focusCanvas(); }}
-          onPaneContextMenu={event => { event.preventDefault(); setMenu(null); }}
+          onEdgeClick={(event, edge) => {
+            const id = linkID(edge);
+            if (!id) return;
+            event.stopPropagation();
+            if (connectFrom) return;
+            selectLink(id);
+          }}
+          onEdgeDoubleClick={(event, edge) => {
+            const id = linkID(edge);
+            if (!id) return;
+            event.stopPropagation();
+            startLinkTitle(id);
+          }}
+          onEdgeContextMenu={(event, edge) => {
+            const id = linkID(edge);
+            if (!id) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setMenu(null);
+            openLinkMenu(id, event.clientX, event.clientY);
+          }}
+          onPaneClick={() => { setEditingID(null); setMenu(null); setLinkMenu(null); setSelectedLink(null); setConnectFrom(null); focusCanvas(); }}
+          onPaneContextMenu={event => { event.preventDefault(); setMenu(null); setLinkMenu(null); }}
         >
           <Controls showInteractive={false} fitViewOptions={fitOptions} />
+          {connectDrag && connectStart && <ViewportPortal>
+            <svg className="mindmap-connect-line" aria-hidden="true">
+              <line x1={connectStart.x} y1={connectStart.y} x2={connectDrag.x} y2={connectDrag.y} />
+            </svg>
+          </ViewportPortal>}
         </ReactFlow>
+        {linkMenu && menuLink && <div
+          ref={linkMenuRef}
+          className="repo-menu mindmap-menu"
+          role="menu"
+          aria-label="Actions for connection"
+          style={{ left: linkMenu.x, top: linkMenu.y }}
+          onKeyDown={event => {
+            if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+            event.preventDefault();
+            const items = [...(linkMenuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? [])];
+            const at = items.indexOf(document.activeElement as HTMLButtonElement);
+            items[(at + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+          }}
+        >
+          <button type="button" role="menuitem" onClick={() => startLinkTitle(menuLink.id)}>{menuLink.title ? 'Edit Title' : 'Add Title'}</button>
+          {(menuLink.curveX !== 0 || menuLink.curveY !== 0) && <button type="button" role="menuitem" onClick={() => { setLinkMenu(null); straighten(menuLink.id); focusCanvas(); }}>Straighten</button>}
+          <button type="button" role="menuitem" onClick={() => { setLinkMenu(null); restyle(menuLink.id, { dashed: !menuLink.dashed }); focusCanvas(); }}>{menuLink.dashed ? 'Solid Line' : 'Dashed Line'}</button>
+          <button type="button" role="menuitem" onClick={() => { setLinkMenu(null); restyle(menuLink.id, { endMarker: menuLink.endMarker === 'arrow' ? 'none' : 'arrow' }); focusCanvas(); }}>{menuLink.endMarker === 'arrow' ? 'Remove Arrow' : 'Add Arrow'}</button>
+          <button type="button" role="menuitem" onClick={() => { setLinkMenu(null); deleteLink(menuLink.id); }}>Delete Connection</button>
+        </div>}
         {menu && menuItem && <div
           ref={menuRef}
           className="repo-menu mindmap-menu"
@@ -882,6 +1427,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
           {!menuIsMain && menuNode && <button type="button" role="menuitem" onClick={() => runMenu(() => handleDetach(menu.id))}>Detach</button>}
           {canReset && <button type="button" role="menuitem" onClick={() => runMenu(handleResetPositions)}>Reset Position</button>}
           {!menuIsRoot && menuItem.children > 0 && <button type="button" role="menuitem" onClick={() => runMenu(() => (selectedNodes.length > 1 ? handleFoldSelection() : handleToggle(menu.id)))}>{menuItem.collapsed ? 'Unfold' : 'Fold'}</button>}
+          <button type="button" role="menuitem" onClick={() => runMenu(() => startConnect(menu.id))}>Create Connection</button>
           {!menuIsRoot && <button type="button" role="menuitem" onClick={() => runMenu(() => enterFocus(menu.id))}>Enter Focus</button>}
           {menuIsRoot && focused && <button type="button" role="menuitem" onClick={() => runMenu(exitFocus)}>Exit Focus</button>}
           {!menuIsRoot && <button type="button" role="menuitem" onClick={() => runMenu(() => handleDelete(menu.id))}>Delete Node</button>}

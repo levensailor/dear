@@ -184,6 +184,6 @@ def take_state(state: str) -> bool:
     digest = hashlib.sha256(state.encode("utf-8")).hexdigest()
     now = _now()
     with store.open_db() as db:
-        row = db.fetchone("SELECT expires_at FROM gmail_states WHERE state_hash=?", (digest,))
-        db.execute("DELETE FROM gmail_states WHERE state_hash=?", (digest,))
-    return row is not None and row["expires_at"] >= now
+        claimed = db.execute(
+            "DELETE FROM gmail_states WHERE state_hash=? AND expires_at >= ?", (digest, now))
+        return claimed.rowcount == 1

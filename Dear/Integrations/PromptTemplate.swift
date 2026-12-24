@@ -11,7 +11,7 @@ enum PromptTemplate {
     }
 
     private static let variable = try! NSRegularExpression(pattern: #"\{\{\s*([^{}\r\n]+?)\s*\}\}"#)
-    private static let heading = #"^#{1,6}\s+"#
+    private static let heading = #"^#{1,6}(?:\s+|$)"#
 
     static func isRoot(_ folder: String) -> Bool {
         folder.range(of: #"^Prompts(?: \d+)?$"#, options: .regularExpression) != nil
@@ -135,19 +135,21 @@ enum PromptTemplate {
     }
 
     private static func lines(_ body: String) -> (title: String, template: [String], results: [String]) {
-        var lines = body.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        func dropBlank() { while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty { lines.removeFirst() } }
-        dropBlank()
+        let text = body.replacingOccurrences(of: "\r\n", with: "\n")
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        func blank(_ line: String) -> Bool { line.trimmingCharacters(in: .whitespaces).isEmpty }
         var name = ""
-        if let first = lines.first?.trimmingCharacters(in: .whitespaces), first.range(of: heading, options: .regularExpression) != nil {
-            lines.removeFirst()
-            name = first.replacingOccurrences(of: heading, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        var start = lines.firstIndex { !blank($0) } ?? lines.count
+        if let title = MarkdownTree.leadingHeading(lines) {
+            let first = lines[title.lowerBound].trimmingCharacters(in: .whitespaces)
+            name = title.count == 1 ? first.replacingOccurrences(of: heading, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces) : first
+            start = title.upperBound + 1
         }
-        dropBlank()
-        guard let split = lines.firstIndex(where: { $0.trimmingCharacters(in: .whitespaces).range(of: #"^##\s+Results\s*$"#, options: .regularExpression) != nil }) else {
-            return (name, lines, [])
+        while start < lines.count, blank(lines[start]) { start += 1 }
+        guard let split = MarkdownTree.headings(text).first(where: { $0.level == 2 && $0.text == "Results" && $0.lines.lowerBound >= start }) else {
+            return (name, Array(lines[start...]), [])
         }
-        return (name, Array(lines[..<split]), Array(lines[(split + 1)...]))
+        return (name, Array(lines[start..<split.lines.lowerBound]), Array(lines[(split.lines.upperBound + 1)...]))
     }
 
     private static func trimmedEnd(_ text: String) -> String {
