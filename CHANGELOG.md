@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24
+
+- Mind Map hover minus on the Mac, iPhone, and web: hovering a node (or selecting it on iPhone and touch screens) shows a minus on its top corner toward its parent, beside the plus that adds a child. It deletes the node and every subnode as one undo step and moves selection to the parent; the map name has none. Delete and Backspace still remove the highlighted branch and leave a title being edited alone.
+
 ## 2026-12-23
 
 - Mind Map dragging and view on the Mac, iPhone, and web: any node drags with its whole subtree, and dragging the center node moves every branch attached to it while main nodes of their own stay put. A drop stays exactly where it is let go (no more snap-back; Option-Command-R and Reset Position still restore automatic layout), a node reconnects only when the pointer is over another node or Space is pressed, and dragging near the edge scrolls the canvas. New nodes and nodes reached with the arrow keys pan into view, zooming out only when needed and jumping instead of animating with Reduce Motion. The canvas no longer draws a focus ring around itself or React Flow's node wrappers.

@@ -60,6 +60,7 @@ struct MindMapBoardView: View {
     private static let zoomStep: CGFloat = 1.25
     private static let badgeRadius = MindMapPainter.badgeRadius
     private static let wellSize: CGFloat = 22
+    private static let removeSize: CGFloat = 18
 
     /// What one render of the board works from.
     private struct MapContext {
@@ -139,6 +140,9 @@ struct MindMapBoardView: View {
                     canvas(ctx, size: geometry.size)
                     if editingNodeID == nil, draggingNodeID == nil, let wellNode = wellTarget(ctx) {
                         well(for: wellNode, ctx: ctx, size: geometry.size)
+                        if wellNode.id != MindMap.rootID {
+                            removeBadge(for: wellNode, ctx: ctx, size: geometry.size)
+                        }
                     }
                     if let editID = editingNodeID, let placed = layout.nodes.first(where: { $0.id == editID }) {
                         inlineEditor(for: placed, in: geometry.size)
@@ -448,7 +452,36 @@ struct MindMapBoardView: View {
         .accessibilityLabel(folds ? "\(node.collapsed ? "Unfold" : "Fold") \(node.title)" : "Add child to \(node.title)")
     }
 
-    /// The node under the pointer, counting the strip on its outward side where the well sits.
+    /// The remove badge sits on the node's top corner toward its parent, clear of the well and the fold badge.
+    private func removeCenter(_ node: MindMap.Placed) -> CGPoint {
+        let inward: CGFloat = node.side < 0 ? 1 : -1
+        return CGPoint(x: CGFloat(node.x) + inward * CGFloat(node.width) / 2, y: CGFloat(node.y) - CGFloat(node.height) / 2)
+    }
+
+    /// A minus that deletes the node and every subnode, as one undo step. The map name has none.
+    private func removeBadge(for node: MindMap.Placed, ctx: MapContext, size: CGSize) -> some View {
+        let branch = node.color.isEmpty ? theme.accentColor : MindMapPainter.color(node.color)
+        return Button {
+            deleteNode(ctx, node.id)
+            pointerID = nil
+            canvasFocused = true
+        } label: {
+            Image(systemName: "minus")
+                .font(.system(size: 9, weight: .heavy))
+                .foregroundStyle(theme.textColor)
+                .frame(width: Self.removeSize, height: Self.removeSize)
+                .background(Circle().fill(theme.backgroundColor))
+                .overlay(Circle().stroke(branch, lineWidth: 2))
+                .frame(width: Self.removeSize + 10, height: Self.removeSize + 10)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .position(screenPoint(removeCenter(node), in: size))
+        .accessibilityLabel(node.children > 0 ? "Delete \(node.title) and its subnodes" : "Delete \(node.title)")
+    }
+
+    /// The node under the pointer, counting the strip on its outward side where the well sits and the corner where
+    /// the remove badge sits.
     private func hoverTarget(_ location: CGPoint, layout: MindMap.Layout, size: CGSize) -> String? {
         let point = canvasPoint(location, in: size)
         return layout.nodes.last { node in
@@ -457,7 +490,10 @@ struct MindMapBoardView: View {
             let zone = node.side < 0
                 ? CGRect(x: rect.minX - reach, y: rect.minY, width: rect.width + reach, height: rect.height)
                 : CGRect(x: rect.minX, y: rect.minY, width: rect.width + reach, height: rect.height)
-            return zone.contains(point)
+            if zone.contains(point) { return true }
+            guard node.id != MindMap.rootID else { return false }
+            let corner = removeCenter(node)
+            return hypot(point.x - corner.x, point.y - corner.y) <= Self.removeSize
         }?.id
     }
 

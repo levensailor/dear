@@ -23,6 +23,7 @@ type MapNodeData = {
   onCancelEdit: () => void;
   onToggle: (id: string) => void;
   onAddChild: (id: string) => void;
+  onRemove: (id: string) => void;
   onMenu: (id: string, x: number, y: number) => void;
 };
 type DrawnNode = Node<MapNodeData, 'mind'>;
@@ -40,7 +41,7 @@ const fitOptions = { padding: 0.2, maxZoom: 1.25 };
 const revealMs = 250;
 
 const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
-  const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onToggle, onAddChild, onMenu } = data;
+  const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onToggle, onAddChild, onRemove, onMenu } = data;
   const root = item.depth === 0;
   const foldable = item.id !== rootID && item.children > 0;
   const label = item.collapsed ? `Expand ${item.title}, ${item.hidden} hidden` : `Collapse ${item.title}`;
@@ -118,6 +119,13 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
         onClick={event => { event.stopPropagation(); if (wellFolds) onToggle(item.id); else onAddChild(item.id); }}
         onDoubleClick={event => event.stopPropagation()}
         data-glyph={wellGlyph}
+      />}
+      {!editing && item.id !== rootID && <button
+        type="button"
+        className={['mindmap-remove', 'nodrag', 'nopan', left ? 'mindmap-remove-right' : ''].filter(Boolean).join(' ')}
+        aria-label={item.children > 0 ? `Delete ${item.title} and its subnodes` : `Delete ${item.title}`}
+        onClick={event => { event.stopPropagation(); onRemove(item.id); }}
+        onDoubleClick={event => event.stopPropagation()}
       />}
     </div>
   );
@@ -462,6 +470,13 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
     setEditingID(null);
   }, [nodes, real, apply, afterDelete]);
 
+  /** The hover minus: the node and its subtree go, and keyboard actions continue from its parent. */
+  const handleRemove = useCallback((id: string) => {
+    setMenu(null);
+    handleDelete(id);
+    focusCanvas();
+  }, [handleDelete, focusCanvas]);
+
   const handleDeleteSingle = useCallback((id: string) => {
     if (!id || id === rootID) return;
     const changed = deleteSingleNode(nodes, real(id), Date.now());
@@ -741,6 +756,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
         onCancelEdit: handleCancelEdit,
         onToggle: handleToggle,
         onAddChild: handleAddChild,
+        onRemove: handleRemove,
         onMenu: openMenu,
       },
       draggable: editingID !== item.id,
@@ -748,7 +764,8 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       selectable: false,
       focusable: false,
     };
-  }), [shown, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleToggle, handleAddChild, openMenu]);
+  }), [shown, selected, editingID, dropTargetID, optionHeld, handleSelect, handleStartEdit, handleCommitEdit, handleCancelEdit, handleToggle, handleAddChild,
+    handleRemove, openMenu]);
 
   const edges = useMemo<Edge[]>(() => layout.edges.map(edge => ({
     id: `${edge.from}->${edge.to}`,
