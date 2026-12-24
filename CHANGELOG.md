@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24
+
+- Math and diagrams in rendered notes on the Mac, iPhone, and web: `$...$` and `$$...$$` draw with KaTeX, and ```` ```mermaid ```` blocks draw with Mermaid, from one shared renderer bundled with each client so nothing loads from the network. Prices like $5 stay text, Show Markdown keeps the source, a block that fails shows its source and an error, and diagrams follow the theme in light and dark mode. The web loads the renderer only when a note needs it, and iPhone gains a read-only Render Markdown view.
+
 ## 2026-12-23
 
 - Mind Map dragging and view on the Mac, iPhone, and web: any node drags with its whole subtree, and dragging the center node moves every branch attached to it while main nodes of their own stay put. A drop stays exactly where it is let go (no more snap-back; Option-Command-R and Reset Position still restore automatic layout), a node reconnects only when the pointer is over another node or Space is pressed, and dragging near the edge scrolls the canvas. New nodes and nodes reached with the arrow keys pan into view, zooming out only when needed and jumping instead of animating with Reduce Motion. The canvas no longer draws a focus ring around itself or React Flow's node wrappers.

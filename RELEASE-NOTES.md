@@ -1,6 +1,7 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Rendered notes now draw LaTeX math, both inline between single dollar signs and as display blocks between double dollar signs.
+Mermaid code blocks now render as diagrams that follow the current theme in light and dark mode.
+The Mac, iPhone, and web use the same renderer, so a note's math and diagrams look the same everywhere.
+Prices such as $5 or $10 stay plain text, and Show Markdown still shows the source exactly as typed.
+A diagram or equation that cannot be drawn shows its source with a short error instead of a blank space.
+iPhone notes gain a Render Markdown button in the toolbar that switches to a read-only rendered view.
+Drawing math and diagrams works offline and makes no network requests.

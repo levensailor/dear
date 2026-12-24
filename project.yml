@@ -96,6 +96,12 @@ targets:
       - path: shared/note-fixtures.json
         type: file
         buildPhase: resources
+      - path: shared/rich-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/rich-note.md
+        type: file
+        buildPhase: resources
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -133,6 +139,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/inspiration
+        type: folder
+        buildPhase: resources
+      - path: shared/render
         type: folder
         buildPhase: resources
       - path: chrome/dear-bookmarks

@@ -2028,6 +2028,9 @@ struct EditorPane: View {
     #if os(macOS)
     /// A new key so a stored showPreview=false from earlier builds does not keep the source view.
     @AppStorage("renderMarkdown") private var renderMarkdown = true
+    #else
+    /// Typing stays in the Markdown editor on iPhone; the rendered page is a read-only view of the same note.
+    @AppStorage("renderMarkdownPhone") private var renderOnPhone = false
     #endif
 
     var body: some View {
@@ -2060,21 +2063,23 @@ struct EditorPane: View {
             VStack(spacing: 0) {
                 #if os(iOS)
                 // Sits above the keyboard while typing; the navigation bar is too narrow for these.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
-                        HStack(spacing: 8) {
-                            ForEach(controller.wikiSuggestions, id: \.self) { title in
-                                Button(title) { controller.completeWiki(title) }
-                                    .buttonStyle(.bordered).lineLimit(1)
+                if !showRendered {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+                            HStack(spacing: 8) {
+                                ForEach(controller.wikiSuggestions, id: \.self) { title in
+                                    Button(title) { controller.completeWiki(title) }
+                                        .buttonStyle(.bordered).lineLimit(1)
+                                }
                             }
+                            .padding(.horizontal, 16).padding(.vertical, 6)
+                        } else {
+                            HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
+                                .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 6)
-                    } else {
-                        HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
-                            .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
                     }
+                    .background(theme.sidebarColor)
                 }
-                .background(theme.sidebarColor)
                 #endif
                 BacklinksBar(noteID: noteID)
                 AttachmentBar(noteID: noteID)
@@ -2087,6 +2092,15 @@ struct EditorPane: View {
                 ToolbarItem {
                     Button { integrations.launch(noteID) } label: { Label(kind.launchHelp, systemImage: "arrow.up.forward.app") }
                         .help(kind.launchHelp)
+                }
+            }
+            if !isSkillDocument && !store.isWelcome(noteID) {
+                ToolbarItem {
+                    Button { renderOnPhone.toggle() } label: {
+                        Label(renderOnPhone ? "Show Markdown" : "Render Markdown",
+                              systemImage: renderOnPhone ? "chevron.left.forwardslash.chevron.right" : "eye")
+                    }
+                    .help(renderOnPhone ? "Show Markdown" : "Render Markdown")
                 }
             }
             ToolbarItem {
@@ -2286,15 +2300,20 @@ struct EditorPane: View {
                 sourceEditor(style: style)
             }
             #else
-            VStack(spacing: 0) {
-                if store.isWelcome(noteID) {
-                    Button("View guide") { welcomeSource = false }
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+            if showRendered {
+                let files = Dictionary((store.attachments[noteID] ?? []).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
+                RenderedNoteView(text: store.currentBody(noteID), style: style, files: files, onOpenLink: follow)
+            } else {
+                VStack(spacing: 0) {
+                    if store.isWelcome(noteID) {
+                        Button("View guide") { welcomeSource = false }
+                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 8)
+                    }
+                    sourceEditor(style: style)
                 }
-                sourceEditor(style: style)
             }
             #endif
         }
@@ -2336,7 +2355,7 @@ struct EditorPane: View {
         #if os(macOS)
         renderMarkdown && !isSkillDocument
         #else
-        false
+        renderOnPhone && !isSkillDocument && !store.isWelcome(noteID)
         #endif
     }
 
