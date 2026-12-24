@@ -6,6 +6,7 @@ import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { themeSyntaxColors } from './code.ts';
 import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
+import { SemanticIndex, TransformersEmbedder, isSemanticEnabled, setSemanticEnabled, type SemanticMatch } from './semantic.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { formatMarkdown, type Format } from './format.ts';
@@ -610,6 +611,13 @@ function App() {
   const erase = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const load = useRef<((id: string) => Promise<Note | undefined>) | undefined>(undefined);
   const kanbanStore = useMemo(() => new KanbanStore(), []);
+  const semanticIndex = useMemo(() => new SemanticIndex(), []);
+  const semanticEmbedder = useMemo(() => new TransformersEmbedder(), []);
+  const [semanticEnabled, setSemanticEnabledState] = useState(() => isSemanticEnabled());
+  const [semanticMode, setSemanticMode] = useState(false);
+  const [semanticStatus, setSemanticStatus] = useState('');
+  const [semanticVersion, setSemanticVersion] = useState(0);
+  const [semanticHits, setSemanticHits] = useState<SemanticMatch[]>([]);
   /** Each board folder's fixed note id, so this tab shows the same board note as the Mac and iPhone. */
   const [boardIDs, setBoardIDs] = useState<Record<string, string>>({});
   const [boardMenu, setBoardMenu] = useState<{ folder: string; x: number; y: number } | null>(null);
@@ -1355,12 +1363,54 @@ function App() {
     return tiled ? undefined : top;
   }, [filter, integrationFolders, library]);
   const folderSort = sortFolder ? folderSorts[sortFolder] ?? defaultFolderSort : undefined;
+  useEffect(() => {
+    if (!semanticEnabled) {
+      setSemanticMode(false);
+      setSemanticHits([]);
+      setSemanticStatus('');
+      return;
+    }
+    let cancelled = false;
+    setSemanticStatus('Indexing on this device…');
+    void semanticIndex.reconcile(library, semanticEmbedder, (done, total) => {
+      if (!cancelled) setSemanticStatus(`Indexing ${done}/${total} on this device…`);
+    }).then(() => {
+      if (!cancelled) {
+        setSemanticVersion(v => v + 1);
+        setSemanticStatus(`${semanticIndex.size} ${semanticIndex.size === 1 ? 'note' : 'notes'} indexed locally`);
+      }
+    }).catch(() => {
+      if (!cancelled) setSemanticStatus('Could not load on-device model');
+    });
+    return () => { cancelled = true; };
+  }, [semanticEnabled, library, semanticIndex, semanticEmbedder]);
+
+  useEffect(() => {
+    if (!semanticEnabled || !semanticMode || !query.trim()) {
+      setSemanticHits([]);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void semanticEmbedder.embed(query.trim()).then(vec => {
+        if (!cancelled) setSemanticHits(semanticIndex.search(vec, library));
+      }).catch(() => {
+        if (!cancelled) setSemanticHits([]);
+      });
+    }, 180);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [semanticEnabled, semanticMode, query, library, semanticVersion, semanticIndex, semanticEmbedder]);
+
   /** Readwise notes are prose, so All Notes keeps them; the other integrations are boards and stay out. */
   const hiddenFromAll = useMemo(() => integrationFolders.filter(folder => !isReadwiseRoot(folder)), [integrationFolders]);
   const visible = useMemo(() => {
+    if (semanticEnabled && semanticMode && query.trim()) {
+      const allowed = new Set(library.filter(note => matchesNote(note, filter, '') && (filter !== 'all' || (!isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note)))).map(n => n.id));
+      return semanticHits.map(hit => hit.note).filter(note => allowed.has(note.id));
+    }
     const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note))));
     return folderSort ? sortIntegrationNotes(list, folderSort, sortDirection, linkDates.current) : list.sort(sortByDirection(sortDirection));
-  }, [library, filter, query, hiddenFromAll, folderSort, sortDirection]);
+  }, [library, filter, query, hiddenFromAll, folderSort, sortDirection, semanticEnabled, semanticMode, semanticHits]);
   const folders = useMemo(() => {
     const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
       const parts = folder ? folder.split('/') : [];
@@ -3140,7 +3190,8 @@ function App() {
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
           <span className="sr-only">Search {nouns}</span>
-          <input ref={search} type="search" value={query} placeholder={`Search ${nouns}`} onChange={event => setQuery(event.target.value)} />
+          <input ref={search} type="search" value={query} placeholder={semanticEnabled && semanticMode ? `Search ${nouns} by meaning` : `Search ${nouns}`} onChange={event => setQuery(event.target.value)} />
+          {semanticEnabled && <button type="button" className={`semantic-mode-btn${semanticMode ? ' active' : ''}`} aria-pressed={semanticMode} title="Toggle meaning-based search" onClick={() => setSemanticMode(mode => !mode)}>{semanticMode ? 'Meaning' : 'Text'}</button>}
           <kbd aria-hidden="true">⌘K</kbd>
         </label>
         <div className="list-heading">
@@ -3200,7 +3251,7 @@ function App() {
           {demo ? 'Sample library · draft edits stay in this tab' : status}
         </small>
         <div className="topbar-end">
-          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} sortDirection={sortDirection} changeSortDirection={changeSortDirection} statements={bridge} statementStatus={statementStatus} saveStatements={next => {
+          {active && <AppearancePanel value={appearance} theme={theme} status={appearanceStatus} activeFolder={activeFolder} change={changeAppearance} sortDirection={sortDirection} changeSortDirection={changeSortDirection} statements={bridge} statementStatus={statementStatus} semanticEnabled={semanticEnabled} semanticStatus={semanticStatus} onToggleSemantic={next => { setSemanticEnabled(next); setSemanticEnabledState(next); }} onClearSemantic={() => { void semanticIndex.clear().then(() => { setSemanticVersion(v => v + 1); setSemanticStatus('Local index cleared'); }); }} saveStatements={next => {
             const url = normalizeBridge(next.url);
             const token = next.token.trim();
             if (next.url.trim() && !url) { setStatementStatus('The bridge address must be https.'); return; }
@@ -3301,6 +3352,15 @@ function App() {
             </div>
           </div>
           {openSkill && !current.partial && <SkillReviewPanel text={body} />}
+          {semanticEnabled && !current.partial && !openSkill && !openRepo && !openDev && (() => {
+            void semanticVersion;
+            const dups = semanticIndex.duplicateHints(current.id, library);
+            if (!dups.length) return null;
+            return <div className="semantic-duplicate-hint" role="status">
+              <span>Possible duplicate:</span>
+              {dups.map(item => <button type="button" className="related-chip" key={item.note.id} onClick={() => open(item.note.id)}>{item.note.title} ({Math.round(item.score * 100)}%)</button>)}
+            </div>;
+          })()}
           <div className="editor-surface" onContextMenu={rendered && !openSkill && !openRepo && !openDev ? event => onSelectionMenu(event, window.getSelection()?.toString() ?? '') : undefined}>
             {sendMenu && <KanbanMenu x={sendMenu.x} y={sendMenu.y} onClose={() => setSendMenu(null)} items={[
               { label: 'Copy', run: () => { void navigator.clipboard.writeText(sendMenu.text).then(() => setClips(rememberClip(sendMenu.text))).catch(() => setStatus('Could not copy')); } },
@@ -3326,6 +3386,13 @@ function App() {
           })}</div></div>}
           {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2><div className="related-list">{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note =>
             <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
+          {semanticEnabled && !current.partial && !openSkill && !openRepo && !openDev && (() => {
+            void semanticVersion;
+            const related = semanticIndex.relatedNotes(current.id, library);
+            if (!related.length) return null;
+            return <div className="related"><h2>Related notes</h2><div className="related-list">{related.map(item =>
+              <button type="button" className="related-chip" key={item.note.id} onClick={() => open(item.note.id)}>{item.note.title}</button>)}</div></div>;
+          })()}
         </article>)}
         {active && !current && !clipboard && !kanban && !mindmap && !songs && !lightr && !prompts && !recipes && !inspiration && !house && !topten && !gifts && !accounts && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>

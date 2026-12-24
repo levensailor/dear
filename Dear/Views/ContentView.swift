@@ -115,6 +115,7 @@ struct ContentView: View {
     @Environment(NoteStore.self) private var store
     @Environment(AppSettings.self) private var settings
     @Environment(IntegrationStore.self) private var integrations
+    @Environment(SemanticSearchStore.self) private var semantic
     @Environment(\.dearTheme) private var theme
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -124,6 +125,8 @@ struct ContentView: View {
     @State private var selection: Set<UUID> = []
     @State private var search = ""
     @State private var query = ""       // search text after the user pauses typing
+    @State private var semanticMode = false
+    @State private var semanticIDs: [UUID] = []
     @State private var showSettings = false
     @State private var showImport = false
     /// The kind rides with the presentation, so the sheet never opens on the picker after a tile chose one.
@@ -525,9 +528,15 @@ struct ContentView: View {
     private var macSearch: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
-            TextField(searchPrompt, text: $search)
+            TextField(semantic.isEnabled && semanticMode ? "Search by meaning" : searchPrompt, text: $search)
                 .textFieldStyle(.plain)
                 .font(.system(size: 13, weight: .medium))
+            if semantic.isEnabled {
+                Button(semanticMode ? "Meaning" : "Text") { semanticMode.toggle() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Toggle meaning-based search")
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -616,14 +625,40 @@ struct ContentView: View {
     }
 
     private func notesList(_ item: SidebarItem, title: String? = nil, integration: UUID? = nil) -> some View {
-        NoteListView(item: item, title: title, integrationID: integration, search: query, selection: $selection, newNote: newNote)
+        NoteListView(item: item, title: title, integrationID: integration, search: query, semanticMode: semantic.isEnabled && semanticMode, semanticIDs: semanticIDs, selection: $selection, newNote: newNote)
             #if os(iOS)
-            .searchable(text: $search, prompt: listPrompt(integration, item))
+            .searchable(text: $search, prompt: semantic.isEnabled && semanticMode ? "Search by meaning" : listPrompt(integration, item))
+            .toolbar {
+                if semantic.isEnabled {
+                    ToolbarItem(placement: .primaryAction) {
+                        Button(semanticMode ? "Meaning" : "Text") { semanticMode.toggle() }
+                    }
+                }
+            }
             #endif
-            .task(id: search) {
+            .task(id: "\(semantic.isEnabled)-\(store.listGeneration)") {
+                guard semantic.isEnabled else {
+                    semanticMode = false
+                    semanticIDs = []
+                    return
+                }
+                let inputs = store.notes.map { SemanticNoteInput(id: $0.id.uuidString, path: $0.path, title: $0.title, body: $0.body) }
+                await semantic.reconcile(notes: inputs)
+            }
+            .task(id: "\(search)-\(semanticMode)-\(semantic.version)") {
                 // Debounce: filter once per pause, not per keypress. Clearing is immediate.
                 if !search.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }
-                if !Task.isCancelled { query = search }
+                guard !Task.isCancelled else { return }
+                query = search
+                if semantic.isEnabled && semanticMode && !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    let inputs = store.notes.map { SemanticNoteInput(id: $0.id.uuidString, path: $0.path, title: $0.title, body: $0.body) }
+                    let hits = await semantic.search(query: search, notes: inputs)
+                    if !Task.isCancelled {
+                        semanticIDs = hits.compactMap { UUID(uuidString: $0.id) }
+                    }
+                } else {
+                    semanticIDs = []
+                }
             }
     }
 
@@ -1323,6 +1358,8 @@ struct NoteListView: View {
     /// Set when listing an integration's folder, which has its own sort.
     var integrationID: UUID? = nil
     let search: String
+    var semanticMode: Bool = false
+    var semanticIDs: [UUID] = []
     @Binding var selection: Set<UUID>
     #if os(iOS)
     @State private var choosing = false
@@ -1350,6 +1387,10 @@ struct NoteListView: View {
         excluding = excluding.filter { !ReadwiseModel.isRoot($0) }
         var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
         if !search.isEmpty {
+            if semanticMode {
+                let byID = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
+                return semanticIDs.compactMap { byID[$0] }
+            }
             let q = Note.fold(search)
             list = list.filter { $0.matches(folded: q) }
         }
@@ -2196,6 +2237,7 @@ struct EditorPane: View {
                     .background(theme.sidebarColor)
                 }
                 #endif
+                SemanticNotePanel(noteID: noteID)
                 BacklinksBar(noteID: noteID)
                 AttachmentBar(noteID: noteID)
                 EditorFooter(noteID: noteID, stats: stats)
@@ -2632,6 +2674,71 @@ struct WikiSuggestionList: View {
         .frame(width: 280, alignment: .leading)
         .background(theme.backgroundColor)
         .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
+    }
+}
+
+/// Duplicate hint and Related notes under the editor when on-device semantic search is enabled.
+struct SemanticNotePanel: View {
+    @Environment(NoteStore.self) private var store
+    @Environment(SemanticSearchStore.self) private var semantic
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.openNote) private var openNote
+    let noteID: UUID
+    @State private var expanded = true
+
+    var body: some View {
+        let _ = semantic.version
+        if semantic.isEnabled {
+            let inputs = store.notes.map { SemanticNoteInput(id: $0.id.uuidString, path: $0.path, title: $0.title, body: $0.body) }
+            let byID = Dictionary(uniqueKeysWithValues: store.notes.map { ($0.id.uuidString, $0) })
+            let dups = semantic.duplicateHints(for: noteID.uuidString, in: inputs).compactMap { match in
+                byID[match.id].map { ($0, match.score) }
+            }
+            let related = semantic.relatedNotes(for: noteID.uuidString, in: inputs).compactMap { byID[$0.id] }
+
+            if !dups.isEmpty || !related.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !dups.isEmpty {
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.on.doc").font(.caption2).foregroundStyle(theme.accentColor)
+                            Text("Possible duplicate:").font(.caption.weight(.semibold)).foregroundStyle(theme.accentColor)
+                            ForEach(dups, id: \.0.id) { item in
+                                Button("\(item.0.title) (\(Int((item.1 * 100).rounded()))%)") { openNote(item.0.id) }
+                                    .buttonStyle(.bordered).controlSize(.mini)
+                            }
+                        }
+                    }
+                    if !related.isEmpty {
+                        Button { withAnimation(.easeOut(duration: 0.15)) { expanded.toggle() } } label: {
+                            Label("\(related.count) related \(related.count == 1 ? "note" : "notes")", systemImage: expanded ? "chevron.down" : "chevron.right")
+                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                .textCase(.uppercase)
+                                .tracking(0.8)
+                                .foregroundStyle(theme.accentColor)
+                        }
+                        .buttonStyle(.plain)
+                        if expanded {
+                            ForEach(related) { n in
+                                Button { openNote(n.id) } label: {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "sparkles").font(.caption2)
+                                        Text(n.title).lineLimit(1)
+                                        if !n.folder.isEmpty { Text(n.folder).font(.caption).foregroundStyle(theme.secondaryColor) }
+                                    }
+                                    .font(.caption)
+                                    .foregroundStyle(theme.textColor)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(theme.sidebarColor.opacity(0.6))
+            }
+        }
     }
 }
 

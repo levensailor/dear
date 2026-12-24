@@ -5079,6 +5079,44 @@ textarea::placeholder { color: var(--subtle); }
   appearance: none;
 }
 
+.semantic-mode-btn {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.semantic-mode-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--dear-background);
+}
+
+.semantic-meta {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.semantic-duplicate-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  border: 1px solid var(--accent-border);
+  background: color-mix(in srgb, var(--accent) 8%, var(--dear-background));
+  font-size: 0.85rem;
+}
+
 .shell .mindmap-inline-input:focus,
 .shell .mindmap-inline-input:focus-visible {
   outline: none;

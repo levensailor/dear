@@ -27,6 +27,7 @@ struct DearApp: App {
     @State private var appearanceSync = AppearanceSync()
     @State private var integrations: IntegrationStore
     @State private var clipboard = DearRuntime.clipboard
+    @State private var semantic = SemanticSearchStore()
     #if os(macOS)
     @State private var updater = Updater()
     #endif
@@ -49,6 +50,7 @@ struct DearApp: App {
                 .environment(settings)
                 .environment(integrations)
                 .environment(clipboard)
+                .environment(semantic)
                 .task(id: phase) {
                     guard phase == .active else { return }
                     while !Task.isCancelled {
@@ -162,6 +164,7 @@ struct DearApp: App {
                 .environment(store)
                 .environment(settings)
                 .environment(integrations)
+                .environment(semantic)
                 .environment(updater)
         }
         #endif

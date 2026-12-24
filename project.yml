@@ -52,6 +52,7 @@ targets:
       - path: Dear/Integrations/WordPressModel.swift
       - path: Dear/Editor/EditorAttributes.swift
       - path: Dear/Model/Note.swift
+      - path: Dear/Model/SemanticIndex.swift
       - path: Dear/Model/NoteExport.swift
       - path: Dear/Integrations/SecretScanner.swift
       - path: Dear/Model/NotePaths.swift
