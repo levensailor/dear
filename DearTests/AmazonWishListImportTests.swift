@@ -27,7 +27,7 @@ final class AmazonWishListImportTests: XCTestCase {
         <span id="itemPurchased_I3PURCHASED">1</span>
       </li>
       <li data-itemid="I4MINIMAL">
-        <a id="itemName_I4MINIMAL" href="/dp/B07MISSING1">Minimal Item Without Price Or Photo</a>
+        <a id="itemName_I4MINIMAL" href="/dp/B07MISSING">Minimal Item Without Price Or Photo</a>
       </li>
     </ul>
     <a href="/hz/wishlist/slv/items?paginationToken=tok_page_2&amp;type=wishlist">Show more</a>
@@ -63,7 +63,7 @@ final class AmazonWishListImportTests: XCTestCase {
 
         let third = result.items[2]
         XCTAssertEqual(third.itemID, "I4MINIMAL")
-        XCTAssertEqual(third.asin, "B07MISSING1")
+        XCTAssertEqual(third.asin, "B07MISSING")
         XCTAssertEqual(third.title, "Minimal Item Without Price Or Photo")
         XCTAssertEqual(third.price, "")
         XCTAssertEqual(third.imageURL, "")
