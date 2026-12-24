@@ -1,0 +1,146 @@
+{
+  "columns": ["recipient", "occasion", "title", "status", "price", "currency", "store", "url", "hidden_where", "notes"],
+  "formula_escape": [
+    ["=SUM(A1:A2)", "'=SUM(A1:A2)"],
+    ["+1-800-555-0199", "'+1-800-555-0199"],
+    ["-10% off", "'-10% off"],
+    ["@handle", "'@handle"],
+    ["\tindented", "'\tindented"],
+    ["Regular title", "Regular title"],
+    ["", ""]
+  ],
+  "export_cases": [
+    {
+      "name": "escapes formulas, commas, quotes, and embedded newlines",
+      "gifts": [
+        {
+          "title": "=SUM(A1) \"Deluxe\", Set",
+          "recipient": "Mom",
+          "occasion": "Holiday 2026",
+          "status": "ordered",
+          "store": "Toy, Barn",
+          "url": "https://example.com/set?a=1",
+          "price": "49.99",
+          "currency": "USD",
+          "hiddenWhere": "@closet\ntop shelf",
+          "notes": "Line one\nLine two\n---\nstatus: given"
+        },
+        {
+          "title": "+Gift Card",
+          "recipient": "Sam",
+          "occasion": "Birthday",
+          "status": "to_buy",
+          "store": "Shop",
+          "url": "",
+          "price": "25.00",
+          "currency": "EUR",
+          "hiddenWhere": "-drawer",
+          "notes": ""
+        }
+      ],
+      "occasion_filter": "Holiday 2026",
+      "filtered_csv": "recipient,occasion,title,status,price,currency,store,url,hidden_where,notes\nMom,Holiday 2026,\"'=SUM(A1) \"\"Deluxe\"\", Set\",ordered,49.99,USD,\"Toy, Barn\",https://example.com/set?a=1,'@closet top shelf,\"Line one\nLine two\n---\nstatus: given\"\n",
+      "all_csv": "recipient,occasion,title,status,price,currency,store,url,hidden_where,notes\nMom,Holiday 2026,\"'=SUM(A1) \"\"Deluxe\"\", Set\",ordered,49.99,USD,\"Toy, Barn\",https://example.com/set?a=1,'@closet top shelf,\"Line one\nLine two\n---\nstatus: given\"\nSam,Birthday,'+Gift Card,to_buy,25.00,EUR,Shop,,'-drawer,\n"
+    }
+  ],
+  "mapping_cases": [
+    {
+      "name": "Dear export headers",
+      "headers": ["recipient", "occasion", "title", "status", "price", "currency", "store", "url", "hidden_where", "notes"],
+      "expected": {
+        "recipient": 0,
+        "occasion": 1,
+        "title": 2,
+        "status": 3,
+        "price": 4,
+        "currency": 5,
+        "store": 6,
+        "url": 7,
+        "hidden_where": 8,
+        "notes": 9
+      }
+    },
+    {
+      "name": "Google Sheets gift list headers",
+      "headers": ["For", "Gift Idea", "Where to Buy", "Product Link", "Cost", "Purchased", "Hiding Spot", "Comments"],
+      "expected": {
+        "recipient": 0,
+        "title": 1,
+        "store": 2,
+        "url": 3,
+        "price": 4,
+        "status": 5,
+        "hidden_where": 6,
+        "notes": 7
+      }
+    },
+    {
+      "name": "ThingsToGetMe export headers",
+      "headers": ["List Name", "Item Name", "Link", "Price", "Claimed", "Notes"],
+      "expected": {
+        "occasion": 0,
+        "title": 1,
+        "url": 2,
+        "price": 3,
+        "status": 4,
+        "notes": 5
+      }
+    }
+  ],
+  "import_cases": [
+    {
+      "name": "Google Sheets with embedded newlines and friendly statuses",
+      "csv": "For,Gift Idea,Cost,Purchased,Link,Notes\nMom,Wool Scarf,$45.5,Yes,https://shop.test/scarf,\"Soft blue\nWrap in red paper\"\nSam,Board Game,30,No,,Needs batteries\n",
+      "target_occasion": "Holiday 2026",
+      "default_currency": "USD",
+      "ready": [
+        {
+          "title": "Wool Scarf",
+          "recipient": "Mom",
+          "occasion": "Holiday 2026",
+          "status": "ordered",
+          "store": "",
+          "url": "https://shop.test/scarf",
+          "price": "45.50",
+          "currency": "USD",
+          "hiddenWhere": "",
+          "notes": "Soft blue\nWrap in red paper"
+        },
+        {
+          "title": "Board Game",
+          "recipient": "Sam",
+          "occasion": "Holiday 2026",
+          "status": "to_buy",
+          "store": "",
+          "url": "",
+          "price": "30.00",
+          "currency": "USD",
+          "hiddenWhere": "",
+          "notes": "Needs batteries"
+        }
+      ],
+      "skipped_lines": []
+    },
+    {
+      "name": "malformed rows are skipped with reasons while valid rows remain",
+      "csv": "recipient,title,price,url\nMom,,10.00,\nDad,Watch,not-a-price,\nSam,Book,15.00,javascript:alert(1)\nKim,Mug,12.50,https://mug.test/1\n",
+      "target_occasion": "Holiday 2026",
+      "default_currency": "USD",
+      "ready": [
+        {
+          "title": "Mug",
+          "recipient": "Kim",
+          "occasion": "Holiday 2026",
+          "status": "idea",
+          "store": "",
+          "url": "https://mug.test/1",
+          "price": "12.50",
+          "currency": "USD",
+          "hiddenWhere": "",
+          "notes": ""
+        }
+      ],
+      "skipped_lines": [2, 3, 4]
+    }
+  ]
+}

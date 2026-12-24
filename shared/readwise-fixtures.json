@@ -1,0 +1,82 @@
+{
+  "note": "Readwise notes on the Mac, iPhone, and web. `book` is one item from GET https://readwise.io/api/v2/export/. Each client must build the same `body`, and keep the text under `## My notes` on a merge.",
+  "bodies": [
+    {
+      "name": "a book with metadata, a multi-line highlight, a note, tags, and a deleted and a discarded highlight",
+      "book": {
+        "user_book_id": 123,
+        "is_deleted": false,
+        "title": "Some title",
+        "readable_title": "Some Title",
+        "author": "Ada Writer",
+        "category": "books",
+        "source_url": "https://example.com/book",
+        "unique_url": "",
+        "readwise_url": "https://readwise.io/bookreview/123",
+        "book_tags": [{ "id": 1, "name": "history" }, { "id": 2, "name": "to read" }],
+        "highlights": [
+          { "id": 890, "text": "Second highlight.", "location": 20, "note": "", "tags": [], "is_deleted": false, "is_discard": false },
+          { "id": 456, "text": "First line.\n\nSecond paragraph.", "location": 5, "note": "Worth rereading.\nAgain later.", "tags": [{ "id": 9, "name": "favorite" }], "is_deleted": false, "is_discard": false },
+          { "id": 999, "text": "Deleted one.", "location": 1, "note": null, "tags": [], "is_deleted": true, "is_discard": false },
+          { "id": 1000, "text": "Discarded.", "location": 2, "note": null, "tags": [], "is_deleted": false, "is_discard": true }
+        ]
+      },
+      "body": "# Some Title\n<!-- dear-readwise 123 -->\n\n- Author: Ada Writer\n- Category: Book\n- Source: https://example.com/book\n- Tags: history, to read\n\n## Highlights\n\n> First line.\n>\n> Second paragraph.\n\n- Note: Worth rereading.\n  Again later.\n- Tags: favorite\n\n> Second highlight.\n\n## My notes\n"
+    },
+    {
+      "name": "a podcast with no highlights, a title on two lines, and the Readwise page as the source",
+      "book": {
+        "user_book_id": 4567,
+        "title": "  Episode\n 12  ",
+        "readable_title": "",
+        "author": "",
+        "category": "podcasts",
+        "source_url": "",
+        "unique_url": "",
+        "readwise_url": "https://readwise.io/bookreview/4567",
+        "book_tags": [],
+        "highlights": []
+      },
+      "body": "# Episode 12\n<!-- dear-readwise 4567 -->\n\n- Category: Podcast\n- Source: https://readwise.io/bookreview/4567\n\n## Highlights\n\n_No highlights._\n\n## My notes\n"
+    },
+    {
+      "name": "an untitled item with a highlight without a location, a tags-only highlight, and a note that looks like the heading",
+      "book": {
+        "user_book_id": 77,
+        "title": "",
+        "readable_title": null,
+        "author": "Sam",
+        "category": "supplementals",
+        "source_url": "javascript:alert(1)",
+        "unique_url": "https://news.example/a",
+        "readwise_url": "",
+        "book_tags": null,
+        "highlights": [
+          { "id": 3, "text": "No location.", "location": null, "note": null, "tags": [{ "id": 1, "name": " idea " }] },
+          { "id": 2, "text": "  Located.  ", "location": 1, "note": "## My notes", "tags": [] }
+        ]
+      },
+      "body": "# Untitled\n<!-- dear-readwise 77 -->\n\n- Author: Sam\n- Category: Supplemental\n- Source: https://news.example/a\n\n## Highlights\n\n> Located.\n\n- Note: ## My notes\n\n> No location.\n\n- Tags: idea\n\n## My notes\n"
+    }
+  ],
+  "merges": [
+    {
+      "name": "new highlights replace the old section and the text under My notes stays",
+      "existing": "# Some Title\n<!-- dear-readwise 123 -->\n\n## Highlights\n\n> Old highlight that was deleted.\n\n## My notes\n\nMy own thought.\n\n- a list\n",
+      "book": 0,
+      "body": "# Some Title\n<!-- dear-readwise 123 -->\n\n- Author: Ada Writer\n- Category: Book\n- Source: https://example.com/book\n- Tags: history, to read\n\n## Highlights\n\n> First line.\n>\n> Second paragraph.\n\n- Note: Worth rereading.\n  Again later.\n- Tags: favorite\n\n> Second highlight.\n\n## My notes\n\nMy own thought.\n\n- a list\n"
+    },
+    {
+      "name": "a note without the My notes heading keeps nothing extra",
+      "existing": "# Episode 12\nrandom edit",
+      "book": 1,
+      "body": "# Episode 12\n<!-- dear-readwise 4567 -->\n\n- Category: Podcast\n- Source: https://readwise.io/bookreview/4567\n\n## Highlights\n\n_No highlights._\n\n## My notes\n"
+    },
+    {
+      "name": "a highlight note that reads like the heading is not where My notes starts",
+      "existing": "# Untitled\n<!-- dear-readwise 77 -->\n\n- Author: Sam\n- Category: Supplemental\n- Source: https://news.example/a\n\n## Highlights\n\n> Located.\n\n- Note: ## My notes\n\n> No location.\n\n- Tags: idea\n\n## My notes\nKeep me.\n",
+      "book": 2,
+      "body": "# Untitled\n<!-- dear-readwise 77 -->\n\n- Author: Sam\n- Category: Supplemental\n- Source: https://news.example/a\n\n## Highlights\n\n> Located.\n\n- Note: ## My notes\n\n> No location.\n\n- Tags: idea\n\n## My notes\nKeep me.\n"
+    }
+  ]
+}

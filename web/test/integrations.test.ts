@@ -15,7 +15,7 @@ test('the marketplace lists the same integrations on the web, Mac, and iPhone', 
     assert.ok(integrationSummaries[entry.id], `web summary for ${entry.id}`);
     assert.ok(homeBubbles.some(bubble => bubble.id === entry.id), `web add dialog for ${entry.id}`);
   }
-  assert.deepEqual(integrationCatalog.filter(addsOnWeb).map(entry => entry.id), ['kanban', 'mindmap', 'house', 'accounts', 'github', 'gitlab', 'songs', 'lightr', 'inspiration', 'prompts', 'raindrop']);
+  assert.deepEqual(integrationCatalog.filter(addsOnWeb).map(entry => entry.id), ['kanban', 'mindmap', 'house', 'gifts', 'accounts', 'github', 'gitlab', 'readwise', 'songs', 'lightr', 'inspiration', 'prompts', 'raindrop']);
 });
 
 test('an add request from the marketplace survives the sign-in and is cleared once used', () => {
