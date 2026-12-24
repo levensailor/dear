@@ -25,6 +25,7 @@ const roots: [RegExp, string][] = [
   [/^Bookmarks(?: \d+)?$/, 'bookmark'],
   [/^Raindrop(?: \d+)?$/, 'bookmark'],
   [/^House(?: \d+)?$/, 'house'],
+  [/^Top 10(?: \d+)?$/, 'topten'],
   [/^Gifts(?: \d+)?$/, 'gift'],
   [/^Songs(?: \d+)?$/, 'song'],
   [/^Lightr(?: \d+)?$/, 'lightr'],

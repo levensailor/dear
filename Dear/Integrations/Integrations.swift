@@ -8,7 +8,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, raindrop, house, gifts, kanban, mindmap, vault, wordpress
+    case github, gitlab, readwise, dev, songs, lightr, inspiration, prompts, skills, accounts, raindrop, house, topten, gifts, kanban, mindmap, vault, wordpress
 
     var id: String { rawValue }
     var title: String {
@@ -25,6 +25,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Accounts"
         case .raindrop: "Raindrop"
         case .house: "House"
+        case .topten: "Top 10"
         case .gifts: "Wish List"
         case .kanban: "Kanban"
         case .mindmap: "Mind Map"
@@ -47,6 +48,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "briefcase"
         case .raindrop: "bookmark"
         case .house: "home"
+        case .topten: "star"
         case .gifts: "fa-gift"
         case .kanban: "file-text"
         case .mindmap: "lightbulb"
@@ -68,6 +70,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .raindrop: "Your Raindrop.io bookmarks from a Test token. Each collection is a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash."
         case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
+        case .topten: "A tile for each ranked list, numbered 1 to 10. Click a slot to type in it, and it saves when you leave it. A plus adds a list for any topic, and an empty folder starts with nine lists from Comedies to Live Performances."
         case .gifts: "Lists of things you want and gifts you plan to give. Paste a product link to add it with its photo, price, and stock, or add a photo yourself by pasting, dropping, or choosing one. Mark each item Wanted, Purchased, or Received, and sort by priority or price. Item notes stay out of All Notes, Spotlight, and Siri."
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
         case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Keep more maps as tabs above the canvas. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
@@ -90,6 +93,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Accounts"
         case .raindrop: "Raindrop"
         case .house: "House"
+        case .topten: "Top 10"
         case .gifts: "Gifts"
         case .kanban: "Board"
         case .mindmap: "Mind Map"
@@ -111,6 +115,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Open sign-in page"
         case .raindrop: "Open bookmark"
         case .house: "Mark the chore done"
+        case .topten: "Open the list"
         case .gifts: "Open item"
         case .kanban: "Open board"
         case .mindmap: "Open map"
@@ -124,6 +129,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "Named boards of lanes and cards that sync on every device."
         case .mindmap: "Mind maps of branches you fold, zoom, and pan, synced on every device."
         case .house: "A small tile for each chore, with a countdown and wheels for how often."
+        case .topten: "A tile for each ranked list, with slots 1 to 10 you edit in place."
         case .gifts: "A wish list for anything you want from any store, plus the gifts you plan to give."
         case .accounts: "A tile for each monthly bill, with the last twelve months drawn on it."
         case .github: "A note for each repository you choose, from a personal access token."
@@ -143,13 +149,13 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     /// Where it can be added, in the marketplace's order.
     var platforms: [String] {
         switch self {
-        case .kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop: ["Mac", "iPhone", "Web"]
+        case .kanban, .mindmap, .house, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop: ["Mac", "iPhone", "Web"]
         case .skills, .vault: ["Mac", "iPhone"]
         case .dev, .wordpress: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop, .skills, .vault, .wordpress, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .raindrop, .skills, .vault, .wordpress, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -157,7 +163,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev && self != .wordpress
         #endif
     }
-    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .raindrop && self != .house && self != .gifts && self != .vault && self != .readwise && self != .mindmap }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .raindrop && self != .house && self != .topten && self != .gifts && self != .vault && self != .readwise && self != .mindmap }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -425,13 +431,13 @@ final class IntegrationStore {
         adoptRaindrop()
         mergeMindMaps()
         for c in configs {
-            if c.kind == .accounts || c.kind == .house || c.kind == .gifts || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault || c.kind == .wordpress { continue }
+            if c.kind == .accounts || c.kind == .house || c.kind == .topten || c.kind == .gifts || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault || c.kind == .wordpress { continue }
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .readwise: ReadwiseModel.syncEvery
             case .skills: 15
-            case .accounts, .house, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress: 24 * 60 * 60
+            case .accounts, .house, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress: 24 * 60 * 60
             case .raindrop: Raindrop.pollInterval - 5
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -525,6 +531,7 @@ final class IntegrationStore {
         save()
         if config.kind == .accounts { seedAccounts(config) }
         else if config.kind == .house { seedHouse(config) }
+        else if config.kind == .topten { seedTopTen(config) }
         else if config.kind == .gifts { seedGifts(config) }
         else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault || config.kind == .wordpress { }
         else if config.kind == .inspiration { seedInspiration(config) }
@@ -812,6 +819,16 @@ final class IntegrationStore {
         }
     }
 
+    /// Adds the starter lists the folder does not have yet, so adding Top 10 again never makes a second copy.
+    private func seedTopTen(_ config: IntegrationConfig) {
+        guard let notes else { return }
+        let folder = config.folder
+        let existing = notes.notes.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }.map(\.title)
+        for topic in TopTen.missing(existing: existing) {
+            notes.createNamed(in: folder, body: TopTen.body(topic: topic), name: topic)
+        }
+    }
+
     /// Notes stay where they are (they become ordinary notes); only the links and the token go.
     func remove(_ id: UUID) {
         if let c = config(id) {
@@ -975,7 +992,7 @@ final class IntegrationStore {
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 case .readwise:
                     try await Readwise.sync(config: c, notes: notes, integrations: self)
-                case .accounts, .house, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress:
+                case .accounts, .house, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault, .wordpress:
                     break
                 case .raindrop:
                     try await RaindropSync.run(config: c, notes: notes, integrations: self)
