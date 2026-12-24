@@ -528,6 +528,194 @@ final class MindMapModelTests: XCTestCase {
         XCTAssertFalse(MindMap.hasPosition(attached))
         XCTAssertFalse(MindMap.canReparent("A", to: MindMap.rootID, in: all))
     }
+
+    private struct LinkInput: Decodable {
+        var id: String, from: String, to: String
+        var title: String?
+        var curveX: Double?, curveY: Double?
+        var trashed: Int64?
+    }
+
+    private struct ExpectedPath: Decodable {
+        var id: String
+        var startX: Double, startY: Double, controlX: Double, controlY: Double, endX: Double, endY: Double, midX: Double, midY: Double
+        var title: String, color: String, width: Int, dashed: Bool, startMarker: String, endMarker: String
+    }
+
+    private struct LinkFixtures: Decodable {
+        struct Spec: Decodable {
+            var markers: [String]
+            var minWidth: Int, maxWidth: Int, defaultWidth: Int
+            var textColor: String
+            var hitTolerance: Double
+            var hitSteps: Int
+        }
+        struct Hit: Decodable { var x: Double; var y: Double; var expected: String? }
+        struct Case: Decodable {
+            var name: String, title: String
+            var nodes: [Input]
+            var links: [LinkInput]
+            var expected: [ExpectedPath]
+            var hits: [Hit]
+        }
+        struct Curve: Decodable { var x: Double?; var y: Double?; var expected: [Double] }
+        var spec: Spec
+        var paths: [Case]
+        var curves: [Curve]
+    }
+
+    private struct LinkFile: Decodable { var connections: LinkFixtures }
+
+    private func linkFixtures() throws -> LinkFixtures {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mindmap-fixtures", withExtension: "json"))
+        return try JSONDecoder().decode(LinkFile.self, from: Data(contentsOf: url)).connections
+    }
+
+    private func link(_ input: LinkInput) -> MindMap.Connection {
+        var next = MindMap.newConnection(board: "B", from: input.from, to: input.to, now: 1, id: input.id)
+        next.title = input.title ?? ""
+        next.curveX = input.curveX ?? 0
+        next.curveY = input.curveY ?? 0
+        next.trashed = input.trashed ?? 0
+        return next
+    }
+
+    func testConnectionConstantsMatchTheWeb() throws {
+        let spec = try linkFixtures().spec
+        XCTAssertEqual(MindMap.linkMarkers, spec.markers)
+        XCTAssertEqual(MindMap.linkWidths, spec.minWidth...spec.maxWidth)
+        XCTAssertEqual(MindMap.defaultLinkWidth, spec.defaultWidth)
+        XCTAssertEqual(MindMap.textLinkColor, spec.textColor)
+        XCTAssertEqual(MindMap.linkHitTolerance, spec.hitTolerance)
+        XCTAssertEqual(MindMap.linkHitSteps, spec.hitSteps)
+    }
+
+    func testConnectionPathsAndHitsMatchTheWeb() throws {
+        for c in try linkFixtures().paths {
+            let layout = MindMap.layoutMap(title: c.title, nodes: c.nodes.map(node))
+            let paths = MindMap.linkPaths(layout, connections: c.links.map(link))
+            XCTAssertEqual(paths.map(\.id), c.expected.map(\.id), c.name)
+            for (path, want) in zip(paths, c.expected) {
+                let got = [path.startX, path.startY, path.controlX, path.controlY, path.endX, path.endY, path.midX, path.midY]
+                let expected = [want.startX, want.startY, want.controlX, want.controlY, want.endX, want.endY, want.midX, want.midY]
+                for (a, b) in zip(got, expected) { XCTAssertEqual(a, b, accuracy: 1e-9, "\(c.name) \(path.id)") }
+                XCTAssertEqual(path.title, want.title)
+                XCTAssertEqual(path.color, want.color)
+                XCTAssertEqual(path.width, want.width)
+                XCTAssertEqual(path.dashed, want.dashed)
+                XCTAssertEqual(path.startMarker, want.startMarker)
+                XCTAssertEqual(path.endMarker, want.endMarker)
+            }
+            for hit in c.hits { XCTAssertEqual(MindMap.linkHit(paths, x: hit.x, y: hit.y), hit.expected, "\(c.name) \(hit.x),\(hit.y)") }
+            let bounds = MindMap.bounds(layout, with: paths)
+            for path in paths {
+                XCTAssertTrue(bounds.minY <= path.midY && path.midY <= bounds.maxY && bounds.minX <= path.midX && path.midX <= bounds.maxX)
+            }
+        }
+    }
+
+    func testBendingRoundsToWholePointsLikeTheWeb() throws {
+        let base = MindMap.newConnection(board: "b", from: "A", to: "B", now: 1, id: "L")
+        for c in try linkFixtures().curves {
+            let bent = MindMap.curved(base, x: c.x ?? .nan, y: c.y ?? .nan, now: 2)
+            XCTAssertEqual([bent?.curveX ?? 0, bent?.curveY ?? 0], c.expected)
+        }
+        XCTAssertNil(MindMap.curved(base, x: 0.2, y: -0.4, now: 2))
+    }
+
+    func testAConnectionNeedsTwoLiveNodesThatAreNotParentAndChild() {
+        let all = [make("A", "", "a0"), make("B", "", "a1"), make("A1", "A", "a0"), MindMap.trashed(make("G", "", "a2"), now: 3)]
+        XCTAssertTrue(MindMap.canConnect("A1", to: "B", nodes: all, connections: []))
+        XCTAssertTrue(MindMap.canConnect("A", to: "B", nodes: all, connections: []))
+        XCTAssertFalse(MindMap.canConnect("A", to: "A1", nodes: all, connections: []))
+        XCTAssertFalse(MindMap.canConnect("A1", to: "A", nodes: all, connections: []))
+        XCTAssertFalse(MindMap.canConnect(MindMap.rootID, to: "A", nodes: all, connections: []))
+        XCTAssertTrue(MindMap.canConnect(MindMap.rootID, to: "A1", nodes: all, connections: []))
+        XCTAssertFalse(MindMap.canConnect("A", to: "A", nodes: all, connections: []))
+        XCTAssertFalse(MindMap.canConnect("A", to: "G", nodes: all, connections: []))
+        XCTAssertFalse(MindMap.canConnect("A", to: "missing", nodes: all, connections: []))
+        let existing = MindMap.newConnection(board: "b", from: "A1", to: "B", now: 1)
+        XCTAssertFalse(MindMap.canConnect("B", to: "A1", nodes: all, connections: [existing]))
+        XCTAssertTrue(MindMap.canConnect("B", to: "A1", nodes: all, connections: [MindMap.trashedLink(existing, now: 2)]))
+    }
+
+    func testEditingAConnectionBumpsItAndSendsOnlyTheChangedGroup() throws {
+        let line = MindMap.newConnection(board: "abc", from: "A", to: "B", now: 1, id: "L")
+        XCTAssertEqual(line.board, "ABC")
+        XCTAssertEqual(line.endMarker, "arrow")
+        XCTAssertEqual(line.startMarker, "none")
+        XCTAssertTrue(line.dashed)
+        XCTAssertEqual(MindMap.changedLinkFields(nil, line), Set(MindMap.ConnectionField.allCases))
+
+        let titled = try XCTUnwrap(MindMap.retitled(line, title: "  depends on ", now: 2))
+        XCTAssertEqual(titled.title, "depends on")
+        XCTAssertEqual(titled.rev, 2)
+        XCTAssertEqual(MindMap.changedLinkFields(line, titled), [.title])
+        XCTAssertNil(MindMap.retitled(titled, title: "depends on", now: 3))
+
+        let styled = try XCTUnwrap(MindMap.restyled(titled, startMarker: "dot", endMarker: "bogus", width: 40, dashed: false, color: "#e8590c", now: 4))
+        XCTAssertEqual(styled.startMarker, "dot")
+        XCTAssertEqual(styled.endMarker, "arrow")
+        XCTAssertEqual(styled.width, 6)
+        XCTAssertFalse(styled.dashed)
+        XCTAssertEqual(styled.color, "#E8590C")
+        XCTAssertEqual(MindMap.changedLinkFields(titled, styled), [.style])
+        XCTAssertEqual(MindMap.restyled(styled, color: "text", now: 5)?.color, "text")
+        XCTAssertNil(MindMap.restyled(styled, dashed: false, now: 5))
+
+        let bent = try XCTUnwrap(MindMap.curved(styled, x: 30, y: -12, now: 6))
+        var server = line
+        server.title = "from elsewhere"
+        server.rev = 9
+        let merged = MindMap.mergeLink(server: server, local: bent, dirty: [.curve])
+        XCTAssertEqual(merged.title, "from elsewhere")
+        XCTAssertEqual([merged.curveX, merged.curveY], [30, -12])
+        XCTAssertEqual(merged.rev, 9)
+        XCTAssertEqual(MindMap.mergeLink(server: server, local: bent, dirty: []), server)
+
+        let gone = MindMap.trashedLink(line, now: 10)
+        XCTAssertEqual(MindMap.expiredLinks([gone, line], now: 10 + MindMap.trashRetention), [])
+        XCTAssertEqual(MindMap.expiredLinks([gone, line], now: 11 + MindMap.trashRetention).map(\.id), ["L"])
+    }
+
+    func testDeletingANodeTrashesItsConnectionsAndOneUndoBringsBothBack() throws {
+        let all = [make("A", "", "a0"), make("B", "", "a1"), make("A1", "A", "a0")]
+        let toB = MindMap.newConnection(board: "b", from: "A1", to: "B", now: 1, id: "L1")
+        let toRoot = MindMap.newConnection(board: "b", from: MindMap.rootID, to: "A1", now: 1, id: "L2")
+        let other = MindMap.newConnection(board: "b", from: "A", to: "B", now: 1, id: "L3")
+        let links = [toB, toRoot, other]
+
+        let removed = MindMap.trashedSubtree(of: "A", in: all, now: 5)
+        let ids = Set(removed.map(\.id))
+        let cascaded = MindMap.trashedLinks(touching: ids, in: links, now: 5)
+        XCTAssertEqual(Set(cascaded.map(\.id)), ["L1", "L2", "L3"])
+        XCTAssertTrue(cascaded.allSatisfy { $0.trashed == 5 })
+        XCTAssertEqual(MindMap.trashedLinks(touching: ["A1"], in: links, now: 5).map(\.id).sorted(), ["L1", "L2"])
+
+        var history = MindMap.History()
+        history.push(MindMap.UndoEntry(before: all.filter { ids.contains($0.id) }, after: removed, selectBefore: "A", selectAfter: "B",
+                                       linksBefore: links, linksAfter: cascaded))
+        let undo = try XCTUnwrap(history.popUndo())
+        XCTAssertEqual(undo.linksBefore, links)
+        XCTAssertTrue(undo.linksBefore.allSatisfy { $0.trashed == 0 })
+        XCTAssertEqual(try XCTUnwrap(history.popRedo()).linksAfter, cascaded)
+    }
+
+    func testAConnectionRoundTripsThroughTheDeviceCache() throws {
+        var line = MindMap.newConnection(board: "b", from: "A", to: MindMap.rootID, now: 7, id: "L")
+        line.title = "why"
+        line.curveY = 40
+        let data = try JSONEncoder().encode([line])
+        XCTAssertEqual(try JSONDecoder().decode([MindMap.Connection].self, from: data), [line])
+    }
+
+    func testAMapWithoutConnectionsDrawsAndExportsAsBefore() throws {
+        let all = [make("A", "", "a0"), make("A1", "A", "a0")]
+        let layout = MindMap.layoutMap(title: "Map", nodes: all)
+        XCTAssertEqual(MindMap.linkPaths(layout, connections: []), [])
+        XCTAssertEqual(MindMap.bounds(layout, with: []), layout.bounds)
+        XCTAssertNil(MindMap.linkHit([], x: 0, y: 0))
+    }
 }
 
 private extension MindMap.Node {

@@ -9,7 +9,7 @@ enum NotePaths {
 
     /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
     static func isReservedFolder(_ name: String) -> Bool {
-        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
+        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|Raindrop|House|Gifts|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
     }
 
     /// A folder the user typed. Slashes become dashes. Integration names are refused.
