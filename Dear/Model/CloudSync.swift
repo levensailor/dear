@@ -818,6 +818,7 @@ enum CloudSchema {
         if body.contains(MindMap.boardMarker) { return "mindmap" }
         if body.contains("<!-- dear-repo") { return "repo" }
         let top = path.split(separator: "/").dropLast().first.map(String.init) ?? ""
+        if TopTen.isRoot(top) { return "topten" }
         let name = top.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
         switch name {
         case "Skills": return "skill"

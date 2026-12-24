@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24
+
+- Add Top 10 on the Mac, iPhone, and web: ranked lists as tiles in the Accounts layout, each with its title and slots 1 to 10 that you click and type in right on the tile, saving when you leave the slot. A plus tile adds a list for any topic. Adding the integration seeds empty Comedies, Horror Movies, Christmas Movies, Actors, TV Series, Albums, Fast Food Restaurants, Books, and Live Performances lists, and adding it again only fills in the ones that are missing. Each list is a note in a Top 10 folder that syncs through iCloud and stays out of All Notes.
+
 ## 2026-12-23
 
 - Mind Map dragging and view on the Mac, iPhone, and web: any node drags with its whole subtree, and dragging the center node moves every branch attached to it while main nodes of their own stay put. A drop stays exactly where it is let go (no more snap-back; Option-Command-R and Reset Position still restore automatic layout), a node reconnects only when the pointer is over another node or Space is pressed, and dragging near the edge scrolls the canvas. New nodes and nodes reached with the arrow keys pan into view, zooming out only when needed and jumping instead of animating with Reduce Motion. The canvas no longer draws a focus ring around itself or React Flow's node wrappers.

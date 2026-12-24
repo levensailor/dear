@@ -5,6 +5,7 @@
     { "id": "mindmap", "kind": "mindmap", "name": "Mind Map", "icon": "lightbulb", "tagline": "Mind maps of branches you fold, zoom, and pan, synced on every device.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "house", "kind": "house", "name": "House", "icon": "home", "tagline": "A small tile for each chore, with a countdown and wheels for how often.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "accounts", "kind": "accounts", "name": "Accounts", "icon": "briefcase", "tagline": "A tile for each monthly bill, with the last twelve months drawn on it.", "platforms": ["Mac", "iPhone", "Web"] },
+    { "id": "topten", "kind": "topten", "name": "Top 10", "icon": "star", "tagline": "A tile for each ranked list, with slots 1 to 10 you edit in place.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "github", "kind": "github", "name": "GitHub", "icon": "code", "tagline": "A note for each repository you choose, from a personal access token.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "gitlab", "kind": "gitlab", "name": "GitLab", "icon": "git-branch", "tagline": "A note for each project on gitlab.com or your own server.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "songs", "kind": "songs", "name": "Songs", "icon": "music", "tagline": "Write lyrics, page them for an iPhone, and drop chord pills on the screen.", "platforms": ["Mac", "iPhone", "Web"] },

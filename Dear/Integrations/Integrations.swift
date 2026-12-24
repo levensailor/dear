@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, house, kanban, mindmap, vault
+    case github, gitlab, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, house, topten, kanban, mindmap, vault
 
     var id: String { rawValue }
     var title: String {
@@ -23,6 +23,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
         case .house: "House"
+        case .topten: "Top 10"
         case .kanban: "Kanban"
         case .mindmap: "Mind Map"
         case .vault: "Vault"
@@ -42,6 +43,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "briefcase"
         case .bookmarks: "bookmark"
         case .house: "home"
+        case .topten: "star"
         case .kanban: "file-text"
         case .mindmap: "lightbulb"
         case .vault: "fa-key"
@@ -60,6 +62,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
         case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
+        case .topten: "A tile for each ranked list, numbered 1 to 10. Click a slot to type in it, and it saves when you leave it. A plus adds a list for any topic, and an empty folder starts with nine lists from Comedies to Live Performances."
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
         case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
         case .vault: "Passwords, PINs, keys, tokens, and card or account numbers found in your notes on this device. Values stay masked until you unlock it with Touch ID, Face ID, or your device password."
@@ -79,6 +82,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
         case .house: "House"
+        case .topten: "Top 10"
         case .kanban: "Board"
         case .mindmap: "Mind Map"
         case .vault: ""
@@ -97,6 +101,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .accounts: "Open sign-in page"
         case .bookmarks: "Open bookmark"
         case .house: "Mark the chore done"
+        case .topten: "Open the list"
         case .kanban: "Open board"
         case .mindmap: "Open map"
         case .vault: "Open the note"
@@ -108,6 +113,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .kanban: "Named boards of lanes and cards that sync on every device."
         case .mindmap: "Mind maps of branches you fold, zoom, and pan, synced on every device."
         case .house: "A small tile for each chore, with a countdown and wheels for how often."
+        case .topten: "A tile for each ranked list, with slots 1 to 10 you edit in place."
         case .accounts: "A tile for each monthly bill, with the last twelve months drawn on it."
         case .github: "A note for each repository you choose, from a personal access token."
         case .gitlab: "A note for each project on gitlab.com or your own server."
@@ -124,13 +130,13 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     /// Where it can be added, in the marketplace's order.
     var platforms: [String] {
         switch self {
-        case .kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts: ["Mac", "iPhone", "Web"]
+        case .kanban, .mindmap, .house, .accounts, .topten, .github, .gitlab, .songs, .lightr, .inspiration, .prompts: ["Mac", "iPhone", "Web"]
         case .skills, .bookmarks, .vault: ["Mac", "iPhone"]
         case .dev: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .vault, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .accounts, .topten, .github, .gitlab, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .vault, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -138,7 +144,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .house && self != .vault }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .house && self != .topten && self != .vault }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -401,12 +407,12 @@ final class IntegrationStore {
     private func tick() {
         adoptPrompts()
         for c in configs {
-            if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
+            if c.kind == .accounts || c.kind == .house || c.kind == .topten || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
-            case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
+            case .accounts, .house, .topten, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
             case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -492,6 +498,7 @@ final class IntegrationStore {
         save()
         if config.kind == .accounts { seedAccounts(config) }
         else if config.kind == .house { seedHouse(config) }
+        else if config.kind == .topten { seedTopTen(config) }
         else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault { }
         else if config.kind == .inspiration { seedInspiration(config) }
         else if config.kind == .kanban { seedKanban(config) }
@@ -599,6 +606,16 @@ final class IntegrationStore {
             guard let unit = House.Unit(rawValue: seed.unit) else { continue }
             let chore = House.Chore(room: seed.room, name: seed.name, every: seed.every, unit: unit, done: done)
             notes.createNamed(in: folder, body: House.body(chore), name: seed.name)
+        }
+    }
+
+    /// Adds the starter lists the folder does not have yet, so adding Top 10 again never makes a second copy.
+    private func seedTopTen(_ config: IntegrationConfig) {
+        guard let notes else { return }
+        let folder = config.folder
+        let existing = notes.notes.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }.map(\.title)
+        for topic in TopTen.missing(existing: existing) {
+            notes.createNamed(in: folder, body: TopTen.body(topic: topic), name: topic)
         }
     }
 
@@ -735,7 +752,7 @@ final class IntegrationStore {
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
-                case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault:
+                case .accounts, .house, .topten, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault:
                     break
                 case .bookmarks:
                     #if os(macOS)
