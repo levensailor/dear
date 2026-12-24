@@ -1,6 +1,8 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Gifts is now called Wish List everywhere you see it, and your existing items, lists, and people carry over unchanged; budgets, per-person budgets, the spending meter, and the tax setting are gone while each item keeps its own price and currency, and Duplicate list copies just the people on the list.
+Pasting an Amazon link on the Mac or iPhone now brings in the product photo too, any item without a photo can take one you paste, drop, or choose (scaled to a small thumbnail), and items with a link offer Get photo to fetch the store's picture again.
+Hovering a Mind Map node now shows a small minus next to its plus to delete the node and its branch in one undo step (never on the center map name), while Delete and Backspace still remove the highlighted branch and leave a title being edited alone.
+The Mind Map zoom buttons on the web show their icons again as evenly sized round controls, and on narrow web windows "Data Encrypted At Rest" under the DEAR wordmark shrinks to fit the sidebar instead of being cut off.
+The bill service now signs ChatGPT out completely on replayed sign-in tokens, prevents concurrent reuse of ChatGPT sign-in/refresh tokens and Connect Gmail links, and returns a clear "not configured" response instead of a blocked request.
+Naming a pasted Inspiration image no longer fails with a server error when the vision model sends an unexpected reply.
+The bill service, one-time share links, Inspiration image naming, marketing site, marketplace, and web gift link previews now use patched PDF, HTTP, encryption, parsing, and image libraries with stricter limits (allowing only JPEG, PNG, WebP, and GIF store previews).
+Routine housekeeping removed leftover bill feed files and an unused code-highlighting helper, browser tests run on every web change, and docs now cover current Mind Map features, its iCloud schema notes, and every bill service route and setting.

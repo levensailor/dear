@@ -17,9 +17,11 @@ export function splitFrontMatter(body: string): { head: string; rest: string } {
   return { head, rest: body.slice(head.length) };
 }
 
+const escapes: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
+
 function scalar(raw: string): string {
   const text = raw.trim();
-  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) return text.slice(1, -1).replace(/\\(["\\])/g, '$1');
+  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) return text.slice(1, -1).replace(/\\(["\\nrt])/g, (_, code: string) => escapes[code]);
   if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replace(/''/g, "'");
   return text.replace(/(?:^|[ \t])#.*$/, '').trim();
 }
@@ -78,9 +80,19 @@ export function frontMatterStrip(properties: FrontMatterProperty[]): { tags: str
   };
 }
 
-const plainSafe = (text: string) => !/^[-?:,[\]{}#&*!|>'"%@`]|: | #|:$/.test(text)
+const controls = /[\u0000-\u001f\u007f\u2028\u2029]/;
+const plainSafe = (text: string) => !/^[-?:,[\]{}#&*!|>'"%@`]|: | #|:$/.test(text) && !controls.test(text) && text.trim() === text
   && !/^(?:true|false|yes|no|on|off|null|~|[-+]?(?:\d[\d_]*)?\.?\d+(?:e[-+]?\d+)?)$/i.test(text);
-const yamlString = (text: string) => plainSafe(text) ? text : `"${text.replace(/[\\"]/g, '\\$&')}"`;
+
+/**
+ * One front matter value on one line. Line breaks and tabs become `\n`, `\r`, and `\t` inside double quotes, and other
+ * control characters are dropped, so a value can never start another key or close the block with `---`.
+ */
+export function yamlString(text: string): string {
+  if (plainSafe(text)) return text;
+  const escaped = text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, '');
+  return `"${escaped}"`;
+}
 
 /** The block with its `title` line set to `title`. */
 function withFrontMatterTitle(head: string, title: string): string {
