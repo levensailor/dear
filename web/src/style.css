@@ -285,6 +285,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   padding: 0.15rem 0.2rem 0.85rem;
   border-bottom: 0;
   font-size: clamp(2.1rem, 3vw, 2.8rem);
+  container-type: inline-size;
 }
 
 .brand-mark {
@@ -320,7 +321,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   width: 100%;
   max-width: 15rem;
   font-family: var(--font-mono);
-  font-size: 0.8rem;
+  font-size: min(0.8rem, 6.4cqi);
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.25;
@@ -4600,7 +4601,19 @@ textarea::placeholder { color: var(--subtle); }
   --xy-controls-button-background-color-hover-default: var(--surface-hover);
   --xy-controls-button-color-default: var(--dear-text);
   --xy-controls-button-border-color-default: var(--line);
+  --xy-controls-box-shadow: none;
   background: var(--dear-background);
+}
+
+.mindmap-canvas .react-flow__controls {
+  gap: 0.25rem;
+}
+
+.shell .mindmap-canvas .react-flow__controls-button {
+  width: 2rem;
+  height: 2rem;
+  min-height: 0;
+  padding: 0;
 }
 
 .mindmap-node {
