@@ -15,11 +15,14 @@ struct ImportItem {
     var archived = false
     var folder = ""
     var attachments: [ImportAttachment] = []
+    /// Set on a Paprika recipe, so a second import updates or skips its note instead of adding a copy.
+    var recipe: RecipeFormat.Marker? = nil
 }
 
 struct ImportResult {
     var imported = 0
     var duplicates = 0
+    var updated = 0
     var locked = 0
     var attachments = 0
     var attachmentsAdded = 0
@@ -131,23 +134,25 @@ enum BearImport {
         return m
     }
 
-    /// A chosen file: a Markdown note, an Evernote export, or an archive.
-    static func readFile(_ url: URL) throws -> (items: [ImportItem], result: ImportResult) {
-        guard ["md", "markdown", "txt", "enex"].contains(url.pathExtension.lowercased()) else { return try readArchive(url) }
+    /// A chosen file: a Markdown note, an Evernote export, an Apple Notes HTML export, a Paprika recipe, or an archive.
+    /// Paprika recipes go to `recipes`, the Recipes integration's folder.
+    static func readFile(_ url: URL, recipes: String = RecipeFormat.folderName) throws -> (items: [ImportItem], result: ImportResult) {
+        guard ["md", "markdown", "txt", "enex", "html", "htm", "paprikarecipe"].contains(url.pathExtension.lowercased()) else { return try readArchive(url, recipes: recipes) }
         var result = ImportResult()
         let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
-        let items = convert([SourceFile(path: url.lastPathComponent, modified: date, read: { try? Data(contentsOf: url) })], &result)
+        let items = convert([SourceFile(path: url.lastPathComponent, modified: date, read: { try? Data(contentsOf: url) })], &result, recipes: recipes)
         return (items, result)
     }
 
-    /// Reads a .bear2bk backup or a ZIP export (Notion, Obsidian, Lex, Mem, Evernote) without extracting it to disk.
-    static func readArchive(_ url: URL) throws -> (items: [ImportItem], result: ImportResult) {
+    /// Reads a .bear2bk backup, a Paprika .paprikarecipes export, or a ZIP export (Notion, Obsidian, Lex, Mem, Evernote)
+    /// without extracting it to disk.
+    static func readArchive(_ url: URL, recipes: String = RecipeFormat.folderName) throws -> (items: [ImportItem], result: ImportResult) {
         let zip = try ZipReader(url: url)
         var result = ImportResult()
         var items = readBundles(zip, &result)
         var files: [SourceFile] = []
         collect(zip, prefix: "", nested: false, into: &files)
-        items += convert(files, &result)
+        items += convert(files, &result, recipes: recipes)
         items.sort { $0.modified < $1.modified }
         return (items, result)
     }
@@ -196,7 +201,7 @@ enum BearImport {
     }
 
     /// Reads a folder: Markdown notes (Obsidian vaults, Notion and Bear exports), .textbundle folders, and Evernote .enex files.
-    static func readFolder(_ source: URL) -> (items: [ImportItem], result: ImportResult) {
+    static func readFolder(_ source: URL, recipes: String = RecipeFormat.folderName) -> (items: [ImportItem], result: ImportResult) {
         let fm = FileManager.default
         var items: [ImportItem] = []
         var files: [SourceFile] = []
@@ -235,11 +240,12 @@ enum BearImport {
             let date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             files.append(SourceFile(path: rel, modified: date, read: { try? Data(contentsOf: url) }))
         }
-        items += convert(files, &result)
+        items += convert(files, &result, recipes: recipes)
         return (items, result)
     }
 
     private static let noteExtensions: Set<String> = ["md", "markdown", "txt"]
+    private static let htmlExtensions: Set<String> = ["html", "htm"]
 
     private static func ext(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
 
@@ -255,10 +261,33 @@ enum BearImport {
         return image ? "![\(label)](\(path))" : "[\(label)](\(path))"
     }
 
-    /// Markdown notes and Evernote exports. Pictures and files they embed become the note's attachments.
-    static func convert(_ files: [SourceFile], _ result: inout ImportResult) -> [ImportItem] {
+    /// A Paprika recipe as a note in `folder`. Its full-size photo, or else the thumbnail, becomes the note's attachment.
+    private static func recipeItem(_ recipe: RecipeFormat.Recipe, folder: String, modified: Date?, _ result: inout ImportResult) -> ImportItem {
+        var atts: [ImportAttachment] = []
+        var photo: String?
+        func attach(_ name: String, _ base64: String) -> Bool {
+            guard let bytes = Data(base64Encoded: base64, options: .ignoreUnknownCharacters), !bytes.isEmpty else { return false }
+            atts.append(ImportAttachment(name: name, read: { bytes }))
+            photo = assetLink("photo", name)
+            return true
+        }
+        switch RecipeFormat.photo(recipe) {
+        case .photos(let name, let data):
+            if !attach(name, data), !recipe.photoData.isEmpty { _ = attach(name, recipe.photoData) }
+        case .thumbnail(let name, let data): _ = attach(name, data)
+        case .url(let url): photo = RecipeFormat.photoLine(url)
+        case nil: break
+        }
+        result.attachments += atts.count
+        return ImportItem(body: RecipeFormat.markdown(recipe, photo: photo),
+                          modified: RecipeFormat.created(recipe.created) ?? modified ?? Date(),
+                          folder: folder, attachments: atts, recipe: RecipeFormat.marker(for: recipe))
+    }
+
+    /// Markdown notes, Evernote exports, Apple Notes HTML exports, and Paprika recipes. Pictures and files they embed become the note's attachments.
+    static func convert(_ files: [SourceFile], _ result: inout ImportResult, recipes: String = RecipeFormat.folderName) -> [ImportItem] {
         let sorted = files.sorted { $0.path < $1.path }
-        let others = sorted.filter { !noteExtensions.contains(ext($0.path)) && ext($0.path) != "enex" }
+        let others = sorted.filter { !noteExtensions.contains(ext($0.path)) && ext($0.path) != "enex" && !htmlExtensions.contains(ext($0.path)) && ext($0.path) != "paprikarecipe" }
         let paths = others.map(\.path)
         var byPath: [String: SourceFile] = [:]
         for f in others { byPath[f.path] = f }
@@ -312,6 +341,49 @@ enum BearImport {
                                             modified: note.updated ?? note.created ?? file.modified ?? Date(),
                                             folder: folder, attachments: atts))
                 }
+            } else if htmlExtensions.contains(ext(file.path)) {
+                guard let data = file.read() else { continue }
+                let parsed = ImportFormats.parseHtmlNote(String(decoding: data, as: UTF8.self))
+                let dir = (file.path as NSString).deletingLastPathComponent
+                var atts: [ImportAttachment] = []
+                var names: [String: String] = [:]
+                let markdown = ImportFormats.htmlToMarkdown(parsed.body) { src, alt in
+                    if src.lowercased().hasPrefix("http://") || src.lowercased().hasPrefix("https://") {
+                        return "![\(alt)](\(src))"
+                    }
+                    if src.lowercased().hasPrefix("data:image/"), let comma = src.firstIndex(of: ",") {
+                        let header = String(src[src.index(src.startIndex, offsetBy: 11)..<comma]).lowercased()
+                        guard header.contains(";base64") else { return "" }
+                        let subtype = header.components(separatedBy: ";").first ?? "png"
+                        let b64 = String(src[src.index(after: comma)...])
+                        guard let bytes = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { return "" }
+                        let key = md5(bytes)
+                        if let known = names[key] { return assetLink(alt, known) }
+                        let wanted = "\(key).\(subtype == "jpeg" ? "jpg" : subtype)"
+                        let name = NoteStore.uniqueName(wanted, taken: Set(names.values.map { $0.lowercased() }))
+                        names[key] = name
+                        atts.append(ImportAttachment(name: name, read: { bytes }))
+                        return assetLink(alt, name)
+                    }
+                    let decoded = src.removingPercentEncoding ?? src
+                    guard let path = ImportFormats.resolveAttachment(decoded, dir: dir, files: paths), let source = byPath[path] else { return "" }
+                    if let known = names[path] { return assetLink(alt, known) }
+                    let name = NoteStore.uniqueName((path as NSString).lastPathComponent, taken: Set(names.values.map { $0.lowercased() }))
+                    names[path] = name
+                    atts.append(ImportAttachment(name: name, read: source.read))
+                    return assetLink(alt, name)
+                }
+                if markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && parsed.title.isEmpty { continue }
+                result.attachments += atts.count
+                let tags = ImportFormats.tagLine(parsed.tags)
+                let text = tags.isEmpty ? markdown : "\(markdown)\(markdown.isEmpty ? "" : "\n")\(tags)\n"
+                let name = parsed.title.isEmpty ? ImportFormats.cleanName((file.path as NSString).lastPathComponent) : parsed.title
+                items.append(ImportItem(body: ImportFormats.titled(name, text),
+                                        modified: parsed.updated ?? parsed.created ?? file.modified ?? Date(),
+                                        folder: ImportFormats.importFolder(file.path), attachments: atts))
+            } else if ext(file.path) == "paprikarecipe" {
+                guard let data = file.read(), let recipe = RecipeFormat.recipe(from: data) else { continue }
+                items.append(recipeItem(recipe, folder: recipes, modified: file.modified, &result))
             }
         }
         return items

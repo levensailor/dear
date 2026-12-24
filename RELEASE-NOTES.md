@@ -1,5 +1,8 @@
-Dear now includes on-device semantic search on Mac, iPhone, and the web to find notes by meaning.
-Open notes can now surface related notes and flag likely duplicates using local embeddings.
-Semantic search is off by default in Settings and shows the one-time model download size before you turn it on.
-Embeddings are computed and cached strictly on each device and are never synced or sent to any server.
-Trash notes and non-note integration boards are skipped automatically from the semantic index.
+Optional on-device semantic search on Mac, iPhone, and web finds notes by meaning, shows the model download size first, and never syncs or uploads embeddings.
+Open notes can surface related notes and flag likely duplicates, skipping Trash and integration boards.
+Dear now imports Apple Notes HTML exports on Mac, iPhone, and web, keeping folders, checklists, formatting, tags, dates, and images.
+The Import menu lists Evernote, Notion, Obsidian, Apple Notes, and Markdown consistently, and re-importing skips notes already in Dear.
+Rendered notes draw LaTeX math and Mermaid diagrams offline in light and dark mode, while prices such as $5 stay plain text.
+Notes with === or --- underlined headings hide the title once, and iPhone gains a Render Markdown toolbar button.
+Pasting an Amazon link into the Wish List on Mac or iPhone fills in the name, photo, price, and store, never saving robot check pages.
+On the web, a pasted Amazon link explains why it wasn't read and points to Add photo or the Mac and iPhone apps.
