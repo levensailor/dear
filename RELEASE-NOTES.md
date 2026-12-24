@@ -1,6 +1,5 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Dear now includes on-device semantic search on Mac, iPhone, and the web to find notes by meaning.
+Open notes can now surface related notes and flag likely duplicates using local embeddings.
+Semantic search is off by default in Settings and shows the one-time model download size before you turn it on.
+Embeddings are computed and cached strictly on each device and are never synced or sent to any server.
+Trash notes and non-note integration boards are skipped automatically from the semantic index.
