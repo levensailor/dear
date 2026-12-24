@@ -63,6 +63,15 @@ enum FrontMatter {
         return (ns.substring(to: length), ns.substring(from: length))
     }
 
+    private static let embeddedImage = re(#"^image[ \t]*:[ \t]*["']?data:"#)
+
+    /// The note as a share link publishes it. A photo held in front matter, such as a Wish List item's retailer thumbnail, stays in private iCloud.
+    static func shareBody(_ body: String) -> String {
+        let (head, rest) = split(body)
+        guard !head.isEmpty else { return body }
+        return lines(head).filter { !matches(embeddedImage, $0) }.joined(separator: "\n") + rest
+    }
+
     private static func scalar(_ raw: String) -> String {
         let text = trim(raw)
         if text.count >= 2, text.hasPrefix("\""), text.hasSuffix("\"") {

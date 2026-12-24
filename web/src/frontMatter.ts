@@ -17,6 +17,15 @@ export function splitFrontMatter(body: string): { head: string; rest: string } {
   return { head, rest: body.slice(head.length) };
 }
 
+const embeddedImage = /^image[ \t]*:[ \t]*["']?data:/;
+
+/** The note as a share link publishes it. A photo held in front matter, such as a Wish List item's retailer thumbnail, stays in private iCloud. */
+export function shareBody(body: string): string {
+  const { head, rest } = splitFrontMatter(body);
+  if (!head) return body;
+  return head.split('\n').filter(line => !embeddedImage.test(line)).join('\n') + rest;
+}
+
 const escapes: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
 
 function scalar(raw: string): string {

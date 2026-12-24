@@ -113,6 +113,9 @@ targets:
       - path: shared/frontmatter-fixtures.json
         type: file
         buildPhase: resources
+      - path: shared/share-fixtures.json
+        type: file
+        buildPhase: resources
       - path: shared/note-fixtures.json
         type: file
         buildPhase: resources
