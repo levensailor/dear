@@ -1,5 +1,6 @@
 // Recipes: one Markdown note per recipe, and the Paprika export reader that writes them.
 // Same rules as Dear/Model/RecipeFormat.swift; the paprika cases in shared/import-fixtures.json keep the two in step.
+import { namedNoteID } from './kanban/model.ts';
 
 export const recipesFolderName = 'Recipes';
 export const recipesIcon = 'utensils';
@@ -164,16 +165,16 @@ function markerPart(value: string): string {
   return value.replace(/[^A-Za-z0-9_-]/g, '');
 }
 
-/** Where a re-import finds the note: Paprika's uid, and the hash that changes when the recipe does. */
-export function paprikaMarker(uid: string, hash: string): string {
-  const id = markerPart(uid);
-  const version = markerPart(hash);
-  return version ? `<!-- paprika:${id} ${version} -->` : `<!-- paprika:${id} -->`;
+const markerPattern = /<!-- paprika:([A-Za-z0-9_-]+)(?: ([A-Za-z0-9_-]+))? -->/;
+
+/** The line earlier imports ended a recipe note with. Notes keep it only until `migrateRecipeMarkers` moves it to the store. */
+export function readPaprikaMarker(body: string): RecipeMarker | undefined {
+  const match = markerPattern.exec(body);
+  return match ? { uid: match[1], hash: match[2] ?? '' } : undefined;
 }
 
-export function readPaprikaMarker(body: string): RecipeMarker | undefined {
-  const match = /<!-- paprika:([A-Za-z0-9_-]+)(?: ([A-Za-z0-9_-]+))? -->/.exec(body);
-  return match ? { uid: match[1], hash: match[2] ?? '' } : undefined;
+export function stripPaprikaMarker(body: string): string {
+  return body.replace(/\n*<!-- paprika:[A-Za-z0-9_-]+(?: [A-Za-z0-9_-]+)? -->[ \t]*/, '');
 }
 
 export function recipeMarker(recipe: PaprikaRecipe): RecipeMarker | undefined {
@@ -197,8 +198,6 @@ export function recipeMarkdown(recipe: PaprikaRecipe, photo?: string): string {
   if (nutrition) blocks.push(`## Nutrition\n${nutrition}`);
   const notes = [clean(recipe.notes), sourceLine(recipe)].filter(Boolean).join('\n\n');
   if (notes) blocks.push(`## Notes\n${notes}`);
-  const marker = recipeMarker(recipe);
-  if (marker) blocks.push(paprikaMarker(marker.uid, marker.hash));
   return `${blocks.join('\n\n')}\n`;
 }
 
@@ -235,10 +234,229 @@ export function createdTime(value: string): number | undefined {
   return Number.isFinite(time) ? time : undefined;
 }
 
-/** The first picture in a recipe note, for its card. */
+const imagePattern = /!\[([^\]\n]*)\]\(\s*<?([^)\s>]+)>?/g;
+const placeholderAlt = /^placeholder(?: · |$)/;
+
+/** A recipe note's card picture: the first real photo, or else the placeholder found for it. */
 export function recipePhotoTarget(body: string): string | undefined {
-  const match = /!\[[^\]\n]*\]\(\s*<?([^)\s>]+)>?/.exec(body);
-  return match?.[1];
+  let placeholder: string | undefined;
+  for (const match of body.matchAll(imagePattern)) {
+    if (!placeholderAlt.test(match[1])) return match[2];
+    placeholder ??= match[2];
+  }
+  return placeholder;
+}
+
+export function hasRealPhoto(body: string): boolean {
+  return [...body.matchAll(imagePattern)].some(match => !placeholderAlt.test(match[1]));
+}
+
+// MARK: The store
+
+/**
+ * `_recipes.md` in a Recipes folder: which note each Paprika recipe became, so a re-import updates or skips it, and whether
+ * its placeholder photo was looked for. The note bodies stay free of import bookkeeping.
+ */
+export const recipeStoreBase = '_recipes';
+export type RecipeStoreEntry = { uid: string; hash: string; note: string; checked: boolean };
+
+/** The same note id for one Recipes folder's `_recipes.md` on every client, matching `RecipeFormat.storeID(folder:)` natively. */
+export function recipeStoreID(folder: string): Promise<string> {
+  return namedNoteID('recipes', folder.split('/')[0] ?? folder);
+}
+
+const storeHead = '---\nrecipes: paprika\n---\n';
+const storeLine = /^- ([A-Za-z0-9_-]+) ([A-Za-z0-9_-]+|-) ([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})( checked)?$/;
+
+export function isRecipeStore(note: { path: string; body: string }): boolean {
+  const file = note.path.split('/').pop()?.replace(/\.md$/i, '').toLowerCase() ?? '';
+  return file === recipeStoreBase || file.startsWith(`${recipeStoreBase} `) || note.body.startsWith(storeHead);
+}
+
+export function readRecipeStore(body: string): RecipeStoreEntry[] {
+  const byUid = new Map<string, RecipeStoreEntry>();
+  for (const raw of body.split(/\r?\n/)) {
+    const match = storeLine.exec(raw.trim());
+    if (match) byUid.set(match[1], { uid: match[1], hash: match[2] === '-' ? '' : match[2], note: match[3].toUpperCase(), checked: !!match[4] });
+  }
+  return [...byUid.values()];
+}
+
+/** Sorted by uid, so two clients writing the same entries write the same text. */
+export function recipeStoreBody(entries: readonly RecipeStoreEntry[]): string {
+  const byUid = new Map<string, RecipeStoreEntry>();
+  for (const entry of entries) {
+    const uid = markerPart(entry.uid);
+    if (uid && /^[0-9A-Fa-f-]{36}$/.test(entry.note)) byUid.set(uid, { ...entry, uid, hash: markerPart(entry.hash) });
+  }
+  const lines = [...byUid.values()].sort((a, b) => (a.uid < b.uid ? -1 : a.uid > b.uid ? 1 : 0))
+    .map(entry => `- ${entry.uid} ${entry.hash || '-'} ${entry.note.toUpperCase()}${entry.checked ? ' checked' : ''}`);
+  return `${storeHead}# ${recipeStoreBase}\n\nDear keeps this note to match Paprika re-imports. Leave it as it is.\n${lines.length ? `\n${lines.join('\n')}\n` : ''}`;
+}
+
+/**
+ * Notes still ending in an earlier import's marker: the marker moves into the store and comes off the note.
+ * `changed` lists the notes to save, after the store is saved.
+ */
+export function migrateRecipeMarkers(notes: readonly { id: string; body: string }[], entries: readonly RecipeStoreEntry[]): { entries: RecipeStoreEntry[]; changed: { id: string; body: string }[] } {
+  const byUid = new Map(entries.map(entry => [entry.uid, entry]));
+  const changed: { id: string; body: string }[] = [];
+  for (const note of notes) {
+    const marker = readPaprikaMarker(note.body);
+    if (!marker) continue;
+    const known = byUid.get(marker.uid);
+    if (!known || known.note !== note.id.toUpperCase()) byUid.set(marker.uid, { uid: marker.uid, hash: marker.hash, note: note.id.toUpperCase(), checked: false });
+    changed.push({ id: note.id, body: stripPaprikaMarker(note.body) });
+  }
+  return { entries: [...byUid.values()], changed };
+}
+
+/** What a re-import does with one recipe: add a note, leave its note alone, or rewrite it because the recipe changed. */
+export function recipeImportAction(entry: RecipeStoreEntry | undefined, hash: string, exists: (note: string) => boolean): 'add' | 'same' | 'update' {
+  if (!entry || !exists(entry.note)) return 'add';
+  return entry.hash === hash ? 'same' : 'update';
+}
+
+// MARK: Placeholder photos
+
+/** A picture found for a recipe without one. `credit` says where it came from and under what license. */
+export type PlaceholderPhoto = { url: string; credit: string };
+export type PlaceholderResult = { state: 'found'; photo: PlaceholderPhoto } | { state: 'none' } | { state: 'failed' };
+export type PhotoLookup = () => Promise<PlaceholderPhoto | undefined>;
+
+const titlesWithoutSearch = new Set([newRecipeTitle.toLowerCase(), 'untitled']);
+
+function cleanCredit(value: string): string {
+  const text = value.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&nbsp;/g, ' ')
+    .replace(/[[\]()<>\\]/g, ' ');
+  const line = oneLine(text);
+  return [...line].length > 160 ? [...line].slice(0, 160).join('').trim() : line;
+}
+
+/** A picture address that stays one Markdown link target. */
+function linkTarget(url: string): string {
+  return url.trim().replace(/[ ()<>]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`);
+}
+
+/** The placeholder's Markdown line. Its alt text marks it, so a real photo added later wins the card and replaces it. */
+export function placeholderLine(photo: PlaceholderPhoto): string {
+  const credit = cleanCredit(photo.credit);
+  return `![${credit ? `placeholder · ${credit}` : 'placeholder'}](${linkTarget(photo.url)})`;
+}
+
+/** The placeholder goes where an imported photo would: right under the title. A note that has any picture is left alone. */
+export function withPlaceholder(body: string, photo: PlaceholderPhoto): string {
+  if (recipePhotoTarget(body)) return body;
+  const line = placeholderLine(photo);
+  if (!body.startsWith('# ')) return `${line}\n\n${body}`;
+  const end = body.indexOf('\n');
+  const head = end < 0 ? body : body.slice(0, end);
+  const rest = body.slice(head.length);
+  return `${head}\n\n${line}${rest.startsWith('\n') ? rest : `\n${rest}`}`;
+}
+
+/** Once a note has a real photo, its placeholder line comes out. */
+export function withoutPlaceholder(body: string): string {
+  if (!hasRealPhoto(body)) return body;
+  return body.replace(/\n*!\[placeholder(?: · [^\]\n]*)?\]\([^)\n]*\)[ \t]*/g, '');
+}
+
+/** The recipe page from the note's `Source:` line. */
+export function recipeSourceURL(body: string): string | undefined {
+  return /^Source:.*<(https?:\/\/[^\s>]+)>[ \t]*$/m.exec(body)?.[1];
+}
+
+export function searchTitle(title: string): string {
+  const shown = oneLine(title);
+  return shown && !titlesWithoutSearch.has(shown.toLowerCase()) ? shown : '';
+}
+
+export function openverseURL(title: string): string {
+  return `https://api.openverse.org/v1/images/?q=${encodeURIComponent(searchTitle(title))}&page_size=5&mature=false`;
+}
+
+export function commonsURL(title: string): string {
+  const search = encodeURIComponent(`${searchTitle(title)} filetype:bitmap`);
+  return `https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=${search}&prop=imageinfo&iiprop=url%7Cextmetadata&iiextmetadatafilter=Artist%7CLicenseShortName%7CObjectName&iiurlwidth=640`;
+}
+
+const record = (value: unknown): Record<string, unknown> | undefined => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+const https = (value: unknown): string => typeof value === 'string' && /^https:\/\/\S+$/i.test(value) ? value : '';
+
+function licenseName(license: string, version: string): string {
+  const name = license.toLowerCase();
+  if (name === 'cc0') return 'CC0';
+  if (name === 'pdm') return 'Public Domain Mark';
+  return name ? oneLine(`CC ${name.toUpperCase()} ${version}`) : '';
+}
+
+/** The first Openverse result with a picture: its thumbnail, with title, creator, and license as the credit. */
+export function openversePhoto(data: unknown): PlaceholderPhoto | undefined {
+  const results = record(data)?.results;
+  if (!Array.isArray(results)) return undefined;
+  for (const raw of results) {
+    const row = record(raw);
+    if (!row || row.mature === true) continue;
+    const url = https(row.thumbnail) || https(row.url);
+    if (!url) continue;
+    const title = cleanCredit(text(row.title));
+    const creator = cleanCredit(text(row.creator));
+    const license = licenseName(text(row.license), text(row.license_version));
+    const credit = [title ? `"${title}"` : '', creator ? `by ${creator}` : ''].filter(Boolean).join(' ');
+    return { url, credit: [credit, license, 'via Openverse'].filter(Boolean).join(', ') };
+  }
+  return undefined;
+}
+
+/** The best-ranked Wikimedia Commons file with a thumbnail, credited from its file page. */
+export function commonsPhoto(data: unknown): PlaceholderPhoto | undefined {
+  const pages = record(record(data)?.query)?.pages;
+  if (!Array.isArray(pages)) return undefined;
+  const ranked = pages.map(record).filter((page): page is Record<string, unknown> => !!page)
+    .sort((a, b) => (typeof a.index === 'number' ? a.index : Infinity) - (typeof b.index === 'number' ? b.index : Infinity));
+  for (const page of ranked) {
+    const info = Array.isArray(page.imageinfo) ? record(page.imageinfo[0]) : undefined;
+    const url = https(info?.thumburl);
+    if (!info || !url) continue;
+    const meta = record(info.extmetadata) ?? {};
+    const value = (key: string) => cleanCredit(text(record(meta[key])?.value));
+    const title = value('ObjectName');
+    const artist = value('Artist');
+    const credit = [title ? `"${title}"` : '', artist ? `by ${artist}` : ''].filter(Boolean).join(' ');
+    return { url, credit: [credit, value('LicenseShortName'), 'via Wikimedia Commons'].filter(Boolean).join(', ') };
+  }
+  return undefined;
+}
+
+/** How a placeholder is looked for, injected so tests can stand in for the network. Each may throw on a failed request. */
+export type PlaceholderSources = {
+  pagePhoto: (url: string) => Promise<PlaceholderPhoto | undefined>;
+  getJSON: (url: string) => Promise<unknown>;
+};
+
+/** In order: the recipe page's own picture, then Openverse, then Wikimedia Commons. */
+export function placeholderLookups(title: string, source: string | undefined, sources: PlaceholderSources): PhotoLookup[] {
+  const lookups: PhotoLookup[] = [];
+  if (source) lookups.push(() => sources.pagePhoto(source));
+  if (searchTitle(title)) {
+    lookups.push(async () => openversePhoto(await sources.getJSON(openverseURL(title))));
+    lookups.push(async () => commonsPhoto(await sources.getJSON(commonsURL(title))));
+  }
+  return lookups;
+}
+
+/** The first lookup that finds a picture. When none does, `failed` means a request failed and the next pass tries again. */
+export async function findPlaceholder(lookups: readonly PhotoLookup[]): Promise<PlaceholderResult> {
+  let failed = false;
+  for (const lookup of lookups) {
+    try {
+      const photo = await lookup();
+      if (photo?.url) return { state: 'found', photo };
+    } catch {
+      failed = true;
+    }
+  }
+  return failed ? { state: 'failed' } : { state: 'none' };
 }
 
 async function gunzip(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | undefined> {

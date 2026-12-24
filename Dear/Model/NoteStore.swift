@@ -1354,9 +1354,9 @@ final class NoteStore {
 
     // MARK: Import (Bear backups, Markdown folders and ZIPs from Obsidian, Notion, and others, Evernote .enex)
 
-    /// Imports a folder, a ZIP or .bear2bk archive, a Markdown file, an Evernote export, or a Paprika export, in one batch.
-    /// Paprika recipes go to `recipes`, the Recipes integration's folder.
-    func importFrom(_ source: URL, recipes: String = RecipeFormat.folderName) async throws -> ImportResult {
+    /// Imports a folder, a ZIP or .bear2bk archive, a Markdown file, or an Evernote export, in one batch.
+    /// Paprika exports are counted in `recipes`; `importRecipes` reads them.
+    func importFrom(_ source: URL) async throws -> ImportResult {
         importing = true
         defer { importing = false; reload() }
         let scoped = source.startAccessingSecurityScopedResource()
@@ -1364,7 +1364,7 @@ final class NoteStore {
         let isDir = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         // Read and parse off the main thread (Note parsing included).
         let parsed: (items: [ImportItem], notes: [Note], result: ImportResult) = try await Task.detached(priority: .userInitiated) {
-            let r = isDir ? BearImport.readFolder(source, recipes: recipes) : try BearImport.readFile(source, recipes: recipes)
+            let r = isDir ? BearImport.readFolder(source) : try BearImport.readFile(source)
             let parsedNotes = r.items.map { Note(path: "", body: $0.body, modified: $0.modified) }
             return (r.items, parsedNotes, r.result)
         }.value
@@ -1374,23 +1374,51 @@ final class NoteStore {
         result.duplicates = r.duplicates
         result.updated = r.updated
         result.attachmentsAdded = r.attachmentsAdded
-        RecipeFormat.log.info("Import: \(r.imported) added, \(r.updated) recipes updated, \(r.duplicates) already present")
+        RecipeFormat.log.info("Import: \(r.imported) added, \(r.duplicates) already present, \(result.recipes) Paprika exports left for the Recipes board")
         return result
     }
 
-    private func commitImport(_ items: [ImportItem], _ parsed: [Note]) async -> (imported: Int, duplicates: Int, updated: Int, attachmentsAdded: Int) {
-        guard let root = rootURL else { return (0, 0, 0, 0) }
+    /// The Recipes board's Import from Paprika, into `folder`. `_recipes.md` matches each recipe to its note, so importing the
+    /// same export again rewrites changed recipes and skips the rest instead of adding copies.
+    func importRecipes(from source: URL, folder: String) async throws -> ImportResult {
+        importing = true
+        defer { importing = false; reload() }
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        let parsed: (items: [ImportItem], notes: [Note]) = try await Task.detached(priority: .userInitiated) {
+            let items = try BearImport.readRecipes(source, folder: folder)
+            return (items, items.map { Note(path: "", body: $0.body, modified: $0.modified) })
+        }.value
+        let entries = RecipeLibrary.migrate(self, folder: folder)
+        var known: [String: (id: UUID, hash: String)] = [:]
+        for entry in entries where note(entry.note).map({ !$0.isTrashed }) == true { known[entry.uid] = (entry.note, entry.hash) }
+        let r = await commitImport(parsed.items, parsed.notes, recipes: known)
+        var byUid = Dictionary(entries.map { ($0.uid, $0) }, uniquingKeysWith: { _, last in last })
+        for (uid, found) in r.recipes {
+            let old = byUid[uid]
+            let same = old?.note == found.id && old?.hash == found.hash
+            byUid[uid] = RecipeFormat.StoreEntry(uid: uid, hash: found.hash, note: found.id, checked: same ? old?.checked ?? false : false)
+        }
+        RecipeLibrary.saveStore(Array(byUid.values), in: self, folder: folder)
+        var result = ImportResult()
+        result.imported = r.imported
+        result.duplicates = r.duplicates
+        result.updated = r.updated
+        result.attachmentsAdded = r.attachmentsAdded
+        RecipeFormat.log.info("Paprika import: \(r.imported) added, \(r.updated) updated, \(r.duplicates) already present")
+        return result
+    }
+
+    /// `recipes` maps each Paprika uid already imported to its note and hash: a changed hash rewrites the note, the same hash
+    /// leaves it alone. The map comes back with the notes this import added or rewrote.
+    private func commitImport(_ items: [ImportItem], _ parsed: [Note], recipes known: [String: (id: UUID, hash: String)] = [:]) async
+        -> (imported: Int, duplicates: Int, updated: Int, attachmentsAdded: Int, recipes: [String: (id: UUID, hash: String)]) {
+        guard let root = rootURL else { return (0, 0, 0, 0, known) }
         var taken = takenPaths
         // existing notes by exact text: a re-import matches them one-to-one instead of duplicating
         var existingByBody: [String: [(id: UUID, modified: Date)]] = [:]
         for n in notes { existingByBody[n.body, default: []].append((n.id, n.modified)) }
-        // Paprika recipes are matched by uid: a changed hash rewrites the note, the same hash leaves it alone.
-        var byRecipe: [String: (id: UUID, hash: String)] = [:]
-        if items.contains(where: { $0.recipe != nil }) {
-            for n in notes where !n.isTrashed {
-                if let m = RecipeFormat.marker(in: n.body) { byRecipe[m.uid] = (n.id, m.hash) }
-            }
-        }
+        var byRecipe = known
         var newNotes: [Note] = []
         newNotes.reserveCapacity(items.count)
         var dupes = 0
@@ -1414,6 +1442,7 @@ final class NoteStore {
                 let k = matches.indices.min { abs(matches[$0].modified.timeIntervalSince(it.modified)) < abs(matches[$1].modified.timeIntervalSince(it.modified)) }!
                 let m = matches.remove(at: k).id
                 existingByBody[it.body] = matches
+                if let recipe = it.recipe { byRecipe[recipe.uid] = (m, recipe.hash) }
                 dupes += 1
                 if !it.attachments.isEmpty { attachWork.append((m, it.attachments)) }
                 continue
@@ -1467,7 +1496,7 @@ final class NoteStore {
             return count
         }.value
         for n in newNotes { sync?.noteChanged(n, pinned: pinned.contains(n.path)) }
-        return (newNotes.count, dupes, updated, added)
+        return (newNotes.count, dupes, updated, added, byRecipe)
     }
 
     #if DEBUG

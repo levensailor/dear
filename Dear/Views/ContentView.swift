@@ -338,17 +338,21 @@ struct ContentView: View {
     private static let importTypes: [UTType] = [.folder, .archive, .zip, .plainText, .html,
                                                 UTType(filenameExtension: "md") ?? .plainText,
                                                 UTType(filenameExtension: "enex") ?? .xml,
-                                                UTType(filenameExtension: "bear2bk") ?? .data,
-                                                UTType(filenameExtension: "paprikarecipes") ?? .data,
-                                                UTType(filenameExtension: "paprikarecipe") ?? .data]
+                                                UTType(filenameExtension: "bear2bk") ?? .data]
 
+    /// Import Notes. A Paprika export that still arrives here goes to the recipe import, as if chosen on the Recipes board.
     private func importPicked(_ result: Result<URL, Error>) {
         guard case .success(let url) = result else { return }
         Task {
             do {
-                let paprika = ["paprikarecipes", "paprikarecipe"].contains(url.pathExtension.lowercased())
-                let recipes = paprika ? integrations.ensureRecipes() : (integrations.recipesFolder ?? RecipeFormat.folderName)
-                let r = try await store.importFrom(url, recipes: recipes)
+                if BearImport.isPaprika(url.lastPathComponent) {
+                    let folder = integrations.ensureRecipes()
+                    let r = try await store.importRecipes(from: url, folder: folder)
+                    importMessage = Self.importSummary(r, noun: "recipes")
+                    await RecipeLibrary.fillPhotos(store, folder: folder)
+                    return
+                }
+                let r = try await store.importFrom(url)
                 importMessage = Self.importSummary(r)
             } catch {
                 let reason: String = error.localizedDescription
@@ -357,12 +361,13 @@ struct ContentView: View {
         }
     }
 
-    private static func importSummary(_ r: ImportResult) -> String {
-        var msg = "Imported \(r.imported) notes."
+    static func importSummary(_ r: ImportResult, noun: String = "notes") -> String {
+        var msg = "Imported \(r.imported) \(noun)."
         if r.updated > 0 { msg += " Updated \(r.updated) recipes." }
         if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
         if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked)." }
         if r.attachmentsAdded > 0 { msg += " Added \(r.attachmentsAdded) attachments." }
+        if r.recipes > 0 { msg += " Left out \(r.recipes) Paprika \(r.recipes == 1 ? "export" : "exports"): use Import from Paprika on the Recipes board." }
         return msg
     }
 

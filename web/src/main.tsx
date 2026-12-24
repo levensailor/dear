@@ -15,7 +15,7 @@ import { formatMarkdown, type Format } from './format.ts';
 import { fromSourceText, sourceText } from './frontMatter.ts';
 import { parseBookmark } from './bookmarks.ts';
 import { bookmarksMigrationDoneKey, importLegacyBookmarks, legacyBookmarkNotes, retiredBookmarksNoticeKey } from './bookmarkMigration.ts';
-import { collectImport } from './importer.ts';
+import { collectImport, collectPaprika, isPaprikaFile } from './importer.ts';
 import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
@@ -51,7 +51,11 @@ import { designBody, emptyDesign, isLightrFolder, lightrRoots, type Design } fro
 import { PromptsView, type PromptCopy } from './PromptsView.tsx';
 import { addPromptResult, isPromptsFolder, isPromptsRoot, promptBody, promptResults, readPrompt, resultStamp, untitledPrompt } from './prompts.ts';
 import { RecipesView } from './RecipesView.tsx';
-import { blankRecipe, isRecipesFolder, isRecipesRoot, readPaprikaMarker, recipesFolderName, recipesIcon } from './recipes.ts';
+import {
+  blankRecipe, findPlaceholder, isRecipeStore, isRecipesFolder, isRecipesRoot, migrateRecipeMarkers, placeholderLookups, readPaprikaMarker, readRecipeStore,
+  recipeImportAction, recipePhotoTarget, recipeSourceURL, recipeStoreBase, recipeStoreBody, recipeStoreID, recipesFolderName, recipesIcon, withoutPlaceholder,
+  withPlaceholder, type PlaceholderSources, type RecipeStoreEntry,
+} from './recipes.ts';
 import { InspirationView } from './InspirationView.tsx';
 import { boardBody as inspirationBody, inspirationBoards, inspirationNoteID, isInspirationFolder, inspirationRoots, mergeBoards, primaryInspirationNote, readBoard } from './inspiration.ts';
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, placeCards, primaryBoardID, rehomeCards, selectionCards, selectionTitles, sortedLanes, sourceLink, type BoardDoc, type Lane } from './kanban/model.ts';
@@ -72,7 +76,7 @@ import { linesToReview, skillReview } from './skillChecks.ts';
 import { exportFileName, exportHTML } from './exportNote.ts';
 import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts';
 import { describeImage, type ImageHints } from './describe.ts';
-import { unfurlProduct } from './unfurl.ts';
+import { storeFromURL, unfurlProduct } from './unfurl.ts';
 import { demoNotes } from './demo.ts';
 import { appOrigin, marketplaceURL } from './origins.ts';
 import { Skeleton, SkulletProvider } from 'skullet/react';
@@ -527,6 +531,11 @@ function SharePage({ token }: { token: string }) {
 
 /** One lane of one board that selected lines can become cards in. */
 type SendTarget = { folder: string; board: string; doc: BoardDoc; lane: Lane };
+type RecipeStore = { note: Note; entries: RecipeStoreEntry[] };
+/** Each placeholder photo request gives up after this long. */
+const recipeLookupTimeout = 8000;
+/** Openverse allows a few anonymous searches a day, so one pass looks for at most this many photos. */
+const recipeLookupsPerPass = 25;
 
 function App() {
   const [demo, setDemo] = useState(sampleStart);
@@ -639,6 +648,7 @@ function App() {
   const [importAsk, setImportAsk] = useState(false);
   const [importing, setImporting] = useState('');
   const importFiles = useRef<HTMLInputElement>(null);
+  const paprikaFiles = useRef<HTMLInputElement>(null);
   const importFolderInput = useRef<HTMLInputElement>(null);
   const pendingImport = useRef(importStart);
   useEffect(() => {
@@ -2013,73 +2023,76 @@ function App() {
     } catch { setStatus(skills ? 'Could not create the skill in iCloud. Try again.' : 'Could not create the note in iCloud. Try again.'); }
     finally { creating.current = false; setSaving(false); }
   };
+  const importSources = (files: readonly File[]) => files.map(file => ({
+    path: file.webkitRelativePath || file.name,
+    modified: file.lastModified,
+    read: async () => new Uint8Array(await file.arrayBuffer()),
+  }));
+  /** Notes from other apps. A Paprika export chosen here goes to the recipe import, as if chosen on the Recipes board. */
   const runImport = async (list: FileList | null) => {
     const save = persist.current;
     if (demo || !save || importing || !list?.length) return;
     setImportAsk(false);
     setImporting('Reading files...');
+    const files = [...list];
+    const paprika = files.filter(file => isPaprikaFile(file.name));
+    const rest = files.filter(file => !isPaprikaFile(file.name));
+    let shown = '';
     try {
-      const recipesTarget = integrationFolder('recipes') ?? recipesFolderName;
-      const summary = await collectImport([...list].map(file => ({
-        path: file.webkitRelativePath || file.name,
-        modified: file.lastModified,
-        read: async () => new Uint8Array(await file.arrayBuffer()),
-      })), { recipes: recipesTarget, photo: base64 => shrunkPhotoMarkdown(base64, 'photo') });
-      const hasRecipes = summary.notes.some(item => item.recipe);
-      if (hasRecipes && !(appearance.integrationFolders ?? []).includes(recipesTarget)) {
-        changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [recipesTarget]: appearance.folderIcons?.[recipesTarget] ?? recipesIcon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), recipesTarget])] });
-      }
-      // A recipe imported before carries Paprika's uid; its note is updated when the recipe changed and skipped when not.
-      const byRecipe = new Map<string, Note>();
-      if (hasRecipes) {
-        setImporting('Checking recipes already in Dear...');
-        for (const note of notesRef.current) {
-          if (isTrashed(note)) continue;
-          const full = note.partial ? (note.folder.split('/')[0] === recipesTarget ? await load.current?.(note.id).catch(() => undefined) : undefined) : note;
-          const marker = full && readPaprikaMarker(full.body);
-          if (full && marker) byRecipe.set(marker.uid, full);
-        }
-      }
-      const known = new Set(notesRef.current.filter(note => !note.partial).map(note => note.body));
-      const taken = [...notesRef.current];
-      let added = 0, same = 0, updated = 0, failed = 0;
-      for (const [index, item] of summary.notes.entries()) {
-        const existing = item.recipe && byRecipe.get(item.recipe.uid);
-        if (item.recipe && existing) {
-          if (readPaprikaMarker(existing.body)?.hash === item.recipe.hash) { same++; continue; }
-          setImporting(`Updating ${index + 1} of ${summary.notes.length}...`);
+      const parts: string[] = [];
+      if (rest.length) {
+        const summary = await collectImport(importSources(rest));
+        const known = new Set(notesRef.current.filter(note => !note.partial).map(note => note.body));
+        const taken = [...notesRef.current];
+        let added = 0, same = 0, failed = 0;
+        for (const [index, item] of summary.notes.entries()) {
+          if (known.has(item.body)) { same++; continue; }
+          setImporting(`Importing ${index + 1} of ${summary.notes.length}...`);
+          const draft = noteFromFields('', '', item.body, item.modified, false);
+          const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(taken, item.folder, noteFileBase(draft.title)), item.body, item.modified, false);
           try {
-            const saved = await save(existing, item.body);
-            byRecipe.set(item.recipe.uid, saved ?? { ...existing, body: item.body });
-            updated++;
+            await save(note, item.body, item.modified);
+            taken.push(note);
+            known.add(item.body);
+            added++;
           } catch { failed++; }
-          continue;
         }
-        if (known.has(item.body)) { same++; continue; }
-        setImporting(`Importing ${index + 1} of ${summary.notes.length}...`);
-        const draft = noteFromFields('', '', item.body, item.modified, false);
-        const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(taken, item.folder, noteFileBase(draft.title)), item.body, item.modified, false);
-        try {
-          const saved = await save(note, item.body, item.modified);
-          taken.push(note);
-          known.add(item.body);
-          if (item.recipe) byRecipe.set(item.recipe.uid, saved ?? note);
-          added++;
-        } catch { failed++; }
+        parts.push(`Imported ${added} ${added === 1 ? 'note' : 'notes'}`);
+        if (same) parts.push(`${same} already in Dear`);
+        if (failed) parts.push(`${failed} could not be saved`);
+        if (summary.left) parts.push(`${summary.left} large pictures or attachments left out (import on the Mac or iPhone to keep them)`);
+        if (summary.recipes) parts.push(`${summary.recipes} Paprika ${summary.recipes === 1 ? 'recipe' : 'recipes'} inside the archive left out. Use Import from Paprika on the Recipes board for them`);
+        if (added) shown = 'all';
       }
-      const parts = [`Imported ${added} ${added === 1 ? 'note' : 'notes'}`];
-      if (updated) parts.push(`Updated ${updated} ${updated === 1 ? 'recipe' : 'recipes'}`);
-      if (same) parts.push(`${same} already in Dear`);
-      if (failed) parts.push(`${failed} could not be saved`);
-      if (summary.left) parts.push(`${summary.left} large pictures or attachments left out (import on the Mac or iPhone to keep them)`);
+      if (paprika.length) {
+        const recipes = await importRecipeFiles(paprika, save);
+        parts.push(...recipes.parts);
+        if (recipes.changed) shown = `folder:${recipes.root}`;
+      }
       setStatus(`${parts.join('. ')}.`);
-      if (added || updated) show(hasRecipes ? `folder:${recipesTarget}` : 'all');
+      if (shown) show(shown);
     } catch (error) {
       setStatus(error instanceof Error && error.message ? error.message : 'Could not read those files.');
     } finally {
       setImporting('');
       if (importFiles.current) importFiles.current.value = '';
       if (importFolderInput.current) importFolderInput.current.value = '';
+    }
+  };
+  /** The Recipes board's Import from Paprika. */
+  const runPaprikaImport = async (list: FileList | null) => {
+    const save = persist.current;
+    if (demo || !save || importing || !list?.length) return;
+    setImporting('Reading recipes...');
+    try {
+      const recipes = await importRecipeFiles([...list], save);
+      setStatus(`${recipes.parts.join('. ')}.`);
+      if (recipes.changed) show(`folder:${recipes.root}`);
+    } catch (error) {
+      setStatus(error instanceof Error && error.message ? error.message : 'Could not read those files.');
+    } finally {
+      setImporting('');
+      if (paprikaFiles.current) paprikaFiles.current.value = '';
     }
   };
   const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
@@ -2539,8 +2552,186 @@ function App() {
     show(`folder:${folder}`);
   };
   const recipes = isRecipesFolder(activeFolder, integrationFolders);
-  const recipeNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isRecipesFolder(note.folder, integrationFolders)).sort((a, b) => a.title.localeCompare(b.title)), [library, activeFolder, integrationFolders]);
+  const recipeNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isRecipesFolder(note.folder, integrationFolders) && !isRecipeStore(note)).sort((a, b) => a.title.localeCompare(b.title)), [library, activeFolder, integrationFolders]);
   useEffect(() => { if (recipes) watchRows.current(recipeNotes.map(note => note.id)); }, [recipes, recipeNotes]);
+  /** Import, tidy, and photo passes run one at a time, so `_recipes.md` is never written by two of them at once. */
+  const recipeQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const queueRecipes = <T,>(job: () => Promise<T>): Promise<T> => {
+    const next = recipeQueue.current.then(job);
+    recipeQueue.current = next.catch(() => undefined);
+    return next;
+  };
+  const recipeFillStop = useRef(false);
+  const recipeTidying = useRef(false);
+  const recipePhotosTried = useRef(new Set<string>());
+  /** `_recipes.md` for a Recipes folder, or a new one under the folder's id. Undefined while it can't be read. */
+  const recipeStore = async (root: string): Promise<RecipeStore | undefined> => {
+    const id = await recipeStoreID(root);
+    const found = notesRef.current.find(note => note.id === id);
+    if (!found) return { note: noteFromFields(id, `${root}/${recipeStoreBase}.md`, recipeStoreBody([]), Date.now(), false), entries: [] };
+    const full = found.partial ? await load.current?.(id).catch(() => undefined) : found;
+    if (!full || full.partial) return undefined;
+    return isTrashed(full) ? { note: { ...full, path: `${root}/${recipeStoreBase}.md` }, entries: [] } : { note: full, entries: readRecipeStore(full.body) };
+  };
+  const saveRecipeStore = async (store: RecipeStore, entries: readonly RecipeStoreEntry[]): Promise<RecipeStore> => {
+    const save = persist.current;
+    if (!save) throw new Error('Sign in to save recipes.');
+    const text = recipeStoreBody(entries);
+    if (text === store.note.body) return { note: store.note, entries: [...entries] };
+    const saved = await save(store.note, text);
+    return { note: saved ?? { ...store.note, body: text }, entries: [...entries] };
+  };
+  /** Loaded recipe notes in `root`, store excluded. `all` loads the ones not read yet, as an import needs. */
+  const recipeBodies = async (root: string, storeID: string, all: boolean): Promise<Note[]> => {
+    const out: Note[] = [];
+    for (const note of notesRef.current) {
+      if (isTrashed(note) || note.id === storeID || note.folder.split('/')[0] !== root) continue;
+      const full = note.partial ? (all ? await load.current?.(note.id).catch(() => undefined) : undefined) : note;
+      if (full && !full.partial) out.push(full);
+    }
+    return out;
+  };
+  /** Earlier imports' markers move into the store, which is saved first so a marker is never lost, then come off the notes. */
+  const migrateRecipes = async (store: RecipeStore, notes: readonly Note[], save: NonNullable<typeof persist.current>): Promise<RecipeStore> => {
+    const { entries, changed } = migrateRecipeMarkers(notes, store.entries);
+    if (!changed.length) return store;
+    const saved = await saveRecipeStore(store, entries);
+    for (const item of changed) {
+      const note = notes.find(candidate => candidate.id === item.id);
+      if (note) await save(note, item.body).catch(() => undefined);
+    }
+    return saved;
+  };
+  /** Markers come off loaded recipe notes, and a placeholder comes out once the note has a real photo. */
+  const tidyRecipes = (root: string) => queueRecipes(async () => {
+    const save = persist.current;
+    if (demo || !save) return;
+    const store = await recipeStore(root);
+    if (!store) return;
+    const notes = await recipeBodies(root, store.note.id, false);
+    await migrateRecipes(store, notes, save);
+    for (const note of notes) {
+      const latest = notesRef.current.find(item => item.id === note.id && !item.partial) ?? note;
+      const body = withoutPlaceholder(latest.body);
+      if (body !== latest.body) await save(latest, body).catch(() => undefined);
+    }
+  });
+  /**
+   * A placeholder photo for each imported recipe without one, looked for once: the store marks it checked whether a
+   * picture was found or not. A failed lookup stays unchecked, so a later pass tries again; nothing here blocks the board.
+   */
+  const fillRecipePhotos = (root: string) => queueRecipes(async () => {
+    const save = persist.current;
+    if (demo || !save) return;
+    recipeFillStop.current = false;
+    const store = await recipeStore(root);
+    if (!store) return;
+    const sources: PlaceholderSources = {
+      pagePhoto: async url => {
+        const result = await unfurlProduct(shareDB.current, url);
+        return result.state === 'ready' && result.product.image ? { url: result.product.image, credit: `From ${result.product.store || storeFromURL(url)}` } : undefined;
+      },
+      getJSON: async url => {
+        const response = await fetch(url, { signal: AbortSignal.timeout(recipeLookupTimeout), credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      },
+    };
+    const entries = new Map(store.entries.map(entry => [entry.uid, entry]));
+    let checked = 0;
+    let looked = 0;
+    for (const entry of store.entries) {
+      if (entry.checked) continue;
+      if (recipeFillStop.current || looked >= recipeLookupsPerPass) break;
+      const found = notesRef.current.find(note => note.id === entry.note);
+      if (!found || isTrashed(found)) continue;
+      const note = found.partial ? await load.current?.(found.id).catch(() => undefined) : found;
+      if (!note || note.partial) continue;
+      if (!recipePhotoTarget(note.body)) {
+        looked++;
+        const result = await findPlaceholder(placeholderLookups(note.title, recipeSourceURL(note.body), sources));
+        if (result.state === 'failed') continue;
+        if (result.state === 'found') {
+          const latest = notesRef.current.find(item => item.id === note.id && !item.partial) ?? note;
+          try { await save(latest, withPlaceholder(latest.body, result.photo)); } catch { continue; }
+        }
+      }
+      entries.set(entry.uid, { ...entry, checked: true });
+      checked++;
+    }
+    if (checked) await saveRecipeStore(store, [...entries.values()]).catch(() => undefined);
+  });
+  /** Paprika exports into the Recipes folder. `_recipes.md` matches each recipe to its note, so a second import updates or skips it. */
+  const importRecipeFiles = async (files: readonly File[], save: NonNullable<typeof persist.current>): Promise<{ parts: string[]; root: string; changed: boolean }> => {
+    const root = integrationFolder('recipes') ?? recipesFolderName;
+    const summary = await collectPaprika(importSources(files), { recipes: root, photo: base64 => shrunkPhotoMarkdown(base64, 'photo') });
+    if (!summary.notes.length) return { parts: ['No Paprika recipes found. Choose a .paprikarecipes export from Paprika'], root, changed: false };
+    if (!(appearance.integrationFolders ?? []).includes(root)) {
+      changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [root]: appearance.folderIcons?.[root] ?? recipesIcon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), root])] });
+    }
+    recipeFillStop.current = true;
+    const result = await queueRecipes(async () => {
+      setImporting('Checking recipes already in Dear...');
+      let store = await recipeStore(root);
+      if (!store) throw new Error('Recipes are still loading. Try again in a moment.');
+      const existing = await recipeBodies(root, store.note.id, true);
+      store = await migrateRecipes(store, existing, save);
+      const entries = new Map(store.entries.map(entry => [entry.uid, entry]));
+      const alive = (id: string) => notesRef.current.some(note => note.id === id && !isTrashed(note));
+      const known = new Set(existing.map(note => note.body));
+      const taken = [...notesRef.current];
+      let added = 0, same = 0, updated = 0, failed = 0;
+      for (const [index, item] of summary.notes.entries()) {
+        const marker = item.recipe;
+        const entry = marker && entries.get(marker.uid);
+        const action = marker ? recipeImportAction(entry, marker.hash, alive) : known.has(item.body) ? 'same' : 'add';
+        if (action === 'same') { same++; continue; }
+        if (action === 'update' && marker && entry) {
+          setImporting(`Updating ${index + 1} of ${summary.notes.length}...`);
+          try {
+            const listed = notesRef.current.find(note => note.id === entry.note);
+            const full = listed?.partial ? await load.current?.(listed.id) : listed;
+            if (!full || full.partial) throw new Error('not loaded');
+            await save(full, item.body);
+            entries.set(marker.uid, { ...entry, hash: marker.hash, checked: false });
+            updated++;
+          } catch { failed++; }
+          continue;
+        }
+        setImporting(`Importing ${index + 1} of ${summary.notes.length}...`);
+        const draft = noteFromFields('', '', item.body, item.modified, false);
+        const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(taken, item.folder, noteFileBase(draft.title)), item.body, item.modified, false);
+        try {
+          await save(note, item.body, item.modified);
+          taken.push(note);
+          known.add(item.body);
+          if (marker) entries.set(marker.uid, { uid: marker.uid, hash: marker.hash, note: note.id, checked: false });
+          added++;
+        } catch { failed++; }
+      }
+      const parts = [`Imported ${added} ${added === 1 ? 'recipe' : 'recipes'}`];
+      if (updated) parts.push(`Updated ${updated} ${updated === 1 ? 'recipe' : 'recipes'}`);
+      if (same) parts.push(`${same} already in Dear`);
+      if (failed) parts.push(`${failed} could not be saved`);
+      if (summary.left) parts.push(`${summary.left} large photos left out (import on the Mac or iPhone to keep them)`);
+      try { await saveRecipeStore(store, [...entries.values()]); } catch { parts.push('Dear could not save which recipes came from Paprika, so importing the same export again may add copies'); }
+      return { parts, root, changed: added + updated > 0 };
+    });
+    void fillRecipePhotos(root).catch(() => undefined);
+    return result;
+  };
+  const recipesRoot = recipes ? activeFolder?.split('/')[0] : undefined;
+  useEffect(() => {
+    if (!recipesRoot || demo || !persist.current || recipeTidying.current) return;
+    if (!recipeNotes.some(note => !note.partial && (readPaprikaMarker(note.body) || withoutPlaceholder(note.body) !== note.body))) return;
+    recipeTidying.current = true;
+    void tidyRecipes(recipesRoot).catch(() => undefined).finally(() => { recipeTidying.current = false; });
+  }, [recipesRoot, recipeNotes]);
+  useEffect(() => {
+    if (!recipesRoot || demo || !persist.current || !recipeNotes.length || recipePhotosTried.current.has(recipesRoot)) return;
+    recipePhotosTried.current.add(recipesRoot);
+    void fillRecipePhotos(recipesRoot).catch(() => undefined);
+  }, [recipesRoot, recipeNotes.length]);
   /** The recipe whose note is open over the cards; the cards come back when it closes or the folder changes. */
   const [recipeOpen, setRecipeOpen] = useState('');
   useEffect(() => { setRecipeOpen(''); }, [filter]);
@@ -3300,7 +3491,7 @@ function App() {
           render={(tab, editRoot, doneEditingRoot) => tab.note.partial
             ? <p className="kanban-wait">Loading map…</p>
             : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
-        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => setImportAsk(true)} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {recipeShown && <button type="button" className="recipe-back" onClick={() => setRecipeOpen('')}>‹ Recipes</button>}
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
@@ -3549,14 +3740,15 @@ function App() {
         </div>
       </div>
     </form>}
-    <input ref={importFiles} type="file" hidden multiple accept=".zip,.md,.markdown,.txt,.enex,.html,.htm,.paprikarecipes,.paprikarecipe" onChange={event => void runImport(event.currentTarget.files)} />
+    <input ref={importFiles} type="file" hidden multiple accept=".zip,.md,.markdown,.txt,.enex,.html,.htm" onChange={event => void runImport(event.currentTarget.files)} />
+    <input ref={paprikaFiles} type="file" hidden multiple accept=".paprikarecipes,.paprikarecipe" onChange={event => void runPaprikaImport(event.currentTarget.files)} />
 
     <input ref={element => { element?.setAttribute('webkitdirectory', ''); importFolderInput.current = element; }} type="file" hidden onChange={event => void runImport(event.currentTarget.files)} />
     {importing && <p className="import-progress" role="status">{importing}</p>}
     {importAsk && <div className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title" onKeyDown={event => { if (event.key === 'Escape') setImportAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setImportAsk(false); }}>
       <div className="skill-name-card">
         <h2 id="import-title">Import notes</h2>
-        <p>Choose an export from Notion or Lex (.zip), Evernote (.enex), Apple Notes (.html), Paprika recipes (.paprikarecipes), or Markdown files. Choose a folder for an Obsidian vault or an exported folder.</p>
+        <p>Choose an export from Notion or Lex (.zip), Evernote (.enex), Apple Notes (.html), or Markdown files. Choose a folder for an Obsidian vault or an exported folder.</p>
         <p>Pictures come along inside each note. Folders keep their names, and notes already in Dear are skipped.</p>
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setImportAsk(false)}>Cancel</button>

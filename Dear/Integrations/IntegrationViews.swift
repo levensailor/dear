@@ -252,7 +252,7 @@ private struct IntegrationSetup: View {
             }
         case .recipes:
             Section {
-                Label("A photo card for each recipe. To bring recipes from Paprika, export them as .paprikarecipes and choose that file in Import Notes; importing it again updates changed recipes.", systemImage: "fork.knife")
+                Label("A photo card for each recipe. To bring recipes from Paprika, export them as .paprikarecipes and choose that file with Import from Paprika on the board; importing it again updates changed recipes.", systemImage: "fork.knife")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .inspiration:
