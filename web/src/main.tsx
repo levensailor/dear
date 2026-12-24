@@ -24,7 +24,7 @@ import { syncHostTokens } from './hostTokenSync.ts';
 import { chosenProjects, editedEntry, emptyEntry, encodeSelectionBook, needsAccount, readRepoSelection, saveRepoSelection, selectionFor, type SelectionBook, type SelectionDraft, type SelectionEntry } from './repoSelection.ts';
 import { RepoChooser } from './RepoChooser.tsx';
 import { bridgeSettings, connectGmail, normalizeBridge, pullBillHistory, pushScan, saveBridge, searchGmail, subscribeBridge, syncBridge, syncLabel, type BridgeSettings } from './statements.ts';
-import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu } from './pasteImage.ts';
+import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, openImageMenu, shrunkPhotoMarkdown } from './pasteImage.ts';
 import { hostAccount, listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID, type RemoteProject } from './hostProjects.ts';
 import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { HouseTiles } from './HouseTiles.tsx';
@@ -36,6 +36,8 @@ import { LightrView } from './LightrView.tsx';
 import { designBody, emptyDesign, isLightrFolder, lightrRoots, type Design } from './lightr.ts';
 import { PromptsView, type PromptCopy } from './PromptsView.tsx';
 import { addPromptResult, isPromptsFolder, isPromptsRoot, promptBody, promptResults, readPrompt, resultStamp, untitledPrompt } from './prompts.ts';
+import { RecipesView } from './RecipesView.tsx';
+import { blankRecipe, isRecipesFolder, isRecipesRoot, readPaprikaMarker, recipesFolderName, recipesIcon } from './recipes.ts';
 import { InspirationView } from './InspirationView.tsx';
 import { boardBody as inspirationBody, inspirationBoards, inspirationNoteID, isInspirationFolder, inspirationRoots, mergeBoards, primaryInspirationNote, readBoard } from './inspiration.ts';
 import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanbanFolder, kanbanRoots, mergeDocs, parseBoard, placeCards, primaryBoardID, rehomeCards, selectionCards, selectionTitles, sortedLanes, sourceLink, type BoardDoc, type Lane } from './kanban/model.ts';
@@ -1258,7 +1260,7 @@ function App() {
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     const top = folder.split('/')[0];
     if (!top || !integrationFolders.includes(top)) return undefined;
-    const tiled = [isAccountsFolder, isHouseFolder, isSongsFolder, isLightrFolder, isPromptsFolder, isInspirationFolder].some(test => test(folder, integrationFolders)) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library);
+    const tiled = [isAccountsFolder, isHouseFolder, isSongsFolder, isLightrFolder, isPromptsFolder, isRecipesFolder, isInspirationFolder].some(test => test(folder, integrationFolders)) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library);
     return tiled ? undefined : top;
   }, [filter, integrationFolders, library]);
   const folderSort = sortFolder ? folderSorts[sortFolder] ?? defaultFolderSort : undefined;
@@ -1613,6 +1615,7 @@ function App() {
     if (id === 'inspiration') return match(/^Inspiration(?: \d+)?$/);
     // A Prompts folder from the old starter set is an ordinary folder until the integration is added.
     if (id === 'prompts') return integrationFolders.find(isPromptsRoot);
+    if (id === 'recipes') return integrationFolders.find(isRecipesRoot);
     if (id === 'kanban' || id === 'mindmap' || id === 'vault') return undefined;
     return match(/^Accounts(?: \d+)?$/);
   };
@@ -1739,7 +1742,7 @@ function App() {
       const name = (requested ?? '').trim().replace(/[\r\n]+/g, ' ');
       if (!name) { setNoteError('Enter a name.'); return; }
       path = uniquePath(library, folder, noteFileBase(name));
-      text = withTitle('', name);
+      text = isRecipesFolder(folder, integrationFolders) ? blankRecipe(name) : withTitle('', name);
       setNoteAsk(false);
     }
     // Upper-case UUID record names match the native apps' note IDs; no change tag means CloudKit creates, never overwrites.
@@ -1750,6 +1753,7 @@ function App() {
       await persist.current(note, text);
       if (filter === 'trash' || filter === 'pinned' || filter === 'tasks' || filter.startsWith('tag:')) setFilter('all');
       setQuery(''); open(note.id);
+      if (isRecipesFolder(folder, integrationFolders)) setRecipeOpen(note.id);
       setStatus(skills ? 'Skill created in iCloud' : 'Note created in iCloud');
       requestAnimationFrame(() => (editor.current ?? renderedEditor.current)?.focus());
     } catch { setStatus(skills ? 'Could not create the skill in iCloud. Try again.' : 'Could not create the note in iCloud. Try again.'); }
@@ -1761,32 +1765,61 @@ function App() {
     setImportAsk(false);
     setImporting('Reading files...');
     try {
+      const recipesTarget = integrationFolder('recipes') ?? recipesFolderName;
       const summary = await collectImport([...list].map(file => ({
         path: file.webkitRelativePath || file.name,
         modified: file.lastModified,
         read: async () => new Uint8Array(await file.arrayBuffer()),
-      })));
+      })), { recipes: recipesTarget, photo: base64 => shrunkPhotoMarkdown(base64, 'photo') });
+      const hasRecipes = summary.notes.some(item => item.recipe);
+      if (hasRecipes && !(appearance.integrationFolders ?? []).includes(recipesTarget)) {
+        changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [recipesTarget]: appearance.folderIcons?.[recipesTarget] ?? recipesIcon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), recipesTarget])] });
+      }
+      // A recipe imported before carries Paprika's uid; its note is updated when the recipe changed and skipped when not.
+      const byRecipe = new Map<string, Note>();
+      if (hasRecipes) {
+        setImporting('Checking recipes already in Dear...');
+        for (const note of notesRef.current) {
+          if (isTrashed(note)) continue;
+          const full = note.partial ? (note.folder.split('/')[0] === recipesTarget ? await load.current?.(note.id).catch(() => undefined) : undefined) : note;
+          const marker = full && readPaprikaMarker(full.body);
+          if (full && marker) byRecipe.set(marker.uid, full);
+        }
+      }
       const known = new Set(notesRef.current.filter(note => !note.partial).map(note => note.body));
       const taken = [...notesRef.current];
-      let added = 0, same = 0, failed = 0;
+      let added = 0, same = 0, updated = 0, failed = 0;
       for (const [index, item] of summary.notes.entries()) {
+        const existing = item.recipe && byRecipe.get(item.recipe.uid);
+        if (item.recipe && existing) {
+          if (readPaprikaMarker(existing.body)?.hash === item.recipe.hash) { same++; continue; }
+          setImporting(`Updating ${index + 1} of ${summary.notes.length}...`);
+          try {
+            const saved = await save(existing, item.body);
+            byRecipe.set(item.recipe.uid, saved ?? { ...existing, body: item.body });
+            updated++;
+          } catch { failed++; }
+          continue;
+        }
         if (known.has(item.body)) { same++; continue; }
         setImporting(`Importing ${index + 1} of ${summary.notes.length}...`);
         const draft = noteFromFields('', '', item.body, item.modified, false);
         const note = noteFromFields(crypto.randomUUID().toUpperCase(), uniquePath(taken, item.folder, noteFileBase(draft.title)), item.body, item.modified, false);
         try {
-          await save(note, item.body, item.modified);
+          const saved = await save(note, item.body, item.modified);
           taken.push(note);
           known.add(item.body);
+          if (item.recipe) byRecipe.set(item.recipe.uid, saved ?? note);
           added++;
         } catch { failed++; }
       }
       const parts = [`Imported ${added} ${added === 1 ? 'note' : 'notes'}`];
+      if (updated) parts.push(`Updated ${updated} ${updated === 1 ? 'recipe' : 'recipes'}`);
       if (same) parts.push(`${same} already in Dear`);
       if (failed) parts.push(`${failed} could not be saved`);
       if (summary.left) parts.push(`${summary.left} large pictures or attachments left out (import on the Mac or iPhone to keep them)`);
       setStatus(`${parts.join('. ')}.`);
-      if (added) show('all');
+      if (added || updated) show(hasRecipes ? `folder:${recipesTarget}` : 'all');
     } catch (error) {
       setStatus(error instanceof Error && error.message ? error.message : 'Could not read those files.');
     } finally {
@@ -2172,6 +2205,19 @@ function App() {
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
+  const recipes = isRecipesFolder(activeFolder, integrationFolders);
+  const recipeNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isRecipesFolder(note.folder, integrationFolders)).sort((a, b) => a.title.localeCompare(b.title)), [library, activeFolder, integrationFolders]);
+  useEffect(() => { if (recipes) watchRows.current(recipeNotes.map(note => note.id)); }, [recipes, recipeNotes]);
+  /** The recipe whose note is open over the cards; the cards come back when it closes or the folder changes. */
+  const [recipeOpen, setRecipeOpen] = useState('');
+  useEffect(() => { setRecipeOpen(''); }, [filter]);
+  const recipeShown = recipes && !!recipeOpen && current?.id === recipeOpen;
+  const addRecipes = () => {
+    const folder = recipesFolderName;
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? recipesIcon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
   const inspiration = isInspirationFolder(activeFolder, integrationFolders);
   const inspirationTop = inspiration ? activeFolder?.split('/')[0] ?? '' : '';
   const [inspirationIDs, setInspirationIDs] = useState<Record<string, string>>({});
@@ -2477,7 +2523,7 @@ function App() {
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
-  const listOpen = active && !accounts && !house && !songs && !lightr && !prompts && !inspiration && !clipboard && !kanban && !mindmap;
+  const listOpen = active && !accounts && !house && !songs && !lightr && !prompts && !recipes && !inspiration && !clipboard && !kanban && !mindmap;
   const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -2585,7 +2631,7 @@ function App() {
       if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('sidebar', -16); }
       if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('sidebar', 16); }
     }} />
-    <div className="list" hidden={!active || accounts || house || songs || lightr || prompts || inspiration || clipboard || kanban || mindmap} inert={showGate}>
+    <div className="list" hidden={!active || accounts || house || songs || lightr || prompts || recipes || inspiration || clipboard || kanban || mindmap} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -2682,8 +2728,9 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? (mapNote && !mapNote.partial ? <MindMapView note={mapNote} store={mindMapStore} dark={theme.isDark} onRename={renameMindMap} /> : <p className="kanban-wait">Loading map…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? (mapNote && !mapNote.partial ? <MindMapView note={mapNote} store={mindMapStore} dark={theme.isDark} onRename={renameMindMap} /> : <p className="kanban-wait">Loading map…</p>) : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => setImportAsk(true)} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
+            {recipeShown && <button type="button" className="recipe-back" onClick={() => setRecipeOpen('')}>‹ Recipes</button>}
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
             <div className="document-tools">
               <span className="doc-path" title={current.path}>
@@ -2761,7 +2808,7 @@ function App() {
           {library.some(note => !isTrashed(note) && note.links.includes(titleKey(current.title))) && <div className="related"><h2>Backlinks</h2><div className="related-list">{library.filter(note => !isTrashed(note) && note.links.includes(titleKey(current.title))).map(note =>
             <button type="button" className="related-chip" key={note.id} onClick={() => open(note.id)}><LibraryIcon name="link" className="ui-icon" />{note.title}</button>)}</div></div>}
         </article>)}
-        {active && !current && !clipboard && !kanban && !mindmap && !songs && !lightr && !prompts && !inspiration && !house && !accounts && <section className="welcome welcome-empty">
+        {active && !current && !clipboard && !kanban && !mindmap && !songs && !lightr && !prompts && !recipes && !inspiration && !house && !accounts && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
@@ -2834,6 +2881,7 @@ function App() {
             {addIntegration === 'songs' && !integrationFolder('songs') && <button type="button" className="btn-primary-soft" onClick={addSongs} disabled={!persist.current}>Add Songs</button>}
             {addIntegration === 'lightr' && !integrationFolder('lightr') && <button type="button" className="btn-primary-soft" onClick={addLightr} disabled={!persist.current}>Add Lightr</button>}
             {addIntegration === 'prompts' && !integrationFolder('prompts') && <button type="button" className="btn-primary-soft" onClick={addPrompts} disabled={!persist.current}>Add Prompts</button>}
+            {addIntegration === 'recipes' && !integrationFolder('recipes') && <button type="button" className="btn-primary-soft" onClick={addRecipes} disabled={!persist.current}>Add Recipes</button>}
             {addIntegration === 'inspiration' && !integrationFolder('inspiration') && <button type="button" className="btn-primary-soft" onClick={addInspiration} disabled={!persist.current}>Add Inspiration</button>}
             {addIntegration === 'kanban' && <button type="button" className="btn-primary-soft" onClick={() => void createKanban()} disabled={!persist.current || !kanbanName.trim()}>Create board</button>}
             {addIntegration === 'mindmap' && <button type="button" className="btn-primary-soft" onClick={() => void createMindMap()} disabled={!persist.current || !mapName.trim()}>Create map</button>}
@@ -2893,13 +2941,13 @@ function App() {
         </div>
       </div>
     </form>}
-    <input ref={importFiles} type="file" hidden multiple accept=".zip,.md,.markdown,.txt,.enex" onChange={event => void runImport(event.currentTarget.files)} />
+    <input ref={importFiles} type="file" hidden multiple accept=".zip,.md,.markdown,.txt,.enex,.paprikarecipes,.paprikarecipe" onChange={event => void runImport(event.currentTarget.files)} />
     <input ref={element => { element?.setAttribute('webkitdirectory', ''); importFolderInput.current = element; }} type="file" hidden onChange={event => void runImport(event.currentTarget.files)} />
     {importing && <p className="import-progress" role="status">{importing}</p>}
     {importAsk && <div className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="import-title" onKeyDown={event => { if (event.key === 'Escape') setImportAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setImportAsk(false); }}>
       <div className="skill-name-card">
         <h2 id="import-title">Import notes</h2>
-        <p>Choose an export from Notion or Lex (.zip), Evernote (.enex), or Markdown files. Choose a folder for an Obsidian vault or a Markdown export.</p>
+        <p>Choose an export from Notion or Lex (.zip), Evernote (.enex), Paprika recipes (.paprikarecipes), or Markdown files. Choose a folder for an Obsidian vault or a Markdown export.</p>
         <p>Pictures come along inside each note. Folders keep their names, and notes already in Dear are skipped.</p>
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setImportAsk(false)}>Cancel</button>

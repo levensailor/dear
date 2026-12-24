@@ -140,12 +140,17 @@ struct ContentView: View {
         .fileImporter(isPresented: $showImport, allowedContentTypes: [.folder, .archive, .zip, .plainText,
                                                                       UTType(filenameExtension: "md") ?? .plainText,
                                                                       UTType(filenameExtension: "enex") ?? .xml,
-                                                                      UTType(filenameExtension: "bear2bk") ?? .data]) { result in
+                                                                      UTType(filenameExtension: "bear2bk") ?? .data,
+                                                                      UTType(filenameExtension: "paprikarecipes") ?? .data,
+                                                                      UTType(filenameExtension: "paprikarecipe") ?? .data]) { result in
             guard case .success(let url) = result else { return }
             Task {
                 do {
-                    let r = try await store.importFrom(url)
+                    let paprika = ["paprikarecipes", "paprikarecipe"].contains(url.pathExtension.lowercased())
+                    let recipes = paprika ? integrations.ensureRecipes() : (integrations.recipesFolder ?? RecipeFormat.folderName)
+                    let r = try await store.importFrom(url, recipes: recipes)
                     var msg = "Imported \(r.imported) notes."
+                    if r.updated > 0 { msg += " Updated \(r.updated) recipes." }
                     if r.duplicates > 0 { msg += " Skipped \(r.duplicates) already in Dear." }
                     if r.locked > 0 { msg += " Skipped \(r.locked) locked notes (export them unlocked from Bear)." }
                     if r.attachmentsAdded > 0 { msg += " Added \(r.attachmentsAdded) attachments." }
@@ -266,6 +271,14 @@ struct ContentView: View {
 
     private var promptsOpen: Bool { promptsFolder != nil }
 
+    /// Like Prompts, a Recipes folder is the card board only once the integration owns it.
+    private var recipesFolder: String? {
+        if case .integration(let id) = sidebar, let config = integrations.config(id), config.kind == .recipes { return config.folder }
+        return nil
+    }
+
+    private var recipesOpen: Bool { recipesFolder != nil }
+
     private var inspirationFolder: String? {
         switch sidebar {
         case .integration(let id):
@@ -322,7 +335,7 @@ struct ContentView: View {
         return false
     }
 
-    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
+    private var boardOpen: Bool { accountsOpen || houseOpen || songsOpen || lightrOpen || promptsOpen || recipesOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
 
     private func addFromMarketplace(_ kind: IntegrationKind) {
         addIntegration = AddIntegrationRequest(kind: kind)
@@ -404,6 +417,8 @@ struct ContentView: View {
                 LightrBoard(folder: folder)
             } else if promptsOpen && !accountsUseDetail, let folder = promptsFolder {
                 PromptsBoard(folder: folder)
+            } else if recipesOpen && !accountsUseDetail, let folder = recipesFolder {
+                RecipesBoard(folder: folder)
             } else if inspirationOpen && !accountsUseDetail, let folder = inspirationFolder {
                 InspirationBoard(folder: folder)
             } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
@@ -459,6 +474,8 @@ struct ContentView: View {
             LightrBoard(folder: folder)
         } else if let folder = promptsFolder, accountsUseDetail {
             PromptsBoard(folder: folder)
+        } else if let folder = recipesFolder, accountsUseDetail {
+            RecipesBoard(folder: folder)
         } else if let folder = inspirationFolder, accountsUseDetail {
             InspirationBoard(folder: folder)
         } else if let folder = kanbanFolder, accountsUseDetail {
@@ -666,7 +683,7 @@ struct ContentView: View {
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
+                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .recipes || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder

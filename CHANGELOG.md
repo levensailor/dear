@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24
+
+- Recipes on the Mac, iPhone, and web, with a Paprika importer: add Recipes from the Marketplace to get a folder of photo cards that open as notes with the photo, times, stars, category tags, ingredients, and instructions. Import Notes and the web `?import=1` dialog read a Paprika `.paprikarecipes` export (or single `.paprikarecipe`) into the Recipes folder, keeping Paprika's ingredient and step groups, created dates, and the full-size photo (as an attachment on the Mac and iPhone, a resized picture on the web). Each note remembers the recipe's Paprika uid, so importing again updates changed recipes and skips the rest instead of adding copies. The Swift and web importers write the same Markdown, checked by shared fixtures.
+
 ## 2026-12-23
 
 - Mind Map dragging and view on the Mac, iPhone, and web: any node drags with its whole subtree, and dragging the center node moves every branch attached to it while main nodes of their own stay put. A drop stays exactly where it is let go (no more snap-back; Option-Command-R and Reset Position still restore automatic layout), a node reconnects only when the pointer is over another node or Space is pressed, and dragging near the edge scrolls the canvas. New nodes and nodes reached with the arrow keys pan into view, zooming out only when needed and jumping instead of animating with Reduce Motion. The canvas no longer draws a focus ring around itself or React Flow's node wrappers.

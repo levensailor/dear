@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 final class StoreLibrary: NoteLibrary {
     /// Integrations whose notes are plain markdown, so outside edits are safe. The rest hold boards, tiles, and wraps.
-    static let editableKinds: Set<IntegrationKind> = [.skills, .prompts]
+    static let editableKinds: Set<IntegrationKind> = [.skills, .prompts, .recipes]
 
     let store: NoteStore
     let integrations: IntegrationStore?

@@ -233,6 +233,11 @@ private struct IntegrationSetup: View {
                 Label("A note for each prompt. Opening one lists each {{name}} as a field; Copy fills them in, puts the text on the clipboard, and keeps it in clipboard history.", systemImage: "text.bubble")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .recipes:
+            Section {
+                Label("A photo card for each recipe. To bring recipes from Paprika, export them as .paprikarecipes and choose that file in Import Notes; importing it again updates changed recipes.", systemImage: "fork.knife")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .inspiration:
             Section {
                 Label("A plus adds a bubble. Click a bubble to name it or add a photo that fills the circle. Drag it, then click the globe to save its place.", systemImage: "globe")
@@ -311,6 +316,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .prompts:
             Label("No sign-in is required. Prompts stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .recipes:
+            Label("No sign-in is required. Recipes stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .inspiration:
             Label("No sign-in is required. The globe stays in your notes and syncs with your other devices.", systemImage: "checkmark.circle")
@@ -412,7 +420,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .vault:
+        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .recipes, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)
