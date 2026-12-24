@@ -68,6 +68,10 @@
     "api/share.py": {
       "maxDuration": 30,
       "excludeFiles": "{node_modules/**,dist/**,src/**,test/**,test-results/**,public/**}"
+    },
+    "api/unfurl.py": {
+      "maxDuration": 30,
+      "excludeFiles": "{node_modules/**,dist/**,src/**,test/**,test-results/**,public/**}"
     }
   },
   "crons": [

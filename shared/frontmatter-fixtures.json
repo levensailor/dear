@@ -102,6 +102,78 @@
       "heading": "",
       "renamed": { "to": "Early", "body": "\nEarly\ntitle: Late\n---\nText\n" },
       "conflictCopy": "\n--- (conflict copy)\ntitle: Late\n---\nText\n"
+    },
+    {
+      "name": "a setext heading names the note and hides once",
+      "body": "Groceries\n===\n\nMilk\n",
+      "head": "",
+      "properties": [],
+      "title": "Groceries",
+      "tags": [],
+      "heading": "Groceries\n===\n",
+      "renamed": { "to": "Shopping", "body": "Shopping\n===\n\nMilk\n" },
+      "conflictCopy": "Groceries (conflict copy)\n===\n\nMilk\n"
+    },
+    {
+      "name": "a setext heading under front matter beats the title key",
+      "body": "---\ntitle: Ignored\n---\nPasta\n---\n\nBoil water.\n",
+      "head": "---\ntitle: Ignored\n---\n",
+      "properties": [{ "key": "title", "value": "Ignored" }],
+      "title": "Pasta",
+      "tags": [],
+      "heading": "Pasta\n---\n",
+      "renamed": { "to": "Noodles", "body": "---\ntitle: Ignored\n---\nNoodles\n---\n\nBoil water.\n" },
+      "conflictCopy": "---\ntitle: Ignored\n---\nPasta (conflict copy)\n---\n\nBoil water.\n"
+    },
+    {
+      "name": "a setext heading over two lines stays in the note",
+      "body": "Line one\nLine two\n===\n",
+      "head": "",
+      "properties": [],
+      "title": "Line one",
+      "tags": [],
+      "heading": "",
+      "renamed": { "to": "Kept", "body": "Kept\nLine two\n===\n" },
+      "conflictCopy": "Line one (conflict copy)\nLine two\n===\n"
+    },
+    {
+      "name": "an indented code line is not a heading",
+      "body": "---\ntitle: Trip\n---\n    # not a heading\n",
+      "head": "---\ntitle: Trip\n---\n",
+      "properties": [{ "key": "title", "value": "Trip" }],
+      "title": "Trip",
+      "tags": [],
+      "heading": "",
+      "renamed": { "to": "Tour", "body": "---\ntitle: Tour\n---\n    # not a heading\n" },
+      "conflictCopy": "---\ntitle: Trip (conflict copy)\n---\n    # not a heading\n"
+    },
+    {
+      "name": "an escaped line break and fence stay inside one value",
+      "body": "---\ntitle: \"Lego\\nstatus: given\\n---\"\nstatus: idea\n---\n",
+      "head": "---\ntitle: \"Lego\\nstatus: given\\n---\"\nstatus: idea\n---\n",
+      "properties": [
+        { "key": "title", "value": "Lego\nstatus: given\n---" },
+        { "key": "status", "value": "idea" }
+      ],
+      "title": "Lego status: given ---",
+      "tags": [],
+      "heading": "",
+      "renamed": { "to": "Box: --- x", "body": "---\ntitle: \"Box: --- x\"\nstatus: idea\n---\n" },
+      "conflictCopy": "---\ntitle: \"Lego status: given --- (conflict copy)\"\nstatus: idea\n---\n"
     }
+  ],
+  "scalars": [
+    { "name": "plain", "text": "Lego set", "yaml": "Lego set" },
+    { "name": "a line break and a key", "text": "Lego\nstatus: given", "yaml": "\"Lego\\nstatus: given\"" },
+    { "name": "a line break and a fence", "text": "Lego\n---\nstatus: given", "yaml": "\"Lego\\n---\\nstatus: given\"" },
+    { "name": "a lone fence", "text": "---", "yaml": "\"---\"" },
+    { "name": "carriage return and tab", "text": "a\r\nb\tc", "yaml": "\"a\\r\\nb\\tc\"" },
+    { "name": "other control characters drop", "text": "bell\u0007 and nul\u0000 and line sep\u2028", "yaml": "\"bell and nul and line sep\"", "decoded": "bell and nul and line sep" },
+    { "name": "quotes and backslashes", "text": "say \"hi\" C:\\new", "yaml": "say \"hi\" C:\\new" },
+    { "name": "a quote that needs quoting", "text": "\"quoted\" start", "yaml": "\"\\\"quoted\\\" start\"" },
+    { "name": "a backslash before n stays a backslash", "text": "path: C:\\new", "yaml": "\"path: C:\\\\new\"" },
+    { "name": "leading space", "text": " padded", "yaml": "\" padded\"" },
+    { "name": "a number stays text", "text": "24.99", "yaml": "\"24.99\"" },
+    { "name": "a comment marker", "text": "red #1", "yaml": "\"red #1\"" }
   ]
 }
