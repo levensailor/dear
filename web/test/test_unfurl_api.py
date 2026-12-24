@@ -275,6 +275,12 @@ def test_thumbnails_are_small_jpegs_or_nothing():
     assert unfurl.thumbnail(b"<svg onload=alert(1)>") == ""
 
 
+def test_thumbnails_never_open_other_image_formats():
+    out = io.BytesIO()
+    Image.new("RGB", (40, 40), (200, 30, 30)).save(out, format="TIFF")
+    assert unfurl.thumbnail(out.getvalue()) == ""
+
+
 def shop_transport(page_status=200, page=None):
     html = page if page is not None else '<meta property="og:price:currency" content="CAD"><meta property="og:site_name" content="Mug Shop">'
     image = png(600, 600)
