@@ -593,7 +593,7 @@ def thumbnail(data: bytes) -> str:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as source:
+            with Image.open(io.BytesIO(data), formats=("JPEG", "PNG", "WEBP", "GIF")) as source:
                 if source.format not in ("JPEG", "PNG", "WEBP", "GIF"):
                     return ""
                 source.draft("RGB", (THUMB_EDGE * 2, THUMB_EDGE * 2))
