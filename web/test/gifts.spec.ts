@@ -30,6 +30,12 @@ async function openGifts(page: Page) {
         },
         fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
       },
+      publicCloudDatabase: {
+        saveRecords: async record => {
+          (window.tickets ||= []).push(record);
+          return { records: [{ ...record, recordChangeTag: 'p1' }] };
+        },
+      },
     };
     window.CloudKit = { configure() {}, getDefaultContainer: () => container };
   ` }));
@@ -92,6 +98,64 @@ test('an added gift escapes line breaks and fences so no value adds a key', asyn
   expect(body).toMatch(/^price: "?24\.50"?$/m);
   expect(body.match(/^status:/gm)).toHaveLength(1);
   expect(body.match(/^---$/gm)).toHaveLength(2);
+});
+
+const thumb = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAP////////////////////////////////////////////////////////////////////////////////////8=';
+
+test('a product link fills in the gift through the proxy and saves the thumbnail, availability, and check time', async ({ page }) => {
+  const asked: { ticket: string; url: string }[] = [];
+  await page.route('**/api/unfurl', async route => {
+    asked.push(route.request().postDataJSON());
+    await route.fulfill({ json: { state: 'ready', url: 'https://shop.test/products/blue-mug', product: { title: 'Blue Mug', image: thumb, price: '24.00', currency: 'CAD', availability: 'in_stock', store: 'Mug Shop' } } });
+  });
+  const { board } = await openGifts(page);
+  await board.getByRole('button', { name: 'Add gift' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add gift' });
+  await dialog.getByLabel('Link').fill('https://shop.test/products/blue-mug?utm_source=news&fbclid=abc');
+  await dialog.getByRole('button', { name: 'Fill in' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('Filled in from Mug Shop. Check the details before saving.');
+  await expect(dialog.getByLabel('Gift', { exact: true })).toHaveValue('Blue Mug');
+  await expect(dialog.getByLabel('Store')).toHaveValue('Mug Shop');
+  await expect(dialog.getByLabel('Price')).toHaveValue('24.00');
+  await expect(dialog.getByLabel('Currency', { exact: true })).toHaveValue('CAD');
+  await expect(dialog.getByLabel('Availability')).toHaveValue('in_stock');
+  await expect(dialog.getByLabel('Link')).toHaveValue('https://shop.test/products/blue-mug');
+  await expect(dialog.locator('img.gifts-thumb')).toHaveAttribute('src', thumb);
+  await expect(dialog.getByText(/^Price and availability as of /)).toBeVisible();
+
+  expect(asked).toHaveLength(1);
+  expect(asked[0].url).toBe('https://shop.test/products/blue-mug');
+  const tickets = await page.evaluate(() => (window as unknown as { tickets?: { recordName: string; fields: { note: { value: string } } }[] }).tickets ?? []);
+  expect(tickets.map(ticket => ticket.fields.note.value)).toEqual(['gifts-unfurl']);
+  expect(asked[0].ticket).toBe(tickets[0].recordName);
+
+  await dialog.getByRole('button', { name: 'Save gift' }).click();
+  await expect(board.getByRole('region', { name: 'Idea' })).toContainText('Blue Mug');
+  await expect(board.locator('.gifts-card img.gifts-thumb')).toHaveAttribute('src', thumb);
+  const body = (await saves(page)).filter(save => save.fields.body.value.includes('Blue Mug')).at(-1)!.fields.body.value;
+  expect(body).toContain('url: https://shop.test/products/blue-mug\n');
+  expect(body).toContain('currency: CAD\navailability: in_stock\nchecked_at: ');
+  expect(body).toContain(`image: ${thumb}\n`);
+  expect(body.match(/^---$/gm)).toHaveLength(2);
+});
+
+test('an Amazon link opens manual entry with the address and store, without calling the proxy', async ({ page }) => {
+  let calls = 0;
+  await page.route('**/api/unfurl', async route => { calls += 1; await route.fulfill({ status: 500, body: '' }); });
+  const { board } = await openGifts(page);
+  await board.getByRole('button', { name: 'Add gift' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add gift' });
+  await dialog.getByLabel('Link').fill('https://www.amazon.com/dp/B000123/ref=sr_1_1?tag=someone-20&th=1');
+  await dialog.getByRole('button', { name: 'Fill in' }).click();
+  await expect(dialog.getByRole('status')).toHaveText("amazon.com doesn't share product details, so enter them below.");
+  await expect(dialog.getByLabel('Link')).toHaveValue('https://www.amazon.com/dp/B000123?th=1');
+  await expect(dialog.getByLabel('Store')).toHaveValue('amazon.com');
+  await expect(dialog.getByRole('alert')).toHaveCount(0);
+  await dialog.getByLabel('Gift', { exact: true }).fill('Headphones');
+  await dialog.getByLabel('Price').fill('89.99');
+  await dialog.getByRole('button', { name: 'Save gift' }).click();
+  await expect(board.getByRole('region', { name: 'Idea' })).toContainText('Headphones');
+  expect(calls).toBe(0);
 });
 
 test('copying last year copies recipients and budgets but not gifts', async ({ page }) => {

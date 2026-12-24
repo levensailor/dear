@@ -1251,6 +1251,14 @@ article .skill-review {
 .gifts-form { width: min(32rem, 100%); max-height: calc(100vh - 2rem); overflow-y: auto; }
 .gifts-form textarea { width: 100%; padding: 0.65rem 0.75rem; border: 1px solid var(--dear-text); background: var(--surface-canvas); color: var(--text); font: inherit; }
 .gifts-form-row { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; }
+.gifts-link-row { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0.5rem; }
+.gifts-lookup { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.gifts-asof { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin: 0; font-size: 0.78rem; color: var(--muted); }
+.gifts-thumb { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); background: var(--surface-canvas); }
+.gifts-thumb-large { width: 96px; height: 96px; }
+.gifts-stock { font-weight: 650; }
+.gifts-stock-out_of_stock { color: var(--dear-link); }
+.gifts-stock-preorder { color: var(--muted); }
 @media (max-width: 700px) {
   .gifts-pipeline { grid-auto-columns: minmax(78vw, 1fr); scroll-snap-type: x mandatory; }
   .gifts-column { scroll-snap-align: start; }

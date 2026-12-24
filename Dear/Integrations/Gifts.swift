@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 
 /// The Gifts board: an occasion, its recipients with budget against spent, and the gift pipeline from Idea to Given.
@@ -296,6 +297,7 @@ private struct GiftCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
+            if !fields.image.isEmpty { GiftThumbnail(dataURL: fields.image, size: 48) }
             Text(verbatim: fields.title).font(.system(size: 13, weight: .semibold)).lineLimit(3)
             HStack(spacing: 6) {
                 if !fields.recipient.isEmpty { Text(verbatim: fields.recipient).font(.system(size: 11, weight: .bold)) }
@@ -304,6 +306,14 @@ private struct GiftCard: View {
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundStyle(fields.currency == currency ? theme.textColor : theme.secondaryColor)
                 }
+                if !fields.availability.isEmpty {
+                    Text(verbatim: Gifts.availabilityLabel(fields.availability))
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(fields.availability == "out_of_stock" ? Color.red : theme.secondaryColor)
+                }
+            }
+            if !fields.checkedAt.isEmpty {
+                Text(verbatim: "Price \(ProductUnfurl.asOf(fields.checkedAt))").font(.system(size: 10.5)).foregroundStyle(theme.secondaryColor)
             }
             if !fields.store.isEmpty { Text(verbatim: fields.store).font(.system(size: 11)).foregroundStyle(theme.secondaryColor).lineLimit(1) }
             if !fields.hiddenWhere.isEmpty {
@@ -352,6 +362,13 @@ private struct GiftSheet: View {
     let currency: String
     let folder: String
     @State private var fields: Gifts.Fields
+    @State private var lookup = Lookup.idle
+
+    enum Lookup: Equatable {
+        case idle, loading
+        case ready(String)
+        case manual(String)
+    }
 
     init(edit: GiftEdit, recipients: [String], occasions: [String], currency: String, folder: String) {
         self.edit = edit
@@ -367,6 +384,18 @@ private struct GiftSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                HStack(alignment: .bottom) {
+                    EntryField(label: "Link", prompt: "Paste a product link", text: $fields.url)
+                    Button("Fill in") { lookUp(refresh: false) }
+                        .disabled(Gifts.cleanURL(fields.url).isEmpty || lookup == .loading)
+                }
+                if let message = lookupMessage {
+                    HStack(spacing: 6) {
+                        if lookup == .loading { ProgressView().controlSize(.small) }
+                        Text(verbatim: message).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                if !fields.image.isEmpty { GiftThumbnail(dataURL: fields.image, size: 96) }
                 EntryField(label: "Gift", prompt: "Lego set", text: $fields.title)
                 HStack {
                     EntryField(label: "For", prompt: "Mom", text: $fields.recipient)
@@ -387,7 +416,6 @@ private struct GiftSheet: View {
                     ForEach(Gifts.Status.allCases) { status in Text(status.label).tag(status) }
                 }
                 EntryField(label: "Store", prompt: "Toy Barn", text: $fields.store)
-                EntryField(label: "Link", prompt: "https://", text: $fields.url)
                 HStack {
                     EntryField(label: "Price", prompt: "24.99", text: $fields.price)
                     Picker("Currency", selection: $fields.currency) {
@@ -395,6 +423,20 @@ private struct GiftSheet: View {
                     }
                     .labelsHidden()
                     .fixedSize()
+                }
+                Picker("Availability", selection: $fields.availability) {
+                    ForEach(Gifts.availabilities.map { $0.value }, id: \.self) { value in Text(Gifts.availabilityLabel(value)).tag(value) }
+                }
+                if !fields.checkedAt.isEmpty {
+                    HStack {
+                        Text(verbatim: "Price and availability \(ProductUnfurl.asOf(fields.checkedAt))").font(.footnote).foregroundStyle(.secondary)
+                        Spacer()
+                        if let wait = ProductUnfurl.refreshWait(fields, now: Date()) {
+                            Button("Refresh") { lookUp(refresh: true) }
+                                .disabled(wait > 0 || lookup == .loading)
+                                .help(wait > 0 ? "Checked in the last 15 minutes" : "Read the product page again")
+                        }
+                    }
                 }
                 EntryField(label: "Hidden where", prompt: "Hall closet, top shelf", text: $fields.hiddenWhere)
                 Section("Notes") {
@@ -414,6 +456,9 @@ private struct GiftSheet: View {
                 }
             }
             .formStyle(.grouped)
+            .onChange(of: fields.url) { old, new in
+                if old.trimmingCharacters(in: .whitespaces).isEmpty, !Gifts.cleanURL(new).isEmpty, lookup != .loading { lookUp(refresh: false) }
+            }
             .navigationTitle(edit.note == nil ? "Add gift" : "Edit gift")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -423,8 +468,31 @@ private struct GiftSheet: View {
             }
         }
         #if os(macOS)
-        .frame(width: 500, height: 620)
+        .frame(width: 520, height: 760)
         #endif
+    }
+
+    private var lookupMessage: String? {
+        switch lookup {
+        case .idle: nil
+        case .loading: "Looking up the product…"
+        case .ready(let store): "Filled in from \(store.isEmpty ? "the store" : store). Check the details before saving."
+        case .manual(let store): "\(store.isEmpty ? "This store" : store) doesn't share product details, so enter them below."
+        }
+    }
+
+    /// Fills the form from the product page. The answer lands on the form as it is by then, so typing meanwhile is kept.
+    private func lookUp(refresh: Bool) {
+        let url = fields.url
+        lookup = .loading
+        Task {
+            let result = await ProductUnfurl.lookup(url, refresh: refresh)
+            fields = ProductUnfurl.apply(result, to: fields, now: Date())
+            switch result {
+            case .ready(_, let product): lookup = .ready(product.store)
+            case .manual(_, let store): lookup = .manual(store)
+            }
+        }
     }
 
     private func save() {
@@ -436,6 +504,40 @@ private struct GiftSheet: View {
             store.createNamed(in: folder, body: text, name: title)
         }
         dismiss()
+    }
+}
+
+/// A gift's stored thumbnail. Only the JPEG data URL in the note is drawn; nothing is loaded from the store's site.
+struct GiftThumbnail: View {
+    let dataURL: String
+    let size: CGFloat
+
+    private final class Box {
+        let image: CGImage
+        init(_ image: CGImage) { self.image = image }
+    }
+
+    private static let cache = NSCache<NSString, Box>()
+
+    var body: some View {
+        if let image = Self.decode(dataURL) {
+            Image(decorative: image, scale: 1)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.secondary.opacity(0.25), lineWidth: 1))
+        }
+    }
+
+    private static func decode(_ dataURL: String) -> CGImage? {
+        let key = dataURL as NSString
+        if let box = cache.object(forKey: key) { return box.image }
+        let clean = Gifts.cleanImage(dataURL)
+        guard let comma = clean.firstIndex(of: ","), let data = Data(base64Encoded: String(clean[clean.index(after: comma)...])),
+              let source = CGImageSourceCreateWithData(data as CFData, nil), let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        cache.setObject(Box(image), forKey: key)
+        return image
     }
 }
 

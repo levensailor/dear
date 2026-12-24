@@ -46,6 +46,18 @@ enum Gifts {
         var currency = Gifts.defaultCurrency
         var hiddenWhere = ""
         var notes = ""
+        /// Filled in from the product page: "", `in_stock`, `out_of_stock`, or `preorder`.
+        var availability = ""
+        /// When the product page was last read, `YYYY-MM-DDTHH:MM:SSZ`.
+        var checkedAt = ""
+        /// A stored JPEG thumbnail as a data URL, never a retailer's address.
+        var image = ""
+    }
+
+    static let availabilities: [(value: String, label: String)] = [("", "Unknown"), ("in_stock", "In stock"), ("out_of_stock", "Out of stock"), ("preorder", "Pre-order")]
+
+    static func availabilityLabel(_ value: String) -> String {
+        availabilities.first { $0.value == value }?.label ?? "Unknown"
     }
 
     struct Recipient: Equatable {
@@ -85,7 +97,7 @@ enum Gifts {
     static let configFileBase = "_gifts"
     static let marker = "config"
 
-    /// Longest value kept for each field, in characters.
+    /// Longest value kept for each field, in characters. A 40 KB JPEG is about 54,700 characters of data URL.
     enum Limit {
         static let title = 200
         static let name = 60
@@ -93,6 +105,7 @@ enum Gifts {
         static let url = 2000
         static let hiddenWhere = 120
         static let notes = 2000
+        static let image = 56_000
     }
 
     // MARK: Folders
@@ -192,6 +205,25 @@ enum Gifts {
         return Status(rawValue: value) ?? .idea
     }
 
+    static func cleanAvailability(_ text: String) -> String {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return availabilities.contains { $0.value == value } ? value : ""
+    }
+
+    static func cleanCheckedAt(_ text: String) -> String {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.range(of: #"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$"#, options: .regularExpression) != nil,
+              ISO8601DateFormatter().date(from: value) != nil else { return "" }
+        return value
+    }
+
+    /// Only a JPEG data URL small enough to sit in the note.
+    static func cleanImage(_ text: String) -> String {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.count <= Limit.image, value.range(of: #"^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$"#, options: .regularExpression) != nil else { return "" }
+        return value
+    }
+
     /// Every field through the same cleaner, whether typed here, read from another device, or pasted.
     static func clean(_ fields: Fields) -> Fields {
         Fields(
@@ -204,7 +236,10 @@ enum Gifts {
             price: cleanMoney(fields.price),
             currency: cleanCurrency(fields.currency),
             hiddenWhere: cleanLine(fields.hiddenWhere, max: Limit.hiddenWhere),
-            notes: cleanNotes(fields.notes)
+            notes: cleanNotes(fields.notes),
+            availability: cleanAvailability(fields.availability),
+            checkedAt: cleanCheckedAt(fields.checkedAt),
+            image: cleanImage(fields.image)
         )
     }
 
@@ -212,10 +247,10 @@ enum Gifts {
 
     private static func quoted(_ text: String) -> String { text.isEmpty ? "\"\"" : FrontMatter.yamlString(text) }
 
-    /// A gift note: front matter only. The `title` key names the note.
+    /// A gift note: front matter only. The `title` key names the note. Product fields are written only once they are set.
     static func body(_ input: Fields) -> String {
         let gift = clean(input)
-        return [
+        var lines = [
             "---",
             "title: \(quoted(gift.title.isEmpty ? "Untitled gift" : gift.title))",
             "recipient: \(quoted(gift.recipient))",
@@ -225,11 +260,13 @@ enum Gifts {
             "url: \(quoted(gift.url))",
             "price: \(quoted(gift.price))",
             "currency: \(gift.currency)",
-            "hidden_where: \(quoted(gift.hiddenWhere))",
-            "notes: \(quoted(gift.notes))",
-            "---",
-            "",
-        ].joined(separator: "\n")
+        ]
+        if !gift.availability.isEmpty { lines.append("availability: \(gift.availability)") }
+        if !gift.checkedAt.isEmpty { lines.append("checked_at: \(quoted(gift.checkedAt))") }
+        lines += ["hidden_where: \(quoted(gift.hiddenWhere))", "notes: \(quoted(gift.notes))"]
+        if !gift.image.isEmpty { lines.append("image: \(quoted(gift.image))") }
+        lines += ["---", ""]
+        return lines.joined(separator: "\n")
     }
 
     private static func properties(_ body: String) -> [String: String] {
@@ -246,7 +283,8 @@ enum Gifts {
         var fields = clean(Fields(
             title: field("title"), recipient: field("recipient"), occasion: field("occasion"), status: .idea,
             store: field("store"), url: field("url"), price: field("price"), currency: field("currency"),
-            hiddenWhere: field("hidden_where"), notes: field("notes")
+            hiddenWhere: field("hidden_where"), notes: field("notes"),
+            availability: field("availability"), checkedAt: field("checked_at"), image: field("image")
         ))
         fields.status = cleanStatus(field("status"))
         return fields
