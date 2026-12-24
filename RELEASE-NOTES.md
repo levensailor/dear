@@ -1,6 +1,7 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+The Mac and iPhone apps now read Markdown with Apple's swift-markdown parser, following the same rules as the web app.
+A note whose title is underlined with === or --- no longer shows its title twice when you open it.
+A line indented as code at the top of a note is no longer mistaken for the note's title.
+A prompt can show a "## Results" line inside a code block without its template being cut off there.
+A prompt's saved results are found under "## Results ##" and under an underlined Results heading too.
+Assistants that read a note section through Dear no longer pick up headings from code blocks, HTML comments, or front matter.
+Nothing else changes in how notes look or behave.

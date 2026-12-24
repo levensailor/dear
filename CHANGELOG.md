@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24
+
+- The Mac and iPhone apps parse Markdown with Apple's swift-markdown (cmark-gfm, Apache-2.0), and the web uses remark for the same checks, so every client finds the same title heading, Prompts `## Results` section, and MCP sections. Setext titles hide once, and headings inside code, HTML comments, quotes, and front matter no longer count. New cases in `shared/frontmatter-fixtures.json` and `shared/prompt-fixtures.json` keep both parsers in step.
+
 ## 2026-12-23
 
 - Mind Map dragging and view on the Mac, iPhone, and web: any node drags with its whole subtree, and dragging the center node moves every branch attached to it while main nodes of their own stay put. A drop stays exactly where it is let go (no more snap-back; Option-Command-R and Reset Position still restore automatic layout), a node reconnects only when the pointer is over another node or Space is pressed, and dragging near the edge scrolls the canvas. New nodes and nodes reached with the arrow keys pan into view, zooming out only when needed and jumping instead of animating with Reduce Motion. The canvas no longer draws a focus ring around itself or React Flow's node wrappers.

@@ -33,8 +33,6 @@ enum FrontMatter {
     private static let fence = re(#"\A---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|\z)"#)
     private static let keyLine = re(#"^([^\s#:'"-][^:]*?)[ \t]*:(?:[ \t]+(.*?))?[ \t]*$"#)
     private static let listItem = re(#"^-(?:[ \t]|$)"#)
-    private static let headingLine = re(#"^#{1,6}[ \t]"#)
-    private static let titleHeading = re(#"^ {0,3}#{1,6}[ \t]+"#)
     private static let tagShape = re(#"^\p{L}[\p{L}\p{N}_/-]*$"#)
     private static let blockScalar = re(#"^[|>][+-]?\d*$"#)
     private static let titleKey = re(#"^title[ \t]*:"#)
@@ -174,7 +172,7 @@ enum FrontMatter {
         let all = lines(rest)
         let index = all.firstIndex { !trim($0).isEmpty }
         let first = index.map { trim(all[$0]) } ?? ""
-        let fromFront = matches(headingLine, first) ? "" : title(properties(head))
+        let fromFront = head.isEmpty || MarkdownTree.leadingHeading(all) != nil ? "" : title(properties(head))
         return (head, rest, all, index, first, fromFront)
     }
 
@@ -221,9 +219,7 @@ enum FrontMatter {
     static func titleParts(_ body: String) -> TitleParts {
         let (head, rest) = split(body)
         let all = lines(rest)
-        var index = 0
-        while index < all.count, trim(all[index]).isEmpty { index += 1 }
-        guard index < all.count, matches(titleHeading, stripCR(all[index])) else { return TitleParts(front: head, heading: "", rest: rest) }
+        guard let index = MarkdownTree.leadingHeading(all)?.upperBound else { return TitleParts(front: head, heading: "", rest: rest) }
         var heading = all[0...index].joined(separator: "\n")
         if index + 1 < all.count { heading += "\n" }
         return TitleParts(front: head, heading: heading, rest: all[(index + 1)...].joined(separator: "\n"))

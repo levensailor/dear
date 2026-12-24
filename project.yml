@@ -5,6 +5,11 @@ options:
     macOS: "15.0"
     iOS: "18.0"
   createIntermediateGroups: true
+packages:
+  # CommonMark and GFM parsing (cmark-gfm), so Swift reads notes the way the web's remark does. Apache-2.0.
+  swift-markdown:
+    url: https://github.com/swiftlang/swift-markdown
+    minorVersion: 0.9.0
 settings:
   base:
     SWIFT_VERSION: "5.0"
@@ -37,6 +42,7 @@ targets:
       - path: Dear/Actions/TitlesIndex.swift
       - path: Dear/Integrations/RepoSelection.swift
       - path: Dear/Model/FrontMatter.swift
+      - path: Dear/Model/MarkdownTree.swift
       - path: Dear/Editor/MarkdownHTML.swift
       - path: Dear/Editor/EditorAttributes.swift
       - path: Dear/Model/Note.swift
@@ -96,6 +102,9 @@ targets:
       - path: shared/note-fixtures.json
         type: file
         buildPhase: resources
+    dependencies:
+      - package: swift-markdown
+        product: Markdown
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -142,6 +151,8 @@ targets:
         type: file
         buildPhase: resources
     dependencies:
+      - package: swift-markdown
+        product: Markdown
       # Auto update. scripts/fetch-sparkle.sh downloads it (run it once before building).
       - framework: Vendor/Sparkle/Sparkle.framework
         embed: true
