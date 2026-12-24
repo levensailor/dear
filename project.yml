@@ -48,6 +48,7 @@ targets:
       - path: Dear/Agents/NoteEdits.swift
       - path: Dear/Agents/NoteActions.swift
       - path: Dear/Agents/MCPTools.swift
+      - path: Dear/Agents/SkillCatalog.swift
       - path: shared/demo-library
         type: folder
         buildPhase: resources

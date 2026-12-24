@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24
+
+- Dear's Mac MCP server serves your agent skills through MCP's Skills extension (SEP-2640): `skills/list`, `skills/get`, `resources/read` for SKILL.md and its companion files, and `resources/directory/read`, all confined to each skill's folder in `~/.agents/skills` and updated live as skills change in Dear. A new `list_notes` tool and `search_notes` filter notes by folder or tag, never return trashed notes, and leave out integration boards (Songs, Lightr, Inspiration, Kanban, House, Mind Map, Accounts) unless asked. Everything stays on 127.0.0.1 on the Mac.
+
 ## 2026-12-23
 
 - Mind Map dragging and view on the Mac, iPhone, and web: any node drags with its whole subtree, and dragging the center node moves every branch attached to it while main nodes of their own stay put. A drop stays exactly where it is let go (no more snap-back; Option-Command-R and Reset Position still restore automatic layout), a node reconnects only when the pointer is over another node or Space is pressed, and dragging near the edge scrolls the canvas. New nodes and nodes reached with the arrow keys pan into view, zooming out only when needed and jumping instead of animating with Reduce Motion. The canvas no longer draws a focus ring around itself or React Flow's node wrappers.
