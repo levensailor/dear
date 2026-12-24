@@ -4,5 +4,5 @@ The Mind Map zoom in, zoom out, and fit buttons on the web now show their icons 
 On narrow web windows, "Data Encrypted At Rest" under the DEAR wordmark now shrinks to fit the sidebar instead of being cut off, while wide windows keep its usual size.
 The bill service now signs ChatGPT out completely on replayed sign-in tokens, prevents concurrent reuse of ChatGPT sign-in/refresh tokens and Connect Gmail links, and returns a clear "not configured" response instead of a blocked request.
 Naming a pasted Inspiration image no longer fails with a server error when the vision model sends an unexpected reply.
-The bill service, one-time share links, Inspiration image naming, marketing site, and marketplace now use patched PDF, HTTP, encryption, and parsing libraries with stricter limits.
-Gift link previews on the web use a patched image library and only open JPEG, PNG, WebP, and GIF pictures from store pages.
+The bill service, one-time share links, Inspiration image naming, marketing site, marketplace, and web gift link previews now use patched PDF, HTTP, encryption, parsing, and image libraries with stricter limits (allowing only JPEG, PNG, WebP, and GIF store previews).
+Routine housekeeping removed leftover files from the old bill feed (replaced by Gmail statement search) in the bill service and an unused code-highlighting helper in the web app.
