@@ -72,7 +72,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'raindrop' | 'house' | 'gifts' | 'kanban' | 'mindmap' | 'vault' | 'readwise' | 'wordpress'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'raindrop' | 'house' | 'topten' | 'gifts' | 'kanban' | 'mindmap' | 'vault' | 'readwise' | 'wordpress'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -88,6 +88,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
   { id: 'raindrop', label: 'Raindrop', icon: 'bookmark' },
   { id: 'house', label: 'House', icon: 'home' },
+  { id: 'topten', label: 'Top 10', icon: 'star' },
   { id: 'gifts', label: 'Wish List', icon: 'fa-gift' },
   { id: 'kanban', label: 'Kanban', icon: 'file-text' },
   { id: 'mindmap', label: 'Mind Map', icon: 'lightbulb' },
@@ -108,6 +109,7 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   raindrop: 'Paste a Raindrop.io Test token from Settings, Integrations, then your app. Each collection becomes a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash. The token syncs to your other devices through iCloud.',
   house: 'A small tile for each chore, with a countdown badge in the corner. Two wheels set how often, from 1 to 10 days, weeks, months, or years, and save on their own. Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.',
+  topten: 'A tile for each ranked list, numbered 1 to 10. Click a slot to type in it, and it saves when you leave it. A plus adds a list for any topic. It starts with Comedies, Horror Movies, Christmas Movies, Actors, TV Series, Albums, Fast Food Restaurants, Books, and Live Performances, and adding it again only fills in the ones that are missing.',
   gifts: 'Lists of things you want and gifts you plan to give. Paste a product link to add it with its photo, price, and stock, or add a photo yourself by pasting, dropping, or choosing one. Mark each item Wanted, Purchased, or Received, and sort by priority or price. Item notes stay out of All Notes, Spotlight, and Siri.',
   kanban: 'A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane.',
   mindmap: 'A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Keep more maps as tabs above the canvas. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window.',

@@ -230,6 +230,11 @@ private struct IntegrationSetup: View {
                 Label("Dear starts with My wish list. Paste a product link or choose Add item, then mark each item Wanted, Purchased, or Received. An item without a photo takes one you paste, drop, or choose. Item notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .topten:
+            Section {
+                Label("Dear adds Comedies, Horror Movies, Christmas Movies, Actors, TV Series, Albums, Fast Food Restaurants, Books, and Live Performances, skipping any list already there. Click a slot on a tile to type in it. A plus tile adds a list for any topic.", systemImage: "list.number")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .songs:
             Section {
                 Label("A song list, a lyrics editor, and an iPhone showing where each page lands. Pink and green cues, page breaks, and chord pills stay in the note.", systemImage: "iphone")
@@ -338,6 +343,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .gifts:
             Label("No sign-in is required. Your wish lists stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .topten:
+            Label("No sign-in is required. The lists stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .songs:
             Label("No sign-in is required. Songs stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
@@ -462,7 +470,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .readwise, .accounts, .raindrop, .house, .gifts, .songs, .lightr, .inspiration, .prompts, .vault:
+        case .readwise, .accounts, .raindrop, .house, .topten, .gifts, .songs, .lightr, .inspiration, .prompts, .vault:
             break
         case .wordpress:
             c.site = WordPressModel.normalizedSite(host) ?? ""

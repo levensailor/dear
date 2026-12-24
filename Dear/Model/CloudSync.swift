@@ -937,6 +937,7 @@ enum CloudSchema {
         if body.contains("<!-- dear-raindrop ") { return "bookmark" }
         if body.contains(ReadwiseModel.marker) { return "readwise" }
         let top = path.split(separator: "/").dropLast().first.map(String.init) ?? ""
+        if TopTen.isRoot(top) { return "topten" }
         let name = top.replacingOccurrences(of: #" \d+$"#, with: "", options: .regularExpression)
         switch name {
         case "Skills": return "skill"
