@@ -16,6 +16,7 @@ struct GiftsBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.openURL) private var openURL
     let folder: String
 
     @State private var picked = ""
@@ -27,6 +28,7 @@ struct GiftsBoard: View {
     @State private var listForm: GiftListForm?
     @State private var removing: String?
     @State private var settingsOpen = false
+    @State private var amazonFor: String?
     @State private var exportOpen = false
     @State private var importOpen = false
     @State private var pending: [GiftPending] = []
@@ -106,6 +108,12 @@ struct GiftsBoard: View {
                 saveConfig(next)
             }
         }
+        .sheet(isPresented: Binding(get: { amazonFor != nil }, set: { if !$0 { amazonFor = nil } })) {
+            let name = amazonFor ?? current
+            GiftAmazonSheet(url: config.lists.first { Gifts.same($0.name, name) }?.amazon ?? "") { url in
+                saveConfig(Gifts.withAmazonList(config, list: name, url: url))
+            }
+        }
         .fileImporter(isPresented: Binding(get: { photoFor != nil }, set: { if !$0 { photoFor = nil } }), allowedContentTypes: [.image]) { result in
             guard let item = photoFor else { return }
             photoFor = nil
@@ -182,11 +190,20 @@ struct GiftsBoard: View {
             Button { listForm = GiftListForm(mode: .new) } label: { Label("New list", systemImage: "plus") }
                 .buttonStyle(.bordered)
                 .help("Start another list, like Mom or Wedding registry")
+            if let amazon = list?.amazon, !amazon.isEmpty, let url = URL(string: amazon) {
+                Button { openURL(url) } label: { Label("Open on Amazon", systemImage: "arrow.up.right.square") }
+                    .buttonStyle(.bordered)
+                    .help("Open the linked Amazon list")
+                    .accessibilityLabel(Text(verbatim: "Open \(current) on Amazon"))
+            }
             Menu {
                 Button { editList() } label: { Label("Edit list…", systemImage: "pencil") }
                 Button {
                     listForm = GiftListForm(mode: .duplicate, original: current, name: Gifts.nextListName(current))
                 } label: { Label("Duplicate list…", systemImage: "plus.square.on.square") }
+                Button { amazonFor = current } label: {
+                    Label((list?.amazon ?? "").isEmpty ? "Link an Amazon list…" : "Edit Amazon list link…", systemImage: "link")
+                }
                 Button { settingsOpen = true } label: { Label("Currency…", systemImage: "dollarsign.circle") }
                 Divider()
                 Button { importOpen = true } label: { Label("Import CSV…", systemImage: "square.and.arrow.down") }
@@ -1349,6 +1366,53 @@ private struct GiftSettingsSheet: View {
         }
         #if os(macOS)
         .frame(width: 400, height: 240)
+        #endif
+    }
+}
+
+/// Links an Amazon list to the current list. Saving "" removes the link. Dear only opens the link, never reads it.
+private struct GiftAmazonSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let saved: String
+    var onSave: (String) -> Void
+    @State private var url: String
+    @State private var error = ""
+
+    init(url: String, onSave: @escaping (String) -> Void) {
+        saved = url
+        self.onSave = onSave
+        _url = State(initialValue: url)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                EntryField(label: "Amazon list link", prompt: "https://www.amazon.com/hz/wishlist/ls/…", text: $url, paste: true)
+                    .onChange(of: url) { error = "" }
+                Text("Paste the share link of a list on Amazon. Dear saves the link so you can open the list on Amazon; it never reads the list.")
+                    .font(.footnote).foregroundStyle(.secondary)
+                if !error.isEmpty { Text(verbatim: error).font(.footnote).foregroundStyle(.red) }
+                if !saved.isEmpty {
+                    Button("Remove link", role: .destructive) { onSave(""); dismiss() }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(saved.isEmpty ? "Link an Amazon list" : "Amazon list link")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save link") {
+                        let clean = Gifts.cleanAmazonListURL(url)
+                        guard !clean.isEmpty else { error = "Paste a link to an Amazon list that starts with https://."; return }
+                        onSave(clean)
+                        dismiss()
+                    }
+                    .disabled(url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 460, height: 280)
         #endif
     }
 }

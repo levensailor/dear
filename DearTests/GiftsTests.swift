@@ -38,8 +38,9 @@ final class GiftsTests: XCTestCase {
         var name: String
         var date: String
         var recipients: [RecipientJSON]
+        var amazon: String?
         var list: Gifts.GiftList {
-            Gifts.GiftList(name: name, date: date, recipients: recipients.map { Gifts.Recipient(name: $0.name) })
+            Gifts.GiftList(name: name, date: date, recipients: recipients.map { Gifts.Recipient(name: $0.name) }, amazon: amazon ?? "")
         }
     }
     private struct ConfigJSON: Decodable {
@@ -79,6 +80,15 @@ final class GiftsTests: XCTestCase {
         struct Hostile: Decodable { var name: String; var body: String; var read: GiftJSON }
         struct Config: Decodable { var name: String; var body: String; var read: ConfigJSON; var written: String; var title: String }
         struct ListsConfig: Decodable { var body: String; var read: ConfigJSON; var written: String; var fresh: String }
+        struct Amazon: Decodable {
+            struct Hostile: Decodable { var url: String; var written: String }
+            var urls: [[String]]
+            var body: String
+            var read: ConfigJSON
+            var written: String
+            var older: String
+            var hostile: Hostile
+        }
         struct Migration: Decodable { var name: String; var lists: [ListJSON]; var gifts: [GiftJSON]; var expected: [String] }
         struct Duplicate: Decodable { var name: String; var from: String; var to: String; var lists: [ListJSON] }
         struct People: Decodable {
@@ -121,6 +131,7 @@ final class GiftsTests: XCTestCase {
         var hostile: [Hostile]
         var config: Config
         var lists_config: ListsConfig
+        var amazon: Amazon
         var migrations: [Migration]
         var duplicates: [Duplicate]
         var next_list: [[String]]
@@ -239,6 +250,39 @@ final class GiftsTests: XCTestCase {
         XCTAssertEqual(Gifts.configBody(Gifts.readConfig(lists.body)), lists.written)
         XCTAssertFalse(lists.written.contains("budget"))
         XCTAssertEqual(Gifts.configBody(Gifts.freshConfig()), lists.fresh)
+    }
+
+    /// A list keeps one Amazon list link, https on an Amazon site only, on a single line older clients skip.
+    func testAListKeepsOneAmazonListLink() throws {
+        let all = try fixtures()
+        let amazon = all.amazon
+        for pair in amazon.urls { XCTAssertEqual(Gifts.cleanAmazonListURL(pair[0]), pair[1], "amazon \(pair[0])") }
+        let read = Gifts.readConfig(amazon.body)
+        XCTAssertEqual(read, amazon.read.config)
+        XCTAssertEqual(Gifts.configBody(read), amazon.written)
+        XCTAssertEqual(Gifts.readConfig(amazon.written), amazon.read.config)
+        XCTAssertEqual(amazon.written.replacingOccurrences(of: #"(?m)^amazon: .*\n"#, with: "", options: .regularExpression), amazon.older)
+        var withoutLinks = amazon.read.config
+        for index in withoutLinks.lists.indices { withoutLinks.lists[index].amazon = "" }
+        XCTAssertEqual(Gifts.readConfig(amazon.older), withoutLinks)
+
+        let fresh = Gifts.freshConfig()
+        let linked = Gifts.withAmazonList(fresh, list: "my wish list", url: amazon.urls[0][0])
+        XCTAssertEqual(linked.lists.first?.amazon, amazon.urls[0][1])
+        let edited = Gifts.withAmazonList(linked, list: "My wish list", url: "https://a.co/d/abc123")
+        XCTAssertEqual(edited.lists.first?.amazon, "https://a.co/d/abc123")
+        XCTAssertEqual(Gifts.withAmazonList(edited, list: "My wish list", url: ""), fresh)
+        XCTAssertEqual(Gifts.withAmazonList(edited, list: "My wish list", url: "http://www.amazon.com/x"), fresh)
+        XCTAssertEqual(Gifts.withAmazonList(fresh, list: "Later", url: "https://a.co/d/x").lists.last?.amazon, "https://a.co/d/x")
+        XCTAssertEqual(Gifts.configBody(fresh), all.lists_config.fresh)
+
+        let hostile = Gifts.configBody(Gifts.withAmazonList(fresh, list: "My wish list", url: amazon.hostile.url))
+        XCTAssertEqual(hostile, amazon.hostile.written)
+        XCTAssertEqual(Gifts.readConfig(hostile).lists.map(\.name), ["My wish list"])
+        XCTAssertEqual(Gifts.readConfig(hostile).lists.first?.recipients, [])
+        let renamed = Gifts.withListDetails(edited, original: "My wish list", name: "Birthday", date: "")
+        XCTAssertEqual(renamed.lists.first?.amazon, "https://a.co/d/abc123")
+        XCTAssertEqual(Gifts.duplicateList(edited, from: "My wish list", to: "Copy").lists.last?.amazon, "")
     }
 
     /// An older file with tax and budgets still gives every list, person, and item.

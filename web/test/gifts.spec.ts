@@ -268,7 +268,7 @@ test('secondary actions live in the labeled ⋯ menu, which the keyboard can dri
   await trigger.focus();
   await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'List options' });
-  await expect(menu.getByRole('menuitem')).toHaveText(['Edit list…', 'Duplicate list…', 'Currency…', 'Import CSV…', 'Export CSV…', 'Delete list…']);
+  await expect(menu.getByRole('menuitem')).toHaveText(['Edit list…', 'Duplicate list…', 'Link an Amazon list…', 'Currency…', 'Import CSV…', 'Export CSV…', 'Delete list…']);
   await expect(menu.getByRole('menuitem', { name: 'Edit list…' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Duplicate list…' })).toBeFocused();
@@ -467,4 +467,42 @@ test('Delete list moves its items to the Trash after confirming', async ({ page 
   await dialog.getByRole('button', { name: 'Delete list' }).click();
   await expect(board.getByRole('combobox', { name: 'List' })).toHaveValue('My wish list');
   await expect(board.locator('.gifts-card')).toHaveCount(0);
+});
+
+test('a list links an Amazon list, opens it on Amazon, and the link can be edited and removed without reading it', async ({ page }) => {
+  let fetched = 0;
+  await page.route(/amazon\.|a\.co\//, async route => { fetched += 1; await route.abort(); });
+  await page.route('**/api/unfurl', async route => { fetched += 1; await route.fulfill({ status: 500, body: '' }); });
+  const { board } = await openGifts(page, newBoard);
+  await expect(board.getByRole('link', { name: /on Amazon/ })).toHaveCount(0);
+
+  await openMenu(page, 'Link an Amazon list…');
+  let dialog = page.getByRole('dialog', { name: 'Link an Amazon list' });
+  await dialog.getByLabel('Amazon list link').fill('http://www.amazon.com/hz/wishlist/ls/2ABC123XYZ');
+  await dialog.getByRole('button', { name: 'Save link' }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('Paste a link to an Amazon list that starts with https://.');
+  await dialog.getByLabel('Amazon list link').fill('https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share');
+  await dialog.getByRole('button', { name: 'Save link' }).click();
+  await expect(dialog).toBeHidden();
+
+  const open = board.getByRole('link', { name: 'Open My wish list on Amazon, opens in a new tab' });
+  await expect(open).toHaveText('Open on Amazon');
+  await expect(open).toHaveAttribute('href', 'https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share');
+  await expect(open).toHaveAttribute('target', '_blank');
+  await expect(open).toHaveAttribute('rel', 'noopener noreferrer nofollow');
+  expect(await lastBody(page, 'Gifts/_gifts.md')).toContain('## My wish list\namazon: https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share\n');
+
+  await openMenu(page, 'Edit Amazon list link…');
+  dialog = page.getByRole('dialog', { name: 'Amazon list link' });
+  await expect(dialog.getByLabel('Amazon list link')).toHaveValue('https://www.amazon.com/hz/wishlist/ls/2ABC123XYZ?ref_=wl_share');
+  await dialog.getByLabel('Amazon list link').fill('https://a.co/d/abc123');
+  await dialog.getByRole('button', { name: 'Save link' }).click();
+  await expect(open).toHaveAttribute('href', 'https://a.co/d/abc123');
+
+  await openMenu(page, 'Edit Amazon list link…');
+  await page.getByRole('dialog', { name: 'Amazon list link' }).getByRole('button', { name: 'Remove link' }).click();
+  await expect(board.getByRole('link', { name: /on Amazon/ })).toHaveCount(0);
+  expect(await lastBody(page, 'Gifts/_gifts.md')).not.toContain('amazon:');
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  expect(fetched).toBe(0);
 });
