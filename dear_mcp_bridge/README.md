@@ -12,11 +12,13 @@ ChatGPT Finances → OAuth tool call → this app
 | --- | --- | --- |
 | `POST /mcp` | ChatGPT, or Cursor/Claude when a dev bearer is set | OAuth access token, or `MCP_BEARER_TOKEN` |
 | `GET /v1/bills` | A client with the read token | `DEAR_READ_TOKEN` only |
-| `GET /v1/bills/history` | Dear | `DEAR_READ_TOKEN` only |
-| `POST /v1/accounts` | Dear | `DEAR_READ_TOKEN` only |
-| `POST /v1/scan` | Dear | `DEAR_READ_TOKEN` only |
-| `GET /v1/gmail/scan` | Daily cron | `CRON_SECRET` or `DEAR_READ_TOKEN` |
+| `GET /v1/bills/history` | Dear | `DEAR_READ_TOKEN` or `CRON_SECRET` |
+| `POST /v1/accounts` | Dear | `DEAR_READ_TOKEN` or `CRON_SECRET` |
+| `POST /v1/scan` | Dear | `DEAR_READ_TOKEN` or `CRON_SECRET` |
+| `GET /v1/gmail` | Gmail connection status (no client calls it yet) | `DEAR_READ_TOKEN` or `CRON_SECRET` |
+| `GET/POST /v1/gmail/scan` | Daily cron, and Sync Gmail in Dear (`?now=1` scans at once) | `CRON_SECRET` or `DEAR_READ_TOKEN` |
 | `GET /gmail/start` | Dear settings | short-lived signature |
+| `GET /gmail/callback` | Google OAuth redirect | one-time `state` |
 | `GET /.well-known/oauth-protected-resource` | ChatGPT discovery | none |
 | `GET /.well-known/oauth-authorization-server` | ChatGPT discovery | none |
 | `GET/POST /oauth/authorize` | Owner consent | `BRIDGE_OWNER_SECRET` |
@@ -54,7 +56,8 @@ Create a separate Vercel project from this `dear_mcp_bridge` directory. Do not a
 3. Set `BRIDGE_OWNER_SECRET` to a password of at least 16 characters. You type it on the consent page. ChatGPT does not receive it.
 4. Set `DEAR_READ_TOKEN` to a different random value of at least 32 characters. `GET /v1/bills` accepts only this token.
 5. Leave `MCP_BEARER_TOKEN` unset.
-6. Deploy. Vercel loads `app.py`, which serves `bridge.app`.
+6. Optionally set `ALLOWED_ORIGINS` to a comma-separated list of browser origins that may call the `/v1/` routes. It defaults to `https://my.dearnotes.app`, `https://dearnotes.app`, and the local Vite dev server on port 5173.
+7. Deploy. Vercel loads `app.py`, which serves `bridge.app`.
 
 Do not commit these values. `.env.example` lists the names only.
 

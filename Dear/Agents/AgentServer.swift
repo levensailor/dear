@@ -36,6 +36,8 @@ final class AgentServer {
     private(set) var token: String
 
     @ObservationIgnored var library: NoteLibrary?
+    /// Opens the skills folder for one request; `stop` ends its sandbox access.
+    @ObservationIgnored var skills: (@MainActor () -> (catalog: SkillCatalog, stop: () -> Void)?)?
     @ObservationIgnored private var listener: NWListener?
     private let queue = DispatchQueue(label: "com.levensailor.dear.agents")
 
@@ -157,7 +159,10 @@ final class AgentServer {
             return .json(400, MCPTools.failure(id: NSNull(), code: -32700, "Parse error"))
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        let context = MCPTools.Context(actions: NoteActions(library: library), allowWrites: allowEdits, appVersion: version)
+        let opened = skills?()
+        defer { opened?.stop() }
+        let context = MCPTools.Context(actions: NoteActions(library: library), allowWrites: allowEdits, appVersion: version,
+                                       skills: opened?.catalog)
         guard let reply = MCPTools.respond(to: message, context) else { return HTTPExchange.Response(status: 202) }
         return .json(200, reply)
     }
@@ -280,7 +285,7 @@ struct AgentServerSettings: View {
 
     var body: some View {
         @Bindable var server = server
-        Toggle("Let AI agents read my notes", isOn: $server.enabled)
+        Toggle("MCP server: let AI agents read my notes and skills", isOn: $server.enabled)
         Toggle("Let agents edit notes", isOn: $server.allowEdits)
             .disabled(!server.enabled)
         LabeledContent("Status", value: server.status)
@@ -293,7 +298,7 @@ struct AgentServerSettings: View {
             }
             if !copied.isEmpty { Text(copied).font(.caption).foregroundStyle(.secondary) }
         }
-        Text("Agents on this Mac connect over MCP at 127.0.0.1 with a token that stays in your Keychain. Dear hides passwords, keys, and codes it detects before an agent sees a note. Edits take the version the agent read, so they can't overwrite newer typing, and each one saves the old text in Version History.")
+        Text("The server runs only on this Mac. Agents on this Mac, such as Claude Code and Cursor, connect over MCP at 127.0.0.1 with a token that stays in your Keychain, and Dear never sends your notes or skills to an outside server. Agents can search and read notes outside the Trash, and read your skills in ~/.agents/skills through MCP's Skills extension. Dear hides passwords, keys, and codes it detects before an agent sees a note. Edits take the version the agent read, so they can't overwrite newer typing, and each one saves the old text in Version History.")
             .font(.caption).foregroundStyle(.secondary)
     }
 

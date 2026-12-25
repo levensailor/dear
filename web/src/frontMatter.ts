@@ -1,5 +1,6 @@
 // YAML front matter: a `---` block that starts the note. It lives in the markdown body, so it syncs as written and every
 // edit here leaves its bytes alone. Mirrors Dear/Model/FrontMatter.swift; both check shared/frontmatter-fixtures.json.
+import { leadingHeading } from './markdownTree.ts';
 
 export type FrontMatterValue = string | string[];
 export type FrontMatterProperty = { key: string; value: FrontMatterValue };
@@ -8,7 +9,6 @@ export type TitleParts = { front: string; heading: string; rest: string };
 const fence = /^---[ \t]*\r?\n(?:[\s\S]*?\r?\n)?---[ \t]*(?:\r?\n|$)/;
 const keyLine = /^([^\s#:'"-][^:]*?)[ \t]*:(?:[ \t]+(.*?))?[ \t]*$/;
 const listItem = /^-(?:[ \t]|$)/;
-const headingLine = /^#{1,6}[ \t]/;
 const tagShape = /^\p{L}[\p{L}\p{N}_/-]*$/u;
 
 /** The leading `---` block, fences and final line break included, and everything after it. */
@@ -17,9 +17,20 @@ export function splitFrontMatter(body: string): { head: string; rest: string } {
   return { head, rest: body.slice(head.length) };
 }
 
+const embeddedImage = /^image[ \t]*:[ \t]*["']?data:/;
+
+/** The note as a share link publishes it. A photo held in front matter, such as a Wish List item's retailer thumbnail, stays in private iCloud. */
+export function shareBody(body: string): string {
+  const { head, rest } = splitFrontMatter(body);
+  if (!head) return body;
+  return head.split('\n').filter(line => !embeddedImage.test(line)).join('\n') + rest;
+}
+
+const escapes: Record<string, string> = { n: '\n', r: '\r', t: '\t', '"': '"', '\\': '\\' };
+
 function scalar(raw: string): string {
   const text = raw.trim();
-  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) return text.slice(1, -1).replace(/\\(["\\])/g, '$1');
+  if (text.length >= 2 && text.startsWith('"') && text.endsWith('"')) return text.slice(1, -1).replace(/\\(["\\nrt])/g, (_, code: string) => escapes[code]);
   if (text.length >= 2 && text.startsWith("'") && text.endsWith("'")) return text.slice(1, -1).replace(/''/g, "'");
   return text.replace(/(?:^|[ \t])#.*$/, '').trim();
 }
@@ -78,9 +89,19 @@ export function frontMatterStrip(properties: FrontMatterProperty[]): { tags: str
   };
 }
 
-const plainSafe = (text: string) => !/^[-?:,[\]{}#&*!|>'"%@`]|: | #|:$/.test(text)
+const controls = /[\u0000-\u001f\u007f\u2028\u2029]/;
+const plainSafe = (text: string) => !/^[-?:,[\]{}#&*!|>'"%@`]|: | #|:$/.test(text) && !controls.test(text) && text.trim() === text
   && !/^(?:true|false|yes|no|on|off|null|~|[-+]?(?:\d[\d_]*)?\.?\d+(?:e[-+]?\d+)?)$/i.test(text);
-const yamlString = (text: string) => plainSafe(text) ? text : `"${text.replace(/[\\"]/g, '\\$&')}"`;
+
+/**
+ * One front matter value on one line. Line breaks and tabs become `\n`, `\r`, and `\t` inside double quotes, and other
+ * control characters are dropped, so a value can never start another key or close the block with `---`.
+ */
+export function yamlString(text: string): string {
+  if (plainSafe(text)) return text;
+  const escaped = text.replace(/[\\"]/g, '\\$&').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, '');
+  return `"${escaped}"`;
+}
 
 /** The block with its `title` line set to `title`. */
 function withFrontMatterTitle(head: string, title: string): string {
@@ -94,15 +115,13 @@ function withFrontMatterTitle(head: string, title: string): string {
   return lines.join('\n');
 }
 
-const stripCR = (line: string) => line.endsWith('\r') ? line.slice(0, -1) : line;
-
 /** The first line under the front matter, and whether the front matter `title` names the note instead. */
 function titleLine(body: string) {
   const { head, rest } = splitFrontMatter(body);
   const lines = rest.split('\n');
   const index = lines.findIndex(line => line.trim());
   const first = index < 0 ? '' : lines[index].trim();
-  const fromFront = headingLine.test(first) ? '' : frontMatterTitle(frontMatterProperties(head));
+  const fromFront = !head || leadingHeading(lines) ? '' : frontMatterTitle(frontMatterProperties(head));
   return { head, rest, lines, index, first, fromFront };
 }
 
@@ -145,9 +164,8 @@ export function conflictCopyBody(body: string): string {
 export function titleParts(body: string): TitleParts {
   const { head, rest } = splitFrontMatter(body);
   const lines = rest.split('\n');
-  let index = 0;
-  while (index < lines.length && lines[index].trim() === '') index += 1;
-  if (index >= lines.length || !/^ {0,3}#{1,6}[ \t]+/.test(stripCR(lines[index]))) return { front: head, heading: '', rest };
+  const index = leadingHeading(lines)?.last;
+  if (index === undefined) return { front: head, heading: '', rest };
   let heading = lines.slice(0, index + 1).join('\n');
   if (index + 1 < lines.length) heading += '\n';
   return { front: head, heading, rest: lines.slice(index + 1).join('\n') };

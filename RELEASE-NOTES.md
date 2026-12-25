@@ -1,6 +1,6 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+The Recipes board now has an Import from Paprika button next to New recipe on the Mac, iPhone, and web.
+Import Notes no longer lists Paprika exports, and a Paprika file chosen there is imported into Recipes instead of being skipped.
+Recipe notes no longer show the hidden Paprika line, and existing recipes are cleaned up the first time the board opens.
+Importing the same Paprika export again still updates changed recipes and skips the rest without adding copies.
+A recipe without a photo now gets a matching picture from its recipe page or a free photo library, with credit for who took it.
+A photo you add yourself replaces that picture, and a lookup that fails never holds up an import.
