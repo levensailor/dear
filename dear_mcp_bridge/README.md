@@ -117,7 +117,8 @@ Dear reads `GET /v1/bills/history` with `DEAR_READ_TOKEN` and writes `bill_histo
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v
+pip install -r requirements.txt pytest
+python -m pytest -q
 ```
 
-The tests use SQLite. They cover discovery, PKCE exchange, refresh rotation, a rejected scope, the owner subject, the optional dev bearer, a read feed that refuses an OAuth token, and a second upsert that replaces the amount. Request logs are not written for tokens or amounts.
+Bridge checks runs the same command on Python 3.12 for every push that touches `dear_mcp_bridge/`; the suites are `unittest` classes, so `python -m unittest discover -s tests -v` also works. The tests use SQLite. They cover discovery, PKCE exchange, refresh rotation, a rejected scope, the owner subject, the optional dev bearer, a read feed that refuses an OAuth token, and a second upsert that replaces the amount; CORS for the web app's origins; Gmail provider, sender, and last-four matching, labeled-amount and PDF fallback rules, manual scans, and the signed, single-use connect link; and amount and period validation in the store. Request logs are not written for tokens or amounts.
