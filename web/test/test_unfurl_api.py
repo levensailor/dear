@@ -200,6 +200,28 @@ def test_dns_rebinding_cannot_swap_in_a_private_address():
     assert resolve.calls == ["rebind.test", "rebind.test"]
 
 
+def test_relative_redirects_resolve_against_the_current_page():
+    seen = []
+    routes = {
+        ("shop.test", "/collections/mugs/"): (302, {"location": "products/mug"}, b""),
+        ("shop.test", "/collections/mugs/products/mug"): (301, {"location": "?variant=2"}, b""),
+        ("shop.test", "/collections/mugs/products/mug?variant=2"): (200, {"content-type": "text/html"}, b"<html></html>"),
+    }
+    fetcher = unfurl.SafeFetcher(httpx.MockTransport(handler_for(routes, seen)), resolver({"shop.test": [PUBLIC]}), host_throttle=no_throttle())
+    fetched = fetcher.get("https://shop.test/collections/mugs/", unfurl.PAGE_TYPES)
+    assert fetched.url == "https://shop.test/collections/mugs/products/mug?variant=2"
+    assert len(seen) == 3
+
+
+def test_a_redirect_to_another_scheme_is_refused():
+    seen = []
+    routes = {("shop.test", "/p"): (302, {"location": "javascript:alert(1)"}, b"")}
+    fetcher = unfurl.SafeFetcher(httpx.MockTransport(handler_for(routes, seen)), resolver({"shop.test": [PUBLIC]}), host_throttle=no_throttle())
+    with pytest.raises(unfurl.Unsafe):
+        fetcher.get("https://shop.test/p", unfurl.PAGE_TYPES)
+    assert len(seen) == 1
+
+
 def test_redirects_are_capped():
     seen = []
     routes = {("shop.test", f"/{n}"): (302, {"location": f"/{n + 1}"}, b"") for n in range(10)}
