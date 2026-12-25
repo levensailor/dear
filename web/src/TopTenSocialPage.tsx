@@ -178,10 +178,10 @@ export function TopTenSocialPage({ token }: { token: string }) {
           };
           setReveal(updated);
           try { localStorage.setItem(playedKey(token), JSON.stringify(updated)); } catch { /* ignore */ }
-        } else if (fresh.state === 'revoked') {
+        } else if (fresh.state === 'revoked' || fresh.state === 'expired') {
           try { localStorage.removeItem(playedKey(token)); } catch { /* ignore */ }
           setReveal(null);
-          setPhase('revoked');
+          setPhase(fresh.state);
         }
       }
       return;
@@ -351,7 +351,7 @@ export function TopTenSocialPage({ token }: { token: string }) {
                phase === 'full' ? 'All 20 spots have been taken.' :
                'This link does not exist or has expired.'}
             </p>
-            <a className="topten-cta-link" href="https://dearnotes.app">Make your own Top 10 in Dear →</a>
+            <a className="topten-cta-link" href="https://dearnotes.app" rel="noopener noreferrer">Make your own Top 10 in Dear →</a>
           </div>
         )}
 
@@ -539,7 +539,7 @@ export function TopTenSocialPage({ token }: { token: string }) {
             )}
 
             <p className="topten-footer-cta">
-              <a className="topten-cta-link" href="https://dearnotes.app">Make your own Top 10 in Dear →</a>
+              <a className="topten-cta-link" href="https://dearnotes.app" rel="noopener noreferrer">Make your own Top 10 in Dear →</a>
             </p>
           </div>
         )}

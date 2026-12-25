@@ -361,3 +361,53 @@ def test_schema_lets_the_server_key_read_challenges_without_world_read():
     assert any(g.startswith("GRANT READ") and "DearShareService" in g for g in challenge["grants"])
     assert not any('"_world"' in g for g in challenge["grants"]), "challenge items must not be listable by anyone"
     assert any("CREATE" in g and "DearShareService" in g for g in response["grants"])
+
+
+def test_results_hides_data_when_challenge_expired(monkeypatch):
+    monkeypatch.setenv("CLOUDKIT_CONTAINER", "iCloud.com.example.dear")
+    monkeypatch.setenv("CLOUDKIT_ENVIRONMENT", "production")
+    monkeypatch.setenv("CLOUDKIT_KEY_ID", "kid")
+    monkeypatch.setenv("CLOUDKIT_PRIVATE_KEY", "pem")
+    expired_challenge = make_challenge(expires_offset_ms=-1_000)
+    resp_rec = {
+        "recordType": topten.RESPONSE_TYPE,
+        "recordName": RESP_1,
+        "fields": {
+            "challenge": {"value": TOKEN},
+            "displayName": {"value": "Sam"},
+            "order": {"value": ["Radiohead", "Bjork", "Robyn"]},
+            "score": {"value": 100},
+            "created": {"value": int(time.time() * 1000)},
+        },
+    }
+    monkeypatch.setattr(topten, "database_factory", lambda _s: FakeDB(expired_challenge, [resp_rec]))
+    monkeypatch.setattr(topten, "read_rate_limiter", topten.RateLimiter(limit=60, window=60.0))
+    client = TestClient(topten.app)
+    res = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}")
+    assert res.status_code == 410
+    assert res.json() == {"state": "expired"}
+
+
+def test_control_characters_stripped_from_name_and_entries():
+    assert topten.clean_display_name("Sam\x00\x1f\x7f\u2028Lee") == "Sam Lee"
+    assert topten.clean_entry("Radiohead\x00\x07Live") == "Radiohead Live"
+
+
+def test_results_rate_limit(monkeypatch):
+    monkeypatch.setenv("CLOUDKIT_CONTAINER", "iCloud.com.example.dear")
+    monkeypatch.setenv("CLOUDKIT_ENVIRONMENT", "production")
+    monkeypatch.setenv("CLOUDKIT_KEY_ID", "kid")
+    monkeypatch.setenv("CLOUDKIT_PRIVATE_KEY", "pem")
+    monkeypatch.setattr(topten, "database_factory", lambda _s: FakeDB(make_challenge(), []))
+    monkeypatch.setattr(topten, "read_rate_limiter", topten.RateLimiter(limit=1, window=60.0))
+    client = TestClient(topten.app)
+    headers = {"x-vercel-forwarded-for": "203.0.113.10", "x-forwarded-for": "198.51.100.1"}
+    r1 = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}", headers=headers)
+    assert r1.status_code == 403
+    # Spoofing x-forwarded-for must not bypass x-vercel-forwarded-for rate limit
+    r2 = client.get(
+        f"/api/topten/results?t={TOKEN}&r={RESP_1}",
+        headers={"x-vercel-forwarded-for": "203.0.113.10", "x-forwarded-for": "198.51.100.2"},
+    )
+    assert r2.status_code == 429
+    assert r2.json() == {"state": "rate_limited"}

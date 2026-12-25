@@ -54,6 +54,8 @@ MIN_ITEMS = 3
 MAX_ITEMS = 10
 RATE_WINDOW_SEC = 60.0
 RATE_LIMIT_PER_IP = 20
+READ_RATE_LIMIT_PER_IP = 60
+CONTROLS = re.compile(r"[\x00-\x1f\x7f\u2028\u2029]")
 
 LOG_NAME = "dear.topten"
 LOG_FILE = "dear-topten.log"
@@ -358,7 +360,7 @@ def compute_taste_match_percent(owner_items: list[str], friend_items: list[str],
 
 
 def clean_entry(raw: str) -> str:
-    return re.sub(r"\s+", " ", raw or "").strip()
+    return re.sub(r"\s+", " ", CONTROLS.sub(" ", raw or "")).strip()
 
 
 def validate_friend_order(raw_order: list[str]) -> list[str] | None:
@@ -407,7 +409,7 @@ def challenge_state(record: dict[str, Any], now_ms: int) -> str:
 
 
 def clean_display_name(raw: str) -> str:
-    return re.sub(r"\s+", " ", raw or "").strip()
+    return re.sub(r"\s+", " ", CONTROLS.sub(" ", raw or "")).strip()
 
 
 class RateLimiter:
@@ -431,9 +433,10 @@ class RateLimiter:
 
 
 def client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    if forwarded:
-        return forwarded.split(",")[0].strip() or "unknown"
+    for header in ("x-vercel-forwarded-for", "x-real-ip", "x-forwarded-for"):
+        raw = request.headers.get(header, "")
+        if raw:
+            return raw.split(",")[0].strip() or "unknown"
     return request.client.host if request.client else "unknown"
 
 
@@ -450,10 +453,14 @@ class RespondRequest(BaseModel):
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 database_factory = PublicDatabase
 rate_limiter = RateLimiter()
+read_rate_limiter = RateLimiter(limit=READ_RATE_LIMIT_PER_IP, window=RATE_WINDOW_SEC)
 
 
 @app.get("/api/topten/challenge")
-def get_challenge(t: str = Query(default="")) -> JSONResponse:
+def get_challenge(request: Request, t: str = Query(default="")) -> JSONResponse:
+    if not read_rate_limiter.allow(client_ip(request)):
+        log.warning("challenge: rate_limited")
+        return JSONResponse({"state": "rate_limited"}, status_code=429)
     if not TOKEN_PATTERN.match(t):
         return JSONResponse({"state": "missing"}, status_code=404)
     settings = Settings.from_env()
@@ -574,7 +581,10 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
 
 
 @app.get("/api/topten/results")
-def get_results(t: str = Query(default=""), r: str = Query(default="")) -> JSONResponse:
+def get_results(request: Request, t: str = Query(default=""), r: str = Query(default="")) -> JSONResponse:
+    if not read_rate_limiter.allow(client_ip(request)):
+        log.warning("results: rate_limited")
+        return JSONResponse({"state": "rate_limited"}, status_code=429)
     if not TOKEN_PATTERN.match(t):
         return JSONResponse({"state": "missing"}, status_code=404)
     if not TOKEN_PATTERN.match(r):
@@ -583,6 +593,7 @@ def get_results(t: str = Query(default=""), r: str = Query(default="")) -> JSONR
     if not settings:
         log.error("results: not configured")
         return unavailable()
+    now_ms = int(time.time() * 1000)
     try:
         db = database_factory(settings)
         record = db.lookup(t)
@@ -593,6 +604,10 @@ def get_results(t: str = Query(default=""), r: str = Query(default="")) -> JSONR
         if revoked in (1, "1", True):
             log.info("results: revoked")
             return JSONResponse({"state": "revoked"}, status_code=410)
+        expires = field(record, "expires")
+        if not isinstance(expires, (int, float)) or expires <= now_ms:
+            log.info("results: expired")
+            return JSONResponse({"state": "expired"}, status_code=410)
         resp_record = db.lookup(r)
         if (
             resp_record is None
