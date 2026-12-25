@@ -1053,7 +1053,7 @@ struct MindMapBoardView: View {
 
     /// Command-L or the toolbar: the selected node becomes the start, and the next node clicked the end. Again cancels.
     private func toggleConnect() {
-        if connectFromID != nil { connectFromID = nil } else { startConnect(from: selectedID) }
+        if connectFromID != nil { connectFromID = nil } else if !selection.isEmpty { startConnect(from: selectedID) }
     }
 
     private func startConnect(from id: String) {

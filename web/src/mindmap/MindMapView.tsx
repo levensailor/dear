@@ -651,22 +651,16 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     focusCanvas();
   }, [connectFrom, createLink, editingID, focusCanvas]);
 
-  /**
-   * A plain click on empty canvas. Focusing the canvas first blurs an open title field, which saves it. While connecting,
-   * it only cancels the connection.
-   */
+  /** A plain click on empty canvas. Focusing the canvas first blurs an open title field, which saves it. */
   const handlePaneClick = useCallback(() => {
     focusCanvas();
     setEditingID(null);
     setMenu(null);
     setLinkMenu(null);
     setSelectedLink(null);
-    if (connectFrom) {
-      setConnectFrom(null);
-      return;
-    }
+    setConnectFrom(null);
     setSelection(prev => clickSelection(prev, null, false));
-  }, [connectFrom, focusCanvas]);
+  }, [focusCanvas]);
 
   const handleStartEdit = useCallback((id: string) => {
     setMenu(null);
@@ -925,7 +919,7 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     const key = event.key;
     if (mod && !event.altKey && !event.shiftKey && key.toLowerCase() === 'l') {
       event.preventDefault();
-      if (connectFrom) setConnectFrom(null); else startConnect(primary);
+      if (connectFrom) setConnectFrom(null); else if (selection.length) startConnect(primary);
       return;
     }
     if (key === 'Escape' && connectFrom) {
