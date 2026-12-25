@@ -29,6 +29,7 @@ from dataclasses import asdict, dataclass
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any, Callable, Iterable
+from urllib.parse import urljoin
 
 import httpx
 from fastapi import FastAPI
@@ -290,7 +291,7 @@ class SafeFetcher:
                         location = response.headers.get("location", "")
                         if not location:
                             raise FetchFailed("redirect", response.status_code)
-                        current = absolute(location, target.url)
+                        current = absolute(urljoin(target.url, location.strip()), target.url)
                         if not current:
                             raise Unsafe("scheme")
                         continue
