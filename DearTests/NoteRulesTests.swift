@@ -7,11 +7,13 @@ final class NoteRulesTests: XCTestCase {
         struct File: Decodable { var title: String; var base: String }
         struct Trash: Decodable { var path: String; var trashed: Bool }
         struct Copy: Decodable { var body: String; var copy: String }
+        struct Owned: Decodable { var path: String; var body: String; var owned: [String]; var integration: Bool }
         var reservedFolders: [Reserved]
         var folderNames: [Folder]
         var fileNames: [File]
         var trashPaths: [Trash]
         var conflictCopies: [Copy]
+        var integrationOwned: [Owned]
     }
 
     private func fixtures() throws -> Fixtures {
@@ -48,6 +50,34 @@ final class NoteRulesTests: XCTestCase {
         for row in try fixtures().conflictCopies {
             XCTAssertEqual(Conflict.copyBody(row.body), row.copy, row.body)
         }
+    }
+
+    func testIntegrationNotesMatchTheWeb() throws {
+        for row in try fixtures().integrationOwned {
+            let note = Note(path: row.path, body: row.body, modified: Date())
+            XCTAssertEqual(NotePaths.isIntegrationOwned(note, owned: Set(row.owned)), row.integration, "\(row.path) \(row.owned)")
+        }
+    }
+
+    /// All Notes, Pinned, Untagged, Todo, and tags count only notes no integration owns.
+    func testSkillsAndIntegrationNotesStayOutOfGeneralViews() {
+        let owned: Set<String> = ["Gifts"]
+        let library = [
+            Note(path: "Skills/review/SKILL.md", body: "# review\n\n#agents\n- [ ] check", modified: Date()),
+            Note(path: "Skills 2/deploy/SKILL.md", body: "# deploy", modified: Date()),
+            Note(path: "Gifts/Mom.md", body: "# Mom\n\n#shared\n- [ ] wrap", modified: Date()),
+            Note(path: "Songs/Opener.md", body: "# Opener", modified: Date()),
+            Note(path: "Sprint/Sprint.md", body: "# Sprint\n\n<!-- dear-kanban2 {} -->", modified: Date()),
+            Note(path: "Ideas/Ideas.md", body: "# Ideas\n\n<!-- dear-mindmap {} -->", modified: Date()),
+            Note(path: "Recipes/Pasta.md", body: "# Pasta\n\n#shared\n- [ ] boil", modified: Date()),
+            Note(path: "Groceries.md", body: "# Groceries", modified: Date()),
+        ]
+        let general = library.filter { !NotePaths.isIntegrationOwned($0, owned: owned) }
+        XCTAssertEqual(general.map(\.path), ["Recipes/Pasta.md", "Groceries.md"])
+        XCTAssertEqual(general.filter(\.hasOpenTodo).map(\.path), ["Recipes/Pasta.md"])
+        XCTAssertEqual(general.filter { $0.tags.isEmpty }.map(\.path), ["Groceries.md"])
+        XCTAssertEqual(Set(general.flatMap(\.tags)), ["shared"])
+        XCTAssertTrue(library.filter { $0.folder.hasPrefix("Skills") }.allSatisfy { NotePaths.isIntegrationOwned($0, owned: []) })
     }
 
     func testLongNamesStopAtSixtyCharacters() {

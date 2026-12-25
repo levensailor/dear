@@ -7,9 +7,35 @@ enum NotePaths {
     /// A note under the Trash folder. Only the top-level `_Trash/` counts.
     static func isTrashed(_ path: String) -> Bool { path.hasPrefix(trashFolder + "/") }
 
+    /// Top-level folder names that belong to an integration, also with a number ("Skills 2"). Kanban and Mind Map
+    /// folders are named by the user, so their notes are recognized by body instead.
+    static let integrationRoots: Set<String> = ["Skills", "GitHub", "GitLab", "Dev", "Accounts", "Bookmarks", "House", "Songs", "Lightr", "Inspiration", "Prompts"]
+
+    /// "Skills 2" is "Skills". Only ASCII digits after one space count, as on the web.
+    private static func unnumbered(_ name: String) -> Substring {
+        guard let space = name.lastIndex(of: " ") else { return Substring(name) }
+        let digits = name[name.index(after: space)...]
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return Substring(name) }
+        return name[..<space]
+    }
+
+    static func isIntegrationRoot(_ name: String) -> Bool { integrationRoots.contains(String(unnumbered(name))) }
+
     /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
     static func isReservedFolder(_ name: String) -> Bool {
-        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
+        isIntegrationRoot(name) || unnumbered(name) == trashFolder
+    }
+
+    /// A folder an integration owns: a reserved integration name at the top, or inside a folder an integration was given.
+    static func isIntegrationFolder(_ folder: String, owned: Set<String>) -> Bool {
+        if let top = folder.split(separator: "/", maxSplits: 1).first, isIntegrationRoot(String(top)) { return true }
+        return owned.contains { !$0.isEmpty && (folder == $0 || folder.hasPrefix($0 + "/")) }
+    }
+
+    /// A note an integration owns. All Notes, Pinned, Untagged, Todo, tags, Quick Open, and Spotlight leave these out;
+    /// each one shows only on its integration's page. The web mirrors this in `isIntegrationOwned`.
+    static func isIntegrationOwned(_ note: Note, owned: Set<String>) -> Bool {
+        isIntegrationFolder(note.folder, owned: owned) || Kanban.looksLikeBoard(note.body) || MindMap.looksLikeMap(note.body)
     }
 
     /// A folder the user typed. Slashes become dashes. Integration names are refused.

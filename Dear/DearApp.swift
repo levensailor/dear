@@ -69,6 +69,9 @@ struct DearApp: App {
                     store.materializeFolders(settings.userFolders)
                     await appearanceSync.refresh(settings)
                 }
+                .onChange(of: settings.excludedIntegrationFolders.union(integrations.ownedFolders), initial: true) { _, folders in
+                    store.integrationFolders = folders
+                }
                 .onChange(of: phase) { _, phase in
                     if phase == .active, NoteStore.demoLibrary == nil { clipboard.captureIfActive() }
                 }

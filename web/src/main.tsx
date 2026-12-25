@@ -12,7 +12,7 @@ import { formatMarkdown, type Format } from './format.ts';
 import { fromSourceText, sourceText } from './frontMatter.ts';
 import { bookmarkRoots, isBookmarksFolder, parseBookmark } from './bookmarks.ts';
 import { collectImport } from './importer.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, generalTags, inView, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, seedsWelcome, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -1263,7 +1263,7 @@ function App() {
   }, [filter, integrationFolders, library]);
   const folderSort = sortFolder ? folderSorts[sortFolder] ?? defaultFolderSort : undefined;
   const visible = useMemo(() => {
-    const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, integrationFolders) && !isBoardListing(note) && !isMapListing(note))));
+    const list = library.filter(note => inView(note, filter, query, integrationFolders));
     return folderSort ? sortIntegrationNotes(list, folderSort, sortDirection, linkDates.current) : list.sort(sortByDirection(sortDirection));
   }, [library, filter, query, integrationFolders, folderSort, sortDirection]);
   const folders = useMemo(() => {
@@ -1274,10 +1274,7 @@ function App() {
     const named = (appearance.userFolders ?? []).filter(folder => folderName(folder) === folder && !integrationFolders.includes(folder.split('/')[0]));
     return [...new Set([...fromNotes, ...named])].sort((a, b) => a.localeCompare(b));
   }, [library, integrationFolders, appearance.userFolders]);
-  const tags = useMemo(() => [...new Set(library.filter(note => !isTrashed(note)).flatMap(note => note.tags.flatMap(tag => {
-    const parts = tag.split('/');
-    return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
-  })))].sort(), [library]);
+  const tags = useMemo(() => generalTags(library, integrationFolders), [library, integrationFolders]);
   const choose = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
     if (event.metaKey || event.ctrlKey) {
       setPicked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
@@ -1996,9 +1993,9 @@ function App() {
   }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
   const counts = useMemo(() => ({
-    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, integrationFolders) && !isBoardListing(note) && !isMapListing(note)).length,
-    pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
-    tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
+    all: library.filter(note => inView(note, 'all', '', integrationFolders)).length,
+    pinned: library.filter(note => inView(note, 'pinned', '', integrationFolders)).length,
+    tasks: library.filter(note => inView(note, 'tasks', '', integrationFolders)).length,
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
   }), [library, integrationFolders]);
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
