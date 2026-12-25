@@ -46,10 +46,6 @@ export function languageDisplayName(id: string): string {
   return idToLang.get(canonical)?.name ?? canonical;
 }
 
-export function isKnownLanguage(id: string): boolean {
-  return idToLang.has(canonicalLanguage(id));
-}
-
 export function scopeToRole(className: string): CodeRole | null {
   for (const token of className.split(/\s+/)) {
     if (!token.startsWith('hljs-')) continue;

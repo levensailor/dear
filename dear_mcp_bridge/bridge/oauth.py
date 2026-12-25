@@ -11,7 +11,7 @@ import json
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Any
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import urlsplit
 
 from authlib.common.security import generate_token
 from authlib.oauth2.rfc7636.challenge import create_s256_code_challenge
