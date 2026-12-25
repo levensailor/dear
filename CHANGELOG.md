@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-25
+
+- Top 10 Social — Rank-Off & Taste Match on Mac, iPhone, and web (LEVE-407): start a Rank-Off (`guess_mine` or `rank_yours`) from any Top 10 tile with at least 3 filled slots, publishing a `DearTopTenChallenge` record to CloudKit's public database and sharing `https://my.dearnotes.app/?topten=<token>`. Friends play in the web app with no account (display name, drag and keyboard reorder, server-side validation and scoring via `web/api/topten.py`, reveal with spoiler-free emoji grid, Taste Match card using RBO_ext p=0.9 with shared top 3 / biggest gap / hot take, and Open Graph preview cards showing the topic only). Owners view per-friend scores, grids, Taste Match, and can revoke live links; expired challenges and responses are swept daily. Swift and TypeScript scoring share `shared/topten-social-fixtures.json`.
+
 ## 2026-12-24
 
 - Search by meaning on the Mac, iPhone, and web, off by default: turning it on in Settings (the Appearance panel on the web) shows the model download size first, then adds meaning-based search, related notes, and duplicate hints under the editor. Embeddings are computed and cached on each device and never synced or sent anywhere, and Trash and integration boards are left out.

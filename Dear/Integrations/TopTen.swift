@@ -70,6 +70,7 @@ private struct TopTenTile: View {
     let onSlot: (Int, String) -> Void
     let onRemove: () -> Void
     @State private var drafts: [String]
+    @State private var showingRankOff = false
     @FocusState private var focused: Int?
 
     init(note: Note, onSlot: @escaping (Int, String) -> Void, onRemove: @escaping () -> Void) {
@@ -97,10 +98,35 @@ private struct TopTenTile: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(0..<TopTen.slots, id: \.self) { at in slot(at) }
             }
+            Divider()
+            HStack {
+                Button {
+                    showingRankOff = true
+                } label: {
+                    Label("Rank-Off", systemImage: "arrow.up.arrow.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.secondaryColor)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(entries.filter { !$0.isEmpty }.count < TopTenSocial.minItems ? "Needs 3 filled slots" : "")
+                Spacer()
+                if TopTenChallengeService.activeChallenge(for: note.id.uuidString) != nil {
+                    Button("Live •") { showingRankOff = true }
+                        .font(.system(size: 12, weight: .semibold))
+                        .buttonStyle(.plain)
+                        .foregroundStyle(theme.accentColor)
+                }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
         .paperPlate()
+        .contextMenu {
+            Button("Start a Rank-Off…") { showingRankOff = true }
+        }
+        .sheet(isPresented: $showingRankOff) {
+            TopTenRankOffSheet(note: note)
+        }
         .overlay(alignment: .topTrailing) {
             Button(action: onRemove) {
                 Image(systemName: "xmark")

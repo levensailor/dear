@@ -1,0 +1,408 @@
+import { appOrigin } from './origins.ts';
+
+export type TopTenChallengeMode = 'guess_mine' | 'rank_yours';
+export type GridCell = 'exact' | 'close' | 'off';
+
+export const topTenChallengeType = 'DearTopTenChallenge';
+export const topTenResponseType = 'DearTopTenResponse';
+export const topTenChallengeLifetime = 7 * 24 * 60 * 60 * 1000;
+export const topTenMaxResponses = 20;
+export const topTenMinItems = 3;
+export const topTenMaxNameLength = 40;
+
+export const topTenChallengePath = '/api/topten/challenge';
+export const topTenRespondPath = '/api/topten/respond';
+
+export function topTenChallengeURL(token: string, origin = appOrigin): string {
+  return `${origin.replace(/\/$/, '')}/?topten=${encodeURIComponent(token)}`;
+}
+
+/** Normalized item text for cross-list matching: NFKC, case-folded, punctuation removed, whitespace collapsed, leading article stripped. */
+export function normalizeTopTenItem(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^(?:the|a|an)\s+/, '')
+    .trim();
+}
+
+/** Returns the first pair of items that collide after normalization, or null when all items are distinct. */
+export function detectDuplicateTopTenItems(items: readonly string[]): [string, string] | null {
+  const seen = new Map<string, string>();
+  for (const item of items) {
+    const key = normalizeTopTenItem(item);
+    if (!key) continue;
+    const prev = seen.get(key);
+    if (prev !== undefined) return [prev, item];
+    seen.set(key, item);
+  }
+  return null;
+}
+
+export function cleanDisplayName(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim();
+}
+
+export interface RankOffRow {
+  item: string;
+  ownerRank: number;
+  friendRank: number;
+  diff: number;
+  cell: GridCell;
+}
+
+export interface RankOffResult {
+  score: number;
+  grid: GridCell[];
+  emojiGrid: string;
+  rows: RankOffRow[];
+}
+
+export function computeRankOff(ownerItems: readonly string[], friendOrder: readonly string[]): RankOffResult {
+  const n = ownerItems.length;
+  const friendIndex = new Map<string, number>();
+  friendOrder.forEach((item, idx) => {
+    const key = normalizeTopTenItem(item);
+    if (!friendIndex.has(key)) friendIndex.set(key, idx);
+  });
+
+  const rows: RankOffRow[] = ownerItems.map((item, ownerIdx) => {
+    const fIdx = friendIndex.get(normalizeTopTenItem(item)) ?? ownerIdx;
+    const diff = Math.abs(fIdx - ownerIdx);
+    const cell: GridCell = diff === 0 ? 'exact' : diff <= 2 ? 'close' : 'off';
+    return { item, ownerRank: ownerIdx + 1, friendRank: fIdx + 1, diff, cell };
+  });
+
+  const totalDiff = rows.reduce((sum, r) => sum + r.diff, 0);
+  const maxDiff = Math.floor((n * n) / 2);
+  const score = maxDiff > 0 ? Math.max(0, Math.min(100, Math.round(100 * (1 - totalDiff / maxDiff)))) : 100;
+  const grid = rows.map(r => r.cell);
+  const emojiGrid = grid.map(c => (c === 'exact' ? '🟩' : c === 'close' ? '🟨' : '⬜')).join('');
+  return { score, grid, emojiGrid, rows };
+}
+
+/** Extrapolated Rank-Biased Overlap (Webber et al. 2010, Eq. 32) with default persistence p = 0.9. */
+export function computeRBOExt(listA: readonly string[], listB: readonly string[], p = 0.9): number {
+  let a = listA.map(normalizeTopTenItem).filter(Boolean);
+  let b = listB.map(normalizeTopTenItem).filter(Boolean);
+  if (a.length === 0 || b.length === 0) return 0;
+  if (a.length < b.length) [a, b] = [b, a];
+
+  const l = a.length;
+  const s = b.length;
+  const seenA = new Set<string>();
+  const seenB = new Set<string>();
+  let overlap = 0;
+  let sum1 = 0;
+  let sum2 = 0;
+  let xs = 0;
+  let xl = 0;
+
+  for (let d = 1; d <= l; d++) {
+    const itemA = a[d - 1];
+    if (!seenA.has(itemA)) {
+      seenA.add(itemA);
+      if (seenB.has(itemA)) overlap++;
+    }
+    if (d <= s) {
+      const itemB = b[d - 1];
+      if (!seenB.has(itemB)) {
+        seenB.add(itemB);
+        if (seenA.has(itemB)) overlap++;
+      }
+    }
+    if (d === s) xs = overlap;
+    if (d === l) xl = overlap;
+    const pd = Math.pow(p, d);
+    sum1 += (overlap / d) * pd;
+    if (d > s) {
+      sum2 += ((xs * (d - s)) / (s * d)) * pd;
+    }
+  }
+
+  return ((1 - p) / p) * (sum1 + sum2) + ((xl - xs) / l + xs / s) * Math.pow(p, l);
+}
+
+export interface TasteMatchGap {
+  item: string;
+  ownerRank: number;
+  friendRank: number;
+  diff: number;
+}
+
+export interface TasteMatchHotTake {
+  item: string;
+  friendRank: number;
+  ownerRank: number | null;
+}
+
+export interface TasteMatchResult {
+  percent: number;
+  sharedTop3: string[];
+  biggestGap: TasteMatchGap | null;
+  hotTake: TasteMatchHotTake | null;
+  noOverlap: boolean;
+}
+
+export function computeTasteMatch(ownerItems: readonly string[], friendItems: readonly string[], p = 0.9): TasteMatchResult {
+  const percent = Math.max(0, Math.min(100, Math.round(computeRBOExt(ownerItems, friendItems, p) * 100)));
+
+  const ownerMap = new Map<string, { item: string; rank: number }>();
+  ownerItems.forEach((item, i) => {
+    const key = normalizeTopTenItem(item);
+    if (key && !ownerMap.has(key)) ownerMap.set(key, { item, rank: i + 1 });
+  });
+
+  const friendMap = new Map<string, { item: string; rank: number }>();
+  friendItems.forEach((item, i) => {
+    const key = normalizeTopTenItem(item);
+    if (key && !friendMap.has(key)) friendMap.set(key, { item, rank: i + 1 });
+  });
+
+  const friendTop3Keys = new Set(friendItems.slice(0, 3).map(normalizeTopTenItem).filter(Boolean));
+  const sharedTop3 = ownerItems.slice(0, 3).filter(item => friendTop3Keys.has(normalizeTopTenItem(item)));
+
+  let overlapCount = 0;
+  let biggestGap: TasteMatchGap | null = null;
+  for (let i = 0; i < ownerItems.length; i++) {
+    const item = ownerItems[i];
+    const key = normalizeTopTenItem(item);
+    const match = friendMap.get(key);
+    if (!match) continue;
+    overlapCount++;
+    const diff = Math.abs(match.rank - (i + 1));
+    if (diff > 0 && (!biggestGap || diff > biggestGap.diff)) {
+      biggestGap = { item, ownerRank: i + 1, friendRank: match.rank, diff };
+    }
+  }
+
+  // Hot take: first top-3 friend item missing from owner's list;
+  // for identical item sets (rank_yours), first top-3 friend item the owner ranked in their bottom half.
+  let hotTake: TasteMatchHotTake | null = null;
+  for (let i = 0; i < Math.min(3, friendItems.length); i++) {
+    const item = friendItems[i];
+    const key = normalizeTopTenItem(item);
+    const inOwner = ownerMap.get(key);
+    if (!inOwner) {
+      hotTake = { item, friendRank: i + 1, ownerRank: null };
+      break;
+    }
+  }
+  if (!hotTake && ownerItems.length >= 4) {
+    const bottomHalfStart = Math.floor(ownerItems.length / 2) + 1;
+    for (let i = 0; i < Math.min(3, friendItems.length); i++) {
+      const item = friendItems[i];
+      const key = normalizeTopTenItem(item);
+      const inOwner = ownerMap.get(key);
+      if (inOwner && inOwner.rank >= bottomHalfStart) {
+        hotTake = { item: inOwner.item, friendRank: i + 1, ownerRank: inOwner.rank };
+        break;
+      }
+    }
+  }
+
+  return { percent, sharedTop3, biggestGap, hotTake, noOverlap: overlapCount === 0 };
+}
+
+export function rankOffShareText(topic: string, emojiGrid: string, score: number, token: string): string {
+  const cleanTopic = topic.replace(/^top 10\b\s*/i, '').trim() || topic.trim() || 'Top 10';
+  return `Dear Top 10 · ${cleanTopic}\n${emojiGrid}  ${score}/100\nmy.dearnotes.app/?topten=${token}`;
+}
+
+export function tasteMatchShareText(topic: string, percent: number): string {
+  const cleanTopic = topic.replace(/^top 10\b\s*/i, '').trim() || topic.trim() || 'Top 10';
+  return `Dear Taste Match · ${cleanTopic}\n${percent}%`;
+}
+
+export function scoreBand(score: number, mode: TopTenChallengeMode, ownerName = 'your friend'): string {
+  const owner = ownerName.trim() || 'your friend';
+  if (mode === 'guess_mine') {
+    if (score >= 100) return 'Mind reader.';
+    if (score >= 80) return `You know ${owner} well.`;
+    if (score >= 60) return 'Pretty close.';
+    if (score >= 40) return 'Half right.';
+    if (score >= 20) return 'Bold guesses.';
+    return 'Not even close. Respect.';
+  }
+  if (score >= 100) return 'Same brain.';
+  if (score >= 80) return 'Basically twins.';
+  if (score >= 60) return 'Lots in common.';
+  if (score >= 40) return 'Some common ground.';
+  if (score >= 20) return 'Different tastes.';
+  return 'Total opposites. Respect.';
+}
+
+export function shareInviteText(topic: string, count: number, mode: TopTenChallengeMode): string {
+  const cleanTopic = topic.replace(/^top 10\b\s*/i, '').trim() || topic.trim();
+  if (mode === 'guess_mine') {
+    return `I ranked my top ${count} ${cleanTopic}. Can you guess my order?`;
+  }
+  return `Rank my top ${count} ${cleanTopic} your way. Let's see if our taste matches.`;
+}
+
+/** Deterministic-safe shuffle that never returns the original order or its exact reverse (when n >= 3). */
+export function shuffleChallengeItems(items: readonly string[], rng: () => number = Math.random): string[] {
+  const out = [...items];
+  if (out.length < 3) return out;
+  const sameAs = (a: readonly string[], b: readonly string[]) => a.every((v, i) => v === b[i]);
+  const rev = [...items].reverse();
+  for (let attempt = 0; attempt < 12; attempt++) {
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    if (!sameAs(out, items) && !sameAs(out, rev)) return out;
+  }
+  // Guaranteed non-original, non-reverse rotation for n >= 3
+  return [items[1], items[0], ...items.slice(2)];
+}
+
+export interface ChallengeSummary {
+  token: string;
+  listID: string;
+  title: string;
+  items: string[];
+  mode: TopTenChallengeMode;
+  ownerName: string;
+  expires: number;
+  revoked: boolean;
+}
+
+export interface ChallengeResponseRecord {
+  id: string;
+  challenge: string;
+  displayName: string;
+  order: string[];
+  score: number;
+  created: number;
+}
+
+type CKField = { value: string | number | string[]; type?: 'STRING' | 'STRING_LIST' | 'INT64' | 'TIMESTAMP' };
+export type PublicCKDB = {
+  saveRecords(record: { recordType: string; recordName: string; recordChangeTag?: string; fields: Record<string, CKField> }): Promise<{ records?: { recordName: string; recordChangeTag?: string }[] }>;
+  fetchRecords?(recordName: string): Promise<{ records?: { recordName: string; recordChangeTag?: string; fields?: Record<string, { value?: unknown }> }[] }>;
+  performQuery?(query: { recordType: string; filterBy: { comparator: string; fieldName: string; fieldValue: { value: string; type: string } }[] }): Promise<{ records?: { recordName: string; fields?: Record<string, { value?: unknown }> }[] }>;
+};
+
+export async function publishTopTenChallenge(
+  database: PublicCKDB,
+  input: { listID: string; title: string; items: string[]; mode: TopTenChallengeMode; ownerName?: string },
+  origin?: string,
+): Promise<{ token: string; url: string; expires: number }> {
+  const token = crypto.randomUUID();
+  const expires = Date.now() + topTenChallengeLifetime;
+  const cleanTitle = input.title.replace(/^top 10\b\s*/i, '').trim() || input.title.trim();
+  const fields: Record<string, CKField> = {
+    title: { value: cleanTitle, type: 'STRING' },
+    items: { value: input.items, type: 'STRING_LIST' },
+    mode: { value: input.mode, type: 'STRING' },
+    expires: { value: expires, type: 'TIMESTAMP' },
+    maxResponses: { value: topTenMaxResponses, type: 'INT64' },
+    revoked: { value: 0, type: 'INT64' },
+    listID: { value: input.listID, type: 'STRING' },
+  };
+  const owner = cleanDisplayName(input.ownerName ?? '').slice(0, topTenMaxNameLength);
+  if (owner) fields.ownerName = { value: owner, type: 'STRING' };
+  await database.saveRecords({ recordType: topTenChallengeType, recordName: token, fields });
+  return { token, url: topTenChallengeURL(token, origin), expires };
+}
+
+export async function revokeTopTenChallenge(database: PublicCKDB, token: string): Promise<void> {
+  let changeTag: string | undefined;
+  if (database.fetchRecords) {
+    const res = await database.fetchRecords(token);
+    changeTag = res.records?.[0]?.recordChangeTag;
+  }
+  await database.saveRecords({
+    recordType: topTenChallengeType,
+    recordName: token,
+    ...(changeTag ? { recordChangeTag: changeTag } : {}),
+    fields: { revoked: { value: 1, type: 'INT64' } },
+  });
+}
+
+export async function fetchTopTenResponses(database: PublicCKDB, token: string): Promise<ChallengeResponseRecord[]> {
+  if (!database.performQuery) return [];
+  const res = await database.performQuery({
+    recordType: topTenResponseType,
+    filterBy: [{ comparator: 'EQUALS', fieldName: 'challenge', fieldValue: { value: token, type: 'STRING' } }],
+  });
+  return (res.records ?? []).map(rec => ({
+    id: rec.recordName,
+    challenge: String(rec.fields?.challenge?.value ?? token),
+    displayName: String(rec.fields?.displayName?.value ?? 'Friend'),
+    order: Array.isArray(rec.fields?.order?.value) ? rec.fields.order.value.map(String) : [],
+    score: Number(rec.fields?.score?.value ?? 0),
+    created: Number(rec.fields?.created?.value ?? 0),
+  })).sort((a, b) => b.created - a.created);
+}
+
+export type FetchChallengeResult =
+  | { state: 'ready'; title: string; mode: TopTenChallengeMode; ownerName: string; items: string[]; itemCount: number }
+  | { state: 'missing' | 'expired' | 'revoked' | 'full' | 'unavailable' };
+
+export async function fetchTopTenChallenge(token: string, fetcher: typeof fetch = fetch): Promise<FetchChallengeResult> {
+  let response: Response;
+  try {
+    response = await fetcher(`${topTenChallengePath}?t=${encodeURIComponent(token)}`, { cache: 'no-store' });
+  } catch {
+    return { state: 'unavailable' };
+  }
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (response.ok && data.state === 'ready' && Array.isArray(data.items)) {
+    return {
+      state: 'ready',
+      title: String(data.title ?? 'Top 10'),
+      mode: data.mode === 'rank_yours' ? 'rank_yours' : 'guess_mine',
+      ownerName: String(data.ownerName ?? ''),
+      items: data.items.map(String),
+      itemCount: Number(data.itemCount ?? data.items.length),
+    };
+  }
+  const state = data.state;
+  if (state === 'missing' || state === 'expired' || state === 'revoked' || state === 'full') return { state };
+  return { state: 'unavailable' };
+}
+
+export type SubmitResponseResult =
+  | { state: 'ready'; score: number; ownerItems: string[]; order: string[]; mode: TopTenChallengeMode; title: string; ownerName: string }
+  | { state: 'expired' | 'revoked' | 'full' | 'missing' | 'invalid' | 'rate_limited' | 'unavailable' };
+
+export async function submitTopTenResponse(
+  token: string,
+  displayName: string,
+  order: readonly string[],
+  fetcher: typeof fetch = fetch,
+): Promise<SubmitResponseResult> {
+  let response: Response;
+  try {
+    response = await fetcher(topTenRespondPath, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, displayName, order }),
+      cache: 'no-store',
+    });
+  } catch {
+    return { state: 'unavailable' };
+  }
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (response.ok && data.state === 'ready' && Array.isArray(data.ownerItems)) {
+    return {
+      state: 'ready',
+      score: Number(data.score ?? 0),
+      ownerItems: data.ownerItems.map(String),
+      order: Array.isArray(data.order) ? data.order.map(String) : [...order],
+      mode: data.mode === 'rank_yours' ? 'rank_yours' : 'guess_mine',
+      title: String(data.title ?? 'Top 10'),
+      ownerName: String(data.ownerName ?? ''),
+    };
+  }
+  const state = data.state;
+  if (state === 'expired' || state === 'revoked' || state === 'full' || state === 'missing' || state === 'invalid' || state === 'rate_limited') {
+    return { state };
+  }
+  return { state: 'unavailable' };
+}
