@@ -1,6 +1,4 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Pasting a product link on the web now follows store redirects that point to a relative address.
+Those links used to be refused on the web even though the Mac and iPhone read them fine.
+A store that redirects to a malformed address now falls back to manual entry instead of a server error.
+A redirect to anything other than a public web address is still refused.

@@ -124,6 +124,11 @@ final class NoteStore {
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
     }
+
+    /// Waits for iCloud's latest notes. Without iCloud there is nothing to wait for.
+    func catchUpCloud() async throws {
+        try await sync?.catchUp()
+    }
     #if os(macOS)
     @ObservationIgnored private var watcher: FolderWatcher?
     /// Titles for launchers, in the real Application Support folder.
@@ -175,6 +180,7 @@ final class NoteStore {
         mindmap.notes = self
         mindmap.onSave = { [weak self] id in self?.sync?.nodeChanged(id) }
         mindmap.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
+        mindmap.onSaveLink = { [weak self] id in self?.sync?.connectionChanged(id) }
         let fm = FileManager.default
         let root = Self.demoLibrary ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)
@@ -309,7 +315,7 @@ final class NoteStore {
             f.dateFormat = "yyyyMMdd-HHmmss"
             wanted = "Image-\(f.string(from: Date())).\(ext)"
         }
-        let name = Self.uniqueName(wanted, taken: taken)
+        let name = NotePaths.uniqueName(wanted, taken: taken)
         let dest = dir.appendingPathComponent(name)
         let ok = await Task.detached(priority: .userInitiated) { () -> Bool in
             let fm = FileManager.default
@@ -335,19 +341,6 @@ final class NoteStore {
         let att = register(noteID: noteID, name: name, url: dest)
         sync?.attachmentChanged(att)
         return att
-    }
-
-    /// "Photo.png", then "Photo 2.png", "Photo 3.png"...
-    nonisolated static func uniqueName(_ name: String, taken: Set<String>) -> String {
-        let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
-        guard taken.contains(clean.lowercased()) else { return clean }
-        let base = (clean as NSString).deletingPathExtension, ext = (clean as NSString).pathExtension
-        var n = 2
-        while true {
-            let candidate = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
-            if !taken.contains(candidate.lowercased()) { return candidate }
-            n += 1
-        }
     }
 
     /// Markdown that shows an attachment: an image inline, any other file as a link.
@@ -696,7 +689,7 @@ final class NoteStore {
             if n.isTrashed { c.trash += 1; continue }
             if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
-            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) { c.all += 1 }
+            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) && !Gifts.isTree(n.folder) { c.all += 1 }
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }
@@ -770,9 +763,9 @@ final class NoteStore {
         return 4
     }
 
-    /// Recently opened notes, most recent first.
+    /// Recently opened notes, most recent first. Gift notes never show in a recent list.
     func recentlyOpened(limit: Int = 20) -> [Note] {
-        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed }.prefix(limit).map { $0 }
+        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed && !Gifts.isTree($0.folder) }.prefix(limit).map { $0 }
     }
 
     // MARK: Lookup
@@ -1016,8 +1009,15 @@ final class NoteStore {
         }
     }
 
+    /// A map closed from its tabs goes back to the folder it came from, so its tab returns.
     func restore(_ id: UUID) {
-        moveNote(id, toFolder: "")
+        let body = currentBody(id)
+        if let note = note(id), mindmap.isMap(note, body: body), let home = MindMap.parse(body)?.home, !home.isEmpty {
+            moveNote(id, toFolder: home)
+            if let reopened = MindMap.reopened(body) { replaceBody(id, with: reopened) }
+        } else {
+            moveNote(id, toFolder: "")
+        }
         onRestore?(id)
     }
 
@@ -1355,6 +1355,7 @@ final class NoteStore {
     // MARK: Import (Bear backups, Markdown folders and ZIPs from Obsidian, Notion, and others, Evernote .enex)
 
     /// Imports a folder, a ZIP or .bear2bk archive, a Markdown file, or an Evernote export, in one batch.
+    /// Paprika exports are counted in `recipes`; `importRecipes` reads them.
     func importFrom(_ source: URL) async throws -> ImportResult {
         importing = true
         defer { importing = false; reload() }
@@ -1371,27 +1372,77 @@ final class NoteStore {
         let r = await commitImport(parsed.items, parsed.notes)
         result.imported = r.imported
         result.duplicates = r.duplicates
+        result.updated = r.updated
         result.attachmentsAdded = r.attachmentsAdded
+        RecipeFormat.log.info("Import: \(r.imported) added, \(r.duplicates) already present, \(result.recipes) Paprika exports left for the Recipes board")
         return result
     }
 
-    private func commitImport(_ items: [ImportItem], _ parsed: [Note]) async -> (imported: Int, duplicates: Int, attachmentsAdded: Int) {
-        guard let root = rootURL else { return (0, 0, 0) }
+    /// The Recipes board's Import from Paprika, into `folder`. `_recipes.md` matches each recipe to its note, so importing the
+    /// same export again rewrites changed recipes and skips the rest instead of adding copies.
+    func importRecipes(from source: URL, folder: String) async throws -> ImportResult {
+        importing = true
+        defer { importing = false; reload() }
+        let scoped = source.startAccessingSecurityScopedResource()
+        defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+        let parsed: (items: [ImportItem], notes: [Note]) = try await Task.detached(priority: .userInitiated) {
+            let items = try BearImport.readRecipes(source, folder: folder)
+            return (items, items.map { Note(path: "", body: $0.body, modified: $0.modified) })
+        }.value
+        let entries = RecipeLibrary.migrate(self, folder: folder)
+        var known: [String: (id: UUID, hash: String)] = [:]
+        for entry in entries where note(entry.note).map({ !$0.isTrashed }) == true { known[entry.uid] = (entry.note, entry.hash) }
+        let r = await commitImport(parsed.items, parsed.notes, recipes: known)
+        var byUid = Dictionary(entries.map { ($0.uid, $0) }, uniquingKeysWith: { _, last in last })
+        for (uid, found) in r.recipes {
+            let old = byUid[uid]
+            let same = old?.note == found.id && old?.hash == found.hash
+            byUid[uid] = RecipeFormat.StoreEntry(uid: uid, hash: found.hash, note: found.id, checked: same ? old?.checked ?? false : false)
+        }
+        RecipeLibrary.saveStore(Array(byUid.values), in: self, folder: folder)
+        var result = ImportResult()
+        result.imported = r.imported
+        result.duplicates = r.duplicates
+        result.updated = r.updated
+        result.attachmentsAdded = r.attachmentsAdded
+        RecipeFormat.log.info("Paprika import: \(r.imported) added, \(r.updated) updated, \(r.duplicates) already present")
+        return result
+    }
+
+    /// `recipes` maps each Paprika uid already imported to its note and hash: a changed hash rewrites the note, the same hash
+    /// leaves it alone. The map comes back with the notes this import added or rewrote.
+    private func commitImport(_ items: [ImportItem], _ parsed: [Note], recipes known: [String: (id: UUID, hash: String)] = [:]) async
+        -> (imported: Int, duplicates: Int, updated: Int, attachmentsAdded: Int, recipes: [String: (id: UUID, hash: String)]) {
+        guard let root = rootURL else { return (0, 0, 0, 0, known) }
         var taken = takenPaths
         // existing notes by exact text: a re-import matches them one-to-one instead of duplicating
         var existingByBody: [String: [(id: UUID, modified: Date)]] = [:]
         for n in notes { existingByBody[n.body, default: []].append((n.id, n.modified)) }
+        var byRecipe = known
         var newNotes: [Note] = []
         newNotes.reserveCapacity(items.count)
         var dupes = 0
+        var updated = 0
         var attachWork: [(UUID, [ImportAttachment])] = []
         for (it, parsedNote) in zip(items, parsed) {
+            if let recipe = it.recipe, let known = byRecipe[recipe.uid] {
+                if known.hash == recipe.hash {
+                    dupes += 1
+                } else {
+                    replaceBody(known.id, with: it.body)
+                    byRecipe[recipe.uid] = (known.id, recipe.hash)
+                    updated += 1
+                }
+                if !it.attachments.isEmpty { attachWork.append((known.id, it.attachments)) }
+                continue
+            }
             if var matches = existingByBody[it.body], !matches.isEmpty {
                 // Identical bodies (e.g. "# Title" + one image) are told apart by their imported modified date,
                 // so each note's attachments go back to the same note on every re-import.
                 let k = matches.indices.min { abs(matches[$0].modified.timeIntervalSince(it.modified)) < abs(matches[$1].modified.timeIntervalSince(it.modified)) }!
                 let m = matches.remove(at: k).id
                 existingByBody[it.body] = matches
+                if let recipe = it.recipe { byRecipe[recipe.uid] = (m, recipe.hash) }
                 dupes += 1
                 if !it.attachments.isEmpty { attachWork.append((m, it.attachments)) }
                 continue
@@ -1408,6 +1459,7 @@ final class NoteStore {
             ids[candidate] = note.id
             if it.pinned && !it.trashed { pinned.insert(candidate) }
             newNotes.append(note)
+            if let recipe = it.recipe { byRecipe[recipe.uid] = (note.id, recipe.hash) }
             if !it.attachments.isEmpty { attachWork.append((note.id, it.attachments)) }
         }
         if !newNotes.isEmpty {
@@ -1444,7 +1496,7 @@ final class NoteStore {
             return count
         }.value
         for n in newNotes { sync?.noteChanged(n, pinned: pinned.contains(n.path)) }
-        return (newNotes.count, dupes, added)
+        return (newNotes.count, dupes, updated, added, byRecipe)
     }
 
     #if DEBUG
