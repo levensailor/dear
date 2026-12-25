@@ -1,4 +1,3 @@
-Pasting a product link on the web now follows store redirects that point to a relative address.
-Those links used to be refused on the web even though the Mac and iPhone read them fine.
-A store that redirects to a malformed address now falls back to manual entry instead of a server error.
-A redirect to anything other than a public web address is still refused.
+This update has no app changes and only strengthens the automated web checks.
+The Top 10 browser tests now find slot 1 exactly, so they no longer confuse it with slot 10.
+The Top 10, grammar, and rich text browser tests now run on every web change.

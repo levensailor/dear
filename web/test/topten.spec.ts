@@ -54,7 +54,7 @@ test('each Top 10 tile shows its title and slots 1 to 10, and stays out of All N
   const tile = grid.getByRole('region', { name: 'Top 10 Comedies' });
   await expect(tile.getByRole('heading', { name: 'Top 10 Comedies' })).toBeVisible();
   await expect(tile.locator('.topten-rank')).toHaveText(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10']);
-  await expect(tile.getByRole('textbox', { name: 'Top 10 Comedies number 1' })).toHaveValue('Airplane!');
+  await expect(tile.getByRole('textbox', { name: 'Top 10 Comedies number 1', exact: true })).toHaveValue('Airplane!');
   await expect(tile.getByRole('textbox', { name: 'Top 10 Comedies number 3' })).toHaveValue('Groundhog Day');
   await expect(grid.getByRole('button', { name: 'New Top 10 list' })).toBeVisible();
 
@@ -80,7 +80,7 @@ test('clicking a slot edits it in place and saves without opening the list', asy
   await tenth.blur();
   await expect.poll(() => lastBody(page, 'Top 10/Comedies.md')).toContain('2. Superbad\n3. Groundhog Day\n4.\n5.\n6.\n7.\n8.\n9.\n10. Step Brothers\n');
 
-  const first = tile.getByRole('textbox', { name: 'Top 10 Comedies number 1' });
+  const first = tile.getByRole('textbox', { name: 'Top 10 Comedies number 1', exact: true });
   await first.fill('Changed my mind');
   await page.keyboard.press('Escape');
   await expect(first).toHaveValue('Airplane!');
@@ -120,5 +120,5 @@ test('adding Top 10 again fills in only the missing lists and keeps the ones alr
   await expect(grid.locator('.topten-tile')).toHaveCount(topTenTopics.length + 1);
   const created = (await saves(page)).map(save => save.path);
   expect(created.sort()).toEqual(topTenTopics.filter(topic => topic !== 'Comedies').map(topic => `Top 10/${topic}.md`).sort());
-  await expect(grid.getByRole('region', { name: 'Top 10 Comedies' }).getByRole('textbox', { name: 'Top 10 Comedies number 1' })).toHaveValue('Airplane!');
+  await expect(grid.getByRole('region', { name: 'Top 10 Comedies' }).getByRole('textbox', { name: 'Top 10 Comedies number 1', exact: true })).toHaveValue('Airplane!');
 });
