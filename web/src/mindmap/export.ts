@@ -1,4 +1,4 @@
-import { rootID, type MapLayout } from './model.ts';
+import { arrowHead, boundsWithLinks, dotRadius, linkDash, rootID, textLinkColor, type LinkPath, type MapLayout } from './model.ts';
 
 /**
  * PNG and PDF files of a whole map, drawn from the layout rather than captured from the screen, so the file holds every
@@ -22,9 +22,9 @@ export const exportFormats: readonly { format: ExportFormat; title: string }[] =
   { format: 'pdf', title: 'PDF Document' },
 ];
 
-/** The tree's area in layout points with the margin on every side, rounded out to whole points. */
-export function exportRect(layout: MapLayout): ExportRect {
-  const { minX, minY, maxX, maxY } = layout.bounds;
+/** The tree's area, cross connections included, in layout points with the margin on every side, rounded out to whole points. */
+export function exportRect(layout: MapLayout, links: readonly LinkPath[] = []): ExportRect {
+  const { minX, minY, maxX, maxY } = boundsWithLinks(layout, links);
   if (![minX, minY, maxX, maxY].every(Number.isFinite)) return { x: -exportMargin, y: -exportMargin, width: exportMargin * 2, height: exportMargin * 2 };
   const x = Math.floor(minX - exportMargin);
   const y = Math.floor(minY - exportMargin);
@@ -72,8 +72,68 @@ function fitted(ctx: CanvasRenderingContext2D, text: string, width: number): str
   return `${chars.join('')}…`;
 }
 
-/** Draws the map in layout coordinates: connectors, then nodes, then fold badges with their hidden counts. */
-export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme: ExportTheme) {
+/** A connection's color: the theme accent, the theme text color, or its own. */
+export function linkColor(value: string, theme: ExportTheme): string {
+  if (!value) return theme.accent;
+  return value === textLinkColor ? theme.text : value;
+}
+
+/** A cross connection: dashed or solid, with its markers. */
+function drawLink(ctx: CanvasRenderingContext2D, link: LinkPath, theme: ExportTheme) {
+  const color = linkColor(link.color, theme);
+  ctx.save();
+  ctx.lineWidth = link.width;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.setLineDash(link.dashed ? linkDash(link.width) : []);
+  ctx.beginPath();
+  ctx.moveTo(link.startX, link.startY);
+  ctx.quadraticCurveTo(link.controlX, link.controlY, link.endX, link.endY);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const control = { x: link.controlX, y: link.controlY };
+  const ends: [string, { x: number; y: number }, { x: number; y: number }][] = [
+    [link.endMarker, { x: link.endX, y: link.endY }, { x: link.startX, y: link.startY }],
+    [link.startMarker, { x: link.startX, y: link.startY }, { x: link.endX, y: link.endY }],
+  ];
+  for (const [marker, tip, other] of ends) {
+    ctx.beginPath();
+    if (marker === 'arrow') {
+      const [a, b, c] = arrowHead(tip, control, other, link.width);
+      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.closePath();
+      ctx.fill();
+    } else if (marker === 'dot') {
+      ctx.arc(tip.x, tip.y, dotRadius(link.width), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/** The title in a pill at the line's midpoint. */
+function drawLinkLabel(ctx: CanvasRenderingContext2D, link: LinkPath, theme: ExportTheme) {
+  if (!link.title) return;
+  ctx.save();
+  ctx.font = `500 12px ${theme.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const text = fitted(ctx, link.title, 220);
+  const width = ctx.measureText(text).width + 16;
+  const height = 21;
+  roundedRect(ctx, link.midX - width / 2, link.midY - height / 2, width, height, height / 2);
+  ctx.fillStyle = theme.background;
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = linkColor(link.color, theme);
+  ctx.stroke();
+  ctx.fillStyle = theme.text;
+  ctx.fillText(text, link.midX, link.midY);
+  ctx.restore();
+}
+
+/** Draws the map in layout coordinates: connectors and cross connections, then nodes with fold badges, then connection titles. */
+export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme: ExportTheme, links: readonly LinkPath[] = []) {
   const byID = new Map(layout.nodes.map(node => [node.id, node]));
   ctx.lineWidth = 2;
   for (const edge of layout.edges) {
@@ -89,6 +149,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme:
     ctx.strokeStyle = edge.color;
     ctx.stroke();
   }
+  for (const link of links) drawLink(ctx, link, theme);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   for (const node of layout.nodes) {
@@ -129,11 +190,12 @@ export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme:
     ctx.fillStyle = node.collapsed ? '#fff' : theme.text;
     ctx.fillText(label, cx, node.y);
   }
+  for (const link of links) drawLinkLabel(ctx, link, theme);
 }
 
 /** A canvas holding the whole map on its theme background at `scale` pixels per layout point. */
-export function mapCanvas(layout: MapLayout, theme: ExportTheme, scale: number): HTMLCanvasElement {
-  const rect = exportRect(layout);
+export function mapCanvas(layout: MapLayout, theme: ExportTheme, scale: number, links: readonly LinkPath[] = []): HTMLCanvasElement {
+  const rect = exportRect(layout, links);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(rect.width * scale));
   canvas.height = Math.max(1, Math.round(rect.height * scale));
@@ -143,21 +205,21 @@ export function mapCanvas(layout: MapLayout, theme: ExportTheme, scale: number):
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.scale(canvas.width / rect.width, canvas.height / rect.height);
   ctx.translate(-rect.x, -rect.y);
-  drawMap(ctx, layout, theme);
+  drawMap(ctx, layout, theme, links);
   return canvas;
 }
 
-export async function mapPNG(layout: MapLayout, theme: ExportTheme): Promise<Blob> {
-  const canvas = mapCanvas(layout, theme, exportScale(exportRect(layout), pngScale));
+export async function mapPNG(layout: MapLayout, theme: ExportTheme, links: readonly LinkPath[] = []): Promise<Blob> {
+  const canvas = mapCanvas(layout, theme, exportScale(exportRect(layout, links), pngScale), links);
   const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'));
   if (!blob) throw new Error('This browser could not make the PNG.');
   return blob;
 }
 
 /** One page the size of the map in points, holding a lossless image of it at `pdfScale`. */
-export async function mapPDF(layout: MapLayout, theme: ExportTheme): Promise<Blob> {
-  const rect = exportRect(layout);
-  const canvas = mapCanvas(layout, theme, exportScale(rect, pdfScale));
+export async function mapPDF(layout: MapLayout, theme: ExportTheme, links: readonly LinkPath[] = []): Promise<Blob> {
+  const rect = exportRect(layout, links);
+  const canvas = mapCanvas(layout, theme, exportScale(rect, pdfScale), links);
   const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
   const bytes = await imagePDF(canvas.width, canvas.height, pixels, rect.width, rect.height);
   return new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'application/pdf' });
@@ -207,8 +269,8 @@ export async function imagePDF(width: number, height: number, rgba: ArrayLike<nu
   return out;
 }
 
-export async function exportMap(format: ExportFormat, layout: MapLayout, theme: ExportTheme): Promise<Blob> {
-  return format === 'png' ? mapPNG(layout, theme) : mapPDF(layout, theme);
+export async function exportMap(format: ExportFormat, layout: MapLayout, theme: ExportTheme, links: readonly LinkPath[] = []): Promise<Blob> {
+  return format === 'png' ? mapPNG(layout, theme, links) : mapPDF(layout, theme, links);
 }
 
 export function downloadBlob(blob: Blob, name: string) {

@@ -144,3 +144,41 @@ test('a notebook or folder named like an integration is not mistaken for one', a
   const result = await collectImport([file('Songs.enex', '<note><title>Hymn</title><content><![CDATA[<en-note>La</en-note>]]></content></note>'), file('House/Chores.md', 'sweep')]);
   assert.deepEqual(result.notes.map(note => note.folder), ['Imported House', 'Imported Songs']);
 });
+
+test('an Apple Notes HTML export keeps folders, checklists, dates, tags, and images', async () => {
+  const html = '<html><head><title>Lunch</title><meta name="modified" content="2026-06-23T19:05:04Z"><meta name="tags" content="food"><style>.x{color:red}</style></head>'
+    + '<body><p>Try <b>soup</b>.</p><img src="attachments/bowl.png" alt="Bowl"><img src="data:image/png;base64,iVBORw==" alt="Icon"></body></html>';
+  const result = await collectImport([
+    file('Apple Notes/Recipes/Lunch.html', html, 9),
+    file('Apple Notes/Recipes/attachments/bowl.png', png),
+  ]);
+  assert.deepEqual(result.notes, [{
+    folder: 'Apple Notes/Recipes',
+    body: '# Lunch\n\nTry **soup**.\n\n![Bowl](data:image/png;base64,iVBORw==)![Icon](data:image/png;base64,iVBORw==)\n\n#food\n',
+    modified: 1782241504000,
+  }]);
+  assert.equal(result.images, 2);
+});
+
+test('shared/import-fixtures produces the exact expected Markdown for Evernote, Notion, Obsidian, and Apple Notes', async () => {
+  const root = new URL('../../shared/import-fixtures/', import.meta.url);
+  const spec = JSON.parse(readFileSync(new URL('expected.json', root), 'utf8')) as {
+    cases: { name: string; file: string; folder: string; modified?: number; body: string }[];
+  };
+  for (const row of spec.cases) {
+    const raw = readFileSync(new URL(row.file, root));
+    const result = await collectImport([{ path: row.file, modified: 1_700_000_000_000, read: async () => Uint8Array.from(raw) }]);
+    assert.equal(result.notes.length, 1, row.name);
+    assert.equal(result.notes[0].folder, row.folder, row.name);
+    assert.equal(result.notes[0].body, row.body, row.name);
+    if (row.modified !== undefined) assert.equal(result.notes[0].modified, row.modified, row.name);
+  }
+});
+
+test('Import Notes no longer reads Paprika exports; it counts them for the Recipes board', async () => {
+  const recipe = JSON.stringify({ uid: 'GZ-1', hash: 'abc', name: 'Tiny' });
+  const result = await collectImport([file('Tiny.paprikarecipe', recipe), file('Notes/Plan.md', '# Plan\n')]);
+  assert.deepEqual(result.notes.map(note => note.body), ['# Plan\n']);
+  assert.equal(result.recipes, 1);
+  assert.equal(result.notes.some(note => /paprika:/.test(note.body)), false);
+});

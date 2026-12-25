@@ -6,6 +6,7 @@ struct LibraryNote: Equatable {
     let folder: String
     let modified: Date
     let snippet: String
+    var tags: [String] = []
 }
 
 struct FolderCount: Equatable {
@@ -17,7 +18,8 @@ struct FolderCount: Equatable {
 @MainActor
 protocol NoteLibrary: AnyObject {
     /// Notes outside the Trash that contain `query` (all of them when it is empty), pinned first, then newest.
-    func search(_ query: String, folder: String?, limit: Int) -> [LibraryNote]
+    /// Integration boards (Songs, Lightr, Kanban…) count only with `includeBoards` or when `folder` is inside one.
+    func search(_ query: String, folder: String?, tag: String?, includeBoards: Bool, limit: Int) -> [LibraryNote]
     func folders() -> [FolderCount]
     func note(id: UUID) -> LibraryNote?
     /// The newest note outside the Trash with this title, ignoring case.
@@ -47,9 +49,31 @@ struct NoteActions {
 
     let library: NoteLibrary
 
-    func search(_ query: String, folder: String? = nil, limit: Int = 20) -> [LibraryNote] {
-        library.search(query.trimmingCharacters(in: .whitespacesAndNewlines), folder: folder, limit: min(max(limit, 1), Self.maxResults))
-            .map { LibraryNote(id: $0.id, title: $0.title, folder: $0.folder, modified: $0.modified, snippet: NoteEdits.redact($0.snippet).text) }
+    func search(_ query: String, folder: String? = nil, tag: String? = nil, includeBoards: Bool = true, limit: Int = 20) -> [LibraryNote] {
+        library.search(query.trimmingCharacters(in: .whitespacesAndNewlines), folder: folder, tag: tag, includeBoards: includeBoards,
+                       limit: min(max(limit, 1), Self.maxResults))
+            .map { LibraryNote(id: $0.id, title: $0.title, folder: $0.folder, modified: $0.modified, snippet: NoteEdits.redact($0.snippet).text, tags: $0.tags) }
+    }
+
+    /// The notes a search may return, in the order given: never the Trash, and boards only when asked for.
+    nonisolated static func listing(_ notes: some Sequence<Note>, query: String, folder: String?, tag: String?,
+                                    boardFolders: Set<String>, includeBoards: Bool, limit: Int) -> [Note] {
+        let folded = Note.fold(query)
+        let inside = folder.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.flatMap { $0.isEmpty ? nil : $0 }
+        let wanted = tag.map { Note.fold($0.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "#"))) }
+            .flatMap { $0.isEmpty ? nil : $0 }
+        func within(_ folder: String, _ root: String) -> Bool { folder == root || folder.hasPrefix(root + "/") }
+        let boards = includeBoards ? [] : boardFolders.filter { board in inside.map { !within($0, board) } ?? true }
+        var out: [Note] = []
+        for n in notes where !n.isTrashed && n.folder != NotePaths.trashFolder {
+            if let inside, !within(n.folder, inside) { continue }
+            if boards.contains(where: { within(n.folder, $0) }) { continue }
+            if let wanted, !n.tags.contains(where: { Note.fold($0) == wanted }) { continue }
+            if !folded.isEmpty, !n.matches(folded: folded) { continue }
+            out.append(n)
+            if out.count >= limit { break }
+        }
+        return out
     }
 
     func folders() -> [FolderCount] { library.folders() }
