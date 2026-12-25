@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   cleanDisplayName,
+  computeGroupConsensus,
+  computeRBOExt,
   computeTasteMatch,
   detectDuplicateTopTenItems,
   fetchTopTenChallenge,
   fetchTopTenResults,
+  groupMembers,
+  groupShareText,
   scoreBand,
   submitTopTenResponse,
   tasteMatchShareText,
@@ -14,6 +18,8 @@ import {
   topTenMinItems,
   type ChallengeResponseRecord,
   type GridCell,
+  type GroupMember,
+  type TopTenChallengeMode,
 } from './toptenSocial.ts';
 
 export function RankOffGrid({ grid, score }: { grid: readonly GridCell[]; score: number }) {
@@ -102,6 +108,90 @@ export function TasteMatchCard({
   );
 }
 
+export function GroupConsensusCard({
+  topic,
+  members,
+  selfOrder,
+}: {
+  topic: string;
+  members: readonly GroupMember[];
+  selfOrder?: readonly string[];
+}) {
+  const [copied, setCopied] = useState(false);
+  const result = useMemo(() => computeGroupConsensus(members, 0.9), [members]);
+  const selfPercent = selfOrder
+    ? Math.max(0, Math.min(100, Math.round(computeRBOExt(selfOrder, result.consensus, 0.9) * 100)))
+    : null;
+  const pointsByItem = new Map(result.ranking.map(r => [r.item, r]));
+
+  const copyResult = async () => {
+    if (selfPercent === null) return;
+    try {
+      await navigator.clipboard.writeText(groupShareText(topic, result.memberCount, selfPercent));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch { /* ignore clipboard denial */ }
+  };
+
+  return (
+    <section className="topten-taste-card topten-group-card" aria-label={`Group Top 10 from ${result.memberCount} lists`}>
+      <p className="topten-eyebrow">GROUP TOP 10 · {topic.toUpperCase()}</p>
+      {selfPercent !== null && <p className="topten-taste-percent">{selfPercent}% in sync</p>}
+      <p className="topten-taste-pair">
+        {result.memberCount} {result.memberCount === 1 ? 'list' : 'lists'} · #1 is worth 10 points, #10 is worth 1
+      </p>
+      {result.consensus.length === 0 ? (
+        <p className="topten-taste-band">No lists yet.</p>
+      ) : (
+        <ol className="topten-compare-list topten-group-consensus">
+          {result.consensus.map((item, i) => {
+            const entry = pointsByItem.get(item);
+            return (
+              <li key={i}>
+                <span className="topten-order-rank">{i + 1}</span>
+                <span>{item}</span>
+                {entry && (
+                  <span className="topten-group-points">
+                    {entry.points} pts · {entry.count} {entry.count === 1 ? 'list' : 'lists'}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <hr className="topten-divider" />
+      {result.memberCount < 2 ? (
+        <p className="topten-taste-band">Fun stats show up once two people have added a list.</p>
+      ) : (
+        <ul className="topten-reasons">
+          {result.controversial && (
+            <li>
+              <span aria-hidden="true">🔥</span> <strong>Most controversial:</strong> {result.controversial.item}: #{result.controversial.highRank} for{' '}
+              {result.controversial.highBy}, #{result.controversial.lowRank} for {result.controversial.lowBy}
+            </li>
+          )}
+          {result.closest && (
+            <li>
+              <span aria-hidden="true">🎯</span> <strong>Closest to the group:</strong> {result.closest.name} ({result.closest.percent}%)
+            </li>
+          )}
+          {result.outlier && (
+            <li>
+              <span aria-hidden="true">🦄</span> <strong>The outlier:</strong> {result.outlier.name} ({result.outlier.percent}%)
+            </li>
+          )}
+        </ul>
+      )}
+      {selfPercent !== null && (
+        <div className="topten-card-actions">
+          <button type="button" className="btn-ghost" onClick={() => void copyResult()}>{copied ? 'Copied' : 'Copy result'}</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 type SavedReveal = {
   responseId: string;
   /** Absent on reveals saved before viewer keys; those show the saved copy without refreshing. */
@@ -112,6 +202,7 @@ type SavedReveal = {
   title: string;
   ownerName: string;
   displayName: string;
+  mode?: TopTenChallengeMode;
   responses: ChallengeResponseRecord[];
 };
 
@@ -126,6 +217,7 @@ export function TopTenSocialPage({ token }: { token: string }) {
   const [phase, setPhase] = useState<'loading' | 'landing' | 'ordering' | 'sending' | 'reveal' | 'played' | 'expired' | 'revoked' | 'full' | 'missing' | 'offline'>('loading');
   const [title, setTitle] = useState('Top 10');
   const [ownerName, setOwnerName] = useState('');
+  const [mode, setMode] = useState<TopTenChallengeMode>('rank_yours');
   const [minItems, setMinItems] = useState(topTenMinItems);
   const [maxItems, setMaxItems] = useState(topTenMaxItems);
   const [displayName, setDisplayName] = useState('');
@@ -167,6 +259,7 @@ export function TopTenSocialPage({ token }: { token: string }) {
       setReveal(saved);
       setTitle(saved.title);
       setOwnerName(saved.ownerName);
+      setMode(saved.mode ?? 'rank_yours');
       setPhase('played');
       if (saved.responseId && saved.viewerKey && (typeof navigator === 'undefined' || navigator.onLine)) {
         const fresh = await fetchTopTenResults(token, saved.responseId, saved.viewerKey);
@@ -175,9 +268,11 @@ export function TopTenSocialPage({ token }: { token: string }) {
             ...saved,
             title: fresh.title,
             ownerName: fresh.ownerName,
+            mode: fresh.mode,
             ownerItems: fresh.ownerItems,
             responses: fresh.responses,
           };
+          setMode(fresh.mode);
           setReveal(updated);
           try { localStorage.setItem(playedKey(token), JSON.stringify(updated)); } catch { /* ignore */ }
         } else if (fresh.state === 'revoked' || fresh.state === 'expired') {
@@ -199,6 +294,7 @@ export function TopTenSocialPage({ token }: { token: string }) {
     if (result.state === 'ready') {
       setTitle(result.title);
       setOwnerName(result.ownerName);
+      setMode(result.mode);
       setMinItems(result.minItems);
       setMaxItems(result.maxItems);
       let initialSlots = emptySlots(result.maxItems);
@@ -293,8 +389,10 @@ export function TopTenSocialPage({ token }: { token: string }) {
         title: res.title,
         ownerName: res.ownerName,
         displayName: cleanedName,
+        mode: res.mode,
         responses: res.responses,
       };
+      setMode(res.mode);
       setReveal(saved);
       try {
         localStorage.setItem(playedKey(token), JSON.stringify(saved));
@@ -325,12 +423,32 @@ export function TopTenSocialPage({ token }: { token: string }) {
     return (reveal.responses ?? []).filter(r => r.id !== reveal.responseId);
   }, [reveal]);
 
+  const isGroup = mode === 'group';
+  const noun = isGroup ? 'group list' : 'Rank-Off';
+  const Noun = isGroup ? 'Group list' : 'Rank-Off';
+
+  const groupRows = useMemo(() => {
+    if (!reveal) return [];
+    const rows: { key: string; name: string; order: string[]; isYou: boolean }[] = [];
+    if (reveal.ownerItems.length >= topTenMinItems) {
+      rows.push({ key: 'owner', name: reveal.ownerName.trim() || 'Owner', order: reveal.ownerItems, isYou: false });
+    }
+    const byOrder = [...(reveal.responses ?? [])].sort((a, b) => (a.created - b.created) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    for (const r of byOrder) rows.push({ key: r.id, name: r.displayName, order: r.order, isYou: r.id === reveal.responseId });
+    return rows;
+  }, [reveal]);
+
+  const groupMemberList = useMemo(
+    () => (reveal ? groupMembers(reveal.ownerName, reveal.ownerItems, reveal.responses ?? []) : []),
+    [reveal],
+  );
+
   return (
     <main className="shell">
       <article className="document topten-social-page">
-        <p className="topten-eyebrow">RANK-OFF</p>
+        <p className="topten-eyebrow">{isGroup ? 'GROUP LIST' : 'RANK-OFF'}</p>
 
-        {phase === 'loading' && <p className="note-loading">Loading Rank-Off…</p>}
+        {phase === 'loading' && <p className="note-loading">Loading…</p>}
 
         {phase === 'offline' && (
           <div className="topten-ended">
@@ -343,13 +461,13 @@ export function TopTenSocialPage({ token }: { token: string }) {
         {(phase === 'expired' || phase === 'revoked' || phase === 'full' || phase === 'missing') && (
           <div className="topten-ended">
             <h1>
-              {phase === 'expired' ? 'This Rank-Off expired' :
-               phase === 'revoked' ? 'This Rank-Off was ended' :
-               phase === 'full' ? 'This Rank-Off is full' :
-               'Rank-Off not found'}
+              {phase === 'expired' ? `This ${noun} expired` :
+               phase === 'revoked' ? `This ${noun} was ended` :
+               phase === 'full' ? `This ${noun} is full` :
+               `${Noun} not found`}
             </h1>
             <p className="note-loading">
-              {phase === 'expired' ? 'Challenge links last for 7 days.' :
+              {phase === 'expired' ? 'Links last for 7 days.' :
                phase === 'revoked' ? 'The owner closed this link.' :
                phase === 'full' ? 'All 20 spots have been taken.' :
                'This link does not exist or has expired.'}
@@ -362,7 +480,9 @@ export function TopTenSocialPage({ token }: { token: string }) {
           <form className="topten-landing" onSubmit={e => { e.preventDefault(); if (nameValid) setPhase('ordering'); }}>
             <h1 className="topten-social-title">TOP 10 {title.toUpperCase()}</h1>
             <p className="topten-social-sub">
-              {ownerLabel} made their Top 10. Build your own list first, then see theirs and compare your taste.
+              {isGroup
+                ? `${ownerLabel} started a group Top 10. Add your own list, then see what the group agrees on.`
+                : `${ownerLabel} made their Top 10. Build your own list first, then see theirs and compare your taste.`}
             </p>
             <label className="topten-name-field">
               <span>Your name</span>
@@ -380,7 +500,7 @@ export function TopTenSocialPage({ token }: { token: string }) {
             </label>
             <button type="submit" className="btn-primary-soft" disabled={!nameValid}>Start</button>
             <p className="topten-privacy-note">
-              No account needed. Everyone who submits to this Rank-Off can see each other&apos;s lists and Taste Match.
+              No account needed. Everyone who submits to this {noun} can see each other&apos;s lists and Taste Match.
             </p>
           </form>
         )}
@@ -469,7 +589,44 @@ export function TopTenSocialPage({ token }: { token: string }) {
           </div>
         )}
 
-        {(phase === 'reveal' || phase === 'played') && reveal && ownerTasteMatch && (
+        {(phase === 'reveal' || phase === 'played') && reveal && isGroup && (
+          <div className="topten-reveal">
+            {phase === 'played' && <p className="topten-played-note">You already added your list. Here&apos;s the group so far.</p>}
+            <h1 ref={revealHeadingRef} tabIndex={-1} className="topten-reveal-score">
+              Group Top 10
+            </h1>
+
+            <GroupConsensusCard topic={reveal.title} members={groupMemberList} selfOrder={reveal.order} />
+
+            <section className="topten-other-friends" aria-label="Everyone's lists">
+              <h2>EVERYONE&apos;S LISTS ({groupRows.length})</h2>
+              <ul className="topten-responses-list">
+                {groupRows.map(row => (
+                  <li key={row.key} className="topten-response-item">
+                    <div className="topten-response-head">
+                      <strong>{row.isYou ? `${row.name} (you)` : row.name}</strong>
+                      {!row.isYou && <span>{computeTasteMatch(reveal.order, row.order, 0.9).percent}% Taste Match with you</span>}
+                    </div>
+                    <ol className="topten-compare-list">
+                      {row.order.map((item, i) => (
+                        <li key={i}>
+                          <span className="topten-order-rank">{i + 1}</span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <p className="topten-footer-cta">
+              <a className="topten-cta-link" href="https://dearnotes.app" rel="noopener noreferrer">Make your own Top 10 in Dear →</a>
+            </p>
+          </div>
+        )}
+
+        {(phase === 'reveal' || phase === 'played') && reveal && !isGroup && ownerTasteMatch && (
           <div className="topten-reveal">
             {phase === 'played' && <p className="topten-played-note">You already played. Here&apos;s how everyone compares.</p>}
             <h1

@@ -10,6 +10,8 @@ created by the owner's device. Friends play on the web with no iCloud account:
   of that challenge presented with its viewer key (and never if the challenge was revoked or expired).
 - `GET /api/topten/owner` returns a challenge's responses only to the owner key whose SHA-256 the owner's
   device saved on the challenge as `ownerKeyHash`. Nobody else can read `DearTopTenResponse` records.
+A `group` mode challenge is a group list: the owner's items may be empty, and clients compute the Borda consensus
+from the owner's list and every response.
 """
 from __future__ import annotations
 
@@ -53,6 +55,9 @@ SWEEP_PAGES = 10
 TOKEN_PATTERN = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 KEY_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 KEY_BYTES = 32
+RANK_MODE = "rank_yours"
+GUESS_MODE = "guess_mine"
+GROUP_MODE = "group"
 DEFAULT_MAX_RESPONSES = 20
 MAX_NAME_LEN = 40
 MAX_ENTRY_LEN = 120
@@ -413,6 +418,16 @@ def shuffle_not_original_or_reverse(items: list[str]) -> list[str]:
     return [items[1], items[0], *items[2:]]
 
 
+def challenge_mode(record: dict[str, Any]) -> str:
+    mode = field(record, "mode")
+    return mode if mode in (GROUP_MODE, GUESS_MODE) else RANK_MODE
+
+
+def owner_items(record: dict[str, Any]) -> list[str]:
+    items = field(record, "items")
+    return [str(item) for item in items] if isinstance(items, list) else []
+
+
 def challenge_state(record: dict[str, Any], now_ms: int) -> str:
     if record.get("recordType") and record.get("recordType") != CHALLENGE_TYPE:
         return "missing"
@@ -422,8 +437,10 @@ def challenge_state(record: dict[str, Any], now_ms: int) -> str:
     expires = field(record, "expires")
     if not isinstance(expires, (int, float)) or expires <= now_ms:
         return "expired"
-    items = field(record, "items")
-    if not isinstance(items, list) or len(items) < MIN_ITEMS or len(items) > MAX_ITEMS:
+    count = len(owner_items(record))
+    if challenge_mode(record) == GROUP_MODE and count == 0:
+        return "ok"
+    if count < MIN_ITEMS or count > MAX_ITEMS:
         return "missing"
     return "ok"
 
@@ -509,15 +526,17 @@ def get_challenge(request: Request, t: str = Query(default="")) -> JSONResponse:
         log.error("challenge: %s", type(error).__name__)
         return unavailable()
 
-    raw_items = [str(item) for item in (field(record, "items") or [])]
+    raw_items = owner_items(record)
     title = str(field(record, "title") or "Top 10")
     owner_name = str(field(record, "ownerName") or "")
-    log.info("challenge: ready (%d owner items, hidden)", len(raw_items))
+    mode = challenge_mode(record)
+    log.info("challenge: ready (mode=%s, %d owner items, hidden)", mode, len(raw_items))
     return JSONResponse(
         {
             "state": "ready",
             "title": title,
             "ownerName": owner_name,
+            "mode": mode,
             "itemCount": len(raw_items),
             "minItems": MIN_ITEMS,
             "maxItems": MAX_ITEMS,
@@ -556,12 +575,12 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
             log.info("respond: %s", state)
             status = 404 if state == "missing" else 410
             return JSONResponse({"state": state}, status_code=status)
-        owner_items = [str(item) for item in (field(record, "items") or [])]
+        items = owner_items(record)
         max_resp = int(field(record, "maxResponses") or DEFAULT_MAX_RESPONSES)
         if db.count_responses(body.token, limit=max_resp) >= max_resp:
             log.info("respond: full")
             return JSONResponse({"state": "full"}, status_code=410)
-        score = compute_taste_match_percent(owner_items, cleaned_order)
+        score = compute_taste_match_percent(items, cleaned_order) if items else 0
         viewer_key = secrets.token_hex(KEY_BYTES)
         response_id = db.create_response(body.token, display_name, cleaned_order, score, now_ms, key_hash(viewer_key))
         responses = db.list_responses(body.token, limit=max_resp)
@@ -585,17 +604,19 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
 
     title = str(field(record, "title") or "Top 10")
     owner_name = str(field(record, "ownerName") or "")
-    log.info("respond: saved (%d items, score=%d, total_responses=%d)", len(cleaned_order), score, len(responses))
+    mode = challenge_mode(record)
+    log.info("respond: saved (mode=%s, %d items, score=%d, total_responses=%d)", mode, len(cleaned_order), score, len(responses))
     return JSONResponse(
         {
             "state": "ready",
             "responseId": response_id,
             "viewerKey": viewer_key,
             "score": score,
-            "ownerItems": owner_items,
+            "ownerItems": items,
             "order": cleaned_order,
             "title": title,
             "ownerName": owner_name,
+            "mode": mode,
             "responses": responses,
         },
         headers={"Cache-Control": "no-store"},
@@ -653,17 +674,18 @@ def get_results(
         log.error("results: %s", type(error).__name__)
         return unavailable()
 
-    owner_items = [str(item) for item in (field(record, "items") or [])]
     title = str(field(record, "title") or "Top 10")
     owner_name = str(field(record, "ownerName") or "")
-    log.info("results: ready (%d responses)", len(responses))
+    mode = challenge_mode(record)
+    log.info("results: ready (mode=%s, %d responses)", mode, len(responses))
     return JSONResponse(
         {
             "state": "ready",
             "responseId": r,
             "title": title,
             "ownerName": owner_name,
-            "ownerItems": owner_items,
+            "mode": mode,
+            "ownerItems": owner_items(record),
             "responses": responses,
         },
         headers={"Cache-Control": "no-store"},
@@ -730,7 +752,7 @@ def _wrap_two_lines(text: str, max_chars: int = 22) -> list[str]:
     return lines[:2] or ["TOP 10"]
 
 
-def render_og_png(topic: str | None, item_count: int = 5, mode: str = "guess_mine") -> bytes:
+def render_og_png(topic: str | None, item_count: int = 5, mode: str = RANK_MODE) -> bytes:
     """Renders a 1200x630 PNG preview card. Never includes item names, owner name, or scores."""
     width, height = 1200, 630
     img = Image.new("RGB", (width, height), color=(251, 250, 247))  # #FBFAF7 paper
@@ -745,7 +767,8 @@ def render_og_png(topic: str | None, item_count: int = 5, mode: str = "guess_min
     font_brand = ImageFont.load_default(size=30)
 
     # Eyebrow
-    draw.text((80, 76), "RANK-OFF", fill=(200, 90, 50), font=font_small)
+    group = mode == GROUP_MODE
+    draw.text((80, 76), "GROUP LIST" if group else "RANK-OFF", fill=(200, 90, 50), font=font_small)
 
     # Topic (max 2 lines) or generic
     display_topic = topic.strip() if topic and topic.strip() else "Dear Rank-Off"
@@ -765,7 +788,9 @@ def render_og_png(topic: str | None, item_count: int = 5, mode: str = "guess_min
         draw.rounded_rectangle([(x0, sq_y), (x0 + sq_size, sq_y + sq_size)], radius=10, outline=(180, 173, 162), width=3)
 
     # Subtitle
-    if topic and topic.strip():
+    if topic and topic.strip() and group:
+        subtitle = "Add your Top 10. See what the group agrees on."
+    elif topic and topic.strip():
         subtitle = "Rank your own Top 10. See how your taste matches."
     else:
         subtitle = "Play in your browser. No account needed."
@@ -783,7 +808,7 @@ def render_og_png(topic: str | None, item_count: int = 5, mode: str = "guess_min
 def get_og_image(t: str = Query(default="")) -> Response:
     topic: str | None = None
     count = 5
-    mode = "guess_mine"
+    mode = RANK_MODE
     if TOKEN_PATTERN.match(t):
         settings = Settings.from_env()
         if settings:
@@ -792,9 +817,8 @@ def get_og_image(t: str = Query(default="")) -> Response:
                 record = db.lookup(t)
                 if record and challenge_state(record, int(time.time() * 1000)) == "ok":
                     topic = str(field(record, "title") or "Top 10")
-                    items = field(record, "items")
-                    count = len(items) if isinstance(items, list) else 5
-                    mode = "rank_yours" if field(record, "mode") == "rank_yours" else "guess_mine"
+                    count = len(owner_items(record)) or MAX_ITEMS
+                    mode = challenge_mode(record)
             except (CloudKitError, httpx.HTTPError, ValueError):
                 topic = None
     png = render_og_png(topic, item_count=count, mode=mode)
@@ -820,7 +844,8 @@ def get_og_page(topten: str = Query(default="")) -> HTMLResponse:
                 if record and challenge_state(record, int(time.time() * 1000)) == "ok":
                     raw_title = str(field(record, "title") or "").strip()
                     if raw_title:
-                        topic = f"Rank-Off: {raw_title}"
+                        label = "Group list" if challenge_mode(record) == GROUP_MODE else "Rank-Off"
+                        topic = f"{label}: {raw_title}"
             except (CloudKitError, httpx.HTTPError, ValueError):
                 pass
     safe_title = html.escape(topic, quote=True)

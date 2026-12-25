@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import fixtures from '../../shared/topten-social-fixtures.json' with { type: 'json' };
 import {
+  computeGroupConsensus,
   computeRankOff,
   computeTasteMatch,
   detectDuplicateTopTenItems,
   fetchTopTenOwnerResponses,
   fetchTopTenResults,
+  groupMembers,
+  groupShareText,
   hashTopTenKey,
   normalizeTopTenItem,
+  parseChallengeMode,
   publishTopTenChallenge,
   rankOffShareText,
   revokeTopTenChallenge,
@@ -139,6 +143,53 @@ test('share card text contains no item names and matches shared fixtures', () =>
   const s = fixtures.shareCard;
   assert.equal(rankOffShareText(s.topic, s.emojiGrid, s.score, s.token), s.expectedRankOff);
   assert.equal(tasteMatchShareText(s.topic, s.score), s.expectedTasteMatch);
+});
+
+test('group consensus (Borda), fun stats, and share text match shared fixtures', () => {
+  for (const row of fixtures.groupConsensus) {
+    const result = computeGroupConsensus(row.members, 0.9);
+    assert.equal(result.memberCount, row.members.length, `${row.name} memberCount`);
+    assert.deepEqual(result.consensus, row.consensus, `${row.name} consensus`);
+    assert.deepEqual(result.ranking.map(r => ({ item: r.item, points: r.points, count: r.count })), row.ranking, `${row.name} ranking`);
+    assert.deepEqual(result.matches, row.matches, `${row.name} matches`);
+    const c = result.controversial;
+    assert.deepEqual(c && { item: c.item, highRank: c.highRank, highBy: c.highBy, lowRank: c.lowRank, lowBy: c.lowBy }, row.controversial, `${row.name} controversial`);
+    assert.deepEqual(result.closest, row.closest, `${row.name} closest`);
+    assert.deepEqual(result.outlier, row.outlier, `${row.name} outlier`);
+  }
+  const s = fixtures.groupShare;
+  assert.equal(groupShareText(s.topic, s.memberCount, s.percent), s.expected);
+});
+
+test('groupMembers puts the owner first only with 3+ items, then responses oldest first', () => {
+  const responses = [
+    { id: 'b', displayName: 'Late', order: ['X', 'Y', 'Z'], created: 2000 },
+    { id: 'a', displayName: 'Early', order: ['X', 'Y', 'Z'], created: 1000 },
+    { id: 'c', displayName: 'Tie', order: ['X', 'Y', 'Z'], created: 1000 },
+  ];
+  assert.deepEqual(groupMembers('Jeff', ['A', 'B', 'C'], responses).map(m => m.name), ['Jeff', 'Early', 'Tie', 'Late']);
+  assert.deepEqual(groupMembers('', ['A', 'B', 'C'], []).map(m => m.name), ['Owner']);
+  assert.deepEqual(groupMembers('Jeff', [], responses).map(m => m.name), ['Early', 'Tie', 'Late']);
+});
+
+test('publishTopTenChallenge saves a group list with no owner items by omitting the items field', async () => {
+  let fields: Record<string, unknown> = {};
+  const db: PublicCKDB = {
+    saveRecords: async record => {
+      fields = record.fields;
+      return { records: [{ recordName: record.recordName }] };
+    },
+  };
+  await publishTopTenChallenge(db, { listID: 'list-1', title: 'Top 10 Concerts', items: [], mode: 'group' });
+  assert.equal('items' in fields, false);
+  assert.deepEqual(fields.mode, { value: 'group', type: 'STRING' });
+});
+
+test('parseChallengeMode accepts group and falls back to rank_yours', () => {
+  assert.equal(parseChallengeMode('group'), 'group');
+  assert.equal(parseChallengeMode('guess_mine'), 'guess_mine');
+  assert.equal(parseChallengeMode(undefined), 'rank_yours');
+  assert.equal(parseChallengeMode('<script>'), 'rank_yours');
 });
 
 test('shuffleChallengeItems never returns original or reversed order', () => {

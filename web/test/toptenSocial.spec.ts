@@ -98,6 +98,63 @@ test('friend flow: topic only, build own list, reorder, submit, see owner + othe
   expect(resultsRequest!.url).not.toContain(VIEWER_KEY);
 });
 
+test('group list: add your own list, then see the Borda consensus and fun stats', async ({ page }) => {
+  await page.route(`**/api/topten/challenge?t=${TOKEN}`, route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ state: 'ready', title: 'Concerts', ownerName: 'Jeff', mode: 'group', itemCount: 0, minItems: 3, maxItems: 10 }),
+    }),
+  );
+  await page.route('**/api/topten/respond', route =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        state: 'ready',
+        responseId: RESP_ID,
+        score: 0,
+        ownerItems: [],
+        order: ['Radiohead', 'Bjork', 'Robyn'],
+        title: 'Concerts',
+        ownerName: 'Jeff',
+        mode: 'group',
+        responses: [
+          { id: RESP_ID, displayName: 'Sam', order: ['Radiohead', 'Bjork', 'Robyn'], score: 0, created: 3000 },
+          { id: '33333333-4444-5555-6666-777777777777', displayName: 'Alex', order: ['Bjork', 'Frank Ocean', 'Robyn'], score: 0, created: 1000 },
+          { id: '44444444-5555-6666-7777-888888888888', displayName: 'Kim', order: ['Robyn', 'Radiohead', 'Daft Punk'], score: 0, created: 2000 },
+        ],
+      }),
+    }),
+  );
+
+  await page.goto(`/?topten=${TOKEN}`);
+  await expect(page.getByText('GROUP LIST', { exact: true })).toBeVisible();
+  await expect(page.getByText(/started a group Top 10/)).toBeVisible();
+  await page.getByLabel('Your name').fill('Sam');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await page.getByLabel('Rank 1', { exact: true }).fill('Radiohead');
+  await page.getByLabel('Rank 2').fill('Bjork');
+  await page.getByLabel('Rank 3').fill('Robyn');
+  await page.getByRole('button', { name: 'Lock it in' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Group Top 10' })).toBeVisible();
+  const card = page.getByRole('region', { name: 'Group Top 10 from 3 lists' });
+  await expect(card.locator('.topten-group-consensus li')).toHaveText([
+    /Robyn.*26 pts · 3 lists/,
+    /Bjork.*19 pts · 2 lists/,
+    /Radiohead.*19 pts · 2 lists/,
+    /Frank Ocean.*9 pts · 1 list/,
+    /Daft Punk.*8 pts · 1 list/,
+  ]);
+  await expect(card).toContainText('Most controversial: Robyn: #1 for Kim, #3 for Alex');
+  await expect(card).toContainText('Closest to the group:');
+  await expect(card).toContainText('The outlier:');
+  const lists = page.getByRole('region', { name: "Everyone's lists" });
+  await expect(lists.getByText('Sam (you)')).toBeVisible();
+  await expect(lists.getByText('Kim', { exact: true })).toBeVisible();
+});
+
 test('ended states: expired, revoked, full', async ({ page }) => {
   for (const [state, heading] of [
     ['expired', 'This Rank-Off expired'],

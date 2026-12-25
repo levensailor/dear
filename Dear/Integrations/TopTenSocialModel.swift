@@ -5,6 +5,44 @@ import Foundation
 enum TopTenChallengeMode: String, Codable, CaseIterable {
     case guessMine = "guess_mine"
     case rankYours = "rank_yours"
+    case group
+}
+
+struct TopTenGroupMember: Equatable {
+    let name: String
+    let items: [String]
+}
+
+struct TopTenGroupRankingEntry: Equatable {
+    let item: String
+    let key: String
+    let points: Int
+    let count: Int
+}
+
+struct TopTenGroupControversy: Equatable {
+    let item: String
+    /// Population variance of the ranks given by members who included the item.
+    let variance: Double
+    let highRank: Int
+    let highBy: String
+    let lowRank: Int
+    let lowBy: String
+}
+
+struct TopTenGroupMemberMatch: Equatable {
+    let name: String
+    let percent: Int
+}
+
+struct TopTenGroupConsensusResult: Equatable {
+    let memberCount: Int
+    let ranking: [TopTenGroupRankingEntry]
+    let consensus: [String]
+    let matches: [TopTenGroupMemberMatch]
+    let controversial: TopTenGroupControversy?
+    let closest: TopTenGroupMemberMatch?
+    let outlier: TopTenGroupMemberMatch?
 }
 
 enum TopTenGridCell: String, Codable, Equatable {
@@ -136,6 +174,7 @@ enum TopTenSocial {
     static let lifetime: TimeInterval = 7 * 24 * 60 * 60
     static let maxResponses = 20
     static let minItems = 3
+    static let maxItems = 10
     static let maxNameLength = 40
 
     static let ownerPath = "/api/topten/owner"
@@ -387,7 +426,117 @@ enum TopTenSocial {
 
     static func shareInviteText(topic: String, count: Int = 10, mode: TopTenChallengeMode = .rankYours) -> String {
         let name = cleanTopic(topic)
+        if mode == .group { return "Let's make a group Top 10 \(name). Add yours and see what we all agree on." }
         return "I made my Top 10 \(name). Make yours and let's see how our taste matches."
+    }
+
+    static func groupShareText(topic: String, memberCount: Int, percent: Int) -> String {
+        let name = cleanTopic(topic)
+        return "Dear Group Top 10 · \(name.isEmpty ? "Top 10" : name)\n\(memberCount) lists · \(percent)% in sync with the group"
+    }
+
+    private static func precedesByCodePoint(_ a: String, _ b: String) -> Bool {
+        a.unicodeScalars.lexicographicallyPrecedes(b.unicodeScalars)
+    }
+
+    /// Owner first (when they ranked at least the minimum), then responses oldest first, ties by response ID.
+    static func groupMembers(ownerName: String, ownerItems: [String], responses: [TopTenResponseItem]) -> [TopTenGroupMember] {
+        var members: [TopTenGroupMember] = []
+        if ownerItems.count >= minItems {
+            let name = ownerName.trimmingCharacters(in: .whitespacesAndNewlines)
+            members.append(TopTenGroupMember(name: name.isEmpty ? "Owner" : name, items: ownerItems))
+        }
+        let sorted = responses.sorted { a, b in
+            a.created != b.created ? a.created < b.created : precedesByCodePoint(a.id, b.id)
+        }
+        members += sorted.map { TopTenGroupMember(name: $0.displayName, items: $0.order) }
+        return members
+    }
+
+    /// Borda count consensus: #1 earns 10 points, #2 earns 9, and so on. Items match by normalized text and show the first
+    /// member's original wording. Ties break by how many members included the item, then by normalized text in code point order.
+    static func computeGroupConsensus(_ members: [TopTenGroupMember], p: Double = 0.9) -> TopTenGroupConsensusResult {
+        struct Vote { let rank: Int; let by: String }
+        struct Tally { let item: String; let key: String; var points: Int; var votes: [Vote] }
+
+        var tallies: [String: Tally] = [:]
+        for member in members {
+            var seen = Set<String>()
+            var rank = 0
+            for raw in member.items {
+                let key = normalize(raw)
+                if key.isEmpty || seen.contains(key) { continue }
+                seen.insert(key)
+                rank += 1
+                if rank > maxItems { break }
+                var tally = tallies[key] ?? Tally(item: raw, key: key, points: 0, votes: [])
+                tally.points += maxItems + 1 - rank
+                tally.votes.append(Vote(rank: rank, by: member.name))
+                tallies[key] = tally
+            }
+        }
+
+        let sorted = tallies.values.sorted { a, b in
+            if a.points != b.points { return a.points > b.points }
+            if a.votes.count != b.votes.count { return a.votes.count > b.votes.count }
+            return precedesByCodePoint(a.key, b.key)
+        }
+        let ranking = sorted.map { TopTenGroupRankingEntry(item: $0.item, key: $0.key, points: $0.points, count: $0.votes.count) }
+        let consensus = ranking.prefix(maxItems).map(\.item)
+
+        var controversial: TopTenGroupControversy?
+        var bestNum = 0
+        var bestDen = 1
+        for tally in sorted where tally.votes.count >= 2 {
+            let k = tally.votes.count
+            let sum = tally.votes.reduce(0) { $0 + $1.rank }
+            let sumSq = tally.votes.reduce(0) { $0 + $1.rank * $1.rank }
+            let num = k * sumSq - sum * sum
+            let den = k * k
+            guard num > 0, num * bestDen > bestNum * den else { continue }
+            bestNum = num
+            bestDen = den
+            var high = tally.votes[0]
+            var low = tally.votes[0]
+            for vote in tally.votes {
+                if vote.rank < high.rank { high = vote }
+                if vote.rank > low.rank { low = vote }
+            }
+            controversial = TopTenGroupControversy(
+                item: tally.item,
+                variance: Double(num) / Double(den),
+                highRank: high.rank,
+                highBy: high.by,
+                lowRank: low.rank,
+                lowBy: low.by
+            )
+        }
+
+        let matches = members.map { member in
+            TopTenGroupMemberMatch(
+                name: member.name,
+                percent: max(0, min(100, Int((computeRBOExt(member.items, consensus, p: p) * 100.0).rounded())))
+            )
+        }
+        var closest: TopTenGroupMemberMatch?
+        var outlier: TopTenGroupMemberMatch?
+        if matches.count >= 2 {
+            closest = matches.reduce(matches[0]) { $1.percent > $0.percent ? $1 : $0 }
+        }
+        if matches.count >= 3, let top = closest {
+            let low = matches.reduce(matches[0]) { $1.percent < $0.percent ? $1 : $0 }
+            if low.percent < top.percent { outlier = low }
+        }
+
+        return TopTenGroupConsensusResult(
+            memberCount: members.count,
+            ranking: ranking,
+            consensus: consensus,
+            matches: matches,
+            controversial: controversial,
+            closest: closest,
+            outlier: outlier
+        )
     }
 
     static func scoreBand(score: Int, mode: TopTenChallengeMode, ownerName: String = "your friend") -> String {
@@ -400,7 +549,7 @@ enum TopTenSocial {
             if score >= 40 { return "Half right." }
             if score >= 20 { return "Bold guesses." }
             return "Not even close. Respect."
-        case .rankYours:
+        case .rankYours, .group:
             if score >= 100 { return "Same brain." }
             if score >= 80 { return "Basically twins." }
             if score >= 60 { return "Lots in common." }

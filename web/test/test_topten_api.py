@@ -348,6 +348,83 @@ def test_owner_key_hash_matches_shared_fixture():
     assert not topten.key_matches(FIXTURES["ownerKey"]["key"], None)
 
 
+def make_group_challenge(items=None):
+    challenge = make_challenge(mode="group")
+    if items is None:
+        del challenge["fields"]["items"]
+    else:
+        challenge["fields"]["items"]["value"] = items
+    return challenge
+
+
+def test_group_list_without_owner_items_is_playable_and_reports_mode(monkeypatch):
+    db = FakeDB(make_group_challenge())
+    setup_env(monkeypatch, db)
+    client = TestClient(topten.app)
+
+    res = client.get(f"/api/topten/challenge?t={TOKEN}")
+    assert res.status_code == 200
+    assert res.json() == {"state": "ready", "title": "Concerts", "ownerName": "Jeff", "mode": "group", "itemCount": 0, "minItems": 3, "maxItems": 10}
+
+    ok = client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "Sam", "order": ["Radiohead", "Bjork", "Robyn"]})
+    assert ok.status_code == 200
+    data = ok.json()
+    assert data["mode"] == "group"
+    assert data["ownerItems"] == []
+    assert data["score"] == 0
+
+    assert client.get(f"/api/topten/results?t={TOKEN}&r={data['responseId']}").status_code == 403
+    results = client.get(f"/api/topten/results?t={TOKEN}&r={data['responseId']}", headers=viewer(data["viewerKey"]))
+    assert results.status_code == 200
+    assert results.json()["mode"] == "group"
+    assert [r["displayName"] for r in results.json()["responses"]] == ["Sam"]
+
+    owner_view = client.get(f"/api/topten/owner?t={TOKEN}", headers=owner(OWNER_KEY))
+    assert owner_view.status_code == 200
+    assert [r["displayName"] for r in owner_view.json()["responses"]] == ["Sam"]
+
+
+def test_group_list_hides_every_member_list_before_submit(monkeypatch):
+    owner = ["SecretOwnerA", "SecretOwnerB", "SecretOwnerC"]
+    member = make_response_record(RESP_2, TOKEN, "Alex", ["SecretMemberA", "SecretMemberB", "SecretMemberC"], 0, 1000)
+    db = FakeDB(make_group_challenge(owner), responses=[member])
+    setup_env(monkeypatch, db)
+    client = TestClient(topten.app)
+
+    res = client.get(f"/api/topten/challenge?t={TOKEN}")
+    assert res.json()["mode"] == "group"
+    for secret in owner + ["SecretMemberA", "Alex"]:
+        assert secret not in res.text
+    assert client.get(f"/api/topten/results?t={TOKEN}&r={OTHER_RESP}").status_code == 403
+
+    ok = client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "Sam", "order": ["SecretOwnerA", "Other", "Third"]})
+    assert ok.json()["ownerItems"] == owner
+    assert ok.json()["score"] > 0
+
+
+def test_group_list_keeps_response_cap_and_rank_off_still_needs_owner_items(monkeypatch):
+    client = TestClient(topten.app)
+    setup_env(monkeypatch, FakeDB(make_group_challenge(), response_count=20))
+    assert client.get(f"/api/topten/challenge?t={TOKEN}").json()["state"] == "full"
+    assert client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "Sam", "order": ["A1", "B1", "C1"]}).json()["state"] == "full"
+
+    rank_off = make_challenge()
+    del rank_off["fields"]["items"]
+    setup_env(monkeypatch, FakeDB(rank_off))
+    assert client.get(f"/api/topten/challenge?t={TOKEN}").json()["state"] == "missing"
+
+    setup_env(monkeypatch, FakeDB(make_group_challenge(["Only", "Two"])))
+    assert client.get(f"/api/topten/challenge?t={TOKEN}").json()["state"] == "missing"
+
+
+def test_group_list_preview_page_says_group_list(monkeypatch):
+    setup_env(monkeypatch, FakeDB(make_group_challenge()))
+    client = TestClient(topten.app)
+    page = client.get(f"/api/topten/page?topten={TOKEN}")
+    assert "Group list: Concerts" in page.text
+    assert client.get(f"/api/topten/og?t={TOKEN}").content[:8] == b"\x89PNG\r\n\x1a\n"
+
+
 def test_og_image_and_page_escape_title_and_omit_items(monkeypatch):
     db = FakeDB(make_challenge(items=["SecretItem1", "SecretItem2", "SecretItem3"]))
     db.challenge["fields"]["title"]["value"] = 'Concerts <script>"x"</script>'
