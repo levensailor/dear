@@ -126,6 +126,34 @@ class OAuthTests(unittest.TestCase):
         })
         self.assertEqual(replay.status_code, 400)
 
+    def test_refresh_replay_revokes_the_whole_family(self):
+        client_id = self.register()
+        first = self.token(client_id, self.authorize(client_id))
+        refresh = {"grant_type": "refresh_token", "client_id": client_id, "resource": "https://bills.example.com"}
+        second = self.client.post("/oauth/token", data={**refresh, "refresh_token": first["refresh_token"]})
+        self.assertEqual(second.status_code, 200, second.text)
+        rotated = second.json()
+        self.assertIsNotNone(oauth.principal_for_access_token(rotated["access_token"]))
+        replay = self.client.post("/oauth/token", data={**refresh, "refresh_token": first["refresh_token"]})
+        self.assertEqual(replay.status_code, 400)
+        self.assertIsNone(oauth.principal_for_access_token(rotated["access_token"]))
+        after = self.client.post("/oauth/token", data={**refresh, "refresh_token": rotated["refresh_token"]})
+        self.assertEqual(after.status_code, 400)
+
+    def test_an_authorization_code_redeems_once(self):
+        client_id = self.register()
+        code = self.authorize(client_id)
+        self.token(client_id, code)
+        again = self.client.post("/oauth/token", data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": REDIRECT,
+            "client_id": client_id,
+            "code_verifier": VERIFIER,
+            "resource": "https://bills.example.com",
+        })
+        self.assertEqual(again.status_code, 400)
+
     def test_read_scope_cannot_write_and_upsert_is_idempotent(self):
         client_id = self.register(scope="bills:read")
         code = self.authorize(client_id, scope="bills:read")
