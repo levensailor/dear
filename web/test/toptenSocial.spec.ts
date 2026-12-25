@@ -52,7 +52,7 @@ test('friend flow: topic only, build own list, reorder, submit, see owner + othe
   await page.getByRole('button', { name: 'Start' }).click();
 
   // Type own entries into slots 1-3
-  await page.getByLabel('Rank 1').fill('Bjork');
+  await page.getByLabel('Rank 1', { exact: true }).fill('Bjork');
   await page.getByLabel('Rank 2').fill('Radiohead');
   await expect(page.getByRole('button', { name: 'Lock it in' })).toBeDisabled();
   await page.getByLabel('Rank 3').fill('Robyn');
@@ -60,7 +60,7 @@ test('friend flow: topic only, build own list, reorder, submit, see owner + othe
 
   // Reorder slot 2 up to slot 1
   await page.getByRole('button', { name: 'Move slot 2 up' }).click();
-  await expect(page.getByLabel('Rank 1')).toHaveValue('Radiohead');
+  await expect(page.getByLabel('Rank 1', { exact: true })).toHaveValue('Radiohead');
   await expect(page.getByLabel('Rank 2')).toHaveValue('Bjork');
 
   await page.getByRole('button', { name: 'Lock it in' }).click();
