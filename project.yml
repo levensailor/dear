@@ -31,6 +31,7 @@ targets:
       - path: Dear/Integrations/PromptTemplate.swift
       - path: Dear/Integrations/CalendarModel.swift
       - path: Dear/Integrations/TopTenModel.swift
+      - path: Dear/Integrations/TopTenPairwise.swift
       - path: Dear/Integrations/TopTenSocialModel.swift
       - path: Dear/Integrations/ReadwiseModel.swift
       - path: Dear/Integrations/MindMap/MindMapModel.swift
@@ -101,6 +102,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/topten-social-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/topten-pairwise-fixtures.json
         type: file
         buildPhase: resources
       - path: shared/skill-checks.json

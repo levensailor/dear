@@ -1,4 +1,5 @@
-Rank-Off and group Top 10 lists now use the live CloudKit schema.
-Owner and viewer keys keep Rank-Off responses private to people who joined.
-Mind map nodes and connections now sync their trash state across devices.
-The Production CloudKit schema now matches Development.
+Top 10 tiles can drag slots to reorder on Mac, iPhone, and web.
+This or that is an optional pairwise way to fill or re-rank a list.
+Empty starter Top 10 lists can be filled with This or that.
+Arrow keys choose on Mac and web, and Esc leaves the builder.
+Pairwise ranking stays on the device and uses the existing Top 10 notes.
