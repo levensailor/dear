@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 final class StoreLibrary: NoteLibrary {
     /// Integrations whose notes are plain markdown, so outside edits are safe. The rest hold boards, tiles, and wraps.
-    static let editableKinds: Set<IntegrationKind> = [.skills, .prompts]
+    static let editableKinds: Set<IntegrationKind> = [.skills, .prompts, .recipes]
 
     let store: NoteStore
     let integrations: IntegrationStore?
@@ -14,21 +14,20 @@ final class StoreLibrary: NoteLibrary {
         self.integrations = integrations
     }
 
-    private func summary(_ n: Note) -> LibraryNote {
-        LibraryNote(id: n.id, title: n.title, folder: n.folder, modified: n.modified, snippet: n.snippet)
+    /// Integrations whose notes are boards, tiles, and wraps rather than prose. Agents skip them unless asked.
+    static let boardKinds: Set<IntegrationKind> = [.songs, .lightr, .inspiration, .kanban, .house, .mindmap, .accounts]
+
+    private var boardFolders: Set<String> {
+        Set(integrations?.configs.filter { Self.boardKinds.contains($0.kind) }.map(\.folder).filter { !$0.isEmpty } ?? [])
     }
 
-    func search(_ query: String, folder: String?, limit: Int) -> [LibraryNote] {
-        let folded = Note.fold(query)
-        let inside = folder.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "/ ")) }.flatMap { $0.isEmpty ? nil : $0 }
-        var out: [LibraryNote] = []
-        for n in store.ordered where !n.isTrashed {
-            if let inside, n.folder != inside, !n.folder.hasPrefix(inside + "/") { continue }
-            if !folded.isEmpty, !n.matches(folded: folded) { continue }
-            out.append(summary(n))
-            if out.count >= limit { break }
-        }
-        return out
+    private func summary(_ n: Note) -> LibraryNote {
+        LibraryNote(id: n.id, title: n.title, folder: n.folder, modified: n.modified, snippet: n.snippet, tags: n.tags)
+    }
+
+    func search(_ query: String, folder: String?, tag: String?, includeBoards: Bool, limit: Int) -> [LibraryNote] {
+        NoteActions.listing(store.ordered, query: query, folder: folder, tag: tag, boardFolders: boardFolders,
+                            includeBoards: includeBoards, limit: limit).map(summary)
     }
 
     func folders() -> [FolderCount] {

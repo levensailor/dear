@@ -1,5 +1,4 @@
-This update refreshes the documentation only, with no change to the app.
-The Mind Map overview now covers dragging nodes anywhere, main nodes of their own, Focus, and multi-select.
-The iCloud schema guide explains clearly how Mind Map node positions sync and when they need a Production deploy.
-The bill bridge guide lists the Gmail status route and the Sync Gmail button's use of the scan route.
-The bill bridge guide documents which web origins may call it from a browser and how to run its tests.
+Pasting a product link on the web now follows store redirects that point to a relative address.
+Those links used to be refused on the web even though the Mac and iPhone read them fine.
+A store that redirects to a malformed address now falls back to manual entry instead of a server error.
+A redirect to anything other than a public web address is still refused.
