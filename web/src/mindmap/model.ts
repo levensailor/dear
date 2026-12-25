@@ -883,6 +883,17 @@ export function navigateMap(layout: MapLayout, currentID: string, direction: Nav
   return current.parent || rootID;
 }
 
+/**
+ * The selection after a click: empty when it missed every node, otherwise that node alone. Shift adds the node or takes
+ * it out, but never empties the selection.
+ */
+export function clickSelection(selection: string[], hitID: string | null, extend: boolean): string[] {
+  if (!hitID) return [];
+  if (!extend) return [hitID];
+  if (!selection.includes(hitID)) return [...selection, hitID];
+  return selection.length > 1 ? selection.filter(id => id !== hitID) : selection;
+}
+
 // MARK: Cross connections
 
 /**

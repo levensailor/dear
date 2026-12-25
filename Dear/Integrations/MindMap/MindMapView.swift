@@ -572,7 +572,7 @@ struct MindMapBoardView: View {
         #if os(macOS)
         guard let id = pointerID else { return nil }
         #else
-        let id = selectedID
+        guard let id = selection.last else { return nil }
         #endif
         return ctx.layout.nodes.first { $0.id == id }
     }
@@ -946,6 +946,9 @@ struct MindMapBoardView: View {
             if mods.contains(.shift) { redo() } else { undo() }
             return .handled
         }
+        if selection.isEmpty, ![.escape, .upArrow, .downArrow, .leftArrow, .rightArrow].contains(press.key) {
+            return [.delete, .deleteForward].contains(press.key) ? .handled : .ignored
+        }
         if mods == [.command, .option], letter == "r" || letter == "®" {
             resetPositions(ctx, around: selectedID)
             return .handled
@@ -1050,7 +1053,7 @@ struct MindMapBoardView: View {
 
     /// Command-L or the toolbar: the selected node becomes the start, and the next node clicked the end. Again cancels.
     private func toggleConnect() {
-        if connectFromID != nil { connectFromID = nil } else { startConnect(from: selectedID) }
+        if connectFromID != nil { connectFromID = nil } else if !selection.isEmpty { startConnect(from: selectedID) }
     }
 
     private func startConnect(from id: String) {
@@ -1493,20 +1496,11 @@ struct MindMapBoardView: View {
             canvasFocused = true
             return
         }
-        if let nodeHit = layout.nodes.last(where: { frame($0).contains(point) }) {
-            if shiftHeld {
-                if !selection.contains(nodeHit.id) {
-                    selection.append(nodeHit.id)
-                } else if selection.count > 1 {
-                    selection.removeAll { $0 == nodeHit.id }
-                }
-            } else if selection == [nodeHit.id] {
-                startEditing(nodeHit.id, title: nodeHit.title)
-            } else {
-                selection = [nodeHit.id]
-            }
-            canvasFocused = true
-            return
+        let nodeHit = layout.nodes.last(where: { frame($0).contains(point) })
+        if let nodeHit, !shiftHeld, selection == [nodeHit.id] {
+            startEditing(nodeHit.id, title: nodeHit.title)
+        } else {
+            selection = MindMap.clickSelection(selection, hit: nodeHit?.id, extend: shiftHeld)
         }
         canvasFocused = true
     }

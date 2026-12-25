@@ -6,7 +6,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import type { Note } from '../library.ts';
 import {
-  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, arrowHead, canConnect, canReparent, curveLink, deleteNodes, deleteSingleNode, deleteSubtree,
+  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, arrowHead, canConnect, canReparent, clickSelection, curveLink, deleteNodes, deleteSingleNode, deleteSubtree,
   detachNode, dotRadius, dragPreview, dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap,
   linkDash, linkHandleRadius, linkMarkers, linkPaths, maxLinkWidth, minLinkWidth, MindMapHistory, moveNode, moveRoot, navigateMap, newConnection, newNodeTitle, nodeBounds,
   palette, parseMap, renameNode, reorderNode, reparentNode, resetPositions, restyleLink, retitleLink, revealRect, rootID, shiftNode, textLinkColor,
@@ -45,6 +45,9 @@ type RevealState = { id: string; withParent: boolean };
 const handleStyle = { opacity: 0, pointerEvents: 'none' as const };
 const fitOptions = { padding: 0.2, maxZoom: 1.25 };
 const revealMs = 250;
+const navKeys: Record<string, NavDirection> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+};
 
 const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
   const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onDraft, onToggle, onAddChild, onRemove, onMenu } = data;
@@ -642,15 +645,22 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
       return;
     }
     setSelectedLink(null);
-    if (extend) {
-      setSelection(prev => prev.includes(id) ? (prev.length > 1 ? prev.filter(item => item !== id) : prev) : [...prev, id]);
-    } else {
-      selectOne(id);
-    }
+    setSelection(prev => clickSelection(prev, id, extend));
     if (editingID && editingID !== id) setEditingID(null);
     setMenu(null);
     focusCanvas();
-  }, [connectFrom, createLink, editingID, focusCanvas, selectOne]);
+  }, [connectFrom, createLink, editingID, focusCanvas]);
+
+  /** A plain click on empty canvas. Focusing the canvas first blurs an open title field, which saves it. */
+  const handlePaneClick = useCallback(() => {
+    focusCanvas();
+    setEditingID(null);
+    setMenu(null);
+    setLinkMenu(null);
+    setSelectedLink(null);
+    setConnectFrom(null);
+    setSelection(prev => clickSelection(prev, null, false));
+  }, [focusCanvas]);
 
   const handleStartEdit = useCallback((id: string) => {
     setMenu(null);
@@ -909,7 +919,7 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     const key = event.key;
     if (mod && !event.altKey && !event.shiftKey && key.toLowerCase() === 'l') {
       event.preventDefault();
-      if (connectFrom) setConnectFrom(null); else startConnect(primary);
+      if (connectFrom) setConnectFrom(null); else if (selection.length) startConnect(primary);
       return;
     }
     if (key === 'Escape' && connectFrom) {
@@ -932,6 +942,7 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
       handleRedo();
       return;
     }
+    if (!selection.length && key !== 'Escape' && !(key in navKeys)) return;
     if (mod && event.altKey && event.code === 'KeyR') {
       event.preventDefault();
       handleResetPositions();
@@ -952,9 +963,6 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
       openMenuAtNode(primary);
       return;
     }
-    const navKeys: Record<string, NavDirection> = {
-      ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-    };
     if (key in navKeys) {
       const direction = navKeys[key];
       if (event.altKey) return;
@@ -1385,7 +1393,7 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
             setMenu(null);
             openLinkMenu(id, event.clientX, event.clientY);
           }}
-          onPaneClick={() => { setEditingID(null); setMenu(null); setLinkMenu(null); setSelectedLink(null); setConnectFrom(null); focusCanvas(); }}
+          onPaneClick={handlePaneClick}
           onPaneContextMenu={event => { event.preventDefault(); setMenu(null); setLinkMenu(null); }}
         >
           <Controls showInteractive={false} fitViewOptions={fitOptions} />

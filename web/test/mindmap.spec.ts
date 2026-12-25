@@ -817,10 +817,15 @@ test('Command-L connects two nodes, and the line is selected, styled, titled, be
   await handle.dblclick();
   await expect.poll(() => lastLinkField(page, before, 'curveX')).toBe(0);
   const middle = (await handle.boundingBox())!;
+  const pane = page.locator('.react-flow__pane');
+  const paneBefore = (await pane.boundingBox())!;
 
-  await page.locator('.react-flow__pane').click({ position: { x: 8, y: 8 } });
+  await pane.click({ position: { x: 8, y: 8 } });
   await expect(bar).toHaveCount(0);
-  await page.mouse.click(middle.x + middle.width / 2, middle.y + middle.height / 2);
+  // Clearing the selection redraws the lines, and hiding the bar moves the canvas, so click where the line is now.
+  await expect(page.locator('.mindmap-link-hit')).toHaveCount(1);
+  const paneAfter = (await pane.boundingBox())!;
+  await page.mouse.click(middle.x + middle.width / 2 + paneAfter.x - paneBefore.x, middle.y + middle.height / 2 + paneAfter.y - paneBefore.y);
   await expect(bar).toBeVisible();
   await page.keyboard.press('Backspace');
   await expect(page.locator('.mindmap-link')).toHaveCount(0);
@@ -866,4 +871,75 @@ test('the node menu offers Create Connection, and a line to a parent or child is
   await expect(page.getByText('Choose a node to connect to Goals.')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByText('Choose a node to connect to Goals.')).toHaveCount(0);
+});
+
+const selectedNodes = (page: Page) => page.locator('.mindmap-node[data-selected="true"]');
+
+/** A spot in the top-right corner of the canvas, where the starter map draws nothing. */
+async function emptySpot(page: Page) {
+  const pane = (await page.locator('.react-flow__pane').boundingBox())!;
+  return { x: pane.x + pane.width - 40, y: pane.y + 30 };
+}
+
+test('clicking empty canvas clears the selection, and Delete or Backspace then deletes nothing', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Links').click();
+  await mapNode(page, 'Books').click({ modifiers: ['Shift'] });
+  await expect(selectedNodes(page)).toHaveCount(2);
+  const spot = await emptySpot(page);
+  await page.mouse.click(spot.x, spot.y);
+  await expect(selectedNodes(page)).toHaveCount(0);
+
+  await mapNode(page, 'Goals').click();
+  await expect(selectedNodes(page)).toHaveCount(1);
+  await page.mouse.click(spot.x, spot.y);
+  await expect(selectedNodes(page)).toHaveCount(0);
+  await expect(page.locator('.mindmap-canvas')).toBeFocused();
+  const before = (await saves(page)).length;
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(200);
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 1);
+  expect((await saves(page)).slice(before)).toHaveLength(0);
+});
+
+test('clicking a node, its fold control, or its well, or panning the canvas, keeps a selection', async ({ page }) => {
+  await openMap(page);
+  const goals = mapNode(page, 'Goals');
+  await goals.click();
+  await expect(selectedNodes(page)).toContainText('Goals');
+  await page.getByRole('button', { name: 'Collapse Goals' }).click();
+  await expect(selectedNodes(page)).toHaveCount(1);
+  await expect(selectedNodes(page)).toContainText('Goals');
+  await page.getByRole('button', { name: 'Expand Goals, 2 hidden' }).click();
+  await expect(selectedNodes(page)).toContainText('Goals');
+
+  const spot = await emptySpot(page);
+  const view = await viewport(page);
+  await page.mouse.move(spot.x, spot.y);
+  await page.mouse.down();
+  await page.mouse.move(spot.x - 100, spot.y + 60, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => viewport(page)).not.toBe(view);
+  await expect(selectedNodes(page)).toContainText('Goals');
+
+  await goals.hover();
+  await goals.getByRole('button', { name: 'Add child to Goals' }).click();
+  await expect(page.getByRole('textbox', { name: 'Node title' })).toBeVisible();
+  await expect(selectedNodes(page)).toHaveCount(1);
+});
+
+test('clicking empty canvas while a title is open saves the title, then clears the selection', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Goals').click();
+  await page.keyboard.press('Tab');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toBeVisible();
+  await input.fill('Milestone');
+  const spot = await emptySpot(page);
+  await page.mouse.click(spot.x, spot.y);
+  await expect(input).toHaveCount(0);
+  await expect(mapNode(page, 'Milestone')).toBeVisible();
+  await expect(selectedNodes(page)).toHaveCount(0);
+  await expect.poll(async () => (await saves(page)).some(record => record.recordType === 'MindMapNode' && record.fields.title?.value === 'Milestone')).toBe(true);
 });
