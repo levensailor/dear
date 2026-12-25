@@ -13,9 +13,13 @@ enum MindMap {
     static let starterResource = "mindmap-starter"
     private static let namespace = UUID(uuidString: "6D1F4A2B-8C3E-4B5A-9F60-7A8B9C0D1E2F")!
 
+    /// `rank` orders the map among its integration's tabs and is empty for a map saved before tabs. `home` is the folder a
+    /// closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open.
     struct Doc: Equatable, Sendable {
         var name: String
         var version: Int
+        var rank: String = ""
+        var home: String = ""
     }
 
     /// One MindMapNode record. `parent` is empty for a main branch; `trashed` is 0 or the removal time in ms.
@@ -110,19 +114,40 @@ enum MindMap {
             let value = number.doubleValue
             if value.isFinite, value >= 1, value < 9e15 { version = Int(value.rounded(.down)) }
         }
-        return Doc(name: heading(body), version: version)
+        let rank = (raw["rank"] as? String).flatMap { Kanban.validRank($0) ? $0 : nil } ?? ""
+        let home = (raw["home"] as? String).map(Kanban.clean) ?? ""
+        return Doc(name: heading(body), version: version, rank: rank, home: home)
+    }
+
+    /// A JSON string that cannot end the marker: quotes and backslashes are escaped, and so is every `>`.
+    private static func jsonString(_ value: String) -> String {
+        var out = "\""
+        for scalar in value.unicodeScalars {
+            switch scalar {
+            case "\"": out += "\\\""
+            case "\\": out += "\\\\"
+            case ">": out += "\\u003e"
+            default: out.unicodeScalars.append(scalar)
+            }
+        }
+        return out + "\""
     }
 
     /// The one canonical text for a map note, the same bytes on every client.
     static func body(_ doc: Doc) -> String {
         let name = Kanban.clean(doc.name)
-        return "# \(name.isEmpty ? defaultMapName : name)\n\n\(boardMarker){\"v\":\(max(1, doc.version))}\(markerEnd)\n"
+        var fields = "\"v\":\(max(1, doc.version))"
+        if Kanban.validRank(doc.rank) { fields += ",\"rank\":\"\(doc.rank)\"" }
+        let home = Kanban.clean(doc.home)
+        if !home.isEmpty { fields += ",\"home\":\(jsonString(home))" }
+        return "# \(name.isEmpty ? defaultMapName : name)\n\n\(boardMarker){\(fields)}\(markerEnd)\n"
     }
 
     static func rename(_ body: String, to name: String) -> String? {
         let label = Kanban.clean(name)
-        guard let doc = parse(body), !label.isEmpty, label != doc.name else { return nil }
-        return Self.body(Doc(name: label, version: doc.version))
+        guard var doc = parse(body), !label.isEmpty, label != doc.name else { return nil }
+        doc.name = label
+        return Self.body(doc)
     }
 
     static func isMap(_ body: String) -> Bool { body.contains(boardMarker) && parse(body) != nil }
@@ -853,11 +878,14 @@ enum MindMap {
         return selection.count > 1 ? selection.filter { $0 != hit } : selection
     }
 
+    /// One undo step. Connections ride along, so deleting a node and the connections it trashed undo together.
     struct UndoEntry: Equatable, Sendable {
         var before: [Node]
         var after: [Node]
         var selectBefore: String
         var selectAfter: String
+        var linksBefore: [Connection] = []
+        var linksAfter: [Connection] = []
     }
 
     struct History: Sendable {
@@ -892,6 +920,239 @@ enum MindMap {
             undoStack.removeAll()
             redoStack.removeAll()
         }
+    }
+}
+
+// MARK: Cross connections
+
+extension MindMap {
+    /// One MindMapConnection record: an extra line from one node to another that is not its parent or child. `from` and
+    /// `to` are node ids or `rootID`. `curveX` and `curveY` move the line's midpoint off the straight path, bending it.
+    struct Connection: Equatable, Identifiable, Codable, Sendable {
+        var id: String
+        var board: String
+        var from: String
+        var to: String
+        var title: String
+        var curveX: Double
+        var curveY: Double
+        var startMarker: String
+        var endMarker: String
+        var width: Int
+        var dashed: Bool
+        /// Empty for the theme accent, `text` for the theme text color, or `#RRGGBB`.
+        var color: String
+        var rev: Int
+        var trashed: Int64
+        var modified: Int64
+    }
+
+    enum ConnectionField: String, CaseIterable, Codable, Sendable {
+        case ends, title, curve, style, trashed
+    }
+
+    static let linkMarkers = ["none", "arrow", "dot"]
+    static let linkWidths = 1...6
+    static let defaultLinkWidth = 2
+    static let textLinkColor = "text"
+    /// How close, in layout points, a click must land to a line to pick it.
+    static let linkHitTolerance: Double = 6
+    static let linkHitSteps = 24
+
+    static func cleanMarker(_ value: String, fallback: String) -> String { linkMarkers.contains(value) ? value : fallback }
+
+    static func cleanLinkWidth(_ value: Double) -> Int {
+        guard value.isFinite else { return defaultLinkWidth }
+        return Int(min(max(value.rounded(), Double(linkWidths.lowerBound)), Double(linkWidths.upperBound)))
+    }
+
+    static func cleanLinkColor(_ value: String) -> String { value == textLinkColor ? value : cleanColor(value) }
+
+    static func newConnection(board: String, from: String, to: String, now: Int64, id: String = Kanban.newID()) -> Connection {
+        Connection(id: id, board: board.uppercased(), from: from, to: to, title: "", curveX: 0, curveY: 0, startMarker: "none", endMarker: "arrow",
+                   width: defaultLinkWidth, dashed: true, color: "", rev: 1, trashed: 0, modified: now)
+    }
+
+    /// The drawn parent of a node: its tree parent, the map name for a main branch, or nil for a main node of its own.
+    private static func treeParent(_ id: String, live: [Node], parents: [String: String]) -> String? {
+        guard id != rootID, let node = live.first(where: { $0.id == id }) else { return nil }
+        let up = parents[id] ?? ""
+        if !up.isEmpty { return up }
+        return node.floating ? nil : rootID
+    }
+
+    /// A connection joins two different live nodes (or the map name) that are not parent and child, once per pair.
+    static func canConnect(_ from: String, to: String, nodes: [Node], connections: [Connection]) -> Bool {
+        guard !from.isEmpty, !to.isEmpty, from != to else { return false }
+        let live = nodes.filter { $0.trashed == 0 }
+        let ids = Set(live.map(\.id))
+        guard from == rootID || ids.contains(from), to == rootID || ids.contains(to) else { return false }
+        let parents = effectiveParents(live)
+        if treeParent(to, live: live, parents: parents) == from || treeParent(from, live: live, parents: parents) == to { return false }
+        return !connections.contains { $0.trashed == 0 && (($0.from == from && $0.to == to) || ($0.from == to && $0.to == from)) }
+    }
+
+    private static func bumpedLink(_ link: Connection, now: Int64, _ change: (inout Connection) -> Void) -> Connection {
+        var next = link
+        change(&next)
+        next.rev += 1
+        next.modified = now
+        return next
+    }
+
+    static func trashedLink(_ link: Connection, now: Int64) -> Connection { bumpedLink(link, now: now) { $0.trashed = now } }
+
+    /// The live connections that end at any of these nodes, trashed, for when the nodes are deleted.
+    static func trashedLinks(touching ids: Set<String>, in connections: [Connection], now: Int64) -> [Connection] {
+        connections.filter { $0.trashed == 0 && (ids.contains($0.from) || ids.contains($0.to)) }.map { trashedLink($0, now: now) }
+    }
+
+    /// Bends a line so its midpoint sits (x, y) from the straight midpoint, in whole points. Zero straightens it.
+    static func curved(_ link: Connection, x: Double, y: Double, now: Int64) -> Connection? {
+        let cx = x.isFinite ? roundHalfUp(x) : 0
+        let cy = y.isFinite ? roundHalfUp(y) : 0
+        guard cx != link.curveX || cy != link.curveY else { return nil }
+        return bumpedLink(link, now: now) { $0.curveX = cx; $0.curveY = cy }
+    }
+
+    /// A new title, or an empty one to take it off.
+    static func retitled(_ link: Connection, title: String, now: Int64) -> Connection? {
+        let label = Kanban.clean(title)
+        guard label != link.title else { return nil }
+        return bumpedLink(link, now: now) { $0.title = label }
+    }
+
+    static func restyled(_ link: Connection, startMarker: String? = nil, endMarker: String? = nil, width: Int? = nil, dashed: Bool? = nil,
+                         color: String? = nil, now: Int64) -> Connection? {
+        var next = link
+        if let startMarker { next.startMarker = cleanMarker(startMarker, fallback: link.startMarker) }
+        if let endMarker { next.endMarker = cleanMarker(endMarker, fallback: link.endMarker) }
+        if let width { next.width = cleanLinkWidth(Double(width)) }
+        if let dashed { next.dashed = dashed }
+        if let color { next.color = cleanLinkColor(color) }
+        guard next != link else { return nil }
+        return bumpedLink(next, now: now) { _ in }
+    }
+
+    static func changedLinkFields(_ before: Connection?, _ after: Connection) -> Set<ConnectionField> {
+        guard let before else { return Set(ConnectionField.allCases) }
+        var fields: Set<ConnectionField> = []
+        if before.board != after.board || before.from != after.from || before.to != after.to { fields.insert(.ends) }
+        if before.title != after.title { fields.insert(.title) }
+        if before.curveX != after.curveX || before.curveY != after.curveY { fields.insert(.curve) }
+        if before.startMarker != after.startMarker || before.endMarker != after.endMarker || before.width != after.width
+            || before.dashed != after.dashed || before.color != after.color { fields.insert(.style) }
+        if before.trashed != after.trashed { fields.insert(.trashed) }
+        return fields
+    }
+
+    /// The server connection with this device's unsent groups on top.
+    static func mergeLink(server: Connection, local: Connection?, dirty: Set<ConnectionField>) -> Connection {
+        guard let local, !dirty.isEmpty else { return server }
+        var next = server
+        next.rev = max(server.rev, local.rev)
+        next.modified = max(server.modified, local.modified)
+        if dirty.contains(.ends) { next.board = local.board; next.from = local.from; next.to = local.to }
+        if dirty.contains(.title) { next.title = local.title }
+        if dirty.contains(.curve) { next.curveX = local.curveX; next.curveY = local.curveY }
+        if dirty.contains(.style) {
+            next.startMarker = local.startMarker; next.endMarker = local.endMarker; next.width = local.width
+            next.dashed = local.dashed; next.color = local.color
+        }
+        if dirty.contains(.trashed) { next.trashed = local.trashed }
+        return next
+    }
+
+    static func expiredLinks(_ links: some Sequence<Connection>, now: Int64) -> [Connection] {
+        links.filter { $0.trashed > 0 && now - $0.trashed > trashRetention }
+    }
+
+    /// A connection as drawn: a quadratic curve from the edge of one node to the edge of the other through `mid`.
+    struct LinkPath: Equatable, Sendable {
+        var id: String
+        var startX: Double, startY: Double
+        var controlX: Double, controlY: Double
+        var endX: Double, endY: Double
+        var midX: Double, midY: Double
+        var title: String
+        var color: String
+        var width: Int
+        var dashed: Bool
+        var startMarker: String
+        var endMarker: String
+    }
+
+    /// Where a line from the node's center toward (x, y) leaves its frame.
+    static func edgePoint(_ node: Placed, towardX x: Double, y: Double) -> (x: Double, y: Double) {
+        let dx = x - node.x
+        let dy = y - node.y
+        if dx == 0 && dy == 0 { return (node.x, node.y) }
+        let tx = dx == 0 ? Double.infinity : (node.width / 2) / abs(dx)
+        let ty = dy == 0 ? Double.infinity : (node.height / 2) / abs(dy)
+        let t = min(tx, ty)
+        return (node.x + dx * t, node.y + dy * t)
+    }
+
+    /// The curve passes through the straight midpoint moved by the connection's curve, at its own halfway point.
+    static func linkPath(_ link: Connection, from: Placed, to: Placed) -> LinkPath {
+        let midX = (from.x + to.x) / 2 + link.curveX
+        let midY = (from.y + to.y) / 2 + link.curveY
+        let start = edgePoint(from, towardX: midX, y: midY)
+        let end = edgePoint(to, towardX: midX, y: midY)
+        return LinkPath(id: link.id, startX: start.x, startY: start.y, controlX: 2 * midX - (start.x + end.x) / 2,
+                        controlY: 2 * midY - (start.y + end.y) / 2, endX: end.x, endY: end.y, midX: midX, midY: midY,
+                        title: link.title, color: link.color, width: link.width, dashed: link.dashed,
+                        startMarker: link.startMarker, endMarker: link.endMarker)
+    }
+
+    /// The live connections whose two ends are both drawn, in id order.
+    static func linkPaths(_ layout: Layout, connections: [Connection]) -> [LinkPath] {
+        let byID = Dictionary(layout.nodes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return connections
+            .filter { $0.trashed == 0 && $0.from != $0.to }
+            .sorted { $0.id < $1.id }
+            .compactMap { link in
+                guard let from = byID[link.from], let to = byID[link.to] else { return nil }
+                return linkPath(link, from: from, to: to)
+            }
+    }
+
+    static func linkPoint(_ path: LinkPath, at t: Double) -> (x: Double, y: Double) {
+        let u = 1 - t
+        return (u * u * path.startX + 2 * u * t * path.controlX + t * t * path.endX,
+                u * u * path.startY + 2 * u * t * path.controlY + t * t * path.endY)
+    }
+
+    private static func segmentDistance(_ px: Double, _ py: Double, _ a: (x: Double, y: Double), _ b: (x: Double, y: Double)) -> Double {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let length = dx * dx + dy * dy
+        let t = length == 0 ? 0 : min(max(((px - a.x) * dx + (py - a.y) * dy) / length, 0), 1)
+        let x = a.x + t * dx - px, y = a.y + t * dy - py
+        return (x * x + y * y).squareRoot()
+    }
+
+    /// The topmost line within `tolerance` of (x, y), or nil.
+    static func linkHit(_ paths: [LinkPath], x: Double, y: Double, tolerance: Double = linkHitTolerance) -> String? {
+        for path in paths.reversed() {
+            var last = (x: path.startX, y: path.startY)
+            for step in 1...linkHitSteps {
+                let next = linkPoint(path, at: Double(step) / Double(linkHitSteps))
+                if segmentDistance(x, y, last, next) <= tolerance { return path.id }
+                last = next
+            }
+        }
+        return nil
+    }
+
+    /// The layout's bounds grown to hold every line's ends and midpoint, so export does not cut a curve off.
+    static func bounds(_ layout: Layout, with paths: [LinkPath]) -> Bounds {
+        var b = layout.bounds
+        for path in paths {
+            for (x, y) in [(path.startX, path.startY), (path.midX, path.midY), (path.endX, path.endY)] {
+                b.minX = min(b.minX, x); b.minY = min(b.minY, y); b.maxX = max(b.maxX, x); b.maxY = max(b.maxY, y)
+            }
+        }
+        return b
     }
 }
 

@@ -1,0 +1,31 @@
+{
+  "note": "rich-note.md",
+  "noteBlocks": [
+    { "kind": "math", "display": false, "text": "e^{i\\pi} + 1 = 0" },
+    { "kind": "math", "display": true, "text": "\\int_0^1 x^2\\,dx = \\frac{1}{3}" },
+    { "kind": "diagram", "display": true, "text": "flowchart LR\n  Idea[Idea] --> Draft[Draft]\n  Draft --> Check{Rendered?}\n  Check -->|yes| Shared[Shared]" }
+  ],
+  "cases": [
+    { "markdown": "Euler wrote $e^{i\\pi} + 1 = 0$.", "blocks": [{ "kind": "math", "display": false, "text": "e^{i\\pi} + 1 = 0" }] },
+    { "markdown": "It costs $5 and $10.", "blocks": [] },
+    { "markdown": "Pay $5, then **$10** more.", "blocks": [] },
+    { "markdown": "Escaped \\$5 and $x$ here", "blocks": [{ "kind": "math", "display": false, "text": "x" }] },
+    { "markdown": "`$not math$` but $y$", "blocks": [{ "kind": "math", "display": false, "text": "y" }] },
+    { "markdown": "$ x $ stays text", "blocks": [] },
+    { "markdown": "a $x$5 stays text", "blocks": [] },
+    { "markdown": "$$x^2$$ is inline", "blocks": [{ "kind": "math", "display": false, "text": "x^2" }] },
+    { "markdown": "$a*b*c$ and *$d$*", "blocks": [{ "kind": "math", "display": false, "text": "a*b*c" }, { "kind": "math", "display": false, "text": "d" }] },
+    { "markdown": "Basel:\n\n$$\n\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}\n$$\n", "blocks": [{ "kind": "math", "display": true, "text": "\\sum_{n=1}^{\\infty} \\frac{1}{n^2} = \\frac{\\pi^2}{6}" }] },
+    { "markdown": "```math\na^2 + b^2 = c^2\n```", "blocks": [{ "kind": "math", "display": true, "text": "a^2 + b^2 = c^2" }] },
+    { "markdown": "```mermaid\nsequenceDiagram\n  Mac->>Web: same note\n```", "blocks": [{ "kind": "diagram", "display": true, "text": "sequenceDiagram\n  Mac->>Web: same note" }] },
+    { "markdown": "> $$\n> q\n> $$", "blocks": [{ "kind": "math", "display": true, "text": "q" }] },
+    { "markdown": "- item with $k$\n- plain", "blocks": [{ "kind": "math", "display": false, "text": "k" }] },
+    { "markdown": "| a | b |\n|---|---|\n| $m$ | 2 |", "blocks": [{ "kind": "math", "display": false, "text": "m" }] },
+    { "markdown": "Text\n$$\nz\n$$", "blocks": [{ "kind": "math", "display": true, "text": "z" }] },
+    { "markdown": "$$\nunclosed", "blocks": [{ "kind": "math", "display": true, "text": "unclosed" }] }
+  ],
+  "invalid": {
+    "diagram": "flowchart LR\n  A -->",
+    "math": "\\frac{1}{"
+  }
+}

@@ -146,6 +146,26 @@ async function shrink(file: File): Promise<{ type: string; base64: string }> {
   return { type: file.type, base64: original };
 }
 
+/** A base64 JPEG or PNG as a note picture no wider or taller than `max`, so a full-size photo fits one CloudKit record. */
+export async function shrunkPhotoMarkdown(base64: string, alt: string, max = 1280): Promise<string> {
+  const type = base64.startsWith('iVBOR') ? 'image/png' : 'image/jpeg';
+  if (typeof document === 'undefined') return imageMarkdown(type, base64, alt);
+  try {
+    const bytes = Uint8Array.from(atob(base64.replace(/\s/g, '')), char => char.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type }));
+    const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height, 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const url = canvas.toDataURL('image/jpeg', 0.8);
+    return imageMarkdown('image/jpeg', url.slice(url.indexOf(',') + 1), alt);
+  } catch {
+    return imageMarkdown(type, base64, alt);
+  }
+}
+
 export async function markdownForImageFiles(files: File[], box?: ImageBox): Promise<string> {
   const parts: string[] = [];
   for (const file of files) {

@@ -9,7 +9,7 @@ enum NotePaths {
 
     /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
     static func isReservedFolder(_ name: String) -> Bool {
-        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|House|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
+        name.range(of: #"^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|Raindrop|House|Top 10|Gifts|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$"#, options: .regularExpression) != nil
     }
 
     /// A folder the user typed. Slashes become dashes. Integration names are refused.
@@ -28,5 +28,18 @@ enum NotePaths {
         s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
         if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces) }
         return s.isEmpty ? "Untitled" : s
+    }
+
+    /// "Photo.png", then "Photo 2.png", "Photo 3.png"...
+    static func uniqueName(_ name: String, taken: Set<String>) -> String {
+        let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard taken.contains(clean.lowercased()) else { return clean }
+        let base = (clean as NSString).deletingPathExtension, ext = (clean as NSString).pathExtension
+        var n = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
+            if !taken.contains(candidate.lowercased()) { return candidate }
+            n += 1
+        }
     }
 }

@@ -3,8 +3,8 @@
 # A direct download is much faster and more reliable than a Swift package checkout of Sparkle's repository.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-VERSION=2.10.1
-SHA256=1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
+VERSION=2.11.1
+SHA256=d1ab0b72bb04127d1bc3c530a65521a69399149c772d18937e4b5a18a73ade98
 DEST=Vendor/Sparkle
 if [ -d "$DEST/Sparkle.framework" ] && [ "$(cat "$DEST/VERSION" 2>/dev/null)" = "$VERSION" ]; then exit 0; fi
 tmp="$(mktemp -d)"
