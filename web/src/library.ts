@@ -49,7 +49,7 @@ export function catalogNote(id: string, path: string, modified: number, pinned: 
 export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
 /** Top-level folder names that belong to an integration. Kanban and Mind Map folders are named by the user, so their notes are recognized by body. */
-const integrationRoots = ['Skills', 'GitHub', 'GitLab', 'Dev', 'Accounts', 'Bookmarks', 'House', 'Songs', 'Lightr', 'Inspiration', 'Prompts'];
+const integrationRoots = ['Skills', 'GitHub', 'GitLab', 'Dev', 'Accounts', 'Bookmarks', 'Raindrop', 'House', 'Top 10', 'Gifts', 'Songs', 'Lightr', 'Inspiration', 'Prompts'];
 const integrationRoot = new RegExp(`^(?:${integrationRoots.join('|')})(?: [0-9]+)?$`);
 const reservedFolder = new RegExp(`^(?:${[...integrationRoots, '_Trash'].join('|')})(?: [0-9]+)?$`);
 

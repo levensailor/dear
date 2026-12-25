@@ -7,8 +7,9 @@
 	<!-- The MCP server for AI agents listens on 127.0.0.1 only. -->
 	<key>com.apple.security.network.server</key><true/>
 	<key>com.apple.security.files.bookmarks.app-scope</key><true/>
+	<key>com.apple.security.personal-information.calendars</key><true/>
 	<!-- Sparkle's installer service, for auto update from inside the sandbox -->
 	<key>com.apple.security.temporary-exception.mach-lookup.global-name</key><array><string>com.levensailor.dear-spks</string><string>com.levensailor.dear-spki</string></array>
 	<!-- Skills live in the real home folder, which the sandbox otherwise hides. -->
-	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key><array><string>.agents/skills/</string><string>Library/Application Support/Dear/</string><string>Library/Application Support/Google/Chrome/NativeMessagingHosts/</string></array>
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key><array><string>.agents/skills/</string><string>Library/Application Support/Dear/</string></array>
 </dict></plist>

@@ -9,7 +9,7 @@ enum NotePaths {
 
     /// Top-level folder names that belong to an integration, also with a number ("Skills 2"). Kanban and Mind Map
     /// folders are named by the user, so their notes are recognized by body instead.
-    static let integrationRoots: Set<String> = ["Skills", "GitHub", "GitLab", "Dev", "Accounts", "Bookmarks", "House", "Songs", "Lightr", "Inspiration", "Prompts"]
+    static let integrationRoots: Set<String> = ["Skills", "GitHub", "GitLab", "Dev", "Accounts", "Bookmarks", "Raindrop", "House", "Top 10", "Gifts", "Songs", "Lightr", "Inspiration", "Prompts"]
 
     /// "Skills 2" is "Skills". Only ASCII digits after one space count, as on the web.
     private static func unnumbered(_ name: String) -> Substring {
@@ -19,11 +19,16 @@ enum NotePaths {
         return name[..<space]
     }
 
-    static func isIntegrationRoot(_ name: String) -> Bool { integrationRoots.contains(String(unnumbered(name))) }
+    /// The name itself is checked first, since "Top 10" ends in a number.
+    private static func isNamed(_ name: String, in names: Set<String>) -> Bool {
+        names.contains(name) || names.contains(String(unnumbered(name)))
+    }
+
+    static func isIntegrationRoot(_ name: String) -> Bool { isNamed(name, in: integrationRoots) }
 
     /// An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list.
     static func isReservedFolder(_ name: String) -> Bool {
-        isIntegrationRoot(name) || unnumbered(name) == trashFolder
+        isIntegrationRoot(name) || isNamed(name, in: [trashFolder])
     }
 
     /// A folder an integration owns: a reserved integration name at the top, or inside a folder an integration was given.
@@ -54,5 +59,18 @@ enum NotePaths {
         s = s.trimmingCharacters(in: CharacterSet(charactersIn: ". ").union(.whitespacesAndNewlines))
         if s.count > 60 { s = String(s.prefix(60)).trimmingCharacters(in: .whitespaces) }
         return s.isEmpty ? "Untitled" : s
+    }
+
+    /// "Photo.png", then "Photo 2.png", "Photo 3.png"...
+    static func uniqueName(_ name: String, taken: Set<String>) -> String {
+        let clean = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        guard taken.contains(clean.lowercased()) else { return clean }
+        let base = (clean as NSString).deletingPathExtension, ext = (clean as NSString).pathExtension
+        var n = 2
+        while true {
+            let candidate = ext.isEmpty ? "\(base) \(n)" : "\(base) \(n).\(ext)"
+            if !taken.contains(candidate.lowercased()) { return candidate }
+            n += 1
+        }
     }
 }

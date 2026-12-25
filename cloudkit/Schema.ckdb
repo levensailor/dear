@@ -100,6 +100,43 @@ DEFINE SCHEMA
         GRANT CREATE TO "_icloud"
     );
 
+    RECORD TYPE DearTopTenChallenge (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        expires         TIMESTAMP QUERYABLE SORTABLE,
+        items           LIST<STRING>,
+        listID          STRING,
+        maxResponses    INT64,
+        mode            STRING,
+        ownerName       STRING,
+        revoked         INT64,
+        title           STRING,
+        GRANT READ, WRITE TO DearShareService,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud"
+    );
+
+    RECORD TYPE DearTopTenResponse (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        challenge       STRING QUERYABLE,
+        created         TIMESTAMP SORTABLE,
+        displayName     STRING,
+        order           LIST<STRING>,
+        score           INT64,
+        GRANT READ, CREATE, WRITE TO DearShareService,
+        GRANT WRITE TO "_creator",
+        GRANT READ, CREATE TO "_icloud"
+    );
+
     RECORD TYPE ExternalLink (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
@@ -181,6 +218,32 @@ DEFINE SCHEMA
         rev             INT64,
         text            STRING,
         title           STRING,
+        trashed         INT64 QUERYABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE MindMapConnection (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        board           REFERENCE QUERYABLE,
+        color           STRING,
+        curveX          DOUBLE,
+        curveY          DOUBLE,
+        dashed          INT64,
+        endMarker       STRING,
+        fromNode        STRING QUERYABLE,
+        lineWidth       INT64,
+        modified        TIMESTAMP,
+        rev             INT64,
+        startMarker     STRING,
+        title           STRING,
+        toNode          STRING QUERYABLE,
         trashed         INT64 QUERYABLE,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",

@@ -1,0 +1,52 @@
+/*
+ * Math and diagrams in a rendered note, the same on macOS, iOS, and the web.
+ * Each client sets --dear-render-ink, --dear-render-paper, --dear-render-surface, and --dear-render-accent
+ * from its theme, so a diagram follows light and dark mode without being drawn again.
+ */
+.dear-math { color: inherit; }
+.dear-math:not([data-rendered]) { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .92em; }
+.dear-math-display { display: block; margin: 0 0 .9em; overflow-x: auto; overflow-y: hidden; }
+.dear-math-display .katex-display { margin: .2em 0; }
+.dear-diagram { display: block; margin: 0 0 .9em; overflow-x: auto; color: var(--dear-render-ink); }
+.dear-diagram:not([data-rendered]) pre { margin: 0; }
+.dear-diagram > svg {
+  display: block; height: auto; margin: 0 auto;
+  --mermaid-mainBkg: var(--dear-render-surface);
+  --mermaid-primaryColor: var(--dear-render-surface);
+  --mermaid-background: var(--dear-render-paper);
+  --mermaid-nodeBorder: var(--dear-render-ink);
+  --mermaid-primaryBorderColor: var(--dear-render-ink);
+  --mermaid-nodeTextColor: var(--dear-render-ink);
+  --mermaid-primaryTextColor: var(--dear-render-ink);
+  --mermaid-textColor: var(--dear-render-ink);
+  --mermaid-titleColor: var(--dear-render-ink);
+  --mermaid-lineColor: var(--dear-render-ink);
+  --mermaid-arrowheadColor: var(--dear-render-ink);
+  --mermaid-edgeLabelBackground: var(--dear-render-paper);
+  --mermaid-clusterBkg: transparent;
+  --mermaid-dropShadow: none;
+  --mermaid-actorBkg: var(--dear-render-surface);
+  --mermaid-actorBorder: var(--dear-render-ink);
+  --mermaid-actorTextColor: var(--dear-render-ink);
+  --mermaid-actorLineColor: var(--dear-render-ink);
+  --mermaid-signalColor: var(--dear-render-ink);
+  --mermaid-signalTextColor: var(--dear-render-ink);
+  --mermaid-classText: var(--dear-render-ink);
+  --mermaid-stateBkg: var(--dear-render-surface);
+  --mermaid-stateLabelColor: var(--dear-render-ink);
+  --mermaid-transitionColor: var(--dear-render-ink);
+  --mermaid-taskTextColor: var(--dear-render-ink);
+  --mermaid-taskBorderColor: var(--dear-render-ink);
+  --mermaid-gridColor: var(--dear-render-ink);
+  --mermaid-erEdgeLabelBackground: var(--dear-render-paper);
+  --mermaid-erEdgeLabelColor: var(--dear-render-ink);
+  --mermaid-pieStrokeColor: var(--dear-render-ink);
+  --mermaid-pieOuterStrokeColor: var(--dear-render-ink);
+  --mermaid-pieLegendTextColor: var(--dear-render-ink);
+}
+.dear-render-failed { display: inline; }
+.dear-render-failed.dear-diagram, .dear-render-failed.dear-math-display { display: block; }
+.dear-render-source { white-space: pre-wrap; }
+.dear-render-error { color: var(--dear-render-accent); font-size: .85em; font-weight: 600; }
+.dear-math.dear-render-failed:not(.dear-math-display) .dear-render-error { margin-left: .4em; }
+.dear-diagram .dear-render-error, .dear-math-display .dear-render-error { display: block; margin-top: .35em; }

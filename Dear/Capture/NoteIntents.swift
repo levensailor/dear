@@ -24,20 +24,28 @@ struct NoteEntity: AppEntity {
 struct NoteEntityQuery: EntityStringQuery {
     static let suggestionLimit = 12
 
+    /// Siri, Shortcuts, and App Shortcut parameters list only the user's own notes, never a gift or another integration's note.
+    @MainActor
+    static func exposed(_ query: String, limit: Int) async throws -> [LibraryNote] {
+        let found = try await NoteCommands.shared.actions().search(query, limit: NoteActions.maxResults)
+        let store = DearRuntime.store
+        return Array(found.filter { !SearchExposure.isHidden(folder: $0.folder) && (store.note($0.id).map(store.isGeneral) ?? false) }.prefix(limit))
+    }
+
     @MainActor
     func entities(for identifiers: [UUID]) async throws -> [NoteEntity] {
         let library = try await NoteCommands.shared.actions().library
-        return identifiers.compactMap { library.note(id: $0).map(NoteEntity.init) }
+        return identifiers.compactMap { library.note(id: $0) }.filter { !SearchExposure.isHidden(folder: $0.folder) }.map(NoteEntity.init)
     }
 
     @MainActor
     func entities(matching string: String) async throws -> [NoteEntity] {
-        try await NoteCommands.shared.actions().search(string, limit: Self.suggestionLimit).map(NoteEntity.init)
+        try await Self.exposed(string, limit: Self.suggestionLimit).map(NoteEntity.init)
     }
 
     @MainActor
     func suggestedEntities() async throws -> [NoteEntity] {
-        try await NoteCommands.shared.actions().search("", limit: Self.suggestionLimit).map(NoteEntity.init)
+        try await Self.exposed("", limit: Self.suggestionLimit).map(NoteEntity.init)
     }
 }
 
@@ -107,7 +115,7 @@ struct SearchNotesIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<[NoteEntity]> {
-        let found = try await NoteCommands.shared.actions().search(query, limit: limit)
+        let found = try await NoteEntityQuery.exposed(query, limit: limit)
         return .result(value: found.map(NoteEntity.init))
     }
 }

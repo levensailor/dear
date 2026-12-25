@@ -61,11 +61,13 @@ final class NoteRulesTests: XCTestCase {
 
     /// All Notes, Pinned, Untagged, Todo, and tags count only notes no integration owns.
     func testSkillsAndIntegrationNotesStayOutOfGeneralViews() {
-        let owned: Set<String> = ["Gifts"]
+        let owned: Set<String> = ["Readwise"]
         let library = [
             Note(path: "Skills/review/SKILL.md", body: "# review\n\n#agents\n- [ ] check", modified: Date()),
             Note(path: "Skills 2/deploy/SKILL.md", body: "# deploy", modified: Date()),
             Note(path: "Gifts/Mom.md", body: "# Mom\n\n#shared\n- [ ] wrap", modified: Date()),
+            Note(path: "Readwise/Book.md", body: "# Book\n\n#shared\n- [ ] reread", modified: Date()),
+            Note(path: "Top 10/Movies.md", body: "# Movies\n\n#shared", modified: Date()),
             Note(path: "Songs/Opener.md", body: "# Opener", modified: Date()),
             Note(path: "Sprint/Sprint.md", body: "# Sprint\n\n<!-- dear-kanban2 {} -->", modified: Date()),
             Note(path: "Ideas/Ideas.md", body: "# Ideas\n\n<!-- dear-mindmap {} -->", modified: Date()),

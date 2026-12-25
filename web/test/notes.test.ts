@@ -42,11 +42,12 @@ test('integration notes are recognized the same as on the Mac and iPhone', () =>
 });
 
 test('skills and other integration notes stay out of All Notes, Pinned, To do, tags, and search', () => {
-  const owned = ['Gifts'];
+  const owned = ['Readwise'];
   const library = [
     noteFromFields('skill', 'Skills/review/SKILL.md', '# review\n\n#agents\n- [ ] check', 1, true),
     noteFromFields('skill2', 'Skills 2/deploy/SKILL.md', '# deploy\n\n#shared', 2, true),
     noteFromFields('gift', 'Gifts/Mom.md', '# Mom\n\n#shared\n- [ ] wrap', 3, true),
+    noteFromFields('book', 'Readwise/Book.md', '# Book\n\n#shared\n- [ ] reread', 3, true),
     noteFromFields('song', 'Songs/Opener.md', '# Opener\n\n#shared', 4, false),
     noteFromFields('board', 'Sprint/Sprint.md', '# Sprint\n\n<!-- dear-kanban2 {} -->', 5, true),
     noteFromFields('mine', 'Recipes/Pasta.md', '# Pasta\n\n#shared\n- [ ] boil', 6, true),
@@ -61,5 +62,6 @@ test('skills and other integration notes stay out of All Notes, Pinned, To do, t
   assert.deepEqual(generalTags(library, owned), ['shared']);
   assert.deepEqual(ids('folder:Skills'), ['skill']);
   assert.deepEqual(ids('folder:Gifts'), ['gift']);
+  assert.deepEqual(ids('folder:Readwise'), ['book']);
   assert.deepEqual(ids('folder:Sprint'), ['board']);
 });

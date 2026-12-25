@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: native-${{ github.ref }}
-  cancel-in-progress: true
+  # Every main commit finishes its check; a newer push only replaces the queued run, not the one in progress.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ios-build:
@@ -33,9 +34,9 @@ jobs:
           xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-dd" \
             CODE_SIGNING_ALLOWED=NO build
-      # Mac-only code (the MCP server, Sparkle) otherwise compiles only in the release build on main.
-      - name: Compile the Mac app
+      # Same configuration as scripts/build-dmg.sh, so a build that would fail the release fails here first.
+      - name: Compile the Mac app (Release)
         run: |
-          xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Debug \
+          xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/mac-dd" \
             CODE_SIGNING_ALLOWED=NO build

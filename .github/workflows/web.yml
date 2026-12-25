@@ -28,7 +28,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser -- test/startup.spec.ts test/home.spec.ts test/kanban.spec.ts test/mindmap.spec.ts test/share.spec.ts test/songs.spec.ts test/inspiration.spec.ts test/house.spec.ts test/lightr.spec.ts test/welcome.spec.ts test/accounts.spec.ts test/repoSelection.spec.ts
+      - run: npm run test:browser -- test/startup.spec.ts test/home.spec.ts test/kanban.spec.ts test/mindmap.spec.ts test/share.spec.ts test/songs.spec.ts test/inspiration.spec.ts test/house.spec.ts test/gifts.spec.ts test/lightr.spec.ts test/welcome.spec.ts test/accounts.spec.ts test/repoSelection.spec.ts test/prompts.spec.ts test/topten.spec.ts test/toptenSocial.spec.ts test/grammar.spec.ts test/rich.spec.ts
       - run: npm run test:browser -- test/workspace.spec.ts
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -50,4 +50,4 @@ jobs:
           cache: pip
           cache-dependency-path: web/requirements.txt
       - run: pip install -r requirements.txt pytest
-      - run: python -m pytest -q test/test_share_api.py
+      - run: python -m pytest -q test/test_share_api.py test/test_unfurl_api.py test/test_topten_api.py

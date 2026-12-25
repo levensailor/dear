@@ -2,7 +2,7 @@
 
 Container `iCloud.com.levensailor.dear`.
 
-Private database encryption is CloudKit's encryption at rest. The public database holds `DearShare` records only, which have no `_world` READ and are read and deleted by the server-to-server `DearShareService` role. Tokens, bill credentials, and note bodies stay in the private database.
+Private database encryption is CloudKit's encryption at rest. The public database holds `DearShare`, `DearTopTenChallenge`, and `DearTopTenResponse` records. `DearShare` and `DearTopTenChallenge` have no `_world` READ and are read and deleted by the server-to-server `DearShareService` role. Tokens, bill credentials, and note bodies stay in the private database.
 
 CloudKit system fields exist on every record: `recordName`, `recordChangeTag`, creation and modification dates, and the change tag used for conflicts. They are not repeated below.
 
@@ -14,7 +14,7 @@ Index words mean the CloudKit dashboard flags: queryable, sortable, and searchab
 |---|---|---|
 | `Notes` | Private | `CKSyncEngine` in `Dear/Model/CloudSync.swift`. Web uses `fetchRecordZoneChanges` with `desiredRecordTypes: ['Note']`. |
 | Default | Private | Direct fetch and save by record name. Appearance, tokens, clipboard, and the bill bridge. |
-| Default | Public | `DearShare` only. |
+| Default | Public | `DearShare`, `DearTopTenChallenge`, `DearTopTenResponse`. |
 
 ## Current records
 
@@ -84,6 +84,39 @@ Public default zone. Record name is the one-time token.
 
 Opening the link via `/api/share/open` reads the record with the `DearShareService` server-to-server key, deletes it, and then returns it so a link opens once. A daily cron deletes expired records past 7 days. This is not a `CKShare`.
 
+### DearTopTenChallenge
+
+Public default zone. Record name is the Rank-Off token in `https://my.dearnotes.app/?topten=<token>`. Created by the owner's Mac, iPhone, or signed-in web app.
+
+| Field | Type | Now | Index |
+|---|---|---|---|
+| `title` | String | List topic without the "Top 10" prefix. | |
+| `items` | String list | Owner's filled slots in rank order, 3 to 10. | |
+| `mode` | String | `guess_mine` or `rank_yours`. | |
+| `ownerName` | String | Optional, at most 40 characters. | |
+| `expires` | Timestamp | Seven days from publish. | Queryable, sortable (daily sweep) |
+| `maxResponses` | Int64 | `20`. | |
+| `revoked` | Int64 | `0`, or `1` once the owner ends it. | |
+| `listID` | String | The owner's Top 10 note ID. | |
+
+Grants: `_icloud` CREATE, `_creator` WRITE (revoke), `DearShareService` READ and WRITE (`/api/topten/*` lookups and the sweep). No `_world` READ, so challenges cannot be listed with the web API token.
+
+### DearTopTenResponse
+
+Public default zone. Record name is a random UUID. Created only by `/api/topten/respond` with the server-to-server key.
+
+| Field | Type | Now | Index |
+|---|---|---|---|
+| `challenge` | String | The challenge token. | Queryable |
+| `displayName` | String | Typed by the friend, at most 40 characters. | |
+| `order` | String list | The friend's order. | |
+| `score` | Int64 | Rank-Off score, 0 to 100. | |
+| `created` | Timestamp | Submission time. | Sortable |
+
+Grants: `DearShareService` READ, CREATE, and WRITE; `_creator` WRITE; `_icloud` READ and CREATE, so the owner's signed-in devices can query responses by `challenge`.
+
+Both types must be in the Production schema before Rank-Off links work: release builds and `my.dearnotes.app` use Production, where CloudKit does not create record types on the fly. `web/test/test_topten_api.py` fails if `Schema.ckdb` stops declaring a field or index the API sends.
+
 ## Stored on the device only
 
 | Data | Where | Why it matters |
@@ -106,7 +139,7 @@ Keep every current field. Old records omit the new ones. Readers derive the old 
 |---|---|---|---|
 | `title` | String | First heading, or the file name. | Searchable, queryable |
 | `folder` | String | Parent path. Empty at the library root. | Queryable |
-| `kind` | String | `note`, `skill`, `repo`, `kanban`, `mindmap`, `account`, `house`, `bookmark`, `song`, `lightr`, `inspiration`, `prompt`, `dev` | Queryable. Records saved before Lyrics was retired may still say `lyrics`. |
+| `kind` | String | `note`, `skill`, `repo`, `kanban`, `mindmap`, `account`, `house`, `topten`, `gift`, `bookmark`, `readwise`, `song`, `lightr`, `inspiration`, `prompt`, `dev` | Queryable. Wish List items say `gift` (their folder is still `Gifts`), Raindrop bookmarks say `bookmark`, and Recipes say `note`. Records saved before Lyrics was retired may still say `lyrics`. |
 | `tags` | List of String | Hashtags outside code. | Queryable |
 | `trashed` | Int64 | `1` when `path` is under `_Trash/`. | Queryable |
 | `snippet` | String | The short line already shown in the list. | |
@@ -204,7 +237,7 @@ Zone `Notes`. Record name is the node id.
 | `offsetX`, `offsetY` | Double. For a branch, its offset in points from its automatic slot; the subtree moves with it. For a main node of its own, its center. Missing means 0. | |
 | `floating` | Int64, 1 when a node with an empty `parent` is a main node of its own instead of a branch of the map name. Missing means 0. | |
 
-The map name is the root and lives in the note heading, not in a record. A save sends only the field groups that changed (placement, title, collapsed, color, trashed, position) on top of the change tag, where position is `offsetX`, `offsetY`, and `floating` together. A new node in its automatic slot leaves the position fields out, and a record without them loads in automatic layout, so maps saved before these fields existed open unchanged. The three position fields must be deployed to Production before moving a node or adding a main node saves there. and a stale tag merges those groups into the server copy, as cards do. A new map writes the starter branches from `shared/mindmap-starter.json` with ids every client derives from the map id, so two devices seeding the same map write the same records. Removing a map moves its note to the Trash; deleting it for good deletes its nodes. `shared/mindmap-fixtures.json` holds the ids, note text, and tidy-tree layout every client must reproduce.
+The map name is the root and lives in the note heading, not in a record. A save sends only the field groups that changed (placement, title, collapsed, color, trashed, position) on top of the change tag, where position is `offsetX`, `offsetY`, and `floating` together, and a stale tag merges those groups into the server copy, as cards do. A new node in its automatic slot leaves the position fields out, and a record without them loads in automatic layout, so maps saved before these fields existed open unchanged. The three position fields must be deployed to Production before moving a node or adding a main node saves there. A new map writes the starter branches from `shared/mindmap-starter.json` with ids every client derives from the map id, so two devices seeding the same map write the same records. Removing a map moves its note to the Trash; deleting it for good deletes its nodes. `shared/mindmap-fixtures.json` holds the ids, note text, and tidy-tree layout every client must reproduce.
 
 `MindMapNode` must be deployed to Production before node saves work there. Until then the Mac and iPhone keep changes in `mindmap-nodes.json`, the web keeps them in the tab, and both retry every 15 minutes; the web also reads notes without the type so the rest of the library still loads.
 

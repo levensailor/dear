@@ -27,6 +27,7 @@ struct DearApp: App {
     @State private var appearanceSync = AppearanceSync()
     @State private var integrations: IntegrationStore
     @State private var clipboard = DearRuntime.clipboard
+    @State private var semantic = SemanticSearchStore()
     #if os(macOS)
     @State private var updater = Updater()
     #endif
@@ -49,11 +50,13 @@ struct DearApp: App {
                 .environment(settings)
                 .environment(integrations)
                 .environment(clipboard)
+                .environment(semantic)
                 .task(id: phase) {
                     guard phase == .active else { return }
                     while !Task.isCancelled {
                         await appearanceSync.refresh(settings)
                         await HostTokenSync.refresh(integrations)
+                        await RaindropTokenSync.refresh(integrations)
                         await RepoSelectionSync.refresh(integrations)
                         await Statements.refresh()
                         await clipboard.refreshCloud()
@@ -83,6 +86,7 @@ struct DearApp: App {
                     integrations.start(notes: store, settings: settings)
                     #if os(macOS)
                     AgentServer.shared.library = StoreLibrary(store: store, integrations: integrations)
+                    AgentServer.shared.skills = { SkillsSync.agentCatalog(notes: store, integrations: integrations) }
                     AgentServer.shared.startIfEnabled()
                     #endif
                     if settings.organizeOnStartup && (settings.cleanEmptyNotes || settings.autoArchive) {
@@ -163,6 +167,7 @@ struct DearApp: App {
                 .environment(store)
                 .environment(settings)
                 .environment(integrations)
+                .environment(semantic)
                 .environment(updater)
         }
         #endif
