@@ -102,6 +102,26 @@
       "biggestGapItem": "LCD Soundsystem",
       "hotTakeItem": "Robyn",
       "noOverlap": false
+    },
+    {
+      "name": "free_text_different_lengths_3_vs_10",
+      "owner": ["The Beatles", "Radiohead", "Björk", "LCD Soundsystem", "Robyn", "Daft Punk", "Portishead", "Outkast", "Talking Heads", "Prince"],
+      "friend": ["beatles!", "A Tribe Called Quest", "björk"],
+      "percent": 69,
+      "sharedTop3": ["The Beatles", "Björk"],
+      "biggestGapItem": null,
+      "hotTakeItem": "A Tribe Called Quest",
+      "noOverlap": false
+    },
+    {
+      "name": "free_text_normalization_matches",
+      "owner": ["The Matrix", "A Clockwork Orange", "An American Werewolf in London", "Blade Runner", "Alien"],
+      "friend": ["matrix", "Clockwork Orange!", "American Werewolf in London", "Interstellar"],
+      "percent": 82,
+      "sharedTop3": ["The Matrix", "A Clockwork Orange", "An American Werewolf in London"],
+      "biggestGapItem": null,
+      "hotTakeItem": "An American Werewolf in London",
+      "noOverlap": false
     }
   ],
   "shareCard": {

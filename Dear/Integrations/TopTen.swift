@@ -71,6 +71,7 @@ private struct TopTenTile: View {
     let onRemove: () -> Void
     @State private var drafts: [String]
     @State private var showingRankOff = false
+    @State private var showingHistory = false
     @FocusState private var focused: Int?
 
     init(note: Note, onSlot: @escaping (Int, String) -> Void, onRemove: @escaping () -> Void) {
@@ -110,12 +111,16 @@ private struct TopTenTile: View {
                 .buttonStyle(.plain)
                 .accessibilityHint(entries.filter { !$0.isEmpty }.count < TopTenSocial.minItems ? "Needs 3 filled slots" : "")
                 Spacer()
-                if TopTenChallengeService.activeChallenge(for: note.id.uuidString) != nil {
-                    Button("Live •") { showingRankOff = true }
-                        .font(.system(size: 12, weight: .semibold))
-                        .buttonStyle(.plain)
-                        .foregroundStyle(theme.accentColor)
+                Button {
+                    showingHistory = true
+                } label: {
+                    let hasLive = TopTenChallengeService.activeChallenge(for: note.id.uuidString) != nil
+                    Text(hasLive ? "Rank Offs •" : "Rank Offs")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(hasLive ? theme.accentColor : theme.secondaryColor)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Rank Offs for \(heading)")
             }
         }
         .padding(16)
@@ -123,9 +128,13 @@ private struct TopTenTile: View {
         .paperPlate()
         .contextMenu {
             Button("Start a Rank-Off…") { showingRankOff = true }
+            Button("Rank Offs…") { showingHistory = true }
         }
         .sheet(isPresented: $showingRankOff) {
             TopTenRankOffSheet(note: note)
+        }
+        .sheet(isPresented: $showingHistory) {
+            TopTenHistorySheet(note: note)
         }
         .overlay(alignment: .topTrailing) {
             Button(action: onRemove) {

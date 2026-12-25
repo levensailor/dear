@@ -56,15 +56,41 @@ struct TopTenTasteMatchResult: Equatable {
     let noOverlap: Bool
 }
 
-struct TopTenChallengeSnapshot: Codable, Equatable {
+struct TopTenChallengeSnapshot: Codable, Equatable, Identifiable {
+    var id: String { token }
     let token: String
     let listID: String
     let title: String
     let items: [String]
     let mode: TopTenChallengeMode
     let ownerName: String
+    let created: Date?
     let expires: Date
     var revoked: Bool
+
+    var isActive: Bool { !revoked && expires > Date() }
+
+    init(
+        token: String,
+        listID: String,
+        title: String,
+        items: [String],
+        mode: TopTenChallengeMode = .rankYours,
+        ownerName: String,
+        created: Date? = Date(),
+        expires: Date,
+        revoked: Bool
+    ) {
+        self.token = token
+        self.listID = listID
+        self.title = title
+        self.items = items
+        self.mode = mode
+        self.ownerName = ownerName
+        self.created = created
+        self.expires = expires
+        self.revoked = revoked
+    }
 }
 
 struct TopTenResponseItem: Identifiable, Equatable {
@@ -303,14 +329,9 @@ enum TopTenSocial {
         return "Dear Taste Match · \(name.isEmpty ? "Top 10" : name)\n\(percent)%"
     }
 
-    static func shareInviteText(topic: String, count: Int, mode: TopTenChallengeMode) -> String {
+    static func shareInviteText(topic: String, count: Int = 10, mode: TopTenChallengeMode = .rankYours) -> String {
         let name = cleanTopic(topic)
-        switch mode {
-        case .guessMine:
-            return "I ranked my top \(count) \(name). Can you guess my order?"
-        case .rankYours:
-            return "Rank my top \(count) \(name) your way. Let's see if our taste matches."
-        }
+        return "I made my Top 10 \(name). Make yours and let's see how our taste matches."
     }
 
     static func scoreBand(score: Int, mode: TopTenChallengeMode, ownerName: String = "your friend") -> String {

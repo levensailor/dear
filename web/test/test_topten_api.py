@@ -4,6 +4,7 @@ import json
 import re
 import sys
 import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -17,39 +18,80 @@ sys.path.insert(0, str(ROOT / "api"))
 import topten  # noqa: E402
 
 TOKEN = "11111111-2222-3333-4444-555555555555"
+OTHER_TOKEN = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+RESP_1 = "22222222-3333-4444-5555-666666666666"
+RESP_2 = "33333333-4444-5555-6666-777777777777"
+OTHER_RESP = "99999999-8888-7777-6666-555555555555"
 FIXTURES = json.loads((ROOT.parent / "shared" / "topten-social-fixtures.json").read_text(encoding="utf-8"))
 
 
 class FakeDB:
-    def __init__(self, challenge: dict | None = None, response_count: int = 0):
+    def __init__(self, challenge: dict | None = None, responses: list[dict] | None = None, response_count: int | None = None):
         self.challenge = challenge
-        self.response_count = response_count
+        self.responses: list[dict] = list(responses or [])
+        self._response_count = response_count
         self.created: list[dict] = []
         self.deleted: list[str] = []
 
     def lookup(self, record_name: str):
-        return self.challenge if record_name == TOKEN else None
+        if self.challenge and record_name == self.challenge.get("recordName", TOKEN):
+            return self.challenge
+        for r in self.responses:
+            if r.get("recordName") == record_name:
+                return r
+        return None
 
     def count_responses(self, token: str, limit: int = 20) -> int:
-        return self.response_count
+        if self._response_count is not None:
+            return self._response_count
+        return sum(1 for r in self.responses if topten.field(r, "challenge") == token)
 
     def create_response(self, token: str, display_name: str, order: list[str], score: int, created_ms: int) -> str:
-        self.created.append({"token": token, "displayName": display_name, "order": order, "score": score})
-        self.response_count += 1
-        return "resp-1"
+        resp_id = RESP_1 if not self.created else str(uuid.uuid4())
+        rec = {
+            "recordType": topten.RESPONSE_TYPE,
+            "recordName": resp_id,
+            "fields": {
+                "challenge": {"value": token},
+                "displayName": {"value": display_name},
+                "order": {"value": order},
+                "score": {"value": score},
+                "created": {"value": created_ms},
+            },
+        }
+        self.responses.append(rec)
+        self.created.append({"id": resp_id, "token": token, "displayName": display_name, "order": order, "score": score})
+        return resp_id
+
+    def list_responses(self, token: str, limit: int = 20) -> list[dict]:
+        out = []
+        for r in self.responses:
+            if topten.field(r, "challenge") != token:
+                continue
+            out.append(
+                {
+                    "id": r["recordName"],
+                    "displayName": topten.field(r, "displayName"),
+                    "order": list(topten.field(r, "order") or []),
+                    "score": int(topten.field(r, "score") or 0),
+                    "created": int(topten.field(r, "created") or 0),
+                }
+            )
+        out.sort(key=lambda x: x["created"], reverse=True)
+        return out[:limit]
 
     def expired_challenges(self, now_ms: int, marker: str | None):
         return ([TOKEN], None)
 
     def response_names_for(self, token: str) -> list[str]:
-        return ["resp-1", "resp-2"]
+        return [RESP_1, RESP_2]
 
     def delete(self, record_names: list[str]) -> list[str]:
         self.deleted.extend(record_names)
         return list(record_names)
 
 
-def make_challenge(items=None, mode="guess_mine", revoked=0, expires_offset_ms=60_000, max_responses=20):
+def make_challenge(items=None, mode="rank_yours", revoked=0, expires_offset_ms=60_000, max_responses=20):
     return {
         "recordType": "DearTopTenChallenge",
         "recordName": TOKEN,
@@ -61,6 +103,20 @@ def make_challenge(items=None, mode="guess_mine", revoked=0, expires_offset_ms=6
             "expires": {"value": int(time.time() * 1000) + expires_offset_ms},
             "maxResponses": {"value": max_responses},
             "revoked": {"value": revoked},
+        },
+    }
+
+
+def make_response_record(record_name: str, challenge_token: str, display_name: str, order: list[str], score: int, created: int):
+    return {
+        "recordType": "DearTopTenResponse",
+        "recordName": record_name,
+        "fields": {
+            "challenge": {"value": challenge_token},
+            "displayName": {"value": display_name},
+            "order": {"value": order},
+            "score": {"value": score},
+            "created": {"value": created},
         },
     }
 
@@ -78,11 +134,14 @@ def setup_env(monkeypatch, db: FakeDB):
 def test_python_scoring_matches_shared_fixtures():
     for row in FIXTURES["rankOff"]:
         assert topten.compute_rank_off_score(row["owner"], row["friend"]) == row["score"], row["name"]
+    for row in FIXTURES["tasteMatch"]:
+        assert topten.compute_taste_match_percent(row["owner"], row["friend"]) == row["percent"], row["name"]
 
 
-def test_get_challenge_returns_shuffled_items_without_answer_key(monkeypatch):
-    owner_items = ["Radiohead", "Bjork", "Robyn", "Daft Punk"]
-    db = FakeDB(make_challenge(items=owner_items))
+def test_get_challenge_never_leaks_owner_items_or_responses(monkeypatch):
+    owner_items = ["SecretConcertAlpha", "SecretConcertBeta", "SecretConcertGamma", "SecretConcertDelta"]
+    existing_resp = make_response_record(RESP_2, TOKEN, "Alex", ["OtherFriendPick1", "OtherFriendPick2", "OtherFriendPick3"], 42, 1000)
+    db = FakeDB(make_challenge(items=owner_items), responses=[existing_resp])
     setup_env(monkeypatch, db)
     client = TestClient(topten.app)
 
@@ -92,9 +151,14 @@ def test_get_challenge_returns_shuffled_items_without_answer_key(monkeypatch):
     assert data["state"] == "ready"
     assert data["title"] == "Concerts"
     assert data["ownerName"] == "Jeff"
-    assert sorted(data["items"]) == sorted(owner_items)
-    assert data["items"] != owner_items
-    assert data["items"] != list(reversed(owner_items))
+    assert data["itemCount"] == 4
+    assert data["minItems"] == 3
+    assert data["maxItems"] == 10
+    assert "items" not in data
+    assert "ownerItems" not in data
+    assert "responses" not in data
+    for secret in owner_items + ["OtherFriendPick1", "Alex"]:
+        assert secret not in res.text
 
 
 def test_challenge_states_expired_revoked_full_missing(monkeypatch):
@@ -113,24 +177,72 @@ def test_challenge_states_expired_revoked_full_missing(monkeypatch):
     assert client.get(f"/api/topten/challenge?t={TOKEN}").json()["state"] == "full"
 
 
-def test_respond_validates_and_scores_server_side(monkeypatch):
-    db = FakeDB(make_challenge(items=["Radiohead", "Bjork", "Robyn"]))
+def test_respond_accepts_free_text_list_and_returns_owner_and_other_friends(monkeypatch):
+    existing_resp = make_response_record(RESP_2, TOKEN, "Alex", ["Bjork", "Frank Ocean", "Robyn"], 60, 1000)
+    db = FakeDB(make_challenge(items=["Radiohead", "Bjork", "Robyn"]), responses=[existing_resp])
     setup_env(monkeypatch, db)
     client = TestClient(topten.app)
 
-    # Foreign item rejected
-    bad = client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "Sam", "order": ["Radiohead", "Bjork", "Evil"]})
-    assert bad.status_code == 422
+    # Fewer than 3 items rejected
+    assert client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "Sam", "order": ["One", "Two"]}).status_code == 422
 
-    # Valid submission
-    ok = client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "  Sam  ", "order": ["Radiohead", "Bjork", "Robyn"]})
+    # Duplicate normalized entries rejected
+    assert client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "Sam", "order": ["The Beatles", "Beatles!", "Robyn"]}).status_code == 422
+
+    # Overlong entry rejected
+    assert client.post("/api/topten/respond", json={"token": TOKEN, "displayName": "Sam", "order": ["A" * 121, "Beta", "Gamma"]}).status_code == 422
+
+    # Valid free-text submission with items not on owner's list
+    ok = client.post(
+        "/api/topten/respond",
+        json={"token": TOKEN, "displayName": "  Sam  ", "order": ["Radiohead", "Daft Punk", "Outkast", "Robyn"]},
+    )
     assert ok.status_code == 200
     data = ok.json()
     assert data["state"] == "ready"
-    assert data["score"] == 100
+    assert data["responseId"] == RESP_1
     assert data["ownerItems"] == ["Radiohead", "Bjork", "Robyn"]
+    assert data["order"] == ["Radiohead", "Daft Punk", "Outkast", "Robyn"]
     assert db.created[0]["displayName"] == "Sam"
-    assert db.created[0]["score"] == 100
+    names = {r["displayName"] for r in data["responses"]}
+    assert names == {"Sam", "Alex"}
+
+
+def test_results_endpoint_gated_by_submission_and_hidden_when_revoked(monkeypatch):
+    resp_sam = make_response_record(RESP_1, TOKEN, "Sam", ["Radiohead", "Daft Punk", "Outkast"], 55, 2000)
+    resp_alex = make_response_record(RESP_2, TOKEN, "Alex", ["Bjork", "Frank Ocean", "Robyn"], 60, 1000)
+    resp_other = make_response_record(OTHER_RESP, OTHER_TOKEN, "Eve", ["X", "Y", "Z"], 10, 1500)
+    db = FakeDB(make_challenge(items=["Radiohead", "Bjork", "Robyn"]), responses=[resp_sam, resp_alex, resp_other])
+    setup_env(monkeypatch, db)
+    client = TestClient(topten.app)
+
+    # Unsubmitted user (missing or unknown responseId) sees nothing
+    unauth = client.get(f"/api/topten/results?t={TOKEN}")
+    assert unauth.status_code == 403
+    assert "Radiohead" not in unauth.text
+    assert "Alex" not in unauth.text
+
+    # Response from a different Rank Off is rejected
+    wrong = client.get(f"/api/topten/results?t={TOKEN}&r={OTHER_RESP}")
+    assert wrong.status_code == 403
+    assert "Radiohead" not in wrong.text
+    assert "Alex" not in wrong.text
+
+    # Submitted friend sees owner's list and every other submitted friend's list for this Rank Off
+    ok = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}")
+    assert ok.status_code == 200
+    data = ok.json()
+    assert data["state"] == "ready"
+    assert data["ownerItems"] == ["Radiohead", "Bjork", "Robyn"]
+    assert {r["displayName"] for r in data["responses"]} == {"Sam", "Alex"}
+
+    # Revoking the Rank Off hides all results
+    db.challenge["fields"]["revoked"]["value"] = 1
+    revoked = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}")
+    assert revoked.status_code == 410
+    assert revoked.json()["state"] == "revoked"
+    assert "Radiohead" not in revoked.text
+    assert "Alex" not in revoked.text
 
 
 def test_og_image_and_page_escape_title_and_omit_items(monkeypatch):
@@ -162,7 +274,7 @@ def test_sweep_deletes_expired_challenges_and_responses(monkeypatch):
     res = client.get("/api/topten/sweep", headers={"Authorization": "Bearer secret"})
     assert res.status_code == 200
     assert res.json() == {"state": "done", "found": 1, "deleted": 3}
-    assert set(db.deleted) == {TOKEN, "resp-1", "resp-2"}
+    assert set(db.deleted) == {TOKEN, RESP_1, RESP_2}
 
 
 SCHEMA = (ROOT.parent / "cloudkit" / "Schema.ckdb").read_text(encoding="utf-8")
@@ -211,6 +323,7 @@ def captured_cloudkit_requests() -> list[dict]:
     db = topten.PublicDatabase(settings, client=client)
     db.count_responses(TOKEN)
     db.create_response(TOKEN, "Sam", ["Radiohead", "Bjork", "Robyn"], 100, int(time.time() * 1000))
+    db.list_responses(TOKEN)
     db.response_names_for(TOKEN)
     db.expired_challenges(int(time.time() * 1000), None)
     return bodies
@@ -233,7 +346,7 @@ def test_schema_declares_every_record_field_and_query_index_the_api_uses():
                 decl = schema["fields"].get(clause["fieldName"])
                 assert decl and "QUERYABLE" in decl, f"{query['recordType']}.{clause['fieldName']} must be QUERYABLE"
                 checked += 1
-    assert checked >= 7
+    assert checked >= 8
 
 
 def test_schema_declares_challenge_fields_written_by_mac_iphone_and_web():

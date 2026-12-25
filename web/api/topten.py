@@ -1,10 +1,12 @@
-"""Anonymous Rank-Off challenge fetch, response submission, OG image, OG HTML, and expiry sweep.
+"""Anonymous Rank-Off challenge fetch, response submission, results fetch, OG image, OG HTML, and expiry sweep.
 
 A challenge is a `DearTopTenChallenge` record in the container's public CloudKit database,
-created by the owner's device. Friends play on the web with no iCloud account, so this
-function reads the challenge with a server-to-server key (returning shuffled items without
-revealing the owner's order), validates and scores anonymous submissions server-side, and
-writes `DearTopTenResponse` records to the public database.
+created by the owner's device. Friends play on the web with no iCloud account:
+- `GET /api/topten/challenge` returns only the topic title and slot limits (never the owner's items).
+- `POST /api/topten/respond` validates the friend's own 3-10 item list, scores Taste Match (RBO_ext, p=0.9),
+  writes a `DearTopTenResponse` record, and returns the owner's list plus all submitted friends' lists.
+- `GET /api/topten/results` returns the owner's list and all submitted friends' lists only when presented
+  with a valid `responseId` belonging to that challenge (and never if the challenge was revoked).
 """
 from __future__ import annotations
 
@@ -47,6 +49,7 @@ SWEEP_PAGES = 10
 TOKEN_PATTERN = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
 DEFAULT_MAX_RESPONSES = 20
 MAX_NAME_LEN = 40
+MAX_ENTRY_LEN = 120
 MIN_ITEMS = 3
 MAX_ITEMS = 10
 RATE_WINDOW_SEC = 60.0
@@ -228,6 +231,35 @@ class PublicDatabase:
         data = self.post("records/query", payload)
         return [r["recordName"] for r in (data.get("records") or []) if r.get("recordName") and not r.get("serverErrorCode")]
 
+    def list_responses(self, token: str, limit: int = DEFAULT_MAX_RESPONSES) -> list[dict[str, Any]]:
+        payload = {
+            "query": {
+                "recordType": RESPONSE_TYPE,
+                "filterBy": [{"comparator": "EQUALS", "fieldName": "challenge", "fieldValue": {"value": token, "type": "STRING"}}],
+            },
+            "resultsLimit": max(1, min(BATCH, limit)),
+            "desiredKeys": ["challenge", "displayName", "order", "score", "created"],
+        }
+        data = self.post("records/query", payload)
+        items: list[dict[str, Any]] = []
+        for rec in data.get("records") or []:
+            if not rec.get("recordName") or rec.get("serverErrorCode"):
+                continue
+            order = field(rec, "order")
+            if not isinstance(order, list) or not order:
+                continue
+            items.append(
+                {
+                    "id": str(rec["recordName"]),
+                    "displayName": str(field(rec, "displayName") or "Friend"),
+                    "order": [str(x) for x in order],
+                    "score": int(field(rec, "score") or 0),
+                    "created": int(field(rec, "created") or 0),
+                }
+            )
+        items.sort(key=lambda r: r["created"], reverse=True)
+        return items
+
     def expired_challenges(self, now_ms: int, marker: str | None) -> tuple[list[str], str | None]:
         payload: dict[str, Any] = {
             "query": {
@@ -279,6 +311,72 @@ def compute_rank_off_score(owner_items: list[str], friend_order: list[str]) -> i
     friend_pos = {normalize_item(item): i for i, item in enumerate(friend_order)}
     total_diff = sum(abs(friend_pos[normalize_item(item)] - i) for i, item in enumerate(owner_items))
     return max(0, min(100, round(100 * (1 - total_diff / max_diff))))
+
+
+def compute_rbo_ext(list_a: list[str], list_b: list[str], p: float = 0.9) -> float:
+    """Extrapolated Rank-Biased Overlap (Webber et al. 2010, Eq. 32) matching Swift and TypeScript."""
+    a = [k for k in (normalize_item(x) for x in list_a) if k]
+    b = [k for k in (normalize_item(x) for x in list_b) if k]
+    if not a or not b:
+        return 0.0
+    if len(a) < len(b):
+        a, b = b, a
+    l_len, s_len = len(a), len(b)
+    seen_a: set[str] = set()
+    seen_b: set[str] = set()
+    overlap = 0
+    sum1 = 0.0
+    sum2 = 0.0
+    xs = 0
+    xl = 0
+    for d in range(1, l_len + 1):
+        item_a = a[d - 1]
+        if item_a not in seen_a:
+            seen_a.add(item_a)
+            if item_a in seen_b:
+                overlap += 1
+        if d <= s_len:
+            item_b = b[d - 1]
+            if item_b not in seen_b:
+                seen_b.add(item_b)
+                if item_b in seen_a:
+                    overlap += 1
+        if d == s_len:
+            xs = overlap
+        if d == l_len:
+            xl = overlap
+        pd = p**d
+        sum1 += (overlap / d) * pd
+        if d > s_len:
+            sum2 += ((xs * (d - s_len)) / (s_len * d)) * pd
+    return ((1.0 - p) / p) * (sum1 + sum2) + ((xl - xs) / l_len + xs / s_len) * (p**l_len)
+
+
+def compute_taste_match_percent(owner_items: list[str], friend_items: list[str], p: float = 0.9) -> int:
+    raw = compute_rbo_ext(owner_items, friend_items, p=p) * 100.0
+    return max(0, min(100, int(raw + 0.5)))
+
+
+def clean_entry(raw: str) -> str:
+    return re.sub(r"\s+", " ", raw or "").strip()
+
+
+def validate_friend_order(raw_order: list[str]) -> list[str] | None:
+    """Validate a friend's free-text 3-10 item list: non-empty, <= MAX_ENTRY_LEN, no normalized duplicates."""
+    if len(raw_order) < MIN_ITEMS or len(raw_order) > MAX_ITEMS:
+        return None
+    cleaned: list[str] = []
+    seen: set[str] = set()
+    for item in raw_order:
+        entry = clean_entry(item)
+        if not entry or len(entry) > MAX_ENTRY_LEN:
+            return None
+        key = normalize_item(entry)
+        if not key or key in seen:
+            return None
+        seen.add(key)
+        cleaned.append(entry)
+    return cleaned
 
 
 def shuffle_not_original_or_reverse(items: list[str]) -> list[str]:
@@ -385,19 +483,17 @@ def get_challenge(t: str = Query(default="")) -> JSONResponse:
         return unavailable()
 
     raw_items = [str(item) for item in (field(record, "items") or [])]
-    shuffled = shuffle_not_original_or_reverse(raw_items)
     title = str(field(record, "title") or "Top 10")
-    mode = "rank_yours" if field(record, "mode") == "rank_yours" else "guess_mine"
     owner_name = str(field(record, "ownerName") or "")
-    log.info("challenge: ready (%d items, mode=%s)", len(raw_items), mode)
+    log.info("challenge: ready (%d owner items, hidden)", len(raw_items))
     return JSONResponse(
         {
             "state": "ready",
             "title": title,
-            "mode": mode,
             "ownerName": owner_name,
             "itemCount": len(raw_items),
-            "items": shuffled,
+            "minItems": MIN_ITEMS,
+            "maxItems": MAX_ITEMS,
         },
         headers={"Cache-Control": "no-store"},
     )
@@ -412,6 +508,10 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
         return JSONResponse({"state": "missing"}, status_code=404)
     display_name = clean_display_name(body.displayName)
     if not display_name or len(display_name) > MAX_NAME_LEN:
+        return JSONResponse({"state": "invalid"}, status_code=422)
+    cleaned_order = validate_friend_order(body.order)
+    if cleaned_order is None:
+        log.info("respond: invalid order")
         return JSONResponse({"state": "invalid"}, status_code=422)
     settings = Settings.from_env()
     if not settings:
@@ -430,16 +530,24 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
             status = 404 if state == "missing" else 410
             return JSONResponse({"state": state}, status_code=status)
         owner_items = [str(item) for item in (field(record, "items") or [])]
-        # Validate order: exact length and exact permutation of challenge items (no duplicates, no foreign items).
-        if len(body.order) != len(owner_items) or sorted(body.order) != sorted(owner_items):
-            log.info("respond: invalid order")
-            return JSONResponse({"state": "invalid"}, status_code=422)
         max_resp = int(field(record, "maxResponses") or DEFAULT_MAX_RESPONSES)
         if db.count_responses(body.token, limit=max_resp) >= max_resp:
             log.info("respond: full")
             return JSONResponse({"state": "full"}, status_code=410)
-        score = compute_rank_off_score(owner_items, body.order)
-        db.create_response(body.token, display_name, body.order, score, now_ms)
+        score = compute_taste_match_percent(owner_items, cleaned_order)
+        response_id = db.create_response(body.token, display_name, cleaned_order, score, now_ms)
+        responses = db.list_responses(body.token, limit=max_resp)
+        if not any(r["id"] == response_id for r in responses):
+            responses.insert(
+                0,
+                {
+                    "id": response_id,
+                    "displayName": display_name,
+                    "order": cleaned_order,
+                    "score": score,
+                    "created": now_ms,
+                },
+            )
     except CloudKitError as error:
         log.error("respond: CloudKit %s (%s)", error.code, error.status)
         return unavailable()
@@ -448,18 +556,72 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
         return unavailable()
 
     title = str(field(record, "title") or "Top 10")
-    mode = "rank_yours" if field(record, "mode") == "rank_yours" else "guess_mine"
     owner_name = str(field(record, "ownerName") or "")
-    log.info("respond: saved (%d items, score=%d)", len(owner_items), score)
+    log.info("respond: saved (%d items, score=%d, total_responses=%d)", len(cleaned_order), score, len(responses))
     return JSONResponse(
         {
             "state": "ready",
+            "responseId": response_id,
             "score": score,
             "ownerItems": owner_items,
-            "order": body.order,
-            "mode": mode,
+            "order": cleaned_order,
             "title": title,
             "ownerName": owner_name,
+            "responses": responses,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@app.get("/api/topten/results")
+def get_results(t: str = Query(default=""), r: str = Query(default="")) -> JSONResponse:
+    if not TOKEN_PATTERN.match(t):
+        return JSONResponse({"state": "missing"}, status_code=404)
+    if not TOKEN_PATTERN.match(r):
+        return JSONResponse({"state": "unauthorized"}, status_code=403)
+    settings = Settings.from_env()
+    if not settings:
+        log.error("results: not configured")
+        return unavailable()
+    try:
+        db = database_factory(settings)
+        record = db.lookup(t)
+        if record is None or (record.get("recordType") and record.get("recordType") != CHALLENGE_TYPE):
+            log.info("results: missing")
+            return JSONResponse({"state": "missing"}, status_code=404)
+        revoked = field(record, "revoked")
+        if revoked in (1, "1", True):
+            log.info("results: revoked")
+            return JSONResponse({"state": "revoked"}, status_code=410)
+        resp_record = db.lookup(r)
+        if (
+            resp_record is None
+            or (resp_record.get("recordType") and resp_record.get("recordType") != RESPONSE_TYPE)
+            or str(field(resp_record, "challenge") or "") != t
+        ):
+            log.info("results: unauthorized")
+            return JSONResponse({"state": "unauthorized"}, status_code=403)
+        max_resp = int(field(record, "maxResponses") or DEFAULT_MAX_RESPONSES)
+        responses = db.list_responses(t, limit=max_resp)
+    except CloudKitError as error:
+        log.error("results: CloudKit %s (%s)", error.code, error.status)
+        return unavailable()
+    except (httpx.HTTPError, ValueError) as error:
+        log.error("results: %s", type(error).__name__)
+        return unavailable()
+
+    owner_items = [str(item) for item in (field(record, "items") or [])]
+    title = str(field(record, "title") or "Top 10")
+    owner_name = str(field(record, "ownerName") or "")
+    log.info("results: ready (%d responses)", len(responses))
+    return JSONResponse(
+        {
+            "state": "ready",
+            "responseId": r,
+            "title": title,
+            "ownerName": owner_name,
+            "ownerItems": owner_items,
+            "responses": responses,
         },
         headers={"Cache-Control": "no-store"},
     )
@@ -521,7 +683,7 @@ def render_og_png(topic: str | None, item_count: int = 5, mode: str = "guess_min
 
     # Subtitle
     if topic and topic.strip():
-        subtitle = "How does your taste compare?" if mode == "rank_yours" else "Can you guess the order?"
+        subtitle = "Rank your own Top 10. See how your taste matches."
     else:
         subtitle = "Play in your browser. No account needed."
     draw.text((80, sq_y + sq_size + 40), subtitle, fill=(108, 102, 94), font=font_sub)
