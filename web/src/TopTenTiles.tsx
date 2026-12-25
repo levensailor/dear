@@ -5,7 +5,7 @@ import {
   cleanDisplayName,
   computeTasteMatch,
   detectDuplicateTopTenItems,
-  fetchTopTenResponses,
+  fetchTopTenOwnerResponses,
   publishTopTenChallenge,
   revokeTopTenChallenge,
   shareInviteText,
@@ -138,11 +138,11 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
   const ordered = [...notes].sort((a, b) => a.title.localeCompare(b.title));
 
   const loadResponsesForList = (challenges: ChallengeSummary[]) => {
-    if (!publicDB || challenges.length === 0) return;
     for (const challenge of challenges) {
-      void fetchTopTenResponses(publicDB, challenge.token)
-        .then(list => {
-          setResponsesByToken(prev => ({ ...prev, [challenge.token]: list }));
+      if (!challenge.ownerKey) continue;
+      void fetchTopTenOwnerResponses(challenge.token, challenge.ownerKey)
+        .then(result => {
+          if (result.state === 'ready') setResponsesByToken(prev => ({ ...prev, [challenge.token]: result.responses }));
         })
         .catch(() => { /* ignore */ });
     }
@@ -179,7 +179,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
     try {
       const cleanName = cleanDisplayName(ownerName).slice(0, topTenMaxNameLength);
       try { localStorage.setItem(OWNER_NAME_KEY, cleanName); } catch { /* ignore */ }
-      const { token, url, expires } = await publishTopTenChallenge(publicDB, {
+      const { token, url, expires, ownerKey } = await publishTopTenChallenge(publicDB, {
         listID: note.id,
         title: note.title,
         items: filled,
@@ -196,6 +196,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
         created: Date.now(),
         expires,
         revoked: false,
+        ownerKey,
       };
       const existing = historyMap[note.id] ?? [];
       const next = { ...historyMap, [note.id]: [summary, ...existing] };
@@ -257,7 +258,9 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
           </span>
         </div>
         <p className="topten-modal-sub">
-          {responses.length === 0 ? 'No responses yet.' : `${responses.length} ${responses.length === 1 ? 'response' : 'responses'}`}
+          {!challenge.ownerKey
+            ? 'Responses for this older Rank-Off are no longer available.'
+            : responses.length === 0 ? 'No responses yet.' : `${responses.length} ${responses.length === 1 ? 'response' : 'responses'}`}
         </p>
         {active && (
           <div className="topten-modal-actions-row">

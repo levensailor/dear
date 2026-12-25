@@ -1,4 +1,5 @@
 import CloudKit
+import CryptoKit
 import Foundation
 
 enum TopTenChallengeMode: String, Codable, CaseIterable {
@@ -67,6 +68,8 @@ struct TopTenChallengeSnapshot: Codable, Equatable, Identifiable {
     let created: Date?
     let expires: Date
     var revoked: Bool
+    /// nil on Rank-Offs published before owner keys; their responses can no longer be read.
+    let ownerKey: String?
 
     var isActive: Bool { !revoked && expires > Date() }
 
@@ -79,7 +82,8 @@ struct TopTenChallengeSnapshot: Codable, Equatable, Identifiable {
         ownerName: String,
         created: Date? = Date(),
         expires: Date,
-        revoked: Bool
+        revoked: Bool,
+        ownerKey: String? = nil
     ) {
         self.token = token
         self.listID = listID
@@ -90,6 +94,7 @@ struct TopTenChallengeSnapshot: Codable, Equatable, Identifiable {
         self.created = created
         self.expires = expires
         self.revoked = revoked
+        self.ownerKey = ownerKey
     }
 }
 
@@ -133,8 +138,59 @@ enum TopTenSocial {
     static let minItems = 3
     static let maxNameLength = 40
 
+    static let ownerPath = "/api/topten/owner"
+    static let ownerKeyHeader = "X-Dear-Owner-Key"
+    static let ownerKeyBytes = 32
+
     static func challengeURL(token: String) -> URL {
         URL(string: "\(appOrigin)/?topten=\(token)")!
+    }
+
+    /// A random 256-bit secret as 64 lowercase hex characters. Only its hash leaves the device.
+    static func generateOwnerKey() -> String {
+        var generator = SystemRandomNumberGenerator()
+        return (0..<ownerKeyBytes).map { _ in String(format: "%02x", UInt8.random(in: .min ... .max, using: &generator)) }.joined()
+    }
+
+    /// Lowercase hex SHA-256 of the key's UTF-8 bytes, matching `key_hash` in `web/api/topten.py` and `hashTopTenKey` on the web.
+    static func hashKey(_ key: String) -> String {
+        SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// `GET /api/topten/owner?t=<token>` with the owner key in a header, so it never lands in a URL or server log.
+    static func ownerResponsesRequest(token: String, ownerKey: String) -> URLRequest {
+        var components = URLComponents(string: appOrigin + ownerPath)!
+        components.queryItems = [URLQueryItem(name: "t", value: token)]
+        var request = URLRequest(url: components.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue(ownerKey, forHTTPHeaderField: ownerKeyHeader)
+        return request
+    }
+
+    private struct OwnerResponsesPayload: Decodable {
+        struct Row: Decodable {
+            let id: String
+            let displayName: String?
+            let order: [String]?
+            let score: Int?
+            let created: Double?
+        }
+        let state: String
+        let responses: [Row]?
+    }
+
+    /// Parses `{"state":"ready","responses":[{"id","displayName","order","score","created"}]}`; `created` is epoch milliseconds.
+    static func parseOwnerResponses(_ data: Data, token: String) -> [TopTenResponseItem]? {
+        guard let payload = try? JSONDecoder().decode(OwnerResponsesPayload.self, from: data), payload.state == "ready" else { return nil }
+        return (payload.responses ?? []).compactMap { row in
+            TopTenResponseItem.parse(
+                id: row.id,
+                challenge: token,
+                displayName: row.displayName,
+                order: row.order,
+                score: row.score,
+                created: row.created.map { Date(timeIntervalSince1970: $0 / 1000) }
+            )
+        }.sorted { $0.created > $1.created }
     }
 
     /// `modifyRecords(saving:deleting:)` throws only when the whole operation fails; a refused record

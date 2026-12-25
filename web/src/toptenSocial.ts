@@ -15,6 +15,23 @@ export const topTenMaxEntryLength = 120;
 export const topTenChallengePath = '/api/topten/challenge';
 export const topTenRespondPath = '/api/topten/respond';
 export const topTenResultsPath = '/api/topten/results';
+export const topTenOwnerPath = '/api/topten/owner';
+export const topTenOwnerKeyHeader = 'X-Dear-Owner-Key';
+export const topTenViewerKeyHeader = 'X-Dear-Viewer-Key';
+const topTenKeyBytes = 32;
+
+/** A random 256-bit secret as 64 lowercase hex characters. Only its hash ever leaves the device. */
+export function generateTopTenOwnerKey(): string {
+  const bytes = new Uint8Array(topTenKeyBytes);
+  crypto.getRandomValues(bytes);
+  return [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Lowercase hex SHA-256 of the key's UTF-8 bytes, matching `key_hash` in `web/api/topten.py` and Swift. */
+export async function hashTopTenKey(key: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
 
 export function topTenChallengeURL(token: string, origin = appOrigin): string {
   return `${origin.replace(/\/$/, '')}/?topten=${encodeURIComponent(token)}`;
@@ -270,6 +287,8 @@ export interface ChallengeSummary {
   created?: number;
   expires: number;
   revoked: boolean;
+  /** Absent on Rank-Offs created before owner keys; their responses can no longer be read. */
+  ownerKey?: string;
 }
 
 export interface ChallengeResponseRecord {
@@ -286,7 +305,6 @@ type CKSaveResult = { records?: { recordName: string; recordChangeTag?: string; 
 export type PublicCKDB = {
   saveRecords(record: { recordType: string; recordName: string; recordChangeTag?: string; fields: Record<string, CKField> }): Promise<CKSaveResult>;
   fetchRecords?(recordName: string): Promise<{ records?: { recordName: string; recordChangeTag?: string; fields?: Record<string, { value?: unknown }> }[] }>;
-  performQuery?(query: { recordType: string; filterBy: { comparator: string; fieldName: string; fieldValue: { value: string; type: string } }[] }): Promise<{ records?: { recordName: string; fields?: Record<string, { value?: unknown }> }[] }>;
 };
 
 /** CloudKit JS resolves `saveRecords` even when the record was refused, reporting the failure in `errors`/`hasErrors`. */
@@ -301,8 +319,9 @@ export async function publishTopTenChallenge(
   database: PublicCKDB,
   input: { listID: string; title: string; items: string[]; mode?: TopTenChallengeMode; ownerName?: string },
   origin?: string,
-): Promise<{ token: string; url: string; expires: number }> {
+): Promise<{ token: string; url: string; expires: number; ownerKey: string }> {
   const token = crypto.randomUUID();
+  const ownerKey = generateTopTenOwnerKey();
   const expires = Date.now() + topTenChallengeLifetime;
   const cleanTitle = input.title.replace(/^top 10\b\s*/i, '').trim() || input.title.trim();
   const fields: Record<string, CKField> = {
@@ -313,11 +332,12 @@ export async function publishTopTenChallenge(
     maxResponses: { value: topTenMaxResponses, type: 'INT64' },
     revoked: { value: 0, type: 'INT64' },
     listID: { value: input.listID, type: 'STRING' },
+    ownerKeyHash: { value: await hashTopTenKey(ownerKey), type: 'STRING' },
   };
   const owner = cleanDisplayName(input.ownerName ?? '').slice(0, topTenMaxNameLength);
   if (owner) fields.ownerName = { value: owner, type: 'STRING' };
   requireSaved(await database.saveRecords({ recordType: topTenChallengeType, recordName: token, fields }), token);
-  return { token, url: topTenChallengeURL(token, origin), expires };
+  return { token, url: topTenChallengeURL(token, origin), expires, ownerKey };
 }
 
 export async function revokeTopTenChallenge(database: PublicCKDB, token: string): Promise<void> {
@@ -334,20 +354,32 @@ export async function revokeTopTenChallenge(database: PublicCKDB, token: string)
   }), token);
 }
 
-export async function fetchTopTenResponses(database: PublicCKDB, token: string): Promise<ChallengeResponseRecord[]> {
-  if (!database.performQuery) return [];
-  const res = await database.performQuery({
-    recordType: topTenResponseType,
-    filterBy: [{ comparator: 'EQUALS', fieldName: 'challenge', fieldValue: { value: token, type: 'STRING' } }],
-  });
-  return (res.records ?? []).map(rec => ({
-    id: rec.recordName,
-    challenge: String(rec.fields?.challenge?.value ?? token),
-    displayName: String(rec.fields?.displayName?.value ?? 'Friend'),
-    order: Array.isArray(rec.fields?.order?.value) ? rec.fields.order.value.map(String) : [],
-    score: Number(rec.fields?.score?.value ?? 0),
-    created: Number(rec.fields?.created?.value ?? 0),
-  })).sort((a, b) => b.created - a.created);
+export type FetchOwnerResponsesResult =
+  | { state: 'ready'; responses: ChallengeResponseRecord[] }
+  | { state: 'missing' | 'unauthorized' | 'rate_limited' | 'unavailable' };
+
+/** The owner's responses for one Rank-Off, read through the server with the owner key (never straight from CloudKit). */
+export async function fetchTopTenOwnerResponses(
+  token: string,
+  ownerKey: string,
+  fetcher: typeof fetch = fetch,
+): Promise<FetchOwnerResponsesResult> {
+  let response: Response;
+  try {
+    response = await fetcher(`${topTenOwnerPath}?t=${encodeURIComponent(token)}`, {
+      headers: { [topTenOwnerKeyHeader]: ownerKey },
+      cache: 'no-store',
+    });
+  } catch {
+    return { state: 'unavailable' };
+  }
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (response.ok && data.state === 'ready') {
+    return { state: 'ready', responses: parseResponsesList(data.responses, token).sort((a, b) => b.created - a.created) };
+  }
+  const state = data.state;
+  if (state === 'missing' || state === 'unauthorized' || state === 'rate_limited') return { state };
+  return { state: 'unavailable' };
 }
 
 export type FetchChallengeResult =
@@ -396,6 +428,7 @@ export type SubmitResponseResult =
   | {
       state: 'ready';
       responseId: string;
+      viewerKey: string;
       score: number;
       ownerItems: string[];
       order: string[];
@@ -427,6 +460,7 @@ export async function submitTopTenResponse(
     return {
       state: 'ready',
       responseId: String(data.responseId ?? ''),
+      viewerKey: String(data.viewerKey ?? ''),
       score: Number(data.score ?? 0),
       ownerItems: data.ownerItems.map(String),
       order: Array.isArray(data.order) ? data.order.map(String) : [...order],
@@ -456,13 +490,14 @@ export type FetchResultsResult =
 export async function fetchTopTenResults(
   token: string,
   responseId: string,
+  viewerKey: string,
   fetcher: typeof fetch = fetch,
 ): Promise<FetchResultsResult> {
   let response: Response;
   try {
     response = await fetcher(
       `${topTenResultsPath}?t=${encodeURIComponent(token)}&r=${encodeURIComponent(responseId)}`,
-      { cache: 'no-store' },
+      { headers: { [topTenViewerKeyHeader]: viewerKey }, cache: 'no-store' },
     );
   } catch {
     return { state: 'unavailable' };

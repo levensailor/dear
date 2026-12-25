@@ -104,6 +104,8 @@ export function TasteMatchCard({
 
 type SavedReveal = {
   responseId: string;
+  /** Absent on reveals saved before viewer keys; those show the saved copy without refreshing. */
+  viewerKey?: string;
   score: number;
   ownerItems: string[];
   order: string[];
@@ -166,8 +168,8 @@ export function TopTenSocialPage({ token }: { token: string }) {
       setTitle(saved.title);
       setOwnerName(saved.ownerName);
       setPhase('played');
-      if (saved.responseId && (typeof navigator === 'undefined' || navigator.onLine)) {
-        const fresh = await fetchTopTenResults(token, saved.responseId);
+      if (saved.responseId && saved.viewerKey && (typeof navigator === 'undefined' || navigator.onLine)) {
+        const fresh = await fetchTopTenResults(token, saved.responseId, saved.viewerKey);
         if (fresh.state === 'ready') {
           const updated: SavedReveal = {
             ...saved,
@@ -284,6 +286,7 @@ export function TopTenSocialPage({ token }: { token: string }) {
     if (res.state === 'ready') {
       const saved: SavedReveal = {
         responseId: res.responseId,
+        viewerKey: res.viewerKey,
         score: res.score,
         ownerItems: res.ownerItems,
         order: res.order,
