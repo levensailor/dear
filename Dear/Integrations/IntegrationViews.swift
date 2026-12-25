@@ -277,6 +277,11 @@ private struct IntegrationSetup: View {
                 Label("Each collection becomes a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, new notes, and moves go back to Raindrop; a trashed note goes to Raindrop's Trash.", systemImage: "bookmark")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .calendar:
+            Section {
+                Label("Shows today and tomorrow's events from Apple Calendar (including iCloud, Google, Exchange, and Outlook accounts on this device). Click an event to create or open its meeting note in your Meetings folder.", systemImage: "calendar")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .wordpress:
             Section {
                 EntryField(label: "Site address", prompt: "https://blog.example.com", text: $host)
@@ -376,6 +381,8 @@ private struct IntegrationSetup: View {
         case .vault:
             Label("Unlocks with Touch ID, Face ID, or your device password. Nothing it finds leaves the device.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
+        case .calendar:
+            CalendarAuthRow(verified: $verified, error: $error)
         case .wordpress:
             EntryField(label: "Application password", prompt: "xxxx xxxx xxxx xxxx xxxx xxxx", text: $token, secure: true, paste: true, focused: $tokenFocused)
             Link(destination: WordPressModel.applicationPasswordsHelp) {
@@ -478,7 +485,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .readwise, .accounts, .raindrop, .house, .topten, .gifts, .songs, .lightr, .inspiration, .prompts, .recipes, .vault:
+        case .readwise, .accounts, .raindrop, .calendar, .house, .topten, .gifts, .songs, .lightr, .inspiration, .prompts, .recipes, .vault:
             break
         case .wordpress:
             c.site = WordPressModel.normalizedSite(host) ?? ""

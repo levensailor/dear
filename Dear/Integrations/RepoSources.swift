@@ -73,7 +73,7 @@ enum RepoSources {
         case .github: return try await githubRepos(token: token, account: c.account)
         case .gitlab: return try await gitlabProjects(host: c.host, token: token, account: c.account)
         case .dev: return try devFolders(c)
-        case .readwise, .songs, .lightr, .inspiration, .prompts, .recipes, .skills, .accounts, .raindrop, .house, .topten, .gifts, .kanban, .mindmap, .vault, .wordpress: return []
+        case .readwise, .songs, .lightr, .inspiration, .prompts, .recipes, .skills, .accounts, .raindrop, .calendar, .house, .topten, .gifts, .kanban, .mindmap, .vault, .wordpress: return []
         }
     }
 
