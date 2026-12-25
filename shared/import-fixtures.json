@@ -100,5 +100,177 @@
       },
       { "title": "Second", "created": null, "updated": null, "tags": [], "content": "<en-note>Hi</en-note>", "resources": [] }
     ]
+  },
+  "paprika": {
+    "recipes": [
+      {
+        "case": "photo and grouped steps",
+        "json": {
+          "uid": "05F18524-B153-4111-83B4-5090DDBFABAF",
+          "hash": "9CC6C86F3C167A31D8958710F486C0A322F1590BF8014B5B4ED5BD990BB259D8",
+          "name": "Chicken Sausage Gumbo",
+          "prep_time": "30 min", "cook_time": "1 hr", "total_time": "1.5 hrs", "servings": "", "difficulty": "",
+          "rating": 5, "categories": ["Merican"], "source": "", "source_url": "", "image_url": null,
+          "created": "2022-12-13 22:50:50",
+          "photo": "C63BDE37-7A75-45B5-AD10-6DB37CAB9414.jpg", "photo_data": "dGh1bWI=",
+          "photo_large": "06BA257E-3688-429C-821D-48E843100178.jpg",
+          "photos": [{ "name": "1", "filename": "06BA257E-3688-429C-821D-48E843100178.jpg", "data": "aGVsbG8=" }],
+          "description": "", "notes": "", "nutritional_info": "",
+          "ingredients": "5 cups chicken broth\n1/3 bottle Chardonnay \n1 pack chicken sausage\n\nGreen Onion to serve\nHot Sauce to serve\n",
+          "directions": "Prep\n\nChop\n6 cloves garlic\n1 bell pepper\n\nSeason whole chicken with salt and pepper\nRoast in oven on 400 for 20 minutes to par cook\n\nMake Rue\n\nVegetable Oil\nFlour\nStir on medium until chocolate color\n\nAdd water if gumbo reduces too much\n"
+        },
+        "photo": { "source": "photos", "name": "06BA257E-3688-429C-821D-48E843100178.jpg" },
+        "photoTarget": "assets/06BA257E-3688-429C-821D-48E843100178.jpg",
+        "created": [2022, 12, 13, 22, 50, 50],
+        "markdown": "# Chicken Sausage Gumbo\n\n![photo](assets/06BA257E-3688-429C-821D-48E843100178.jpg)\n\nPrep 30 min · Cook 1 hr · Total 1.5 hrs · ★★★★★ · #recipes/merican\n\n## Ingredients\n- 5 cups chicken broth\n- 1/3 bottle Chardonnay\n- 1 pack chicken sausage\n\n- Green Onion to serve\n- Hot Sauce to serve\n\n## Instructions\nPrep\n1. Chop\n2. 6 cloves garlic\n3. 1 bell pepper\n\n4. Season whole chicken with salt and pepper\n5. Roast in oven on 400 for 20 minutes to par cook\n\nMake Rue\n1. Vegetable Oil\n2. Flour\n3. Stir on medium until chocolate color\n\n4. Add water if gumbo reduces too much\n"
+      },
+      {
+        "case": "sparse",
+        "json": {
+          "uid": "3DF8EDE5-5CB8-4808-87A4-03556AB5A035",
+          "hash": "D2FE66C3245883A8D148B9EBF755BF107F15E9EB3AEC032DA9F3A3B6897D5624",
+          "name": "Chowder",
+          "prep_time": "", "cook_time": "", "total_time": "", "servings": "", "difficulty": "",
+          "rating": 0, "categories": [], "source": "", "source_url": "", "image_url": null,
+          "created": "2023-09-19 23:10:47", "photo": null, "photo_data": null, "photo_large": null, "photos": [],
+          "description": "", "notes": "", "nutritional_info": "", "ingredients": "", "directions": ""
+        },
+        "photo": null,
+        "photoTarget": null,
+        "created": [2023, 9, 19, 23, 10, 47],
+        "markdown": "# Chowder\n"
+      },
+      {
+        "case": "named groups of long steps",
+        "json": {
+          "uid": "9027B811-52E7-4849-BD40-B4046CDD7D1C",
+          "hash": "43B0D4DEB53030651EE926D869E765C1E0755A6C9271C18041379F2FD7FFC3CD",
+          "name": "Sous Vide Cheesecake with Blueberry Compote",
+          "prep_time": "", "cook_time": "", "total_time": "", "servings": "", "difficulty": "",
+          "rating": 5, "categories": ["Merican"], "source": "", "source_url": "", "image_url": null,
+          "created": "2022-12-13 22:51:20",
+          "photo": "B4F60798-46CD-49E4-AE83-03A8B2DBC9D3.jpg", "photo_data": "dGh1bWI=",
+          "photo_large": "FDCA9CD4-FF0E-4B77-97D2-400DA396FAD0.jpg",
+          "photos": [{ "name": "1", "filename": "FDCA9CD4-FF0E-4B77-97D2-400DA396FAD0.jpg", "data": "aGVsbG8=" }],
+          "description": "", "notes": "", "nutritional_info": "",
+          "ingredients": "graham crackers\n2 cups of blueberries\n2.5 Tbsp unsalted butter",
+          "directions": "crust\ncombine crushed graham crackers, butter and a 1/4 cup of sugar until it starts to stick together.\n\nadd the filling in equal amounts on top of the crust and be sure to seal the mason jars.\n\nto serve\nWarm cheesecake is the best. After the 2 hours is up, you can immediately serve."
+        },
+        "photo": { "source": "photos", "name": "FDCA9CD4-FF0E-4B77-97D2-400DA396FAD0.jpg" },
+        "photoTarget": "assets/FDCA9CD4-FF0E-4B77-97D2-400DA396FAD0.jpg",
+        "created": [2022, 12, 13, 22, 51, 20],
+        "markdown": "# Sous Vide Cheesecake with Blueberry Compote\n\n![photo](assets/FDCA9CD4-FF0E-4B77-97D2-400DA396FAD0.jpg)\n\n★★★★★ · #recipes/merican\n\n## Ingredients\n- graham crackers\n- 2 cups of blueberries\n- 2.5 Tbsp unsalted butter\n\n## Instructions\ncrust\n1. combine crushed graham crackers, butter and a 1/4 cup of sugar until it starts to stick together.\n\n2. add the filling in equal amounts on top of the crust and be sure to seal the mason jars.\n\nto serve\n1. Warm cheesecake is the best. After the 2 hours is up, you can immediately serve.\n"
+      },
+      {
+        "case": "every section",
+        "json": {
+          "uid": "TEST-1", "hash": "", "name": "  Pan  Sauce ",
+          "prep_time": "", "cook_time": "", "total_time": "", "servings": "2", "difficulty": "Easy",
+          "rating": 3.6, "categories": ["Main Dish", "Main dish", "Crème Brûlée!"],
+          "source": "Bon Appétit", "source_url": "https://example.com/pan-sauce", "image_url": "https://example.com/pan.jpg",
+          "created": "2024-01-02T03:04:05", "photo": "thumb", "photo_data": "dGh1bWI=", "photo_large": null, "photos": [],
+          "description": "A quick sauce.\r\n\r\n\r\nGood on steak.  ", "notes": "Use cold butter.", "nutritional_info": "Calories: 120",
+          "ingredients": "1. butter\n2) shallot\n• wine",
+          "directions": "Sauce\n\nMelt butter.\nAdd shallot."
+        },
+        "photo": { "source": "thumbnail", "name": "thumb.jpg" },
+        "photoTarget": "assets/thumb.jpg",
+        "created": [2024, 1, 2, 3, 4, 5],
+        "markdown": "# Pan Sauce\n\n![photo](assets/thumb.jpg)\n\nServes 2 · Difficulty Easy · ★★★★ · #recipes/main-dish #recipes/crème-brûlée\n\nA quick sauce.\n\nGood on steak.\n\n## Ingredients\n- butter\n- shallot\n- wine\n\n## Instructions\nSauce\n1. Melt butter.\n2. Add shallot.\n\n## Nutrition\nCalories: 120\n\n## Notes\nUse cold butter.\n\nSource: Bon Appétit · <https://example.com/pan-sauce>\n"
+      },
+      {
+        "case": "web picture only",
+        "json": { "uid": "TEST-2", "name": "Toast", "image_url": "https://example.com/toast.jpg", "photos": [], "rating": "2", "created": "" },
+        "photo": { "source": "url", "url": "https://example.com/toast.jpg" },
+        "photoTarget": "https://example.com/toast.jpg",
+        "created": null,
+        "markdown": "# Toast\n\n![photo](https://example.com/toast.jpg)\n\n★★\n"
+      }
+    ],
+    "gzip": { "base64": "H4sIAAAAAAAAA6tWKs1MUbJSco/SNVTSUcpILM4A8hKTkoGcvMTcVCAnJDOvEshLLkpNLEkFqTUyMDLWNTDUNTBSMDC2MjCxMjBVqgUAJyiyHkkAAAA=", "markdown": "# Tiny\n" },
+    "markers": [
+      { "body": "# A\n\n<!-- paprika:05F18524-B153-4111-83B4-5090DDBFABAF 9CC6 -->\n", "uid": "05F18524-B153-4111-83B4-5090DDBFABAF", "hash": "9CC6" },
+      { "body": "# B\n\n<!-- paprika:TEST-1 -->\n", "uid": "TEST-1", "hash": "" },
+      { "body": "# C\n", "uid": null, "hash": null }
+    ],
+    "strip": [
+      { "body": "# Chowder\n\n<!-- paprika:3DF8EDE5-5CB8-4808-87A4-03556AB5A035 D2FE66C3245883A8D148B9EBF755BF107F15E9EB3AEC032DA9F3A3B6897D5624 -->\n", "stripped": "# Chowder\n" },
+      { "body": "# A\n\nKeep\n\n<!-- paprika:TEST-1 -->\n\nAdded later\n", "stripped": "# A\n\nKeep\n\nAdded later\n" },
+      { "body": "# C\n", "stripped": "# C\n" }
+    ],
+    "store": {
+      "entries": [
+        { "uid": "05F18524-B153-4111-83B4-5090DDBFABAF", "hash": "9CC6", "note": "7D5E0B4A-1C2D-4E3F-8A9B-0C1D2E3F4A5B", "checked": false },
+        { "uid": "TEST-1", "hash": "", "note": "0F8E1B2C-3D4E-4F50-9A6B-7C8D9E0F1A2B", "checked": true }
+      ],
+      "body": "---\nrecipes: paprika\n---\n# _recipes\n\nDear keeps this note to match Paprika re-imports. Leave it as it is.\n\n- 05F18524-B153-4111-83B4-5090DDBFABAF 9CC6 7D5E0B4A-1C2D-4E3F-8A9B-0C1D2E3F4A5B\n- TEST-1 - 0F8E1B2C-3D4E-4F50-9A6B-7C8D9E0F1A2B checked\n",
+      "empty": "---\nrecipes: paprika\n---\n# _recipes\n\nDear keeps this note to match Paprika re-imports. Leave it as it is.\n"
+    },
+    "migrate": {
+      "entries": [
+        { "uid": "TEST-1", "hash": "", "note": "0F8E1B2C-3D4E-4F50-9A6B-7C8D9E0F1A2B", "checked": true }
+      ],
+      "notes": [
+        { "id": "7d5e0b4a-1c2d-4e3f-8a9b-0c1d2e3f4a5b", "body": "# Gumbo\n\n<!-- paprika:05F18524-B153-4111-83B4-5090DDBFABAF 9CC6 -->\n" },
+        { "id": "0F8E1B2C-3D4E-4F50-9A6B-7C8D9E0F1A2B", "body": "# Pan Sauce\n\nUse cold butter.\n\n<!-- paprika:TEST-1 -->\n" },
+        { "id": "11111111-2222-4333-8444-555555555555", "body": "# Plain\n" }
+      ],
+      "changed": [
+        { "id": "7D5E0B4A-1C2D-4E3F-8A9B-0C1D2E3F4A5B", "body": "# Gumbo\n" },
+        { "id": "0F8E1B2C-3D4E-4F50-9A6B-7C8D9E0F1A2B", "body": "# Pan Sauce\n\nUse cold butter.\n" }
+      ]
+    },
+    "importActions": [
+      { "case": "new recipe", "entry": null, "hash": "9CC6", "exists": true, "action": "add" },
+      { "case": "unchanged", "entry": { "uid": "A", "hash": "9CC6", "note": "7D5E0B4A-1C2D-4E3F-8A9B-0C1D2E3F4A5B", "checked": false }, "hash": "9CC6", "exists": true, "action": "same" },
+      { "case": "changed in Paprika", "entry": { "uid": "A", "hash": "9CC6", "note": "7D5E0B4A-1C2D-4E3F-8A9B-0C1D2E3F4A5B", "checked": false }, "hash": "ABCD", "exists": true, "action": "update" },
+      { "case": "note deleted or in the Trash", "entry": { "uid": "A", "hash": "9CC6", "note": "7D5E0B4A-1C2D-4E3F-8A9B-0C1D2E3F4A5B", "checked": false }, "hash": "9CC6", "exists": false, "action": "add" }
+    ],
+    "placeholder": {
+      "photo": { "url": "https://upload.wikimedia.org/thumb/Gumbo_(pot).jpg", "credit": "\"Gumbo\" by <a href=\"//commons.wikimedia.org/wiki/User:Jens\">Jens</a> &amp; co (2010), CC BY-SA 2.0, via Wikimedia Commons" },
+      "line": "![placeholder · \"Gumbo\" by Jens & co 2010 , CC BY-SA 2.0, via Wikimedia Commons](https://upload.wikimedia.org/thumb/Gumbo_%28pot%29.jpg)",
+      "with": [
+        { "body": "# Chowder\n", "result": "# Chowder\n\n![placeholder · \"Gumbo\" by Jens & co 2010 , CC BY-SA 2.0, via Wikimedia Commons](https://upload.wikimedia.org/thumb/Gumbo_%28pot%29.jpg)\n" },
+        { "body": "# Toast\n\n★★\n", "result": "# Toast\n\n![placeholder · \"Gumbo\" by Jens & co 2010 , CC BY-SA 2.0, via Wikimedia Commons](https://upload.wikimedia.org/thumb/Gumbo_%28pot%29.jpg)\n\n★★\n" },
+        { "body": "# Has one\n\n![photo](assets/a.jpg)\n", "result": "# Has one\n\n![photo](assets/a.jpg)\n" },
+        { "body": "No heading\n", "result": "![placeholder · \"Gumbo\" by Jens & co 2010 , CC BY-SA 2.0, via Wikimedia Commons](https://upload.wikimedia.org/thumb/Gumbo_%28pot%29.jpg)\n\nNo heading\n" }
+      ],
+      "without": [
+        { "body": "# Chowder\n\n![placeholder · From example.com](data:image/jpeg;base64,aGVsbG8=)\n\nMore\n\n![photo](assets/real.jpg)\n", "result": "# Chowder\n\nMore\n\n![photo](assets/real.jpg)\n", "target": "assets/real.jpg" },
+        { "body": "# Chowder\n\n![placeholder · From example.com](data:image/jpeg;base64,aGVsbG8=)\n", "result": "# Chowder\n\n![placeholder · From example.com](data:image/jpeg;base64,aGVsbG8=)\n", "target": "data:image/jpeg;base64,aGVsbG8=" }
+      ],
+      "source": [
+        { "body": "# Pan Sauce\n\n## Notes\nUse cold butter.\n\nSource: Bon Appétit · <https://example.com/pan-sauce>\n", "url": "https://example.com/pan-sauce" },
+        { "body": "# Pan Sauce\n\nSource: Bon Appétit\n", "url": null }
+      ],
+      "search": {
+        "title": "Chicken & Sausage Gumbo",
+        "openverse": "https://api.openverse.org/v1/images/?q=Chicken%20%26%20Sausage%20Gumbo&page_size=5&mature=false",
+        "commons": "https://commons.wikimedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=Chicken%20%26%20Sausage%20Gumbo%20filetype%3Abitmap&prop=imageinfo&iiprop=url%7Cextmetadata&iiextmetadatafilter=Artist%7CLicenseShortName%7CObjectName&iiurlwidth=640",
+        "skipped": ["New recipe", "untitled", "   "]
+      },
+      "openverse": {
+        "response": {
+          "result_count": 2,
+          "results": [
+            { "id": "1", "title": "Not safe", "mature": true, "thumbnail": "https://api.openverse.org/v1/images/1/thumb/", "url": "https://example.com/1.jpg" },
+            { "id": "f7438056-1301-4801-a04e-6d12eca27014", "title": "CHUNKY GRILLED CHICKEN & SAUSAGE GUMBO 2", "creator": "inazakira", "license": "by-sa", "license_version": "2.0", "mature": false, "thumbnail": "https://api.openverse.org/v1/images/f7438056-1301-4801-a04e-6d12eca27014/thumb/", "url": "https://live.staticflickr.com/1096/4723576178_a9f87d91a2_b.jpg" }
+          ]
+        },
+        "photo": { "url": "https://api.openverse.org/v1/images/f7438056-1301-4801-a04e-6d12eca27014/thumb/", "credit": "\"CHUNKY GRILLED CHICKEN & SAUSAGE GUMBO 2\" by inazakira, CC BY-SA 2.0, via Openverse" },
+        "empty": { "result_count": 0, "results": [] }
+      },
+      "commons": {
+        "response": {
+          "batchcomplete": true,
+          "query": { "pages": [
+            { "pageid": 90143943, "ns": 6, "title": "File:Chicken and Sausage Gumbo.jpg", "index": 2, "imageinfo": [{ "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Chicken_and_Sausage_Gumbo.jpg/960px-Chicken_and_Sausage_Gumbo.jpg", "extmetadata": { "ObjectName": { "value": "Chicken and Sausage Gumbo" }, "Artist": { "value": "Jens Ohlig" }, "LicenseShortName": { "value": "CC BY-SA 2.0" } } }] },
+            { "pageid": 90144101, "ns": 6, "title": "File:Gumbo pot.jpg", "index": 1, "imageinfo": [{ "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/04/Gumbo_pot.jpg/960px-Gumbo_pot.jpg", "extmetadata": { "ObjectName": { "value": "Gumbo pot" }, "Artist": { "value": "<a href=\"//commons.wikimedia.org/wiki/User:Jens\" title=\"User:Jens\">Jens Ohlig</a>" }, "LicenseShortName": { "value": "CC BY 2.0" } } }] }
+          ] }
+        },
+        "photo": { "url": "https://upload.wikimedia.org/wikipedia/commons/thumb/0/04/Gumbo_pot.jpg/960px-Gumbo_pot.jpg", "credit": "\"Gumbo pot\" by Jens Ohlig, CC BY 2.0, via Wikimedia Commons" },
+        "empty": { "batchcomplete": true }
+      }
+    }
   }
 }

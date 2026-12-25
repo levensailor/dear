@@ -49,6 +49,9 @@ enum MarkdownHTML {
     private static let ruleRE = re("^ {0,3}([-*_])(?:\\s*\\1){2,}\\s*$")
     private static let listRE = re("^(\\s*)([-*+]|\\d{1,9}[.)])\\s+(.*)$")
     private static let fenceRE = re("^\\s*(```+|~~~+)\\s*([\\w+#.-]*)")
+    /// Display math, as remark reads it: `$$` (or more) on its own line, closed by at least as many.
+    private static let mathOpenRE = re("^( {0,3})(\\$\\$+)[^$]*$")
+    private static let mathCloseRE = re("^ {0,3}(\\$\\$+)[ \\t]*$")
     private static let separatorRE = re("^\\s*\\|?\\s*:?-+:?\\s*(\\|\\s*:?-+:?\\s*)*\\|?\\s*$")
 
     private static func match(_ r: NSRegularExpression, _ s: String) -> [String]? {
@@ -64,7 +67,7 @@ enum MarkdownHTML {
     /// True if a line begins a block other than a paragraph (so a paragraph stops before it).
     private static func startsBlock(_ lines: ArraySlice<String>, at i: Int) -> Bool {
         let l = lines[i]
-        if match(headingRE, l) != nil || match(ruleRE, l) != nil || match(fenceRE, l) != nil || isQuote(l) { return true }
+        if match(headingRE, l) != nil || match(ruleRE, l) != nil || match(fenceRE, l) != nil || match(mathOpenRE, l) != nil || isQuote(l) { return true }
         if match(listRE, l) != nil { return true }
         return isTableRow(l) && i + 1 < lines.endIndex && match(separatorRE, lines[i + 1]) != nil
     }
@@ -85,8 +88,25 @@ enum MarkdownHTML {
                 i += 1
                 while i < lines.endIndex, !lines[i].trimmingCharacters(in: .whitespaces).hasPrefix(marker) { code.append(lines[i]); i += 1 }
                 if i < lines.endIndex { i += 1 }
+                let body = code.joined(separator: "\n"), source = lines[start..<i].joined(separator: "\n")
+                if f[2] == "math" { out += mathBlock(body, source: source); continue }
+                if f[2] == "mermaid" { out += diagram(body, source: source); continue }
                 let lang = f[2].isEmpty ? "" : " class=\"language-\(attr(f[2]))\""
-                out += "<pre><code\(lang)>\(escape(code.joined(separator: "\n")))</code></pre>\n"
+                out += "<pre><code\(lang)>\(escape(body))</code></pre>\n"
+                continue
+            }
+            if let f = match(mathOpenRE, line) {
+                let indent = f[1].count, size = f[2].count
+                var tex: [String] = []
+                i += 1
+                while i < lines.endIndex {
+                    if let close = match(mathCloseRE, lines[i]), close[1].count >= size { break }
+                    var content = Substring(lines[i])
+                    for _ in 0..<indent where content.hasPrefix(" ") { content = content.dropFirst() }
+                    tex.append(String(content)); i += 1
+                }
+                if i < lines.endIndex { i += 1 }
+                out += mathBlock(tex.joined(separator: "\n"), source: lines[start..<i].joined(separator: "\n"))
                 continue
             }
             if let h = match(headingRE, line) {
@@ -126,6 +146,16 @@ enum MarkdownHTML {
             }
             out += "<p>\(para.map(inline).joined(separator: "<br>"))</p>\n"
         }
+    }
+
+    // Math and diagrams are drawn by shared/render/render.js. Until then (and in exports) the source shows.
+    // data-markdown keeps the block as typed, so the rendered editor writes it back unchanged.
+    private static func mathBlock(_ tex: String, source: String) -> String {
+        "<div class=\"dear-math dear-math-display\" contenteditable=\"false\" data-tex=\"\(attr(tex))\" data-markdown=\"\(attr(source))\">\(escape(tex))</div>\n"
+    }
+
+    private static func diagram(_ code: String, source: String) -> String {
+        "<div class=\"dear-diagram\" contenteditable=\"false\" data-diagram=\"\(attr(code))\" data-markdown=\"\(attr(source))\"><pre><code>\(escape(code))</code></pre></div>\n"
     }
 
     private static func indent(_ s: String) -> Int {
@@ -220,10 +250,13 @@ enum MarkdownHTML {
 
     // MARK: Inline
 
-    private enum Kind { case escaped, code, image, wiki, link, url, boldItalic, bold, italic, strike, tag }
+    private enum Kind { case escaped, code, math, image, wiki, link, url, boldItalic, bold, italic, strike, tag }
     private static let inlineRules: [(Kind, NSRegularExpression)] = [
         (.escaped, re(#"\\([[:punct:]])"#)),
         (.code, re(#"(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)"#)),
+        // Pandoc's dollar rules, as on the web: `$` or `$$` then a non-space; the same run closes after a
+        // non-space and before anything but a digit. So "$5 and $10" stays text.
+        (.math, re(#"(?<![\\$])(\$\$?)(?!\$)(?=\S)([^\n]*?[^\s$])\1(?![$0-9])"#)),
         (.image, re(#"!\[((?:\\[^\n]|[^\]\\\n])*)\]\(([^)\n]+)\)"#)),
         (.wiki, WikiLink.regex),
         (.link, re(#"\[((?:\\[^\n]|[^\]\\\n])*)\]\(([^)\n]+)\)"#)),
@@ -271,6 +304,8 @@ enum MarkdownHTML {
             var code = group(m, ns, 2) ?? ""
             if code.hasPrefix(" "), code.hasSuffix(" "), !isBlank(code) { code = String(code.dropFirst().dropLast()) }
             return "<code>\(escape(code))</code>"
+        case .math:
+            return "<span class=\"dear-math\" contenteditable=\"false\" data-tex=\"\(attr(group(m, ns, 2) ?? ""))\" data-markdown=\"\(attr(whole))\">\(escape(whole))</span>"
         case .image:
             let alt = unescapeLabel(group(m, ns, 1) ?? "")
             let raw = group(m, ns, 2) ?? ""

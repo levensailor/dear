@@ -15,6 +15,7 @@ enum NoteShare {
     private static var database: CKDatabase { CKContainer(identifier: CloudSync.containerID).publicCloudDatabase }
 
     static func present(title: String, body: String, noteID: UUID? = nil) {
+        let body = FrontMatter.shareBody(body)
         let token = UUID().uuidString
         let file = writeFile(title: title, body: body)
         Task {
@@ -27,7 +28,7 @@ enum NoteShare {
         let id = CKRecord.ID(recordName: token)
         let record = CKRecord(recordType: recordType, recordID: id)
         record["title"] = title as CKRecordValue
-        record["body"] = body as CKRecordValue
+        record["body"] = FrontMatter.shareBody(body) as CKRecordValue
         record["expires"] = Date().addingTimeInterval(lifetime) as CKRecordValue
         record["used"] = 0 as CKRecordValue
         if let noteID { record["note"] = noteID.uuidString as CKRecordValue }

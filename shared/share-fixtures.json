@@ -1,0 +1,29 @@
+{
+  "notes": [
+    {
+      "name": "wish list item drops its photo",
+      "body": "---\ntitle: \"Kettle\"\nrecipient: \"Sam\"\noccasion: \"Birthday\"\nstatus: idea\nstore: \"Amazon\"\nurl: \"https://www.amazon.com/dp/B000000000\"\nprice: \"24.99\"\ncurrency: USD\nhidden_where: \"\"\nnotes: \"\"\nimage: \"data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==\"\n---\n",
+      "shared": "---\ntitle: \"Kettle\"\nrecipient: \"Sam\"\noccasion: \"Birthday\"\nstatus: idea\nstore: \"Amazon\"\nurl: \"https://www.amazon.com/dp/B000000000\"\nprice: \"24.99\"\ncurrency: USD\nhidden_where: \"\"\nnotes: \"\"\n---\n"
+    },
+    {
+      "name": "windows line endings",
+      "body": "---\r\ntitle: \"Kettle\"\r\nimage: \"data:image/jpeg;base64,/9j/\"\r\n---\r\nBody\r\n",
+      "shared": "---\r\ntitle: \"Kettle\"\r\n---\r\nBody\r\n"
+    },
+    {
+      "name": "plain note is unchanged",
+      "body": "# Groceries\n\n- eggs\n- milk\n",
+      "shared": "# Groceries\n\n- eggs\n- milk\n"
+    },
+    {
+      "name": "image link in front matter is kept",
+      "body": "---\ntitle: Trip\nimage: https://example.com/cover.jpg\n---\nPacking list\n",
+      "shared": "---\ntitle: Trip\nimage: https://example.com/cover.jpg\n---\nPacking list\n"
+    },
+    {
+      "name": "image pasted into the note body is kept",
+      "body": "---\ntitle: Sketch\n---\nimage: \"data:image/jpeg;base64,/9j/\"\n![](data:image/png;base64,iVBORw0KGgo=)\n",
+      "shared": "---\ntitle: Sketch\n---\nimage: \"data:image/jpeg;base64,/9j/\"\n![](data:image/png;base64,iVBORw0KGgo=)\n"
+    }
+  ]
+}

@@ -1,17 +1,36 @@
-// Notes from other apps: Markdown files and folders, ZIP exports (Obsidian, Notion, Bear, Lex, Mem), and Evernote .enex files.
-// The text rules match Dear/Model/ImportFormats.swift; shared/import-fixtures.json keeps the two in step.
+// Notes from other apps: Markdown files and folders, ZIP exports (Obsidian, Notion, Bear, Lex, Mem), Evernote .enex
+// files, and Apple Notes HTML exports. Paprika recipe exports are read separately, by the Recipes board's Import from Paprika.
+// The text rules match Dear/Model/ImportFormats.swift and RecipeFormat.swift; shared/import-fixtures.json keeps them in step.
 import { isReservedFolder } from './library.ts';
 import { imageMarkdown } from './pasteImage.ts';
+import { createdTime, photoLine, readPaprikaRecipe, recipeMarker, recipeMarkdown, recipePhoto, recipesFolderName, type RecipeMarker } from './recipes.ts';
 
 export type ImportFile = { path: string; modified: number; read: () => Promise<Uint8Array<ArrayBuffer> | undefined> };
-export type ImportedNote = { folder: string; body: string; modified: number };
-/** `left` counts pictures and attachments that did not fit in a web note. */
-export type ImportSummary = { notes: ImportedNote[]; images: number; left: number };
+/** `recipe` is set on a Paprika recipe, so a second import updates or skips it instead of adding a copy. */
+export type ImportedNote = { folder: string; body: string; modified: number; recipe?: RecipeMarker };
+/**
+ * `left` counts pictures and attachments that did not fit in a web note. `recipes` counts Paprika exports Import Notes
+ * left for the Recipes board.
+ */
+export type ImportSummary = { notes: ImportedNote[]; images: number; left: number; recipes: number };
+/**
+ * `recipes` is the folder Paprika recipes go to. `photo` turns a recipe's base64 JPEG into a note picture,
+ * smaller when it needs to be; without it the picture is kept only when it already fits.
+ */
+export type ImportOptions = { recipes?: string; photo?: (base64: string) => Promise<string | undefined> };
 export type EnexResource = { mime: string; name: string; data: string };
 export type EnexNote = { title: string; created?: number; updated?: number; tags: string[]; content: string; resources: EnexResource[] };
+export type HtmlNote = { title: string; created?: number; updated?: number; tags: string[]; body: string };
 
 const noteFile = /\.(?:md|markdown|txt)$/i;
 const enexFile = /\.enex$/i;
+const htmlFile = /\.html?$/i;
+const recipeFile = /\.paprikarecipe$/i;
+const paprikaFile = /\.paprikarecipes?$/i;
+
+export function isPaprikaFile(path: string): boolean {
+  return paprikaFile.test(path);
+}
 const imageTypes: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp' };
 /** A CloudKit record holds at most 1 MB, so pictures stop once a note body reaches this size. */
 const bodyBudget = 900_000;
@@ -25,7 +44,7 @@ function segment(raw: string): string {
 
 /** A note name from its file. The extension and Notion's 32-character page id come off. */
 export function cleanName(file: string): string {
-  return segment(file.replace(/\.(?:md|markdown|txt|enex)$/i, '')) || 'Untitled';
+  return segment(file.replace(/\.(?:md|markdown|txt|enex|html?)$/i, '')) || 'Untitled';
 }
 
 /** Hidden folders (.obsidian, .trash) and macOS ZIP metadata are not notes. */
@@ -265,6 +284,143 @@ export function enmlToMarkdown(enml: string, media: (hash: string, type: string)
   return text ? `${text}\n` : '';
 }
 
+/** An ISO-8601 or ENEX date from an HTML meta tag, in UTC milliseconds. */
+export function htmlDate(value: string): number | undefined {
+  const s = value.trim();
+  if (!s) return undefined;
+  const enex = enexDate(s);
+  if (enex !== undefined) return enex;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/.exec(s);
+  if (!m) return undefined;
+  const iso = `${m[1]}-${m[2]}-${m[3]}T${m[4] ?? '00'}:${m[5] ?? '00'}:${m[6] ?? '00'}${m[7] ?? 'Z'}`;
+  const ms = Date.parse(iso);
+  return Number.isNaN(ms) ? undefined : ms;
+}
+
+/** Extracts title, dates, tags, and body HTML from an Apple Notes or generic HTML export. */
+export function parseHtmlNote(html: string): HtmlNote {
+  const titleMatch = /<title(?:\s[^>]*)?>([\s\S]*?)<\/title>/i.exec(html);
+  const title = titleMatch ? decodeEntities(titleMatch[1]).replace(/\s+/g, ' ').trim() : '';
+  let created: number | undefined;
+  let updated: number | undefined;
+  const tags: string[] = [];
+  for (const m of html.matchAll(/<meta\b((?:[^>"']|"[^"]*"|'[^']*')*)>/gi)) {
+    const attrs = attributes(m[1] ?? '');
+    const name = (attrs.name ?? attrs.property ?? '').toLowerCase();
+    const content = (attrs.content ?? '').trim();
+    if (!content) continue;
+    if (name === 'created' || name === 'creation-date' || name === 'date') created ??= htmlDate(content);
+    else if (name === 'modified' || name === 'updated' || name === 'modification-date') updated ??= htmlDate(content);
+    else if (name === 'keywords' || name === 'tags') {
+      for (const part of content.split(',')) {
+        const tag = part.trim();
+        if (tag && !tags.includes(tag)) tags.push(tag);
+      }
+    }
+  }
+  const bodyMatch = /<body(?:\s[^>]*)?>([\s\S]*?)<\/body>/i.exec(html);
+  return { title, created, updated, tags, body: bodyMatch ? bodyMatch[1] : html };
+}
+
+/** Converts Apple Notes / HTML export markup to Markdown. `media` turns an `<img src>` into Markdown. */
+export function htmlToMarkdown(html: string, media: (src: string, alt: string) => string): string {
+  let out = '';
+  const lists: { ordered: boolean; n: number }[] = [];
+  const links: string[] = [];
+  let code = 0;
+  let hidden = 0;
+  let quote = 0;
+  const lineStart = () => /^\s*(?:>\s*)*(?:[-*] (?:\[[ x]\] )?|\d+\. )?$/.test(out.slice(out.lastIndexOf('\n') + 1));
+  const newline = () => { if (out && !lineStart()) out += '\n'; };
+  const blank = () => { newline(); if (out && !out.endsWith('\n\n')) out += '\n'; };
+  for (const m of html.replace(/\r\n?/g, '\n').matchAll(enmlToken)) {
+    const raw = m[0];
+    const tag = m[1]?.toLowerCase();
+    if (!tag) {
+      if (raw.startsWith('<') && raw !== '<') continue;
+      if (hidden) continue;
+      let text = decodeEntities(raw);
+      if (!code) {
+        text = text.replace(/\s+/g, ' ');
+        if (!out || out.endsWith('\n') || out.endsWith(' ')) text = text.replace(/^ /, '');
+      }
+      if (quote && text && (!out || out.endsWith('\n'))) out += '> '.repeat(quote);
+      out += text;
+      continue;
+    }
+    const closing = raw.startsWith('</');
+    const opening = !closing && !raw.endsWith('/>');
+    if (tag === 'head' || tag === 'style' || tag === 'script' || tag === 'noscript') {
+      if (opening) hidden++;
+      else if (closing) hidden = Math.max(0, hidden - 1);
+      continue;
+    }
+    if (hidden) continue;
+    const attrs: Record<string, string> = closing ? {} : attributes(m[2] ?? '');
+    switch (tag) {
+      case 'br': out += '\n'; break;
+      case 'div':
+        if (closing) newline();
+        else if (opening && !code) newline();
+        break;
+      case 'p': blank(); break;
+      case 'blockquote':
+        if (closing) { quote = Math.max(0, quote - 1); blank(); }
+        else if (opening) { blank(); quote++; }
+        break;
+      case 'pre':
+        if (closing) { newline(); out += '```\n\n'; code = Math.max(0, code - 1); }
+        else if (opening) { blank(); out += '```\n'; code++; }
+        break;
+      case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6':
+        blank();
+        if (!closing) out += `${'#'.repeat(Number(tag[1]))} `;
+        break;
+      case 'b': case 'strong': if (!code) out += '**'; break;
+      case 'i': case 'em': if (!code) out += '*'; break;
+      case 's': case 'strike': case 'del': if (!code) out += '~~'; break;
+      case 'code': if (!code) out += '`'; break;
+      case 'a':
+        if (closing) { const href = links.pop(); if (href) out += `](${href})`; }
+        else if (opening) { const href = attrs.href ?? ''; links.push(href); if (href) out += '['; }
+        break;
+      case 'ul': case 'ol':
+        if (closing) { lists.pop(); if (lists.length) newline(); else blank(); }
+        else if (opening) { newline(); lists.push({ ordered: tag === 'ol', n: 0 }); }
+        break;
+      case 'li':
+        if (closing) { newline(); break; }
+        if (out && !out.endsWith('\n')) out += '\n';
+        {
+          const list = lists[lists.length - 1];
+          const indent = '  '.repeat(Math.max(0, lists.length - 1));
+          const cls = (attrs.class ?? '').toLowerCase();
+          if (attrs['data-checked'] === 'true' || /\bchecked\b/.test(cls)) out += `${indent}- [x] `;
+          else if (attrs['data-checked'] === 'false' || /\bunchecked\b/.test(cls)) out += `${indent}- [ ] `;
+          else if (list?.ordered) { list.n++; out += `${indent}${list.n}. `; }
+          else out += `${indent}- `;
+        }
+        break;
+      case 'input':
+        if (!closing && (attrs.type ?? '').toLowerCase() === 'checkbox') {
+          const checked = 'checked' in attrs || /\bchecked\b/i.test(m[2] ?? '');
+          if (out.endsWith('- ')) out += `[${checked ? 'x' : ' '}] `;
+          else out += `${!out || out.endsWith('\n') ? '- ' : ''}[${checked ? 'x' : ' '}] `;
+        }
+        break;
+      case 'hr': blank(); out += '---\n\n'; break;
+      case 'img':
+        if (!closing && attrs.src) out += media(attrs.src, attrs.alt ?? '');
+        break;
+      case 'table': newline(); break;
+      case 'tr': if (closing) newline(); break;
+      case 'td': case 'th': if (opening && out && !out.endsWith('\n')) out += ' | '; break;
+    }
+  }
+  const text = out.split('\n').map(line => line.replace(/[ \t]+$/, '')).join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+  return text ? `${text}\n` : '';
+}
+
 const md5Shifts = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
 const md5Constants = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
 
@@ -354,7 +510,7 @@ async function expand(files: readonly ImportFile[]): Promise<ImportFile[]> {
   const out: ImportFile[] = [];
   const open = async (file: ImportFile, depth: number): Promise<void> => {
     if (skipPath(file.path)) return;
-    if (!/\.(?:zip|bear2bk)$/i.test(file.path) || depth > 1) { out.push(file); return; }
+    if (!/\.(?:zip|bear2bk|paprikarecipes)$/i.test(file.path) || depth > 1) { out.push(file); return; }
     const data = await file.read();
     const entries = data && zipEntries(data);
     if (!data || !entries) {
@@ -390,13 +546,23 @@ function fromBase64(data: string): Uint8Array | undefined {
 
 const imageType = (path: string) => imageTypes[path.split('.').pop()?.toLowerCase() ?? ''];
 
-/** Reads the chosen files, folders, and archives into Dear notes. Pictures are stored in the note, as when pasted. */
+/** A recipe picture as note Markdown, or nothing when it would not fit in the note. */
+async function recipePicture(base64: string, photo: ImportOptions['photo']): Promise<string | undefined> {
+  const line = photo ? await photo(base64) : imageMarkdown(base64.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', base64, 'photo');
+  return line && line.length <= largestImage ? line : undefined;
+}
+
+/**
+ * Reads the chosen files, folders, and archives into Dear notes. Pictures are stored in the note, as when pasted.
+ * Paprika exports are counted in `recipes` rather than read; `collectPaprika` reads them.
+ */
 export async function collectImport(files: readonly ImportFile[]): Promise<ImportSummary> {
-  const all = (await expand(files)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  const others = all.filter(file => !noteFile.test(file.path) && !enexFile.test(file.path));
+  const chosen = files.filter(file => !paprikaFile.test(file.path));
+  const all = (await expand(chosen)).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const others = all.filter(file => !noteFile.test(file.path) && !enexFile.test(file.path) && !htmlFile.test(file.path) && !recipeFile.test(file.path));
   const byPath = new Map(others.map(file => [file.path, file]));
   const paths = others.map(file => file.path);
-  const summary: ImportSummary = { notes: [], images: 0, left: 0 };
+  const summary: ImportSummary = { notes: [], images: 0, left: 0, recipes: files.length - chosen.length + all.filter(file => recipeFile.test(file.path)).length };
   const decoder = new TextDecoder();
   for (const file of all) {
     if (noteFile.test(file.path)) {
@@ -454,6 +620,80 @@ export async function collectImport(files: readonly ImportFile[]): Promise<Impor
         const text = tags ? `${markdown}${markdown ? '\n' : ''}${tags}\n` : markdown;
         summary.notes.push({ folder, body: titled(note.title || 'Untitled', text), modified: note.updated ?? note.created ?? file.modified });
       }
+    } else if (htmlFile.test(file.path)) {
+      const data = await file.read();
+      if (!data) continue;
+      const parsed = parseHtmlNote(decoder.decode(data));
+      const dir = file.path.split('/').slice(0, -1).join('/');
+      const wanted = new Set<string>();
+      htmlToMarkdown(parsed.body, src => {
+        if (!scheme.test(src)) {
+          const path = resolveAttachment(decoded(src), dir, paths);
+          if (path && imageType(path)) wanted.add(path);
+        }
+        return '';
+      });
+      const sources = new Map<string, string>();
+      for (const path of wanted) {
+        const bytes = await byPath.get(path)?.read();
+        if (bytes && bytes.length <= largestImage) sources.set(path, base64(bytes));
+      }
+      let size = parsed.body.length;
+      const markdown = htmlToMarkdown(parsed.body, (src, alt) => {
+        if (/^https?:/i.test(src)) return `![${alt}](${src})`;
+        const dataUrl = /^data:(image\/[a-z0-9.+-]+);base64,([\s\S]+)$/i.exec(src);
+        if (dataUrl) {
+          const image = imageMarkdown(dataUrl[1], dataUrl[2].replace(/\s+/g, ''), alt || 'Image');
+          if (image && size + image.length <= bodyBudget) { size += image.length; summary.images++; return image; }
+          summary.left++;
+          return '';
+        }
+        const path = resolveAttachment(decoded(src), dir, paths);
+        const type = path ? imageType(path) : undefined;
+        if (!path || !type) return '';
+        const source = sources.get(path);
+        const image = source ? imageMarkdown(type, source, alt || 'Image') : '';
+        if (!image || size + image.length > bodyBudget) { summary.left++; return ''; }
+        size += image.length;
+        summary.images++;
+        return image;
+      });
+      if (!markdown.trim() && !parsed.title) continue;
+      const tags = tagLine(parsed.tags);
+      const text = tags ? `${markdown}${markdown ? '\n' : ''}${tags}\n` : markdown;
+      const name = parsed.title || cleanName(file.path.split('/').pop() ?? '');
+      summary.notes.push({ folder: importFolder(file.path), body: titled(name, text), modified: parsed.updated ?? parsed.created ?? file.modified });
+    }
+  }
+  return summary;
+}
+
+/** Reads Paprika exports (`.paprikarecipes` archives and single `.paprikarecipe` files) into one note per recipe. */
+export async function collectPaprika(files: readonly ImportFile[], options: ImportOptions = {}): Promise<ImportSummary> {
+  const all = (await expand(files.filter(file => paprikaFile.test(file.path)))).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const summary: ImportSummary = { notes: [], images: 0, left: 0, recipes: 0 };
+  for (const file of all) {
+    if (recipeFile.test(file.path)) {
+      const data = await file.read();
+      const recipe = data && await readPaprikaRecipe(data);
+      if (!recipe) continue;
+      summary.recipes++;
+      const choice = recipePhoto(recipe);
+      let photo: string | undefined;
+      if (choice?.source === 'url') photo = photoLine(choice.url);
+      else if (choice) {
+        photo = await recipePicture(choice.data, options.photo);
+        if (!photo && choice.source === 'photos' && recipe.photoData) photo = await recipePicture(recipe.photoData, options.photo);
+        if (photo) summary.images++;
+        else summary.left++;
+      }
+      const marker = recipeMarker(recipe);
+      summary.notes.push({
+        folder: options.recipes ?? recipesFolderName,
+        body: recipeMarkdown(recipe, photo),
+        modified: createdTime(recipe.created) ?? file.modified,
+        ...(marker ? { recipe: marker } : {}),
+      });
     }
   }
   return summary;

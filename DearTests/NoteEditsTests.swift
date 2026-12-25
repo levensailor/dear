@@ -23,6 +23,22 @@ final class NoteEditsTests: XCTestCase {
         XCTAssertEqual(NoteEdits.headings("## Done ##\n# C#").map(\.title), ["Done", "C#"])
     }
 
+    func testHeadingsComeFromTheSyntaxTree() {
+        let body = "---\n# a yaml comment\ntags: [a]\n---\n# Title\n\n````\n```\n## inside a longer fence\n```\n````\n\n"
+            + "<!--\n## inside a comment\n-->\n\n> ## quoted\n\nSetext\n------\nunder it\n"
+        let found = NoteEdits.headings(body)
+        XCTAssertEqual(found.map(\.title), ["Title", "Setext"])
+        XCTAssertEqual(found.map(\.level), [1, 2])
+        XCTAssertEqual(found.map(\.line), [4, 18])
+        XCTAssertEqual(found.map(\.lastLine), [4, 19])
+    }
+
+    func testReplaceSectionKeepsASetextHeading() throws {
+        let body = "Plans\n-----\nold\n\n## Next\nkeep\n"
+        XCTAssertEqual(try NoteEdits.readSection("Plans", in: body), "Plans\n-----\nold")
+        XCTAssertEqual(try NoteEdits.replaceSection("Plans", in: body, with: "new"), "Plans\n-----\n\nnew\n\n## Next\nkeep\n")
+    }
+
     func testReadSectionStopsAtTheNextHeadingAtItsLevel() throws {
         let packing = try NoteEdits.readSection("packing", in: doc)
         XCTAssertTrue(packing.hasPrefix("## Packing\n- socks"))
