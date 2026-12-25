@@ -11,6 +11,7 @@ import UIKit
 enum TopTenChallengeService {
     private static var database: CKDatabase { CKContainer(identifier: CloudSync.containerID).publicCloudDatabase }
     private static let activeKey = "dear.topten.activeChallenges"
+    private static let historyKey = "dear.topten.challengeHistory"
     private static let ownerNameKey = "dear.topten.ownerName"
 
     static var savedOwnerName: String {
@@ -18,30 +19,59 @@ enum TopTenChallengeService {
         set { UserDefaults.standard.set(newValue, forKey: ownerNameKey) }
     }
 
+    static func history(for listID: String) -> [TopTenChallengeSnapshot] {
+        loadAllHistory()[listID] ?? []
+    }
+
     static func activeChallenge(for listID: String) -> TopTenChallengeSnapshot? {
-        guard let all = loadAll()[listID], !all.revoked, all.expires > Date() else { return nil }
-        return all
+        history(for: listID).first(where: \.isActive)
     }
 
-    static func saveActive(_ snapshot: TopTenChallengeSnapshot) {
-        var all = loadAll()
-        all[snapshot.listID] = snapshot
-        if let data = try? JSONEncoder().encode(all) {
-            UserDefaults.standard.set(data, forKey: activeKey)
+    static func saveSnapshot(_ snapshot: TopTenChallengeSnapshot) {
+        var all = loadAllHistory()
+        var list = all[snapshot.listID] ?? []
+        if let idx = list.firstIndex(where: { $0.token == snapshot.token }) {
+            list[idx] = snapshot
+        } else {
+            list.insert(snapshot, at: 0)
+        }
+        all[snapshot.listID] = list
+        persistHistory(all)
+    }
+
+    static func markRevoked(token: String, listID: String) {
+        var all = loadAllHistory()
+        var list = all[listID] ?? []
+        if let idx = list.firstIndex(where: { $0.token == token }) {
+            list[idx].revoked = true
+            all[listID] = list
+            persistHistory(all)
         }
     }
 
-    static func clearActive(for listID: String) {
-        var all = loadAll()
-        all.removeValue(forKey: listID)
-        if let data = try? JSONEncoder().encode(all) {
-            UserDefaults.standard.set(data, forKey: activeKey)
+    private static func persistHistory(_ map: [String: [TopTenChallengeSnapshot]]) {
+        if let data = try? JSONEncoder().encode(map) {
+            UserDefaults.standard.set(data, forKey: historyKey)
         }
     }
 
-    private static func loadAll() -> [String: TopTenChallengeSnapshot] {
-        guard let data = UserDefaults.standard.data(forKey: activeKey),
-              let map = try? JSONDecoder().decode([String: TopTenChallengeSnapshot].self, from: data) else { return [:] }
+    private static func loadAllHistory() -> [String: [TopTenChallengeSnapshot]] {
+        var map: [String: [TopTenChallengeSnapshot]] = [:]
+        if let data = UserDefaults.standard.data(forKey: historyKey),
+           let decoded = try? JSONDecoder().decode([String: [TopTenChallengeSnapshot]].self, from: data) {
+            map = decoded
+        }
+        // Migrate legacy single-entry active challenges (including guess_mine records) without losing them.
+        if let legacyData = UserDefaults.standard.data(forKey: activeKey),
+           let legacy = try? JSONDecoder().decode([String: TopTenChallengeSnapshot].self, from: legacyData) {
+            for (listID, snap) in legacy {
+                var list = map[listID] ?? []
+                if !list.contains(where: { $0.token == snap.token }) {
+                    list.insert(snap, at: 0)
+                    map[listID] = list
+                }
+            }
+        }
         return map
     }
 
@@ -49,11 +79,12 @@ enum TopTenChallengeService {
         listID: String,
         topic: String,
         items: [String],
-        mode: TopTenChallengeMode,
+        mode: TopTenChallengeMode = .rankYours,
         ownerName: String
     ) async throws -> TopTenChallengeSnapshot {
         let token = UUID().uuidString
-        let expires = Date().addingTimeInterval(TopTenSocial.lifetime)
+        let now = Date()
+        let expires = now.addingTimeInterval(TopTenSocial.lifetime)
         let cleanTitle = TopTenSocial.cleanTopic(topic)
         let cleanOwner = String(TopTenSocial.cleanDisplayName(ownerName).prefix(TopTenSocial.maxNameLength))
 
@@ -77,10 +108,11 @@ enum TopTenChallengeService {
             items: items,
             mode: mode,
             ownerName: cleanOwner,
+            created: now,
             expires: expires,
             revoked: false
         )
-        saveActive(snapshot)
+        saveSnapshot(snapshot)
         return snapshot
     }
 
@@ -107,7 +139,7 @@ enum TopTenChallengeService {
         record["revoked"] = 1 as CKRecordValue
         let (saveResults, _) = try await database.modifyRecords(saving: [record], deleting: [])
         try TopTenSocial.requireSaved(saveResults, id: id)
-        clearActive(for: snapshot.listID)
+        markRevoked(token: snapshot.token, listID: snapshot.listID)
     }
 
     @MainActor static func presentShare(snapshot: TopTenChallengeSnapshot) {
@@ -131,11 +163,7 @@ struct TopTenRankOffSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dearTheme) private var theme
     let note: Note
-    @State private var mode: TopTenChallengeMode = .guessMine
     @State private var ownerName: String = TopTenChallengeService.savedOwnerName
-    @State private var live: TopTenChallengeSnapshot?
-    @State private var responses: [TopTenResponseItem] = []
-    @State private var selectedTasteMatch: TopTenResponseItem?
     @State private var busy = false
     @State private var errorMessage = ""
 
@@ -149,9 +177,7 @@ struct TopTenRankOffSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if let live {
-                liveView(live)
-            } else if filledEntries.count < TopTenSocial.minItems {
+            if filledEntries.count < TopTenSocial.minItems {
                 notEnoughView
             } else if let dup = duplicate {
                 duplicateView(dup)
@@ -163,14 +189,6 @@ struct TopTenRankOffSheet: View {
         #if os(macOS)
         .frame(width: 420)
         #endif
-        .onAppear {
-            live = TopTenChallengeService.activeChallenge(for: note.id.uuidString)
-            if let live {
-                Task {
-                    responses = (try? await TopTenChallengeService.fetchResponses(token: live.token)) ?? []
-                }
-            }
-        }
     }
 
     private var notEnoughView: some View {
@@ -202,19 +220,8 @@ struct TopTenRankOffSheet: View {
     private var startView: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Start a Rank-Off").font(.headline)
-            Picker("How should friends play?", selection: $mode) {
-                Text("Guess my order").tag(TopTenChallengeMode.guessMine)
-                Text("Rank them your way").tag(TopTenChallengeMode.rankYours)
-            }
-            #if os(macOS)
-            .pickerStyle(.radioGroup)
-            #else
-            .pickerStyle(.segmented)
-            #endif
-            Text(mode == .guessMine
-                 ? "They put your \(filledEntries.count) in the order they think you ranked them."
-                 : "They order your \(filledEntries.count) by their own taste. You get a Taste Match.")
-                .font(.caption)
+            Text("Friends see only the topic title first, build their own Top 10, and then see your list and Taste Match.")
+                .font(.subheadline)
                 .foregroundStyle(theme.secondaryColor)
 
             TextField("Your name (optional)", text: $ownerName)
@@ -225,7 +232,7 @@ struct TopTenRankOffSheet: View {
                     }
                 }
 
-            Text("Friends see the title, these \(filledEntries.count) items, and your name if you add one. Nothing else. The link works for 7 days, for up to 20 friends. Edits you make later won't change this Rank-Off.")
+            Text("Your list stays hidden until a friend submits theirs. Everyone who submits to this Rank-Off can see each other's lists. The link works for 7 days, for up to 20 friends.")
                 .font(.caption)
                 .foregroundStyle(theme.secondaryColor)
 
@@ -245,80 +252,6 @@ struct TopTenRankOffSheet: View {
         }
     }
 
-    private func liveView(_ snapshot: TopTenChallengeSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Rank-Off · \(snapshot.title)").font(.headline)
-            Text(responses.isEmpty ? "Waiting for friends to play." : "\(responses.count) played")
-                .font(.subheadline)
-                .foregroundStyle(theme.secondaryColor)
-
-            HStack(spacing: 10) {
-                Button("Share link") { TopTenChallengeService.presentShare(snapshot: snapshot) }
-                Button("End Rank-Off", role: .destructive) {
-                    Task { await revoke(snapshot) }
-                }
-                .disabled(busy)
-            }
-
-            if !responses.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ForEach(responses) { resp in
-                            let ro = TopTenSocial.computeRankOff(owner: snapshot.items, friend: resp.order)
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Text(resp.displayName).fontWeight(.semibold)
-                                    Spacer()
-                                    Text("\(resp.score)/100").monospacedDigit()
-                                }
-                                Text(ro.emojiGrid)
-                                    .accessibilityElement(children: .ignore)
-                                    .accessibilityLabel("Score \(resp.score) out of 100.")
-                                if snapshot.mode == .rankYours {
-                                    Button("Taste Match") { selectedTasteMatch = resp }
-                                        .font(.caption)
-                                }
-                            }
-                            .padding(8)
-                            .background(theme.backgroundColor.opacity(0.6))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                    }
-                }
-                .frame(maxHeight: 220)
-            }
-
-            if let tm = selectedTasteMatch {
-                let match = TopTenSocial.computeTasteMatch(owner: snapshot.items, friend: tm.order, p: 0.9)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("TASTE MATCH · \(snapshot.title.uppercased())").font(.caption2).fontWeight(.bold)
-                    Text("\(match.percent)% — You & \(tm.displayName)").font(.title3).fontWeight(.bold)
-                    if !match.sharedTop3.isEmpty {
-                        Text("★ Both top 3: \(match.sharedTop3.joined(separator: ", "))").font(.caption)
-                    }
-                    if let gap = match.biggestGap {
-                        Text("↕ Biggest gap: \(gap.item) — your #\(gap.ownerRank), their #\(gap.friendRank)").font(.caption)
-                    }
-                    if let hot = match.hotTake {
-                        Text("🔥 Hot take: \(tm.displayName) has \(hot.item) at #\(hot.friendRank).").font(.caption)
-                    }
-                }
-                .padding(10)
-                .background(theme.backgroundColor.opacity(0.8))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-            }
-
-            if !errorMessage.isEmpty {
-                Text(errorMessage).font(.caption).foregroundStyle(.red)
-            }
-
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }
-            }
-        }
-    }
-
     private func createChallenge() async {
         busy = true
         errorMessage = ""
@@ -329,14 +262,139 @@ struct TopTenRankOffSheet: View {
                 listID: note.id.uuidString,
                 topic: note.title,
                 items: filledEntries,
-                mode: mode,
+                mode: .rankYours,
                 ownerName: ownerName
             )
-            live = snapshot
             TopTenChallengeService.presentShare(snapshot: snapshot)
+            dismiss()
         } catch {
-            errorMessage = "Sign in to iCloud and check your connection to send a Rank-Off."
+            errorMessage = "Couldn't create link. Sign in to iCloud and check your connection."
         }
+    }
+}
+
+struct TopTenHistorySheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dearTheme) private var theme
+    let note: Note
+    @State private var history: [TopTenChallengeSnapshot] = []
+    @State private var responsesByToken: [String: [TopTenResponseItem]] = [:]
+    @State private var busy = false
+    @State private var errorMessage = ""
+
+    private var active: [TopTenChallengeSnapshot] { history.filter(\.isActive) }
+    private var past: [TopTenChallengeSnapshot] { history.filter { !$0.isActive } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Rank Offs · \(TopTen.heading(note.title))").font(.headline)
+
+            if history.isEmpty {
+                Text("No Rank Offs yet for this topic.")
+                    .foregroundStyle(theme.secondaryColor)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        if !active.isEmpty {
+                            Text("CURRENT").font(.caption).fontWeight(.bold).foregroundStyle(theme.secondaryColor)
+                            ForEach(active) { snap in
+                                challengeCard(snap, isActive: true)
+                            }
+                        }
+                        if !past.isEmpty {
+                            Text("PAST").font(.caption).fontWeight(.bold).foregroundStyle(theme.secondaryColor)
+                            ForEach(past) { snap in
+                                challengeCard(snap, isActive: false)
+                            }
+                        }
+                    }
+                }
+                .frame(maxHeight: 420)
+            }
+
+            if !errorMessage.isEmpty {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
+            }
+
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        #if os(macOS)
+        .frame(width: 460)
+        #endif
+        .onAppear { reload() }
+    }
+
+    private func reload() {
+        let list = TopTenChallengeService.history(for: note.id.uuidString)
+        history = list
+        for snap in list {
+            Task {
+                let fetched = (try? await TopTenChallengeService.fetchResponses(token: snap.token)) ?? []
+                responsesByToken[snap.token] = fetched
+            }
+        }
+    }
+
+    private func challengeCard(_ snapshot: TopTenChallengeSnapshot, isActive: Bool) -> some View {
+        let responses = responsesByToken[snapshot.token] ?? []
+        let statusText = isActive ? "Active" : (snapshot.revoked ? "Revoked" : "Expired")
+        let badge = snapshot.mode == .guessMine ? "\(statusText) · Legacy (Guess mode)" : statusText
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(snapshot.title).fontWeight(.semibold)
+                Spacer()
+                Text(badge).font(.caption).foregroundStyle(theme.secondaryColor)
+            }
+
+            if isActive {
+                HStack(spacing: 10) {
+                    Button("Share link") { TopTenChallengeService.presentShare(snapshot: snapshot) }
+                    Button("End Rank-Off", role: .destructive) {
+                        Task { await revoke(snapshot) }
+                    }
+                    .disabled(busy)
+                }
+            }
+
+            if responses.isEmpty {
+                Text("No responses yet.")
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryColor)
+            } else {
+                ForEach(responses) { resp in
+                    let match = TopTenSocial.computeTasteMatch(owner: snapshot.items, friend: resp.order, p: 0.9)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(resp.displayName).fontWeight(.semibold)
+                            Spacer()
+                            Text("\(match.percent)% Taste Match").monospacedDigit().font(.subheadline)
+                        }
+                        Text(resp.created, style: .date)
+                            .font(.caption2)
+                            .foregroundStyle(theme.secondaryColor)
+                        ForEach(Array(resp.order.enumerated()), id: \.offset) { idx, item in
+                            HStack(spacing: 6) {
+                                Text("\(idx + 1).").monospacedDigit().foregroundStyle(theme.secondaryColor)
+                                Text(item)
+                            }
+                            .font(.caption)
+                        }
+                    }
+                    .padding(8)
+                    .background(theme.backgroundColor.opacity(0.6))
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                }
+            }
+        }
+        .padding(10)
+        .background(theme.backgroundColor.opacity(0.4))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
     }
 
     private func revoke(_ snapshot: TopTenChallengeSnapshot) async {
@@ -345,9 +403,7 @@ struct TopTenRankOffSheet: View {
         defer { busy = false }
         do {
             try await TopTenChallengeService.revoke(snapshot: snapshot)
-            live = nil
-            responses = []
-            selectedTasteMatch = nil
+            reload()
         } catch {
             errorMessage = "Couldn't end this Rank-Off. Try again."
         }

@@ -3,7 +3,7 @@ import type { Note } from './library.ts';
 import { topTenEntries, topTenHeading } from './topten.ts';
 import {
   cleanDisplayName,
-  computeRankOff,
+  computeTasteMatch,
   detectDuplicateTopTenItems,
   fetchTopTenResponses,
   publishTopTenChallenge,
@@ -15,26 +15,59 @@ import {
   type ChallengeResponseRecord,
   type ChallengeSummary,
   type PublicCKDB,
-  type TopTenChallengeMode,
 } from './toptenSocial.ts';
-import { RankOffGrid, TasteMatchCard } from './TopTenSocialPage.tsx';
+import { TasteMatchCard } from './TopTenSocialPage.tsx';
 
 const ACTIVE_KEY = 'dear-topten-active-challenges';
+const HISTORY_KEY = 'dear-topten-history';
 const OWNER_NAME_KEY = 'dear-topten-owner-name';
 
-function loadActiveMap(): Record<string, ChallengeSummary> {
+function loadHistoryMap(): Record<string, ChallengeSummary[]> {
+  const map: Record<string, ChallengeSummary[]> = {};
   try {
-    const raw = localStorage.getItem(ACTIVE_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, ChallengeSummary>) : {};
-  } catch {
-    return {};
-  }
+    const rawHistory = localStorage.getItem(HISTORY_KEY);
+    if (rawHistory) {
+      const parsed = JSON.parse(rawHistory) as Record<string, ChallengeSummary[]>;
+      for (const [listID, list] of Object.entries(parsed)) {
+        if (Array.isArray(list)) map[listID] = list;
+      }
+    }
+  } catch { /* ignore */ }
+  // Migrate any legacy single-entry active challenges without losing guess_mine records.
+  try {
+    const rawActive = localStorage.getItem(ACTIVE_KEY);
+    if (rawActive) {
+      const parsed = JSON.parse(rawActive) as Record<string, ChallengeSummary>;
+      for (const [listID, summary] of Object.entries(parsed)) {
+        if (!summary || !summary.token) continue;
+        const list = map[listID] ?? [];
+        if (!list.some(item => item.token === summary.token)) {
+          list.unshift(summary);
+          map[listID] = list;
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  return map;
 }
 
-function saveActiveMap(map: Record<string, ChallengeSummary>) {
+function saveHistoryMap(map: Record<string, ChallengeSummary[]>) {
   try {
-    localStorage.setItem(ACTIVE_KEY, JSON.stringify(map));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(map));
   } catch { /* ignore */ }
+}
+
+function isChallengeActive(c: ChallengeSummary, now = Date.now()): boolean {
+  return !c.revoked && c.expires > now;
+}
+
+function formatSubmittedTime(ms: number): string {
+  if (!ms) return '';
+  try {
+    return new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  } catch {
+    return '';
+  }
 }
 
 /** One ranked slot, edited in place. It saves when it loses focus; Enter moves to the next slot and Escape puts the text back. */
@@ -90,31 +123,46 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
   publicDB?: PublicCKDB | null;
 }) {
   useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
-  const [activeMap, setActiveMap] = useState<Record<string, ChallengeSummary>>(() => loadActiveMap());
+  const [historyMap, setHistoryMap] = useState<Record<string, ChallengeSummary[]>>(() => loadHistoryMap());
   const [modalNote, setModalNote] = useState<Note | null>(null);
-  const [mode, setMode] = useState<TopTenChallengeMode>('guess_mine');
+  const [modalView, setModalView] = useState<'create' | 'history'>('create');
   const [ownerName, setOwnerName] = useState(() => {
     try { return localStorage.getItem(OWNER_NAME_KEY) ?? ''; } catch { return ''; }
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [responses, setResponses] = useState<ChallengeResponseRecord[]>([]);
-  const [selectedTasteMatch, setSelectedTasteMatch] = useState<ChallengeResponseRecord | null>(null);
+  const [copiedToken, setCopiedToken] = useState<string | null>(null);
+  const [responsesByToken, setResponsesByToken] = useState<Record<string, ChallengeResponseRecord[]>>({});
+  const [selectedTasteMatch, setSelectedTasteMatch] = useState<{ challenge: ChallengeSummary; response: ChallengeResponseRecord } | null>(null);
 
   const ordered = [...notes].sort((a, b) => a.title.localeCompare(b.title));
 
-  const openRankOff = (note: Note) => {
-    setModalNote(note);
-    setError('');
-    setCopiedLink(false);
-    setSelectedTasteMatch(null);
-    const live = activeMap[note.id];
-    if (live && !live.revoked && live.expires > Date.now() && publicDB) {
-      void fetchTopTenResponses(publicDB, live.token).then(setResponses).catch(() => setResponses([]));
-    } else {
-      setResponses([]);
+  const loadResponsesForList = (challenges: ChallengeSummary[]) => {
+    if (!publicDB || challenges.length === 0) return;
+    for (const challenge of challenges) {
+      void fetchTopTenResponses(publicDB, challenge.token)
+        .then(list => {
+          setResponsesByToken(prev => ({ ...prev, [challenge.token]: list }));
+        })
+        .catch(() => { /* ignore */ });
     }
+  };
+
+  const openStartRankOff = (note: Note) => {
+    setModalNote(note);
+    setModalView('create');
+    setError('');
+    setCopiedToken(null);
+    setSelectedTasteMatch(null);
+  };
+
+  const openHistory = (note: Note) => {
+    setModalNote(note);
+    setModalView('history');
+    setError('');
+    setCopiedToken(null);
+    setSelectedTasteMatch(null);
+    loadResponsesForList(historyMap[note.id] ?? []);
   };
 
   const createChallenge = async (note: Note, filled: string[]) => {
@@ -135,7 +183,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
         listID: note.id,
         title: note.title,
         items: filled,
-        mode,
+        mode: 'rank_yours',
         ownerName: cleanName,
       });
       const summary: ChallengeSummary = {
@@ -143,23 +191,25 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
         listID: note.id,
         title: note.title.replace(/^top 10\b\s*/i, '').trim() || note.title,
         items: filled,
-        mode,
+        mode: 'rank_yours',
         ownerName: cleanName,
+        created: Date.now(),
         expires,
         revoked: false,
       };
-      const next = { ...activeMap, [note.id]: summary };
-      setActiveMap(next);
-      saveActiveMap(next);
-      setResponses([]);
-      const invite = `${shareInviteText(summary.title, filled.length, mode)}\n${url}`;
+      const existing = historyMap[note.id] ?? [];
+      const next = { ...historyMap, [note.id]: [summary, ...existing] };
+      setHistoryMap(next);
+      saveHistoryMap(next);
+      setModalView('history');
+      const invite = `${shareInviteText(summary.title)}\n${url}`;
       if (typeof navigator !== 'undefined' && navigator.share) {
         try { await navigator.share({ text: invite, url }); } catch { /* cancelled */ }
       } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
         try {
           await navigator.clipboard.writeText(invite);
-          setCopiedLink(true);
-          window.setTimeout(() => setCopiedLink(false), 1800);
+          setCopiedToken(token);
+          window.setTimeout(() => setCopiedToken(null), 1800);
         } catch { /* ignore */ }
       }
     } catch {
@@ -169,17 +219,19 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
     }
   };
 
-  const revokeChallenge = async (note: Note, live: ChallengeSummary) => {
+  const revokeChallenge = async (note: Note, challenge: ChallengeSummary) => {
     if (!publicDB) return;
     setBusy(true);
+    setError('');
     try {
-      await revokeTopTenChallenge(publicDB, live.token);
-      const next = { ...activeMap };
-      delete next[note.id];
-      setActiveMap(next);
-      saveActiveMap(next);
-      setResponses([]);
-      setSelectedTasteMatch(null);
+      await revokeTopTenChallenge(publicDB, challenge.token);
+      const updated = (historyMap[note.id] ?? []).map(c =>
+        c.token === challenge.token ? { ...c, revoked: true } : c,
+      );
+      const next = { ...historyMap, [note.id]: updated };
+      setHistoryMap(next);
+      saveHistoryMap(next);
+      if (selectedTasteMatch?.challenge.token === challenge.token) setSelectedTasteMatch(null);
     } catch {
       setError("Couldn't end this Rank-Off. Try again.");
     } finally {
@@ -189,16 +241,87 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
 
   const modalEntries = modalNote ? topTenEntries(modalNote.partial ? '' : modalNote.body).filter(Boolean) : [];
   const modalDup = detectDuplicateTopTenItems(modalEntries);
-  const modalLive = modalNote ? activeMap[modalNote.id] : undefined;
-  const isModalLive = !!(modalLive && !modalLive.revoked && modalLive.expires > Date.now());
+  const modalHistory = modalNote ? (historyMap[modalNote.id] ?? []) : [];
+  const activeChallenges = modalHistory.filter(c => isChallengeActive(c));
+  const pastChallenges = modalHistory.filter(c => !isChallengeActive(c));
+
+  const renderChallengeCard = (note: Note, challenge: ChallengeSummary, active: boolean) => {
+    const responses = responsesByToken[challenge.token] ?? [];
+    const statusLabel = active ? 'Active' : challenge.revoked ? 'Revoked' : 'Expired';
+    return (
+      <li key={challenge.token} className="topten-history-item">
+        <div className="topten-response-head">
+          <strong>{challenge.title}</strong>
+          <span className="topten-status-badge">
+            {statusLabel}{challenge.mode === 'guess_mine' ? ' · Legacy (Guess mode)' : ''}
+          </span>
+        </div>
+        <p className="topten-modal-sub">
+          {responses.length === 0 ? 'No responses yet.' : `${responses.length} ${responses.length === 1 ? 'response' : 'responses'}`}
+        </p>
+        {active && (
+          <div className="topten-modal-actions-row">
+            <button
+              type="button"
+              className="btn-primary-soft"
+              onClick={async () => {
+                const url = topTenChallengeURL(challenge.token);
+                try {
+                  await navigator.clipboard.writeText(`${shareInviteText(challenge.title)}\n${url}`);
+                  setCopiedToken(challenge.token);
+                  window.setTimeout(() => setCopiedToken(null), 1600);
+                } catch { /* ignore */ }
+              }}
+            >
+              {copiedToken === challenge.token ? 'Link copied' : 'Copy link'}
+            </button>
+            <button type="button" className="btn-ghost" disabled={busy} onClick={() => void revokeChallenge(note, challenge)}>
+              End Rank-Off
+            </button>
+          </div>
+        )}
+        {responses.length > 0 && (
+          <ul className="topten-responses-list">
+            {responses.map(resp => {
+              const tm = computeTasteMatch(challenge.items, resp.order, 0.9);
+              return (
+                <li key={resp.id} className="topten-response-item">
+                  <div className="topten-response-head">
+                    <strong>{resp.displayName}</strong>
+                    <span>{tm.percent}% Taste Match</span>
+                  </div>
+                  {resp.created > 0 && <p className="topten-modal-sub">{formatSubmittedTime(resp.created)}</p>}
+                  <ol className="topten-compare-list">
+                    {resp.order.map((item, i) => (
+                      <li key={i}>
+                        <span className="topten-order-rank">{i + 1}</span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    onClick={() => setSelectedTasteMatch({ challenge, response: resp })}
+                  >
+                    Taste Match details
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </li>
+    );
+  };
 
   return <>
     <div className="account-grid toptens">
       {ordered.map(note => {
         const heading = topTenHeading(note.title);
         const entries = topTenEntries(note.partial ? '' : note.body);
-        const live = activeMap[note.id];
-        const isLive = !!(live && !live.revoked && live.expires > Date.now());
+        const listHistory = historyMap[note.id] ?? [];
+        const hasLive = listHistory.some(c => isChallengeActive(c));
         return <section className="account-tile topten-tile" key={note.id} aria-label={heading}>
           <div className="account-corner">
             <button type="button" className="account-remove" aria-label={`Remove ${heading}`} onClick={() => onRemove(note)}>×</button>
@@ -214,15 +337,19 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
                 className="btn-ghost topten-rankoff-btn"
                 disabled={!!note.partial}
                 aria-label={`Rank-Off for ${heading}`}
-                onClick={() => openRankOff(note)}
+                onClick={() => openStartRankOff(note)}
               >
                 ⇅ Rank-Off
               </button>
-              {isLive && (
-                <button type="button" className="topten-live-chip" onClick={() => openRankOff(note)}>
-                  Live •
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn-ghost topten-rankoff-btn"
+                disabled={!!note.partial}
+                aria-label={`Rank Offs for ${heading}`}
+                onClick={() => openHistory(note)}
+              >
+                Rank Offs{hasLive ? ' •' : ''}
+              </button>
             </div>
           </div>
         </section>;
@@ -240,63 +367,43 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
         onClick={e => { if (e.target === e.currentTarget) setModalNote(null); }}
       >
         <div className="skill-name-card topten-rankoff-modal">
-          {isModalLive && modalLive ? (
+          {modalView === 'history' ? (
             <>
-              <h2 id="topten-rankoff-title">Rank-Off · {modalLive.title}</h2>
-              <p className="topten-modal-sub">
-                {responses.length === 0 ? 'Waiting for friends to play.' : `${responses.length} played`}
-              </p>
-              <div className="topten-modal-actions-row">
-                <button
-                  type="button"
-                  className="btn-primary-soft"
-                  onClick={async () => {
-                    const url = topTenChallengeURL(modalLive.token);
-                    try {
-                      await navigator.clipboard.writeText(`${shareInviteText(modalLive.title, modalLive.items.length, modalLive.mode)}\n${url}`);
-                      setCopiedLink(true);
-                      window.setTimeout(() => setCopiedLink(false), 1600);
-                    } catch { /* ignore */ }
-                  }}
-                >
-                  {copiedLink ? 'Link copied' : 'Copy link'}
-                </button>
-                <button type="button" className="btn-ghost" disabled={busy} onClick={() => void revokeChallenge(modalNote, modalLive)}>
-                  End Rank-Off
-                </button>
-              </div>
-              {responses.length > 0 && (
-                <ul className="topten-responses-list">
-                  {responses.map(resp => {
-                    const ro = computeRankOff(modalLive.items, resp.order);
-                    return (
-                      <li key={resp.id} className="topten-response-item">
-                        <div className="topten-response-head">
-                          <strong>{resp.displayName}</strong>
-                          <span>{resp.score}/100</span>
-                        </div>
-                        <RankOffGrid grid={ro.grid} score={resp.score} />
-                        {modalLive.mode === 'rank_yours' && (
-                          <button type="button" className="btn-ghost" onClick={() => setSelectedTasteMatch(resp)}>
-                            Taste Match
-                          </button>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
+              <h2 id="topten-rankoff-title">Rank Offs · {topTenHeading(modalNote.title)}</h2>
+              {modalHistory.length === 0 ? (
+                <p className="topten-modal-sub">No Rank Offs yet for this topic.</p>
+              ) : (
+                <>
+                  {activeChallenges.length > 0 && (
+                    <section>
+                      <h3>Current</h3>
+                      <ul className="topten-responses-list">
+                        {activeChallenges.map(c => renderChallengeCard(modalNote, c, true))}
+                      </ul>
+                    </section>
+                  )}
+                  {pastChallenges.length > 0 && (
+                    <section>
+                      <h3>Past</h3>
+                      <ul className="topten-responses-list">
+                        {pastChallenges.map(c => renderChallengeCard(modalNote, c, false))}
+                      </ul>
+                    </section>
+                  )}
+                </>
               )}
               {selectedTasteMatch && (
                 <TasteMatchCard
-                  topic={modalLive.title}
-                  ownerItems={modalLive.items}
-                  friendItems={selectedTasteMatch.order}
-                  pairLabel={`You & ${selectedTasteMatch.displayName}`}
-                  friendName={selectedTasteMatch.displayName}
+                  topic={selectedTasteMatch.challenge.title}
+                  ownerItems={selectedTasteMatch.challenge.items}
+                  friendItems={selectedTasteMatch.response.order}
+                  pairLabel={`You & ${selectedTasteMatch.response.displayName}`}
+                  friendName={selectedTasteMatch.response.displayName}
                 />
               )}
               {error && <p className="skill-name-error" role="alert">{error}</p>}
               <div className="skill-name-actions">
+                <button type="button" className="btn-primary-soft" onClick={() => openStartRankOff(modalNote)}>New Rank-Off</button>
                 <button type="button" className="btn-ghost" onClick={() => setModalNote(null)}>Close</button>
               </div>
             </>
@@ -319,23 +426,9 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
           ) : (
             <>
               <h2 id="topten-rankoff-title">Start a Rank-Off</h2>
-              <fieldset className="topten-mode-group">
-                <legend>How should friends play?</legend>
-                <label className="topten-mode-option">
-                  <input type="radio" name="topten-mode" checked={mode === 'guess_mine'} onChange={() => setMode('guess_mine')} />
-                  <span>
-                    <strong>Guess my order</strong>
-                    <small>They put your {modalEntries.length} in the order they think you ranked them.</small>
-                  </span>
-                </label>
-                <label className="topten-mode-option">
-                  <input type="radio" name="topten-mode" checked={mode === 'rank_yours'} onChange={() => setMode('rank_yours')} />
-                  <span>
-                    <strong>Rank them your way</strong>
-                    <small>They order your {modalEntries.length} by their own taste. You get a Taste Match.</small>
-                  </span>
-                </label>
-              </fieldset>
+              <p className="topten-modal-sub">
+                Friends see only the topic title first, build their own Top 10, and then see your list and Taste Match.
+              </p>
               <label className="topten-name-field">
                 <span>Your name (optional)</span>
                 <input
@@ -347,7 +440,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
                 />
               </label>
               <p className="topten-privacy-note">
-                Friends see the title, these {modalEntries.length} items, and your name if you add one. Nothing else. The link works for 7 days, for up to 20 friends. Edits you make later won&apos;t change this Rank-Off.
+                Your list stays hidden until a friend submits theirs. Everyone who submits to this Rank-Off can see each other&apos;s lists. The link works for 7 days, for up to 20 friends.
               </p>
               {error && <p className="skill-name-error" role="alert">{error}</p>}
               <div className="skill-name-actions">

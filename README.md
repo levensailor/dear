@@ -94,13 +94,14 @@ The web app is the Vite project in `web/`, deployed by the Vercel project `dear`
 The same function serves `POST /api/inspiration/describe`, which names an image pasted onto the web Inspiration globe. CloudKit web auth tokens are single-use, so the signed-in browser first creates a two-minute `DearShare` ticket (note `inspiration-describe`) that only an iCloud user can create; the endpoint deletes it, sends the image through Vercel AI Gateway to `INSPIRATION_MODEL` (default `google/gemini-2.5-flash`) with zero data retention required, and returns a 3 to 15 character title. It authenticates to the Gateway with the deployment's `x-vercel-oidc-token` header, or `AI_GATEWAY_API_KEY` when set. The Mac and iPhone name images on the device with Vision and Apple Intelligence instead.
 
 ### Top 10 Social (Rank-Off & Taste Match)
-Top 10 tiles on Mac, iPhone, and web can publish a `DearTopTenChallenge` record to CloudKit's public database and share `https://my.dearnotes.app/?topten=<token>`. Friends play in the browser with no iCloud account through `web/api/topten.py`:
-- `GET /api/topten/challenge?t=<token>`: fetches the challenge with the server-to-server key and returns shuffled items without leaking the owner's order.
-- `POST /api/topten/respond`: rate-limited per IP, validates display name (1–40 chars) and item permutation, computes the Rank-Off score server-side, writes `DearTopTenResponse` to CloudKit's public database, and returns the reveal payload.
+Top 10 tiles on Mac, iPhone, and web can publish a `DearTopTenChallenge` record to CloudKit's public database and share `https://my.dearnotes.app/?topten=<token>`, and include a **Rank Offs** button per topic for current and past Rank Offs and responses. Friends play in the browser with no iCloud account through `web/api/topten.py`:
+- `GET /api/topten/challenge?t=<token>`: fetches the challenge with the server-to-server key and returns only the topic title, owner name, and slot limits (never the owner's items or other friends' responses).
+- `POST /api/topten/respond`: rate-limited per IP, validates display name (1–40 chars) and the friend's own 3–10 unique entries (max 120 chars each), computes Taste Match (`RBO_ext`, p=0.9) server-side, writes `DearTopTenResponse` to CloudKit's public database, and returns `responseId`, the owner's list, and all submitted friends' lists.
+- `GET /api/topten/results?t=<token>&r=<responseId>`: returns the owner's list and all submitted friends' lists only when presented with a valid `responseId` belonging to that Rank-Off, and returns 410 if the Rank-Off was revoked.
 - `GET /api/topten/og?t=<token>` & `GET /api/topten/page?topten=<token>`: serves a 1200×630 PNG Open Graph card and HTML meta tags showing only the list topic (never item names).
 - `GET /api/topten/sweep`: daily cron deleting expired `DearTopTenChallenge` records and their `DearTopTenResponse` records.
 
-Scoring (Rank-Off footrule + RBO_ext `p=0.9` Taste Match) is verified in both Swift and TypeScript against `shared/topten-social-fixtures.json`.
+Scoring (`RBO_ext` `p=0.9` Taste Match and normalization) is verified in Swift, TypeScript, and Python against `shared/topten-social-fixtures.json`.
 
 `DearTopTenChallenge` and `DearTopTenResponse` are declared in `cloudkit/Schema.ckdb` (fields and grants in `CLOUDKIT.md`) and must be deployed to Production (CloudKit Console > Deploy Schema Changes) before links work. If a save is refused, Mac, iPhone, and web show an error instead of sharing a link.
 

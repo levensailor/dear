@@ -8,10 +8,13 @@ export const topTenResponseType = 'DearTopTenResponse';
 export const topTenChallengeLifetime = 7 * 24 * 60 * 60 * 1000;
 export const topTenMaxResponses = 20;
 export const topTenMinItems = 3;
+export const topTenMaxItems = 10;
 export const topTenMaxNameLength = 40;
+export const topTenMaxEntryLength = 120;
 
 export const topTenChallengePath = '/api/topten/challenge';
 export const topTenRespondPath = '/api/topten/respond';
+export const topTenResultsPath = '/api/topten/results';
 
 export function topTenChallengeURL(token: string, origin = appOrigin): string {
   return `${origin.replace(/\/$/, '')}/?topten=${encodeURIComponent(token)}`;
@@ -235,12 +238,9 @@ export function scoreBand(score: number, mode: TopTenChallengeMode, ownerName = 
   return 'Total opposites. Respect.';
 }
 
-export function shareInviteText(topic: string, count: number, mode: TopTenChallengeMode): string {
+export function shareInviteText(topic: string, _count?: number, _mode?: TopTenChallengeMode): string {
   const cleanTopic = topic.replace(/^top 10\b\s*/i, '').trim() || topic.trim();
-  if (mode === 'guess_mine') {
-    return `I ranked my top ${count} ${cleanTopic}. Can you guess my order?`;
-  }
-  return `Rank my top ${count} ${cleanTopic} your way. Let's see if our taste matches.`;
+  return `I made my Top 10 ${cleanTopic}. Make yours and let's see how our taste matches.`;
 }
 
 /** Deterministic-safe shuffle that never returns the original order or its exact reverse (when n >= 3). */
@@ -267,6 +267,7 @@ export interface ChallengeSummary {
   items: string[];
   mode: TopTenChallengeMode;
   ownerName: string;
+  created?: number;
   expires: number;
   revoked: boolean;
 }
@@ -298,7 +299,7 @@ function requireSaved(result: CKSaveResult | undefined, recordName: string): voi
 
 export async function publishTopTenChallenge(
   database: PublicCKDB,
-  input: { listID: string; title: string; items: string[]; mode: TopTenChallengeMode; ownerName?: string },
+  input: { listID: string; title: string; items: string[]; mode?: TopTenChallengeMode; ownerName?: string },
   origin?: string,
 ): Promise<{ token: string; url: string; expires: number }> {
   const token = crypto.randomUUID();
@@ -307,7 +308,7 @@ export async function publishTopTenChallenge(
   const fields: Record<string, CKField> = {
     title: { value: cleanTitle, type: 'STRING' },
     items: { value: input.items, type: 'STRING_LIST' },
-    mode: { value: input.mode, type: 'STRING' },
+    mode: { value: input.mode ?? 'rank_yours', type: 'STRING' },
     expires: { value: expires, type: 'TIMESTAMP' },
     maxResponses: { value: topTenMaxResponses, type: 'INT64' },
     revoked: { value: 0, type: 'INT64' },
@@ -350,7 +351,7 @@ export async function fetchTopTenResponses(database: PublicCKDB, token: string):
 }
 
 export type FetchChallengeResult =
-  | { state: 'ready'; title: string; mode: TopTenChallengeMode; ownerName: string; items: string[]; itemCount: number }
+  | { state: 'ready'; title: string; ownerName: string; itemCount: number; minItems: number; maxItems: number }
   | { state: 'missing' | 'expired' | 'revoked' | 'full' | 'unavailable' };
 
 export async function fetchTopTenChallenge(token: string, fetcher: typeof fetch = fetch): Promise<FetchChallengeResult> {
@@ -361,14 +362,14 @@ export async function fetchTopTenChallenge(token: string, fetcher: typeof fetch 
     return { state: 'unavailable' };
   }
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
-  if (response.ok && data.state === 'ready' && Array.isArray(data.items)) {
+  if (response.ok && data.state === 'ready' && typeof data.title === 'string') {
     return {
       state: 'ready',
-      title: String(data.title ?? 'Top 10'),
-      mode: data.mode === 'rank_yours' ? 'rank_yours' : 'guess_mine',
+      title: String(data.title || 'Top 10'),
       ownerName: String(data.ownerName ?? ''),
-      items: data.items.map(String),
-      itemCount: Number(data.itemCount ?? data.items.length),
+      itemCount: Number(data.itemCount ?? topTenMaxItems),
+      minItems: Number(data.minItems ?? topTenMinItems),
+      maxItems: Number(data.maxItems ?? topTenMaxItems),
     };
   }
   const state = data.state;
@@ -376,8 +377,32 @@ export async function fetchTopTenChallenge(token: string, fetcher: typeof fetch 
   return { state: 'unavailable' };
 }
 
+function parseResponsesList(raw: unknown, token: string): ChallengeResponseRecord[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+    .map(r => ({
+      id: String(r.id ?? ''),
+      challenge: token,
+      displayName: String(r.displayName ?? 'Friend'),
+      order: Array.isArray(r.order) ? r.order.map(String) : [],
+      score: Number(r.score ?? 0),
+      created: Number(r.created ?? 0),
+    }))
+    .filter(r => r.id && r.order.length > 0);
+}
+
 export type SubmitResponseResult =
-  | { state: 'ready'; score: number; ownerItems: string[]; order: string[]; mode: TopTenChallengeMode; title: string; ownerName: string }
+  | {
+      state: 'ready';
+      responseId: string;
+      score: number;
+      ownerItems: string[];
+      order: string[];
+      title: string;
+      ownerName: string;
+      responses: ChallengeResponseRecord[];
+    }
   | { state: 'expired' | 'revoked' | 'full' | 'missing' | 'invalid' | 'rate_limited' | 'unavailable' };
 
 export async function submitTopTenResponse(
@@ -401,17 +426,59 @@ export async function submitTopTenResponse(
   if (response.ok && data.state === 'ready' && Array.isArray(data.ownerItems)) {
     return {
       state: 'ready',
+      responseId: String(data.responseId ?? ''),
       score: Number(data.score ?? 0),
       ownerItems: data.ownerItems.map(String),
       order: Array.isArray(data.order) ? data.order.map(String) : [...order],
-      mode: data.mode === 'rank_yours' ? 'rank_yours' : 'guess_mine',
       title: String(data.title ?? 'Top 10'),
       ownerName: String(data.ownerName ?? ''),
+      responses: parseResponsesList(data.responses, token),
     };
   }
   const state = data.state;
   if (state === 'expired' || state === 'revoked' || state === 'full' || state === 'missing' || state === 'invalid' || state === 'rate_limited') {
     return { state };
   }
+  return { state: 'unavailable' };
+}
+
+export type FetchResultsResult =
+  | {
+      state: 'ready';
+      responseId: string;
+      title: string;
+      ownerName: string;
+      ownerItems: string[];
+      responses: ChallengeResponseRecord[];
+    }
+  | { state: 'missing' | 'revoked' | 'expired' | 'unauthorized' | 'unavailable' };
+
+export async function fetchTopTenResults(
+  token: string,
+  responseId: string,
+  fetcher: typeof fetch = fetch,
+): Promise<FetchResultsResult> {
+  let response: Response;
+  try {
+    response = await fetcher(
+      `${topTenResultsPath}?t=${encodeURIComponent(token)}&r=${encodeURIComponent(responseId)}`,
+      { cache: 'no-store' },
+    );
+  } catch {
+    return { state: 'unavailable' };
+  }
+  const data = await response.json().catch(() => ({})) as Record<string, unknown>;
+  if (response.ok && data.state === 'ready' && Array.isArray(data.ownerItems)) {
+    return {
+      state: 'ready',
+      responseId: String(data.responseId ?? responseId),
+      title: String(data.title ?? 'Top 10'),
+      ownerName: String(data.ownerName ?? ''),
+      ownerItems: data.ownerItems.map(String),
+      responses: parseResponsesList(data.responses, token),
+    };
+  }
+  const state = data.state;
+  if (state === 'missing' || state === 'revoked' || state === 'expired' || state === 'unauthorized') return { state };
   return { state: 'unavailable' };
 }

@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 const TOKEN = '11111111-2222-3333-4444-555555555555';
+const RESP_ID = '22222222-3333-4444-5555-666666666666';
 
-test('friend flow: landing, keyboard reorder, submit, reveal, copy grid, and Taste Match', async ({ page }) => {
+test('friend flow: topic only, build own list, reorder, submit, see owner + other friends', async ({ page }) => {
   await page.route(`**/api/topten/challenge?t=${TOKEN}`, route =>
     route.fulfill({
       status: 200,
@@ -10,10 +11,10 @@ test('friend flow: landing, keyboard reorder, submit, reveal, copy grid, and Tas
       body: JSON.stringify({
         state: 'ready',
         title: 'Concerts',
-        mode: 'rank_yours',
         ownerName: 'Jeff',
         itemCount: 3,
-        items: ['Bjork', 'Radiohead', 'Robyn'],
+        minItems: 3,
+        maxItems: 10,
       }),
     }),
   );
@@ -26,34 +27,50 @@ test('friend flow: landing, keyboard reorder, submit, reveal, copy grid, and Tas
       contentType: 'application/json',
       body: JSON.stringify({
         state: 'ready',
+        responseId: RESP_ID,
         score: 100,
         ownerItems: ['Radiohead', 'Bjork', 'Robyn'],
         order: posted?.order ?? ['Radiohead', 'Bjork', 'Robyn'],
-        mode: 'rank_yours',
         title: 'Concerts',
         ownerName: 'Jeff',
+        responses: [
+          { id: RESP_ID, displayName: 'Sam', order: posted?.order ?? ['Radiohead', 'Bjork', 'Robyn'], score: 100, created: 2000 },
+          { id: '33333333-4444-5555-6666-777777777777', displayName: 'Alex', order: ['Bjork', 'Frank Ocean', 'Robyn'], score: 60, created: 1000 },
+        ],
       }),
     });
   });
 
   await page.goto(`/?topten=${TOKEN}`);
   await expect(page.getByRole('heading', { name: 'TOP 10 CONCERTS' })).toBeVisible();
+  // Owner items must not be visible before submit
+  await expect(page.getByText('Radiohead')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Start' })).toBeDisabled();
 
   await page.getByLabel('Your name').fill('Sam');
   await expect(page.getByRole('button', { name: 'Start' })).toBeEnabled();
   await page.getByRole('button', { name: 'Start' }).click();
 
-  // Keyboard / button reorder: move Radiohead up to #1
-  await page.getByRole('button', { name: 'Move Radiohead up' }).click();
-  const rows = page.locator('.topten-order-label');
-  await expect(rows).toHaveText(['Radiohead', 'Bjork', 'Robyn']);
+  // Type own entries into slots 1-3
+  await page.getByLabel('Rank 1', { exact: true }).fill('Bjork');
+  await page.getByLabel('Rank 2').fill('Radiohead');
+  await expect(page.getByRole('button', { name: 'Lock it in' })).toBeDisabled();
+  await page.getByLabel('Rank 3').fill('Robyn');
+  await expect(page.getByRole('button', { name: 'Lock it in' })).toBeEnabled();
+
+  // Reorder slot 2 up to slot 1
+  await page.getByRole('button', { name: 'Move slot 2 up' }).click();
+  await expect(page.getByLabel('Rank 1', { exact: true })).toHaveValue('Radiohead');
+  await expect(page.getByLabel('Rank 2')).toHaveValue('Bjork');
 
   await page.getByRole('button', { name: 'Lock it in' }).click();
-  await expect(page.getByRole('heading', { name: /^100 out of 100\./ })).toHaveText('100/100');
-  await expect(page.getByRole('img', { name: /Score 100 out of 100/ })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copy grid' })).toBeVisible();
+
+  // Reveal shows Taste Match, side-by-side lists, and other submitted friend Alex
   await expect(page.getByRole('region', { name: /Taste Match 100%/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: "JEFF'S LIST" })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'YOUR LIST' })).toBeVisible();
+  await expect(page.getByText('Alex')).toBeVisible();
+  await expect(page.getByText('Frank Ocean')).toBeVisible();
   expect(posted).toEqual({ token: TOKEN, displayName: 'Sam', order: ['Radiohead', 'Bjork', 'Robyn'] });
 });
 
