@@ -131,5 +131,9 @@
     "token": "11111111-2222-3333-4444-555555555555",
     "expectedRankOff": "Dear Top 10 · Concerts\n🟩🟩🟨⬜🟩🟨⬜  71/100\nmy.dearnotes.app/?topten=11111111-2222-3333-4444-555555555555",
     "expectedTasteMatch": "Dear Taste Match · Concerts\n71%"
+  },
+  "ownerKey": {
+    "key": "a3f1c2d4e5b60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00",
+    "hash": "1309f953015195d9eadc0455c1e42a5cfc463d4cad90c0cc940ff77b5f1633bd"
   }
 }

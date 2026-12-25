@@ -4,9 +4,12 @@ A challenge is a `DearTopTenChallenge` record in the container's public CloudKit
 created by the owner's device. Friends play on the web with no iCloud account:
 - `GET /api/topten/challenge` returns only the topic title and slot limits (never the owner's items).
 - `POST /api/topten/respond` validates the friend's own 3-10 item list, scores Taste Match (RBO_ext, p=0.9),
-  writes a `DearTopTenResponse` record, and returns the owner's list plus all submitted friends' lists.
-- `GET /api/topten/results` returns the owner's list and all submitted friends' lists only when presented
-  with a valid `responseId` belonging to that challenge (and never if the challenge was revoked).
+  writes a `DearTopTenResponse` record with the hash of a fresh viewer key, and returns the owner's list,
+  all submitted friends' lists, and that viewer key (shown once).
+- `GET /api/topten/results` returns the owner's list and all submitted friends' lists only for a `responseId`
+  of that challenge presented with its viewer key (and never if the challenge was revoked or expired).
+- `GET /api/topten/owner` returns a challenge's responses only to the owner key whose SHA-256 the owner's
+  device saved on the challenge as `ownerKeyHash`. Nobody else can read `DearTopTenResponse` records.
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ import logging
 import os
 import random
 import re
+import secrets
 import time
 import unicodedata
 import uuid
@@ -47,6 +51,8 @@ RESPONSE_TYPE = "DearTopTenResponse"
 BATCH = 200
 SWEEP_PAGES = 10
 TOKEN_PATTERN = re.compile(r"^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$")
+KEY_PATTERN = re.compile(r"^[0-9a-f]{64}$")
+KEY_BYTES = 32
 DEFAULT_MAX_RESPONSES = 20
 MAX_NAME_LEN = 40
 MAX_ENTRY_LEN = 120
@@ -193,7 +199,9 @@ class PublicDatabase:
         records = [r for r in (data.get("records") or []) if r.get("recordName") and not r.get("serverErrorCode")]
         return len(records)
 
-    def create_response(self, token: str, display_name: str, order: list[str], score: int, created_ms: int) -> str:
+    def create_response(
+        self, token: str, display_name: str, order: list[str], score: int, created_ms: int, viewer_key_hash: str
+    ) -> str:
         record_name = str(uuid.uuid4())
         payload = {
             "operations": [
@@ -208,6 +216,7 @@ class PublicDatabase:
                             "order": {"value": order, "type": "STRING_LIST"},
                             "score": {"value": score, "type": "INT64"},
                             "created": {"value": created_ms, "type": "TIMESTAMP"},
+                            "viewerKeyHash": {"value": viewer_key_hash, "type": "STRING"},
                         },
                     },
                 }
@@ -295,6 +304,17 @@ class PublicDatabase:
 
 def field(record: dict[str, Any], name: str) -> Any:
     return ((record.get("fields") or {}).get(name) or {}).get("value")
+
+
+def key_hash(key: str) -> str:
+    """Lowercase hex SHA-256 of the key's UTF-8 bytes; Swift and TypeScript hash owner keys the same way."""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()
+
+
+def key_matches(key: str | None, stored: Any) -> bool:
+    if not key or not KEY_PATTERN.match(key) or not isinstance(stored, str) or not stored:
+        return False
+    return hmac.compare_digest(key_hash(key), stored.lower())
 
 
 def normalize_item(text: str) -> str:
@@ -542,7 +562,8 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
             log.info("respond: full")
             return JSONResponse({"state": "full"}, status_code=410)
         score = compute_taste_match_percent(owner_items, cleaned_order)
-        response_id = db.create_response(body.token, display_name, cleaned_order, score, now_ms)
+        viewer_key = secrets.token_hex(KEY_BYTES)
+        response_id = db.create_response(body.token, display_name, cleaned_order, score, now_ms, key_hash(viewer_key))
         responses = db.list_responses(body.token, limit=max_resp)
         if not any(r["id"] == response_id for r in responses):
             responses.insert(
@@ -569,6 +590,7 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
         {
             "state": "ready",
             "responseId": response_id,
+            "viewerKey": viewer_key,
             "score": score,
             "ownerItems": owner_items,
             "order": cleaned_order,
@@ -581,13 +603,18 @@ def post_respond(body: RespondRequest, request: Request) -> JSONResponse:
 
 
 @app.get("/api/topten/results")
-def get_results(request: Request, t: str = Query(default=""), r: str = Query(default="")) -> JSONResponse:
+def get_results(
+    request: Request,
+    t: str = Query(default=""),
+    r: str = Query(default=""),
+    x_dear_viewer_key: str | None = Header(default=None),
+) -> JSONResponse:
     if not read_rate_limiter.allow(client_ip(request)):
         log.warning("results: rate_limited")
         return JSONResponse({"state": "rate_limited"}, status_code=429)
     if not TOKEN_PATTERN.match(t):
         return JSONResponse({"state": "missing"}, status_code=404)
-    if not TOKEN_PATTERN.match(r):
+    if not TOKEN_PATTERN.match(r) or not x_dear_viewer_key or not KEY_PATTERN.match(x_dear_viewer_key):
         return JSONResponse({"state": "unauthorized"}, status_code=403)
     settings = Settings.from_env()
     if not settings:
@@ -613,6 +640,7 @@ def get_results(request: Request, t: str = Query(default=""), r: str = Query(def
             resp_record is None
             or (resp_record.get("recordType") and resp_record.get("recordType") != RESPONSE_TYPE)
             or str(field(resp_record, "challenge") or "") != t
+            or not key_matches(x_dear_viewer_key, field(resp_record, "viewerKeyHash"))
         ):
             log.info("results: unauthorized")
             return JSONResponse({"state": "unauthorized"}, status_code=403)
@@ -640,6 +668,46 @@ def get_results(request: Request, t: str = Query(default=""), r: str = Query(def
         },
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/api/topten/owner")
+def get_owner_responses(
+    request: Request,
+    t: str = Query(default=""),
+    x_dear_owner_key: str | None = Header(default=None),
+) -> JSONResponse:
+    """The owner's view of every response, including after the Rank-Off is revoked or has expired."""
+    if not read_rate_limiter.allow(client_ip(request)):
+        log.warning("owner: rate_limited")
+        return JSONResponse({"state": "rate_limited"}, status_code=429)
+    if not TOKEN_PATTERN.match(t):
+        return JSONResponse({"state": "missing"}, status_code=404)
+    if not x_dear_owner_key or not KEY_PATTERN.match(x_dear_owner_key):
+        return JSONResponse({"state": "unauthorized"}, status_code=403)
+    settings = Settings.from_env()
+    if not settings:
+        log.error("owner: not configured")
+        return unavailable()
+    try:
+        db = database_factory(settings)
+        record = db.lookup(t)
+        if record is None or (record.get("recordType") and record.get("recordType") != CHALLENGE_TYPE):
+            log.info("owner: missing")
+            return JSONResponse({"state": "missing"}, status_code=404)
+        if not key_matches(x_dear_owner_key, field(record, "ownerKeyHash")):
+            log.info("owner: unauthorized")
+            return JSONResponse({"state": "unauthorized"}, status_code=403)
+        max_resp = int(field(record, "maxResponses") or DEFAULT_MAX_RESPONSES)
+        responses = db.list_responses(t, limit=max_resp)
+    except CloudKitError as error:
+        log.error("owner: CloudKit %s (%s)", error.code, error.status)
+        return unavailable()
+    except (httpx.HTTPError, ValueError) as error:
+        log.error("owner: %s", type(error).__name__)
+        return unavailable()
+
+    log.info("owner: ready (%d responses)", len(responses))
+    return JSONResponse({"state": "ready", "responses": responses}, headers={"Cache-Control": "no-store"})
 
 
 def _wrap_two_lines(text: str, max_chars: int = 22) -> list[str]:

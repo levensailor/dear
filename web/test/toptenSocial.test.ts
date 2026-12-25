@@ -5,6 +5,9 @@ import {
   computeRankOff,
   computeTasteMatch,
   detectDuplicateTopTenItems,
+  fetchTopTenOwnerResponses,
+  fetchTopTenResults,
+  hashTopTenKey,
   normalizeTopTenItem,
   publishTopTenChallenge,
   rankOffShareText,
@@ -28,6 +31,56 @@ test('publishTopTenChallenge returns the link only when CloudKit saved a record 
   assert.equal(saved!.recordType, 'DearTopTenChallenge');
   assert.equal(saved!.recordName, result.token);
   assert.equal(result.url, `https://my.dearnotes.app/?topten=${result.token}`);
+});
+
+test('owner key hash matches the shared fixture used by Swift and Python', async () => {
+  assert.equal(await hashTopTenKey(fixtures.ownerKey.key), fixtures.ownerKey.hash);
+});
+
+test('publishTopTenChallenge saves only the hash of a fresh owner key on the challenge', async () => {
+  let fields = {} as Record<string, { value: unknown }>;
+  const db: PublicCKDB = {
+    saveRecords: async record => {
+      fields = record.fields;
+      return { records: [{ recordName: record.recordName }] };
+    },
+  };
+  const result = await publishTopTenChallenge(db, challengeInput);
+  assert.match(result.ownerKey, /^[0-9a-f]{64}$/);
+  assert.equal(fields.ownerKeyHash.value, await hashTopTenKey(result.ownerKey));
+  assert.ok(!JSON.stringify(fields).includes(result.ownerKey), 'the owner key itself never goes to CloudKit');
+});
+
+test('fetchTopTenOwnerResponses sends the owner key as a header, not in the URL', async () => {
+  const ownerKey = 'c'.repeat(64);
+  let seen = null as { url: string; key: string | null } | null;
+  const fetcher = (async (url: string, init?: RequestInit) => {
+    seen = { url, key: new Headers(init?.headers).get('X-Dear-Owner-Key') };
+    return new Response(JSON.stringify({ state: 'ready', responses: [
+      { id: 'r1', displayName: 'Sam', order: ['A', 'B', 'C'], score: 50, created: 1 },
+      { id: 'r2', displayName: 'Alex', order: ['C', 'B', 'A'], score: 20, created: 2 },
+    ] }), { status: 200 });
+  }) as typeof fetch;
+  const result = await fetchTopTenOwnerResponses('11111111-2222-3333-4444-555555555555', ownerKey, fetcher);
+  assert.equal(seen!.key, ownerKey);
+  assert.ok(!seen!.url.includes(ownerKey));
+  assert.equal(result.state, 'ready');
+  assert.deepEqual(result.state === 'ready' && result.responses.map(r => r.displayName), ['Alex', 'Sam']);
+
+  const denied = await fetchTopTenOwnerResponses('11111111-2222-3333-4444-555555555555', ownerKey,
+    (async () => new Response(JSON.stringify({ state: 'unauthorized' }), { status: 403 })) as typeof fetch);
+  assert.deepEqual(denied, { state: 'unauthorized' });
+});
+
+test('fetchTopTenResults sends the viewer key as a header', async () => {
+  const viewerKey = 'd'.repeat(64);
+  let key = null as string | null;
+  const fetcher = (async (_url: string, init?: RequestInit) => {
+    key = new Headers(init?.headers).get('X-Dear-Viewer-Key');
+    return new Response(JSON.stringify({ state: 'unauthorized' }), { status: 403 });
+  }) as typeof fetch;
+  assert.deepEqual(await fetchTopTenResults('11111111-2222-3333-4444-555555555555', 'r1', viewerKey, fetcher), { state: 'unauthorized' });
+  assert.equal(key, viewerKey);
 });
 
 test('publishTopTenChallenge rejects when CloudKit resolves with a refused record (record type missing in Production)', async () => {

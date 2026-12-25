@@ -98,8 +98,9 @@ Public default zone. Record name is the Rank-Off token in `https://my.dearnotes.
 | `maxResponses` | Int64 | `20`. | |
 | `revoked` | Int64 | `0`, or `1` once the owner ends it. | |
 | `listID` | String | The owner's Top 10 note ID. | |
+| `ownerKeyHash` | String | Lowercase hex SHA-256 of a random 256-bit owner key made on the publishing device. The key stays in that device's local Rank-Off history and is sent only as the `X-Dear-Owner-Key` header to `GET /api/topten/owner`. Missing on Rank-Offs published before LEVE-409; their responses can't be read. | |
 
-Grants: `_icloud` CREATE, `_creator` WRITE (revoke), `DearShareService` READ and WRITE (`/api/topten/*` lookups and the sweep). No `_world` READ, so challenges cannot be listed with the web API token.
+Grants: `_icloud` CREATE, `_creator` WRITE (revoke), `DearShareService` READ and WRITE (`/api/topten/*` lookups and the sweep). No `_icloud` or `_world` READ, so challenges cannot be read or listed by friends or with the web API token.
 
 ### DearTopTenResponse
 
@@ -112,8 +113,9 @@ Public default zone. Record name is a random UUID. Created only by `/api/topten/
 | `order` | String list | The friend's order. | |
 | `score` | Int64 | Rank-Off score, 0 to 100. | |
 | `created` | Timestamp | Submission time. | Sortable |
+| `viewerKeyHash` | String | Lowercase hex SHA-256 of the viewer key `/api/topten/respond` returns once to the submitting friend. `/api/topten/results` requires that key in the `X-Dear-Viewer-Key` header. | |
 
-Grants: `DearShareService` READ, CREATE, and WRITE; `_creator` WRITE; `_icloud` READ and CREATE, so the owner's signed-in devices can query responses by `challenge`.
+Grants: `DearShareService` READ, CREATE, and WRITE; `_creator` WRITE. No `_icloud` or `_world` READ or CREATE: a signed-in friend must not be able to query other friends' lists by `challenge` or forge a response. Owners read responses through `GET /api/topten/owner` with their owner key, and friends through `GET /api/topten/results` with their viewer key; both check the record server-side. `web/test/test_topten_api.py` fails if either grant comes back.
 
 Both types must be in the Production schema before Rank-Off links work: release builds and `my.dearnotes.app` use Production, where CloudKit does not create record types on the fly. `web/test/test_topten_api.py` fails if `Schema.ckdb` stops declaring a field or index the API sends.
 

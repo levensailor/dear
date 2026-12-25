@@ -27,8 +27,10 @@ final class TopTenSocialTests: XCTestCase {
         var normalize: [Normalize]
         var duplicates: [Duplicate]
         var rankOff: [RankOff]
+        struct OwnerKey: Decodable { var key: String; var hash: String }
         var tasteMatch: [TasteMatch]
         var shareCard: ShareCard
+        var ownerKey: OwnerKey
     }
 
     private func fixtures() throws -> Fixtures {
@@ -93,6 +95,47 @@ final class TopTenSocialTests: XCTestCase {
         XCTAssertEqual(parsed?.displayName, "Sam Smith")
         XCTAssertEqual(parsed?.score, 88)
         XCTAssertNil(TopTenResponseItem.parse(id: "r2", challenge: "", displayName: "Sam", order: ["A"], score: 50, created: nil))
+    }
+
+    func testOwnerKeyHashMatchesSharedFixture() throws {
+        let f = try fixtures().ownerKey
+        XCTAssertEqual(TopTenSocial.hashKey(f.key), f.hash)
+    }
+
+    func testGeneratedOwnerKeysAreRandom256BitHex() {
+        let a = TopTenSocial.generateOwnerKey()
+        let b = TopTenSocial.generateOwnerKey()
+        XCTAssertNotNil(a.range(of: "^[0-9a-f]{64}$", options: .regularExpression))
+        XCTAssertNotEqual(a, b)
+    }
+
+    func testOwnerResponsesRequestSendsTheKeyAsAHeaderNotInTheURL() {
+        let key = String(repeating: "c", count: 64)
+        let request = TopTenSocial.ownerResponsesRequest(token: "11111111-2222-3333-4444-555555555555", ownerKey: key)
+        XCTAssertEqual(request.url?.absoluteString, "https://my.dearnotes.app/api/topten/owner?t=11111111-2222-3333-4444-555555555555")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "X-Dear-Owner-Key"), key)
+        XCTAssertEqual(request.httpMethod ?? "GET", "GET")
+    }
+
+    func testParseOwnerResponsesReadsTheServerShape() throws {
+        let json = """
+        {"state":"ready","responses":[
+          {"id":"r1","displayName":"Sam","order":["Radiohead","Bjork","Robyn"],"score":55,"created":2000},
+          {"id":"r2","displayName":"Alex","order":["Bjork","Frank Ocean","Robyn"],"score":60,"created":5000}
+        ]}
+        """
+        let items = try XCTUnwrap(TopTenSocial.parseOwnerResponses(Data(json.utf8), token: "t1"))
+        XCTAssertEqual(items.map(\.displayName), ["Alex", "Sam"])
+        XCTAssertEqual(items[0].created, Date(timeIntervalSince1970: 5))
+        XCTAssertEqual(items[1].order, ["Radiohead", "Bjork", "Robyn"])
+        XCTAssertNil(TopTenSocial.parseOwnerResponses(Data(#"{"state":"unauthorized"}"#.utf8), token: "t1"))
+    }
+
+    func testSnapshotsSavedBeforeOwnerKeysStillDecode() throws {
+        let legacy = #"{"token":"t1","listID":"l1","title":"Concerts","items":["A","B","C"],"mode":"guess_mine","ownerName":"","expires":0,"revoked":false}"#
+        let snapshot = try JSONDecoder().decode(TopTenChallengeSnapshot.self, from: Data(legacy.utf8))
+        XCTAssertNil(snapshot.ownerKey)
+        XCTAssertEqual(snapshot.mode, .guessMine)
     }
 
     func testRequireSavedReturnsTheChallengeRecordSavedUnderTheToken() throws {

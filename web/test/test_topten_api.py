@@ -22,6 +22,10 @@ OTHER_TOKEN = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 RESP_1 = "22222222-3333-4444-5555-666666666666"
 RESP_2 = "33333333-4444-5555-6666-777777777777"
 OTHER_RESP = "99999999-8888-7777-6666-555555555555"
+OWNER_KEY = "0f" * 32
+VIEWER_KEY_1 = "1a" * 32
+VIEWER_KEY_2 = "2b" * 32
+WRONG_KEY = "ee" * 32
 FIXTURES = json.loads((ROOT.parent / "shared" / "topten-social-fixtures.json").read_text(encoding="utf-8"))
 
 
@@ -46,7 +50,9 @@ class FakeDB:
             return self._response_count
         return sum(1 for r in self.responses if topten.field(r, "challenge") == token)
 
-    def create_response(self, token: str, display_name: str, order: list[str], score: int, created_ms: int) -> str:
+    def create_response(
+        self, token: str, display_name: str, order: list[str], score: int, created_ms: int, viewer_key_hash: str
+    ) -> str:
         resp_id = RESP_1 if not self.created else str(uuid.uuid4())
         rec = {
             "recordType": topten.RESPONSE_TYPE,
@@ -57,10 +63,13 @@ class FakeDB:
                 "order": {"value": order},
                 "score": {"value": score},
                 "created": {"value": created_ms},
+                "viewerKeyHash": {"value": viewer_key_hash},
             },
         }
         self.responses.append(rec)
-        self.created.append({"id": resp_id, "token": token, "displayName": display_name, "order": order, "score": score})
+        self.created.append(
+            {"id": resp_id, "token": token, "displayName": display_name, "order": order, "score": score, "viewerKeyHash": viewer_key_hash}
+        )
         return resp_id
 
     def list_responses(self, token: str, limit: int = 20) -> list[dict]:
@@ -91,34 +100,34 @@ class FakeDB:
         return list(record_names)
 
 
-def make_challenge(items=None, mode="rank_yours", revoked=0, expires_offset_ms=60_000, max_responses=20):
-    return {
-        "recordType": "DearTopTenChallenge",
-        "recordName": TOKEN,
-        "fields": {
-            "title": {"value": "Concerts"},
-            "items": {"value": items or ["Radiohead", "Bjork", "Robyn"]},
-            "mode": {"value": mode},
-            "ownerName": {"value": "Jeff"},
-            "expires": {"value": int(time.time() * 1000) + expires_offset_ms},
-            "maxResponses": {"value": max_responses},
-            "revoked": {"value": revoked},
-        },
+def make_challenge(items=None, mode="rank_yours", revoked=0, expires_offset_ms=60_000, max_responses=20, owner_key: str | None = OWNER_KEY):
+    fields = {
+        "title": {"value": "Concerts"},
+        "items": {"value": items or ["Radiohead", "Bjork", "Robyn"]},
+        "mode": {"value": mode},
+        "ownerName": {"value": "Jeff"},
+        "expires": {"value": int(time.time() * 1000) + expires_offset_ms},
+        "maxResponses": {"value": max_responses},
+        "revoked": {"value": revoked},
     }
+    if owner_key:
+        fields["ownerKeyHash"] = {"value": topten.key_hash(owner_key)}
+    return {"recordType": "DearTopTenChallenge", "recordName": TOKEN, "fields": fields}
 
 
-def make_response_record(record_name: str, challenge_token: str, display_name: str, order: list[str], score: int, created: int):
-    return {
-        "recordType": "DearTopTenResponse",
-        "recordName": record_name,
-        "fields": {
-            "challenge": {"value": challenge_token},
-            "displayName": {"value": display_name},
-            "order": {"value": order},
-            "score": {"value": score},
-            "created": {"value": created},
-        },
+def make_response_record(
+    record_name: str, challenge_token: str, display_name: str, order: list[str], score: int, created: int, viewer_key: str | None = None
+):
+    fields = {
+        "challenge": {"value": challenge_token},
+        "displayName": {"value": display_name},
+        "order": {"value": order},
+        "score": {"value": score},
+        "created": {"value": created},
     }
+    if viewer_key:
+        fields["viewerKeyHash"] = {"value": topten.key_hash(viewer_key)}
+    return {"recordType": "DearTopTenResponse", "recordName": record_name, "fields": fields}
 
 
 def setup_env(monkeypatch, db: FakeDB):
@@ -129,6 +138,7 @@ def setup_env(monkeypatch, db: FakeDB):
     monkeypatch.setenv("CRON_SECRET", "secret")
     monkeypatch.setattr(topten, "database_factory", lambda _s: db)
     topten.rate_limiter = topten.RateLimiter(limit=20, window=60.0)
+    monkeypatch.setattr(topten, "read_rate_limiter", topten.RateLimiter(limit=60, window=60.0))
 
 
 def test_python_scoring_matches_shared_fixtures():
@@ -206,43 +216,136 @@ def test_respond_accepts_free_text_list_and_returns_owner_and_other_friends(monk
     assert db.created[0]["displayName"] == "Sam"
     names = {r["displayName"] for r in data["responses"]}
     assert names == {"Sam", "Alex"}
+    assert re.fullmatch(r"[0-9a-f]{64}", data["viewerKey"])
+    assert db.created[0]["viewerKeyHash"] == topten.key_hash(data["viewerKey"])
+    assert data["viewerKey"] not in json.dumps(db.responses), "only the viewer key's hash is stored"
+    assert all("viewerKeyHash" not in r for r in data["responses"])
+
+
+def viewer(key: str) -> dict[str, str]:
+    return {"X-Dear-Viewer-Key": key}
+
+
+def owner(key: str) -> dict[str, str]:
+    return {"X-Dear-Owner-Key": key}
+
+
+def assert_no_leak(res, secrets_: list[str]) -> None:
+    for secret in secrets_:
+        assert secret not in res.text, secret
 
 
 def test_results_endpoint_gated_by_submission_and_hidden_when_revoked(monkeypatch):
-    resp_sam = make_response_record(RESP_1, TOKEN, "Sam", ["Radiohead", "Daft Punk", "Outkast"], 55, 2000)
-    resp_alex = make_response_record(RESP_2, TOKEN, "Alex", ["Bjork", "Frank Ocean", "Robyn"], 60, 1000)
-    resp_other = make_response_record(OTHER_RESP, OTHER_TOKEN, "Eve", ["X", "Y", "Z"], 10, 1500)
+    resp_sam = make_response_record(RESP_1, TOKEN, "Sam", ["Radiohead", "Daft Punk", "Outkast"], 55, 2000, VIEWER_KEY_1)
+    resp_alex = make_response_record(RESP_2, TOKEN, "Alex", ["Bjork", "Frank Ocean", "Robyn"], 60, 1000, VIEWER_KEY_2)
+    resp_other = make_response_record(OTHER_RESP, OTHER_TOKEN, "Eve", ["X", "Y", "Z"], 10, 1500, WRONG_KEY)
     db = FakeDB(make_challenge(items=["Radiohead", "Bjork", "Robyn"]), responses=[resp_sam, resp_alex, resp_other])
     setup_env(monkeypatch, db)
     client = TestClient(topten.app)
+    hidden = ["Radiohead", "Alex", "Frank Ocean"]
 
     # Unsubmitted user (missing or unknown responseId) sees nothing
     unauth = client.get(f"/api/topten/results?t={TOKEN}")
     assert unauth.status_code == 403
-    assert "Radiohead" not in unauth.text
-    assert "Alex" not in unauth.text
+    assert_no_leak(unauth, hidden)
 
-    # Response from a different Rank Off is rejected
-    wrong = client.get(f"/api/topten/results?t={TOKEN}&r={OTHER_RESP}")
+    # Response from a different Rank Off is rejected, even with that response's own key
+    wrong = client.get(f"/api/topten/results?t={TOKEN}&r={OTHER_RESP}", headers=viewer(WRONG_KEY))
     assert wrong.status_code == 403
-    assert "Radiohead" not in wrong.text
-    assert "Alex" not in wrong.text
+    assert_no_leak(wrong, hidden)
 
     # Submitted friend sees owner's list and every other submitted friend's list for this Rank Off
-    ok = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}")
+    ok = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}", headers=viewer(VIEWER_KEY_1))
     assert ok.status_code == 200
     data = ok.json()
     assert data["state"] == "ready"
     assert data["ownerItems"] == ["Radiohead", "Bjork", "Robyn"]
     assert {r["displayName"] for r in data["responses"]} == {"Sam", "Alex"}
+    assert "viewerKeyHash" not in ok.text
 
     # Revoking the Rank Off hides all results
     db.challenge["fields"]["revoked"]["value"] = 1
-    revoked = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}")
+    revoked = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}", headers=viewer(VIEWER_KEY_1))
     assert revoked.status_code == 410
     assert revoked.json()["state"] == "revoked"
-    assert "Radiohead" not in revoked.text
-    assert "Alex" not in revoked.text
+    assert_no_leak(revoked, hidden)
+
+
+def test_results_rejects_a_valid_response_id_without_its_viewer_key(monkeypatch):
+    """LEVE-409 Defect #2: knowing a response's record name must not reveal the owner's list."""
+    resp_alex = make_response_record(RESP_2, TOKEN, "Alex", ["Bjork", "Frank Ocean", "Robyn"], 60, 1000, VIEWER_KEY_2)
+    legacy = make_response_record(RESP_1, TOKEN, "Sam", ["Radiohead", "Daft Punk", "Outkast"], 55, 2000)
+    setup_env(monkeypatch, FakeDB(make_challenge(items=["SecretOwnerA", "SecretOwnerB", "SecretOwnerC"]), responses=[resp_alex, legacy]))
+    client = TestClient(topten.app)
+    hidden = ["SecretOwnerA", "Frank Ocean", "Daft Punk"]
+
+    for headers in ({}, viewer(""), viewer("not-a-key"), viewer(WRONG_KEY), viewer(VIEWER_KEY_1), owner(OWNER_KEY)):
+        res = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_2}", headers=headers)
+        assert res.status_code == 403, headers
+        assert res.json() == {"state": "unauthorized"}
+        assert_no_leak(res, hidden)
+
+    # A response saved before viewer keys has no hash, so no key opens it
+    res = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}", headers=viewer(VIEWER_KEY_1))
+    assert res.status_code == 403
+    assert_no_leak(res, hidden)
+
+    # The key in the URL instead of the header is not accepted
+    res = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_2}&k={VIEWER_KEY_2}")
+    assert res.status_code == 403
+
+
+def test_owner_endpoint_requires_the_owner_key(monkeypatch):
+    resp_sam = make_response_record(RESP_1, TOKEN, "Sam", ["Radiohead", "Daft Punk", "Outkast"], 55, 2000, VIEWER_KEY_1)
+    resp_alex = make_response_record(RESP_2, TOKEN, "Alex", ["Bjork", "Frank Ocean", "Robyn"], 60, 1000, VIEWER_KEY_2)
+    db = FakeDB(make_challenge(), responses=[resp_sam, resp_alex])
+    setup_env(monkeypatch, db)
+    monkeypatch.setattr(topten, "read_rate_limiter", topten.RateLimiter(limit=60, window=60.0))
+    client = TestClient(topten.app)
+    hidden = ["Sam", "Alex", "Daft Punk", "Frank Ocean"]
+
+    # A friend holding the link, a response ID, or their own viewer key still sees nothing
+    for headers in ({}, owner(""), owner("not-a-key"), owner(WRONG_KEY), owner(VIEWER_KEY_1), owner(OWNER_KEY.upper()), viewer(OWNER_KEY)):
+        res = client.get(f"/api/topten/owner?t={TOKEN}", headers=headers)
+        assert res.status_code == 403, headers
+        assert res.json() == {"state": "unauthorized"}
+        assert_no_leak(res, hidden)
+
+    ok = client.get(f"/api/topten/owner?t={TOKEN}", headers=owner(OWNER_KEY))
+    assert ok.status_code == 200
+    assert ok.headers["cache-control"] == "no-store"
+    data = ok.json()
+    assert data["state"] == "ready"
+    assert [r["displayName"] for r in data["responses"]] == ["Sam", "Alex"]
+    assert data["responses"][0]["order"] == ["Radiohead", "Daft Punk", "Outkast"]
+    assert "viewerKeyHash" not in ok.text and "ownerKeyHash" not in ok.text
+
+    # The owner keeps their history after ending or outliving the Rank-Off
+    db.challenge["fields"]["revoked"]["value"] = 1
+    assert client.get(f"/api/topten/owner?t={TOKEN}", headers=owner(OWNER_KEY)).status_code == 200
+    db.challenge["fields"]["expires"]["value"] = 0
+    assert client.get(f"/api/topten/owner?t={TOKEN}", headers=owner(OWNER_KEY)).status_code == 200
+
+    # Unknown token
+    setup_env(monkeypatch, FakeDB(None))
+    assert client.get(f"/api/topten/owner?t={TOKEN}", headers=owner(OWNER_KEY)).status_code == 404
+
+
+def test_owner_endpoint_refuses_challenges_without_an_owner_key_hash(monkeypatch):
+    resp_sam = make_response_record(RESP_1, TOKEN, "Sam", ["Radiohead", "Daft Punk", "Outkast"], 55, 2000, VIEWER_KEY_1)
+    setup_env(monkeypatch, FakeDB(make_challenge(owner_key=None), responses=[resp_sam]))
+    monkeypatch.setattr(topten, "read_rate_limiter", topten.RateLimiter(limit=60, window=60.0))
+    client = TestClient(topten.app)
+    res = client.get(f"/api/topten/owner?t={TOKEN}", headers=owner(OWNER_KEY))
+    assert res.status_code == 403
+    assert_no_leak(res, ["Sam", "Daft Punk"])
+
+
+def test_owner_key_hash_matches_shared_fixture():
+    assert topten.key_hash(FIXTURES["ownerKey"]["key"]) == FIXTURES["ownerKey"]["hash"]
+    assert topten.key_matches(FIXTURES["ownerKey"]["key"], FIXTURES["ownerKey"]["hash"])
+    assert not topten.key_matches(FIXTURES["ownerKey"]["key"], "")
+    assert not topten.key_matches(FIXTURES["ownerKey"]["key"], None)
 
 
 def test_og_image_and_page_escape_title_and_omit_items(monkeypatch):
@@ -288,6 +391,7 @@ CHALLENGE_FIELDS = {
     "maxResponses": "INT64",
     "revoked": "INT64",
     "listID": "STRING",
+    "ownerKeyHash": "STRING",
 }
 
 
@@ -322,7 +426,7 @@ def captured_cloudkit_requests() -> list[dict]:
     client = httpx.Client(base_url=topten.CLOUDKIT_HOST, transport=httpx.MockTransport(handler))
     db = topten.PublicDatabase(settings, client=client)
     db.count_responses(TOKEN)
-    db.create_response(TOKEN, "Sam", ["Radiohead", "Bjork", "Robyn"], 100, int(time.time() * 1000))
+    db.create_response(TOKEN, "Sam", ["Radiohead", "Bjork", "Robyn"], 100, int(time.time() * 1000), topten.key_hash(VIEWER_KEY_1))
     db.list_responses(TOKEN)
     db.response_names_for(TOKEN)
     db.expired_challenges(int(time.time() * 1000), None)
@@ -363,6 +467,30 @@ def test_schema_lets_the_server_key_read_challenges_without_world_read():
     assert any("CREATE" in g and "DearShareService" in g for g in response["grants"])
 
 
+def grantees(grant: str) -> list[str]:
+    return [name.strip().strip('"') for name in grant.split(" TO ", 1)[1].split(",")]
+
+
+def granted(record_type: str, permission: str, role: str) -> bool:
+    for grant in schema_record_type(record_type)["grants"]:
+        permissions = grant.removeprefix("GRANT").split(" TO ", 1)[0]
+        if permission in [p.strip() for p in permissions.split(",")] and role in grantees(grant):
+            return True
+    return False
+
+
+def test_schema_lets_only_the_server_read_or_create_rank_off_responses():
+    """LEVE-409 Defect #2: a signed-in friend must not query other friends' lists or forge a response."""
+    for role in ("_icloud", "_world"):
+        assert not granted(topten.RESPONSE_TYPE, "READ", role), f"{topten.RESPONSE_TYPE} must not grant READ to {role}"
+        assert not granted(topten.RESPONSE_TYPE, "CREATE", role), f"{topten.RESPONSE_TYPE} must not grant CREATE to {role}"
+        assert not granted(topten.CHALLENGE_TYPE, "READ", role), f"{topten.CHALLENGE_TYPE} must not grant READ to {role}"
+    assert granted(topten.RESPONSE_TYPE, "READ", "DearShareService")
+    assert granted(topten.RESPONSE_TYPE, "CREATE", "DearShareService")
+    assert granted(topten.CHALLENGE_TYPE, "READ", "DearShareService")
+    assert schema_record_type(topten.RESPONSE_TYPE)["fields"].get("viewerKeyHash", [None])[0] == "STRING"
+
+
 def test_results_hides_data_when_challenge_expired(monkeypatch):
     monkeypatch.setenv("CLOUDKIT_CONTAINER", "iCloud.com.example.dear")
     monkeypatch.setenv("CLOUDKIT_ENVIRONMENT", "production")
@@ -378,12 +506,13 @@ def test_results_hides_data_when_challenge_expired(monkeypatch):
             "order": {"value": ["Radiohead", "Bjork", "Robyn"]},
             "score": {"value": 100},
             "created": {"value": int(time.time() * 1000)},
+            "viewerKeyHash": {"value": topten.key_hash(VIEWER_KEY_1)},
         },
     }
     monkeypatch.setattr(topten, "database_factory", lambda _s: FakeDB(expired_challenge, [resp_rec]))
     monkeypatch.setattr(topten, "read_rate_limiter", topten.RateLimiter(limit=60, window=60.0))
     client = TestClient(topten.app)
-    res = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}")
+    res = client.get(f"/api/topten/results?t={TOKEN}&r={RESP_1}", headers=viewer(VIEWER_KEY_1))
     assert res.status_code == 410
     assert res.json() == {"state": "expired"}
 

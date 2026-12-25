@@ -6,8 +6,9 @@ import AppKit
 import UIKit
 #endif
 
-/// Publishes `DearTopTenChallenge` records to CloudKit's public database, fetches `DearTopTenResponse` records,
-/// and revokes live challenges. Stored snapshots stay in local UserDefaults and are never indexed by Spotlight or Siri.
+/// Publishes `DearTopTenChallenge` records to CloudKit's public database, reads responses through `/api/topten/owner`
+/// with the owner key, and revokes live challenges. Responses are not readable from CloudKit by any signed-in user.
+/// Stored snapshots (including owner keys) stay in local UserDefaults and are never indexed by Spotlight or Siri.
 enum TopTenChallengeService {
     private static var database: CKDatabase { CKContainer(identifier: CloudSync.containerID).publicCloudDatabase }
     private static let activeKey = "dear.topten.activeChallenges"
@@ -87,6 +88,7 @@ enum TopTenChallengeService {
         let expires = now.addingTimeInterval(TopTenSocial.lifetime)
         let cleanTitle = TopTenSocial.cleanTopic(topic)
         let cleanOwner = String(TopTenSocial.cleanDisplayName(ownerName).prefix(TopTenSocial.maxNameLength))
+        let ownerKey = TopTenSocial.generateOwnerKey()
 
         let id = CKRecord.ID(recordName: token)
         let record = CKRecord(recordType: TopTenSocial.challengeRecordType, recordID: id)
@@ -98,6 +100,7 @@ enum TopTenChallengeService {
         record["maxResponses"] = TopTenSocial.maxResponses as CKRecordValue
         record["revoked"] = 0 as CKRecordValue
         record["listID"] = listID as CKRecordValue
+        record["ownerKeyHash"] = TopTenSocial.hashKey(ownerKey) as CKRecordValue
 
         let (saveResults, _) = try await database.modifyRecords(saving: [record], deleting: [])
         try TopTenSocial.requireSaved(saveResults, id: id)
@@ -110,27 +113,22 @@ enum TopTenChallengeService {
             ownerName: cleanOwner,
             created: now,
             expires: expires,
-            revoked: false
+            revoked: false,
+            ownerKey: ownerKey
         )
         saveSnapshot(snapshot)
         return snapshot
     }
 
-    static func fetchResponses(token: String) async throws -> [TopTenResponseItem] {
-        let predicate = NSPredicate(format: "challenge == %@", token)
-        let query = CKQuery(recordType: TopTenSocial.responseRecordType, predicate: predicate)
-        let (results, _) = try await database.records(matching: query, resultsLimit: TopTenSocial.maxResponses)
-        return results.compactMap { id, outcome in
-            guard case .success(let record) = outcome else { return nil }
-            return TopTenResponseItem.parse(
-                id: id.recordName,
-                challenge: record["challenge"] as? String,
-                displayName: record["displayName"] as? String,
-                order: record["order"] as? [String],
-                score: record["score"] as? Int,
-                created: record["created"] as? Date
-            )
-        }.sorted { $0.created > $1.created }
+    static func fetchResponses(snapshot: TopTenChallengeSnapshot) async throws -> [TopTenResponseItem] {
+        guard let ownerKey = snapshot.ownerKey else { return [] }
+        let request = TopTenSocial.ownerResponsesRequest(token: snapshot.token, ownerKey: ownerKey)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200,
+              let items = TopTenSocial.parseOwnerResponses(data, token: snapshot.token) else {
+            throw URLError(.badServerResponse)
+        }
+        return items
     }
 
     static func revoke(snapshot: TopTenChallengeSnapshot) async throws {
@@ -334,7 +332,7 @@ struct TopTenHistorySheet: View {
         history = list
         for snap in list {
             Task {
-                let fetched = (try? await TopTenChallengeService.fetchResponses(token: snap.token)) ?? []
+                let fetched = (try? await TopTenChallengeService.fetchResponses(snapshot: snap)) ?? []
                 responsesByToken[snap.token] = fetched
             }
         }
@@ -362,7 +360,11 @@ struct TopTenHistorySheet: View {
                 }
             }
 
-            if responses.isEmpty {
+            if snapshot.ownerKey == nil {
+                Text("Responses for this older Rank-Off are no longer available.")
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryColor)
+            } else if responses.isEmpty {
                 Text("No responses yet.")
                     .font(.caption)
                     .foregroundStyle(theme.secondaryColor)

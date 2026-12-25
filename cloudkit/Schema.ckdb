@@ -112,6 +112,7 @@ DEFINE SCHEMA
         listID          STRING,
         maxResponses    INT64,
         mode            STRING,
+        ownerKeyHash    STRING,
         ownerName       STRING,
         revoked         INT64,
         title           STRING,
@@ -132,9 +133,9 @@ DEFINE SCHEMA
         displayName     STRING,
         order           LIST<STRING>,
         score           INT64,
+        viewerKeyHash   STRING,
         GRANT READ, CREATE, WRITE TO DearShareService,
-        GRANT WRITE TO "_creator",
-        GRANT READ, CREATE TO "_icloud"
+        GRANT WRITE TO "_creator"
     );
 
     RECORD TYPE ExternalLink (

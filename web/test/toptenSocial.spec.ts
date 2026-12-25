@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const TOKEN = '11111111-2222-3333-4444-555555555555';
 const RESP_ID = '22222222-3333-4444-5555-666666666666';
+const VIEWER_KEY = 'b'.repeat(64);
 
 test('friend flow: topic only, build own list, reorder, submit, see owner + other friends', async ({ page }) => {
   await page.route(`**/api/topten/challenge?t=${TOKEN}`, route =>
@@ -28,6 +29,7 @@ test('friend flow: topic only, build own list, reorder, submit, see owner + othe
       body: JSON.stringify({
         state: 'ready',
         responseId: RESP_ID,
+        viewerKey: VIEWER_KEY,
         score: 100,
         ownerItems: ['Radiohead', 'Bjork', 'Robyn'],
         order: posted?.order ?? ['Radiohead', 'Bjork', 'Robyn'],
@@ -72,6 +74,28 @@ test('friend flow: topic only, build own list, reorder, submit, see owner + othe
   await expect(page.getByText('Alex')).toBeVisible();
   await expect(page.getByText('Frank Ocean')).toBeVisible();
   expect(posted).toEqual({ token: TOKEN, displayName: 'Sam', order: ['Radiohead', 'Bjork', 'Robyn'] });
+
+  // Reopening refreshes results with the viewer key returned at submit, sent as a header rather than in the URL
+  let resultsRequest = null as { url: string; viewerKey: string | undefined } | null;
+  await page.route(`**/api/topten/results?**`, async route => {
+    resultsRequest = { url: route.request().url(), viewerKey: route.request().headers()['x-dear-viewer-key'] };
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        state: 'ready',
+        responseId: RESP_ID,
+        title: 'Concerts',
+        ownerName: 'Jeff',
+        ownerItems: ['Radiohead', 'Bjork', 'Robyn'],
+        responses: [{ id: '44444444-5555-6666-7777-888888888888', displayName: 'Lee', order: ['Robyn', 'Bjork', 'Radiohead'], score: 40, created: 3000 }],
+      }),
+    });
+  });
+  await page.reload();
+  await expect(page.getByText('Lee')).toBeVisible();
+  expect(resultsRequest!.viewerKey).toBe(VIEWER_KEY);
+  expect(resultsRequest!.url).not.toContain(VIEWER_KEY);
 });
 
 test('ended states: expired, revoked, full', async ({ page }) => {
