@@ -1,15 +1,16 @@
 import { catalogNote, noteFromFields, type Note } from './library.ts';
 import { type Snapshot } from './cloud.ts';
-import type { CloudCard, CloudNode } from './cloudSchema.ts';
-import { positioned } from './mindmap/model.ts';
+import type { CloudCard, CloudConnection, CloudNode } from './cloudSchema.ts';
+import { cleanLinkColor, cleanLinkWidth, cleanMarker, positioned } from './mindmap/model.ts';
 
 type StoredNote = { id: string; path: string; body: string; modified: number; pinned: boolean; changeTag?: string; partial?: boolean };
 /**
- * Version 3 carries mind map node records next to the cards; version 4 adds their position fields. An older cache has
- * a sync token that would not return those fields again, so it is read again from the start.
+ * Version 3 carries mind map node records next to the cards; version 4 adds their position fields; version 5 adds
+ * mind map connections. An older cache has a sync token that would not return those records again, so it is read
+ * again from the start.
  */
-const cacheVersion = 4;
-type StoredLibrary = { v: typeof cacheVersion; token: string; notes: StoredNote[]; cards: CloudCard[]; nodes: CloudNode[] };
+const cacheVersion = 5;
+type StoredLibrary = { v: typeof cacheVersion; token: string; notes: StoredNote[]; cards: CloudCard[]; nodes: CloudNode[]; connections: CloudConnection[] };
 
 export type LibraryCache = {
   read(containerID: string, user: string): Promise<Snapshot | undefined>;
@@ -66,6 +67,22 @@ function unpackNode(value: unknown): CloudNode | undefined {
   return { ...placed, ...(text(node.tag) ? { tag: node.tag } : {}) };
 }
 
+function unpackConnection(value: unknown): CloudConnection | undefined {
+  if (!value || typeof value !== 'object') return;
+  const link = value as Partial<CloudConnection>;
+  const text = (item: unknown) => typeof item === 'string' ? item : undefined;
+  const number = (item: unknown) => typeof item === 'number' && Number.isFinite(item) ? item : undefined;
+  const id = text(link.id), board = text(link.board), from = text(link.from), to = text(link.to), title = text(link.title);
+  const rev = number(link.rev), trashed = number(link.trashed), modified = number(link.modified);
+  if (!id || !board || !from || !to || title === undefined || rev === undefined || trashed === undefined || modified === undefined) return;
+  return {
+    id, board, from, to, title, curveX: number(link.curveX) ?? 0, curveY: number(link.curveY) ?? 0,
+    startMarker: cleanMarker(text(link.startMarker) ?? '', 'none'), endMarker: cleanMarker(text(link.endMarker) ?? '', 'arrow'),
+    width: cleanLinkWidth(number(link.width) ?? NaN), dashed: link.dashed !== false, color: cleanLinkColor(text(link.color) ?? ''),
+    rev, trashed, modified, ...(text(link.tag) ? { tag: link.tag } : {}),
+  };
+}
+
 export function encodeLibrary(snapshot: Snapshot): string | undefined {
   if (!snapshot.complete || !snapshot.token) return;
   const notes: StoredNote[] = [];
@@ -73,7 +90,10 @@ export function encodeLibrary(snapshot: Snapshot): string | undefined {
     const stored = pack(note);
     if (stored) notes.push(stored);
   }
-  return JSON.stringify({ v: cacheVersion, token: snapshot.token, notes, cards: [...(snapshot.cards?.values() ?? [])], nodes: [...(snapshot.nodes?.values() ?? [])] } satisfies StoredLibrary);
+  return JSON.stringify({
+    v: cacheVersion, token: snapshot.token, notes, cards: [...(snapshot.cards?.values() ?? [])], nodes: [...(snapshot.nodes?.values() ?? [])],
+    connections: [...(snapshot.connections?.values() ?? [])],
+  } satisfies StoredLibrary);
 }
 
 export function decodeLibrary(raw: string): Snapshot | undefined {
@@ -95,7 +115,12 @@ export function decodeLibrary(raw: string): Snapshot | undefined {
       const restored = unpackNode(node);
       if (restored) nodes.set(restored.id, restored);
     }
-    return { notes, cards, nodes, token: parsed.token, complete: true };
+    const connections = new Map<string, CloudConnection>();
+    for (const link of Array.isArray(parsed.connections) ? parsed.connections : []) {
+      const restored = unpackConnection(link);
+      if (restored) connections.set(restored.id, restored);
+    }
+    return { notes, cards, nodes, connections, token: parsed.token, complete: true };
   } catch { return; }
 }
 

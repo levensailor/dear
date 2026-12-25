@@ -29,10 +29,10 @@ enum TitlesIndex {
         var modified: Date
     }
 
-    /// Newest first, with the id breaking ties so the same library always writes the same bytes.
+    /// Newest first, with the id breaking ties so the same library always writes the same bytes. Gift notes stay out.
     static func entries(_ sources: [Source], trashFolder: String = "_Trash") -> [Entry] {
         sources
-            .filter { !$0.path.hasPrefix(trashFolder + "/") && $0.folder != trashFolder }
+            .filter { !$0.path.hasPrefix(trashFolder + "/") && $0.folder != trashFolder && !SearchExposure.isHidden(folder: $0.folder) }
             .map { Entry(id: $0.id.uuidString, title: $0.title, folder: $0.folder, kind: $0.kind, updatedAt: $0.modified) }
             .sorted { $0.updatedAt != $1.updatedAt ? $0.updatedAt > $1.updatedAt : $0.id < $1.id }
     }

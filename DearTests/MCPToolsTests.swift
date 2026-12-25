@@ -17,7 +17,7 @@ private final class FakeLibrary: NoteLibrary {
         return id
     }
 
-    func search(_ query: String, folder: String?, limit: Int) -> [LibraryNote] {
+    func search(_ query: String, folder: String?, tag: String?, includeBoards: Bool, limit: Int) -> [LibraryNote] {
         entries.filter { query.isEmpty || $0.body.localizedCaseInsensitiveContains(query) }
             .filter { folder == nil || $0.note.folder == folder }
             .prefix(limit).map(\.note)
@@ -74,7 +74,11 @@ final class MCPToolsTests: XCTestCase {
         let result = reply?["result"] as? [String: Any]
         XCTAssertEqual(reply?["id"] as? String, "a")
         XCTAssertEqual(result?["protocolVersion"] as? String, "2025-03-26")
-        XCTAssertNotNil((result?["capabilities"] as? [String: Any])?["tools"])
+        let capabilities = result?["capabilities"] as? [String: Any]
+        XCTAssertNotNil(capabilities?["tools"])
+        XCTAssertNotNil(capabilities?["resources"])
+        let extensions = capabilities?["extensions"] as? [String: Any]
+        XCTAssertEqual((extensions?[SkillCatalog.extensionID] as? [String: Any])?["directoryRead"] as? Bool, true)
 
         let unknown = rpc(["jsonrpc": "2.0", "id": 2, "method": "initialize", "params": ["protocolVersion": "1999-01-01"]])
         XCTAssertEqual((unknown?["result"] as? [String: Any])?["protocolVersion"] as? String, MCPTools.latestProtocol)
@@ -82,7 +86,7 @@ final class MCPToolsTests: XCTestCase {
 
     func testNotificationsGetNoReplyAndUnknownMethodsFail() {
         XCTAssertNil(rpc(["jsonrpc": "2.0", "method": "notifications/initialized"]))
-        let reply = rpc(["jsonrpc": "2.0", "id": 3, "method": "resources/list"])
+        let reply = rpc(["jsonrpc": "2.0", "id": 3, "method": "prompts/list"])
         XCTAssertEqual((reply?["error"] as? [String: Any])?["code"] as? Int, -32601)
     }
 
