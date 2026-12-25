@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import {
   Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal,
   type Edge, type EdgeProps, type Node, type NodeChange, type NodeProps, type Viewport,
@@ -450,6 +450,14 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
       document.removeEventListener('keydown', close);
     };
   }, [exportOpen]);
+
+  useLayoutEffect(() => {
+    const element = menuRef.current, canvas = canvasRef.current;
+    if (!menu || !element || !canvas) return;
+    const inset = 8;
+    element.style.left = `${Math.max(inset, Math.min(menu.x, canvas.clientWidth - element.offsetWidth - inset))}px`;
+    element.style.top = `${Math.max(inset, Math.min(menu.y, canvas.clientHeight - element.offsetHeight - inset))}px`;
+  }, [menu]);
 
   useEffect(() => {
     if (!menu) return;

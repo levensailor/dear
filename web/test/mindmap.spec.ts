@@ -118,6 +118,22 @@ test('zoom, pan, and fit move the view', async ({ page }) => {
   await expect.poll(() => viewport(page)).toBe(start);
 });
 
+test('on a phone the zoom controls show their icons and the node menu stays inside the canvas', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 860 });
+  await openMap(page);
+  for (const icon of await page.locator('.react-flow__controls-button svg').all()) {
+    expect((await icon.boundingBox())!.width).toBeGreaterThanOrEqual(10);
+  }
+  const node = page.locator('.mindmap-node:not(.mindmap-root)').first();
+  const nodeBox = (await node.boundingBox())!;
+  await page.mouse.click(nodeBox.x + nodeBox.width - 4, nodeBox.y + 4, { button: 'right' });
+  const menu = (await page.locator('.mindmap-menu').boundingBox())!;
+  const canvas = (await page.locator('.mindmap-canvas').boundingBox())!;
+  expect(menu.x).toBeGreaterThanOrEqual(canvas.x);
+  expect(menu.x + menu.width).toBeLessThanOrEqual(canvas.x + canvas.width);
+  expect(menu.y + menu.height).toBeLessThanOrEqual(canvas.y + canvas.height);
+});
+
 test('the map follows the dark theme', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await openMap(page);
