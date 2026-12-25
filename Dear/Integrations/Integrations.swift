@@ -7,7 +7,7 @@ import UIKit
 #endif
 
 enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
-    case github, gitlab, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, house, kanban, mindmap, vault
+    case github, gitlab, dev, songs, lightr, inspiration, prompts, skills, accounts, bookmarks, calendar, house, kanban, mindmap, vault
 
     var id: String { rawValue }
     var title: String {
@@ -22,6 +22,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
+        case .calendar: "Calendar"
         case .house: "House"
         case .kanban: "Kanban"
         case .mindmap: "Mind Map"
@@ -41,6 +42,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "file-text"
         case .accounts: "briefcase"
         case .bookmarks: "bookmark"
+        case .calendar: "calendar"
         case .house: "home"
         case .kanban: "file-text"
         case .mindmap: "lightbulb"
@@ -59,6 +61,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last month’s amount, and a twelve-month line."
         case .bookmarks: "Every Chrome bookmark, kept as a note in the same folders. Add, edit, and delete them here. A Chrome extension applies the change."
+        case .calendar: "Today and tomorrow’s events from Apple Calendar. Click an event to create or open its meeting note in your Meetings folder, optionally filled from a Prompts template."
         case .house: "A small tile for each chore, with a countdown badge in the corner. Two wheels set how often and save on their own, and Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months."
         case .kanban: "A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane."
         case .mindmap: "A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window."
@@ -78,6 +81,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "Skills"
         case .accounts: "Accounts"
         case .bookmarks: "Bookmarks"
+        case .calendar: "Meetings"
         case .house: "House"
         case .kanban: "Board"
         case .mindmap: "Mind Map"
@@ -96,6 +100,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .skills: "Open Skills Folder"
         case .accounts: "Open sign-in page"
         case .bookmarks: "Open bookmark"
+        case .calendar: "Open calendar event"
         case .house: "Mark the chore done"
         case .kanban: "Open board"
         case .mindmap: "Open map"
@@ -117,6 +122,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "Prompt notes with {{variables}} you fill in and copy with one tap."
         case .skills: "Agent skills from ~/.agents/skills, kept as notes."
         case .bookmarks: "Every Chrome bookmark as a note, kept in sync with Chrome."
+        case .calendar: "Today and tomorrow's Apple Calendar events, one click from a meeting note."
         case .vault: "Finds passwords and keys in your notes and keeps them masked."
         case .dev: "A note for each project in a folder on your Mac."
         }
@@ -125,12 +131,12 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     var platforms: [String] {
         switch self {
         case .kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts: ["Mac", "iPhone", "Web"]
-        case .skills, .bookmarks, .vault: ["Mac", "iPhone"]
+        case .skills, .bookmarks, .calendar, .vault: ["Mac", "iPhone"]
         case .dev: ["Mac"]
         }
     }
     /// The marketplace order, shared with the web.
-    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .vault, .dev]
+    static let marketplaceOrder: [IntegrationKind] = [.kanban, .mindmap, .house, .accounts, .github, .gitlab, .songs, .lightr, .inspiration, .prompts, .skills, .bookmarks, .calendar, .vault, .dev]
     var isAvailable: Bool {
         #if os(macOS)
         true
@@ -138,7 +144,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         self != .dev
         #endif
     }
-    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .house && self != .vault }
+    var allowsMultiple: Bool { self != .songs && self != .lightr && self != .inspiration && self != .prompts && self != .skills && self != .accounts && self != .bookmarks && self != .calendar && self != .house && self != .vault }
     var usesToken: Bool { self == .github || self == .gitlab }
     /// GitHub and GitLab let you pick which repositories get notes.
     var isRepoHost: Bool { usesToken }
@@ -195,6 +201,8 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     /// Dev: security-scoped bookmark to the chosen folder, and its path for display.
     var bookmark: Data?
     var path = ""
+    /// Calendar: optional Prompts note used as the meeting note template.
+    var calendarTemplateID: UUID?
     var lastSync: Date?
     var lastError: String?
 
@@ -210,7 +218,7 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     // Settings saved by older versions lack the newer fields; fill in defaults instead of failing.
     enum CodingKeys: String, CodingKey {
         case id, kind, name, folder, host, account, includeForks, includeArchived, ownership, autoInclude, known, selected
-        case sort, ascending, bookmark, path, lastSync, lastError
+        case sort, ascending, bookmark, path, calendarTemplateID, lastSync, lastError
     }
 
     init(from decoder: Decoder) throws {
@@ -231,6 +239,7 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
         ascending = try c.decodeIfPresent(Bool.self, forKey: .ascending)
         bookmark = try c.decodeIfPresent(Data.self, forKey: .bookmark)
         path = try c.decodeIfPresent(String.self, forKey: .path) ?? ""
+        calendarTemplateID = try c.decodeIfPresent(UUID.self, forKey: .calendarTemplateID)
         lastSync = try c.decodeIfPresent(Date.self, forKey: .lastSync)
         lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
     }
@@ -401,12 +410,12 @@ final class IntegrationStore {
     private func tick() {
         adoptPrompts()
         for c in configs {
-            if c.kind == .accounts || c.kind == .house || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
+            if c.kind == .accounts || c.kind == .calendar || c.kind == .house || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .vault { continue }
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .skills: 15
-            case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
+            case .accounts, .calendar, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault: 24 * 60 * 60
             case .bookmarks: 55
             }
             if let last = lastRun[c.id], Date().timeIntervalSince(last) < every { continue }
@@ -492,7 +501,7 @@ final class IntegrationStore {
         save()
         if config.kind == .accounts { seedAccounts(config) }
         else if config.kind == .house { seedHouse(config) }
-        else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault { }
+        else if config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .vault || config.kind == .calendar { }
         else if config.kind == .inspiration { seedInspiration(config) }
         else if config.kind == .kanban { seedKanban(config) }
         else if config.kind == .mindmap { seedMindMap(config) }
@@ -735,7 +744,7 @@ final class IntegrationStore {
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .skills:
                     try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
-                case .accounts, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault:
+                case .accounts, .calendar, .house, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .vault:
                     break
                 case .bookmarks:
                     #if os(macOS)

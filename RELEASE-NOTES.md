@@ -1,6 +1,5 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+Added the Calendar integration for Mac and iPhone to show today and tomorrow's Apple Calendar events.
+Clicking an event creates or opens its meeting note in your Meetings folder with date, time, location, video link, attendees, and agenda.
+Recurring event instances each get their own meeting note, while clicking the same event again opens the existing note.
+You can choose any Prompts note as a meeting note template to fill variables like title, date, and attendees automatically.
+If calendar access is denied, Dear shows a clear prompt with a button to open System Settings.

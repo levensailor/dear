@@ -24,6 +24,7 @@ targets:
       - path: Dear/Integrations/Kanban/FractionalIndex.swift
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
+      - path: Dear/Integrations/CalendarModel.swift
       - path: Dear/Integrations/MindMap/MindMapModel.swift
       - path: Dear/Integrations/MindMap/MindMapExport.swift
       - path: Dear/Integrations/SkillCheck.swift
@@ -162,6 +163,7 @@ targets:
         # Device builds sync with the released Mac app. Override with Development for schema work.
         "DEAR_CLOUDKIT_ENVIRONMENT[sdk=iphone*]": Production
         INFOPLIST_KEY_NSFaceIDUsageDescription: Dear uses Face ID to unlock the Vault.
+        INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: Dear reads your Apple Calendar events so you can create meeting notes from them.
         # The web view's image picker offers Take Photo, which needs this key.
         "INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphone*]": Dear uses the camera when you take a photo for an Inspiration bubble.
         INFOPLIST_KEY_CFBundleDisplayName: Dear

@@ -72,7 +72,7 @@ export function welcomeSlice(markdown: string, device: DeviceID): string {
   return [...intro, ...(sections.get(device) ?? [])].join('\n').trim();
 }
 
-export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'bookmarks' | 'house' | 'kanban' | 'mindmap' | 'vault'; label: string; icon: string };
+export type HomeBubble = { id: 'note' | 'github' | 'gitlab' | 'dev' | 'songs' | 'lightr' | 'inspiration' | 'prompts' | 'skills' | 'accounts' | 'bookmarks' | 'calendar' | 'house' | 'kanban' | 'mindmap' | 'vault'; label: string; icon: string };
 
 export const homeBubbles: HomeBubble[] = [
   { id: 'note', label: 'Note', icon: 'book-open' },
@@ -86,6 +86,7 @@ export const homeBubbles: HomeBubble[] = [
   { id: 'skills', label: 'Skills', icon: 'file-text' },
   { id: 'accounts', label: 'Accounts', icon: 'briefcase' },
   { id: 'bookmarks', label: 'Bookmarks', icon: 'bookmark' },
+  { id: 'calendar', label: 'Calendar', icon: 'calendar' },
   { id: 'house', label: 'House', icon: 'home' },
   { id: 'kanban', label: 'Kanban', icon: 'file-text' },
   { id: 'mindmap', label: 'Mind Map', icon: 'lightbulb' },
@@ -103,6 +104,7 @@ export const integrationSummaries: Record<Exclude<HomeBubble['id'], 'note'>, str
   skills: 'On a Mac, Dear reads ~/.agents/skills/<name>/SKILL.md and keeps a note named after that folder. iPhone and the web show those notes through iCloud.',
   accounts: 'A tile for each monthly bill: provider, account number, sign-in link, autopay, and last month’s amount, with the last twelve months drawn on the tile. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet.',
   bookmarks: 'Every Chrome bookmark becomes a note in the same folders. Add, edit, and delete them in Dear. The Mac app and the Dear Bookmarks extension apply the change in Chrome. This page shows the notes once they have synced.',
+  calendar: 'On the Mac and iPhone, Calendar shows today and tomorrow’s events from Apple Calendar. Click an event to open or create its meeting note in your Meetings folder, optionally filled from a Prompts template. This page shows the synced meeting notes.',
   house: 'A small tile for each chore, with a countdown badge in the corner. Two wheels set how often, from 1 to 10 days, weeks, months, or years, and save on their own. Reset records that you did it today. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.',
   kanban: 'A board of lanes and cards. You name the board, and that name is what shows under Integrations. A new board starts with one lane.',
   mindmap: 'A mind map with your map name at the center and branches around it, each top-level branch in its own color. You name the map, and that name shows under Integrations. Fold a branch to hide it behind a count, and zoom, pan, or fit the map to the window.',

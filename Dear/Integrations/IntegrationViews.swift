@@ -255,6 +255,11 @@ private struct IntegrationSetup: View {
                 Label("Chrome keeps the bookmarks. Dear keeps a note for each one, in the same folders. The Mac app sends adds, edits, and deletes through the Dear Bookmarks extension.", systemImage: "bookmark")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .calendar:
+            Section {
+                Label("Shows today and tomorrow's events from Apple Calendar (including iCloud, Google, Exchange, and Outlook accounts on this device). Click an event to create or open its meeting note in your Meetings folder.", systemImage: "calendar")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .vault:
             Section {
                 Label("The Vault reads every note on this device and owns no folder. Unlocking scans again; it locks after five minutes and clears a copied value from the clipboard after a minute.", systemImage: "lock.shield")
@@ -324,6 +329,8 @@ private struct IntegrationSetup: View {
         case .vault:
             Label("Unlocks with Touch ID, Face ID, or your device password. Nothing it finds leaves the device.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
+        case .calendar:
+            CalendarAuthRow(verified: $verified, error: $error)
         case .bookmarks:
             #if os(macOS)
             verifyRow("Connect", enabled: true) {
@@ -412,7 +419,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .accounts, .bookmarks, .house, .songs, .lightr, .inspiration, .prompts, .vault:
+        case .accounts, .bookmarks, .calendar, .house, .songs, .lightr, .inspiration, .prompts, .vault:
             break
         case .kanban:
             let typed = boardName.trimmingCharacters(in: .whitespacesAndNewlines)

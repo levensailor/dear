@@ -494,6 +494,8 @@ struct ContentView: View {
         case .integration(let id):
             if let c = integrations.config(id), c.kind == .vault {
                 VaultView(selection: $selection)
+            } else if let c = integrations.config(id), c.kind == .calendar {
+                CalendarPane(config: c, selection: $selection)
             } else if let c = integrations.config(id) {
                 notesList(.folder(c.folder), title: c.displayName, integration: c.id)
             } else {
@@ -666,7 +668,7 @@ struct ContentView: View {
         case .tag(let t): tag = t
         case .integration(let id):
             if let config = integrations.config(id) {
-                if config.kind == .accounts || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
+                if config.kind == .accounts || config.kind == .calendar || config.kind == .house || config.kind == .kanban || config.kind == .mindmap || config.kind == .songs || config.kind == .lightr || config.kind == .prompts || config.kind == .inspiration { return }
                 if config.kind == .skills { namingSkill = true; return }
                 if config.kind == .github || config.kind == .gitlab || config.kind == .dev { return }
                 folder = config.folder
@@ -906,7 +908,7 @@ struct SidebarView: View {
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
                         .contextMenu {
-                            if c.kind != .vault { Button("Sync Now") { integrations.sync(c.id) } }
+                            if c.kind != .vault && c.kind != .calendar { Button("Sync Now") { integrations.sync(c.id) } }
                             if c.kind == .skills { Button("Choose Skills Folder…") { integrations.skillsGrant = c.id } }
                             if c.kind.isRepoHost { Button("Choose Repositories and Options…") { editing = c } }
                             if !c.folder.isEmpty { chooseIcon(for: c.folder, defaultIcon: c.kind.icon) }
