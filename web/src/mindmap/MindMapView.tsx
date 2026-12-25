@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent } from 'react';
 import { Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, type Edge, type Node, type NodeChange, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { Note } from '../library.ts';
@@ -244,6 +244,14 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       document.removeEventListener('keydown', close);
     };
   }, [exportOpen]);
+
+  useLayoutEffect(() => {
+    const element = menuRef.current, canvas = canvasRef.current;
+    if (!menu || !element || !canvas) return;
+    const inset = 8;
+    element.style.left = `${Math.max(inset, Math.min(menu.x, canvas.clientWidth - element.offsetWidth - inset))}px`;
+    element.style.top = `${Math.max(inset, Math.min(menu.y, canvas.clientHeight - element.offsetHeight - inset))}px`;
+  }, [menu]);
 
   useEffect(() => {
     if (!menu) return;

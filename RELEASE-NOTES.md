@@ -1,6 +1,4 @@
-The Mind Map canvas no longer draws a blue focus ring, and every keyboard shortcut still works.
-Adding a node or moving to one with the arrow keys now pans the map, and zooms out only if needed, so it stays in view.
-Any node can be dragged with its whole branch, including the center node, which carries every branch attached to it.
-A dropped node stays exactly where you let go instead of snapping back, and Option-Command-R still returns it to automatic layout.
-A node joins another branch only when you drop it right on that node or press Space while dragging.
-Dragging near the edge of the map scrolls it, so a branch can be placed anywhere, and moves sync and undo in one step.
+On the web, the mind map's zoom in, zoom out, and fit buttons show their icons again instead of blank circles.
+Those buttons now follow the light and dark theme and show a focus ring when you tab to them.
+A node's right-click menu now stays inside the map, even near the edge on a phone.
+On narrow screens the map's buttons move to a second line so the map name is no longer cut short.
