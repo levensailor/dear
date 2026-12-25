@@ -2,7 +2,7 @@
 
 Container `iCloud.com.levensailor.dear`.
 
-Private database encryption is CloudKit's encryption at rest. The public database holds `DearShare` records only, which have no `_world` READ and are read and deleted by the server-to-server `DearShareService` role. Tokens, bill credentials, and note bodies stay in the private database.
+Private database encryption is CloudKit's encryption at rest. The public database holds `DearShare`, `DearTopTenChallenge`, and `DearTopTenResponse` records. `DearShare` and `DearTopTenChallenge` have no `_world` READ and are read and deleted by the server-to-server `DearShareService` role. Tokens, bill credentials, and note bodies stay in the private database.
 
 CloudKit system fields exist on every record: `recordName`, `recordChangeTag`, creation and modification dates, and the change tag used for conflicts. They are not repeated below.
 
@@ -14,7 +14,7 @@ Index words mean the CloudKit dashboard flags: queryable, sortable, and searchab
 |---|---|---|
 | `Notes` | Private | `CKSyncEngine` in `Dear/Model/CloudSync.swift`. Web uses `fetchRecordZoneChanges` with `desiredRecordTypes: ['Note']`. |
 | Default | Private | Direct fetch and save by record name. Appearance, tokens, clipboard, and the bill bridge. |
-| Default | Public | `DearShare` only. |
+| Default | Public | `DearShare`, `DearTopTenChallenge`, `DearTopTenResponse`. |
 
 ## Current records
 
@@ -83,6 +83,39 @@ Public default zone. Record name is the one-time token.
 | `used` | Int64 | `0` until the link is opened, then `1`. | |
 
 Opening the link via `/api/share/open` reads the record with the `DearShareService` server-to-server key, deletes it, and then returns it so a link opens once. A daily cron deletes expired records past 7 days. This is not a `CKShare`.
+
+### DearTopTenChallenge
+
+Public default zone. Record name is the Rank-Off token in `https://my.dearnotes.app/?topten=<token>`. Created by the owner's Mac, iPhone, or signed-in web app.
+
+| Field | Type | Now | Index |
+|---|---|---|---|
+| `title` | String | List topic without the "Top 10" prefix. | |
+| `items` | String list | Owner's filled slots in rank order, 3 to 10. | |
+| `mode` | String | `guess_mine` or `rank_yours`. | |
+| `ownerName` | String | Optional, at most 40 characters. | |
+| `expires` | Timestamp | Seven days from publish. | Queryable, sortable (daily sweep) |
+| `maxResponses` | Int64 | `20`. | |
+| `revoked` | Int64 | `0`, or `1` once the owner ends it. | |
+| `listID` | String | The owner's Top 10 note ID. | |
+
+Grants: `_icloud` CREATE, `_creator` WRITE (revoke), `DearShareService` READ and WRITE (`/api/topten/*` lookups and the sweep). No `_world` READ, so challenges cannot be listed with the web API token.
+
+### DearTopTenResponse
+
+Public default zone. Record name is a random UUID. Created only by `/api/topten/respond` with the server-to-server key.
+
+| Field | Type | Now | Index |
+|---|---|---|---|
+| `challenge` | String | The challenge token. | Queryable |
+| `displayName` | String | Typed by the friend, at most 40 characters. | |
+| `order` | String list | The friend's order. | |
+| `score` | Int64 | Rank-Off score, 0 to 100. | |
+| `created` | Timestamp | Submission time. | Sortable |
+
+Grants: `DearShareService` READ, CREATE, and WRITE; `_creator` WRITE; `_icloud` READ and CREATE, so the owner's signed-in devices can query responses by `challenge`.
+
+Both types must be in the Production schema before Rank-Off links work: release builds and `my.dearnotes.app` use Production, where CloudKit does not create record types on the fly. `web/test/test_topten_api.py` fails if `Schema.ckdb` stops declaring a field or index the API sends.
 
 ## Stored on the device only
 

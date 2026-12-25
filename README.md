@@ -102,6 +102,8 @@ Top 10 tiles on Mac, iPhone, and web can publish a `DearTopTenChallenge` record 
 
 Scoring (Rank-Off footrule + RBO_ext `p=0.9` Taste Match) is verified in both Swift and TypeScript against `shared/topten-social-fixtures.json`.
 
+`DearTopTenChallenge` and `DearTopTenResponse` are declared in `cloudkit/Schema.ckdb` (fields and grants in `CLOUDKIT.md`) and must be deployed to Production (CloudKit Console > Deploy Schema Changes) before links work. If a save is refused, Mac, iPhone, and web show an error instead of sharing a link.
+
 The browser contacts Apple directly; no note content is stored by Vercel. Google OAuth and Sign in with Apple identity tokens do not authorize the user's private CloudKit database.
 
 To enable appearance sync, create a `DearAppearance` record type with one `payload` **String** field in the CloudKit Development schema. Deploy the schema change to Production (review the schema diff first). Updated native clients and the web app share a single `Dear-Appearance-v1` record in the user's **private default zone**. Use the same Apple Account, open updated native Dear to seed the record from the existing appearance settings, then refresh the web app. Only theme, custom palettes, font, size, and line spacing sync here; note drafts and native-only preferences do not. Verify on a disposable Apple Account before rollout.

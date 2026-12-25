@@ -50,7 +50,7 @@ test('friend flow: landing, keyboard reorder, submit, reveal, copy grid, and Tas
   await expect(rows).toHaveText(['Radiohead', 'Bjork', 'Robyn']);
 
   await page.getByRole('button', { name: 'Lock it in' }).click();
-  await expect(page.getByRole('heading', { name: '100/100' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^100 out of 100\./ })).toHaveText('100/100');
   await expect(page.getByRole('img', { name: /Score 100 out of 100/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Copy grid' })).toBeVisible();
   await expect(page.getByRole('region', { name: /Taste Match 100%/ })).toBeVisible();

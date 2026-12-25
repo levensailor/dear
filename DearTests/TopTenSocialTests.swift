@@ -1,3 +1,4 @@
+import CloudKit
 import XCTest
 
 final class TopTenSocialTests: XCTestCase {
@@ -92,5 +93,30 @@ final class TopTenSocialTests: XCTestCase {
         XCTAssertEqual(parsed?.displayName, "Sam Smith")
         XCTAssertEqual(parsed?.score, 88)
         XCTAssertNil(TopTenResponseItem.parse(id: "r2", challenge: "", displayName: "Sam", order: ["A"], score: 50, created: nil))
+    }
+
+    func testRequireSavedReturnsTheChallengeRecordSavedUnderTheToken() throws {
+        let id = CKRecord.ID(recordName: UUID().uuidString)
+        let record = CKRecord(recordType: TopTenSocial.challengeRecordType, recordID: id)
+        let saved = try TopTenSocial.requireSaved([id: .success(record)], id: id)
+        XCTAssertEqual(saved.recordID.recordName, id.recordName)
+        XCTAssertEqual(saved.recordType, "DearTopTenChallenge")
+    }
+
+    func testRequireSavedThrowsWhenCloudKitRefusesTheRecord() {
+        let id = CKRecord.ID(recordName: UUID().uuidString)
+        let refused = CKError(.serverRejectedRequest, userInfo: [NSLocalizedDescriptionKey: "Did not find record type: DearTopTenChallenge"])
+        XCTAssertThrowsError(try TopTenSocial.requireSaved([id: .failure(refused)], id: id)) { error in
+            XCTAssertEqual((error as? CKError)?.code, .serverRejectedRequest)
+        }
+    }
+
+    func testRequireSavedThrowsWhenTheTokenIsMissingFromResults() {
+        let id = CKRecord.ID(recordName: UUID().uuidString)
+        let other = CKRecord.ID(recordName: UUID().uuidString)
+        let record = CKRecord(recordType: TopTenSocial.challengeRecordType, recordID: other)
+        XCTAssertThrowsError(try TopTenSocial.requireSaved([other: .success(record)], id: id)) { error in
+            XCTAssertEqual((error as? CKError)?.code, .unknownItem)
+        }
     }
 }
