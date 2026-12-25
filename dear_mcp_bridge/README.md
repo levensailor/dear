@@ -15,13 +15,16 @@ ChatGPT Finances → OAuth tool call → this app
 | `GET /v1/bills/history` | Dear | `DEAR_READ_TOKEN` only |
 | `POST /v1/accounts` | Dear | `DEAR_READ_TOKEN` only |
 | `POST /v1/scan` | Dear | `DEAR_READ_TOKEN` only |
-| `GET /v1/gmail/scan` | Daily cron | `CRON_SECRET` or `DEAR_READ_TOKEN` |
+| `GET /v1/gmail` | Dear settings (Gmail connection status) | `DEAR_READ_TOKEN` or `CRON_SECRET` |
+| `GET /v1/gmail/scan` | Daily cron, and Dear's Sync Gmail (`?now=1`) | `CRON_SECRET` or `DEAR_READ_TOKEN` |
 | `GET /gmail/start` | Dear settings | short-lived signature |
 | `GET /.well-known/oauth-protected-resource` | ChatGPT discovery | none |
 | `GET /.well-known/oauth-authorization-server` | ChatGPT discovery | none |
 | `GET/POST /oauth/authorize` | Owner consent | `BRIDGE_OWNER_SECRET` |
 | `POST /oauth/token` | Code and refresh exchange | PKCE S256 |
 | `POST /oauth/register` | ChatGPT dynamic client registration | redirect limited to ChatGPT |
+
+The `/v1/...` routes answer browser preflight (`OPTIONS`) and return CORS headers only to origins in `ALLOWED_ORIGINS` (comma-separated; default `https://my.dearnotes.app`, `https://dearnotes.app`, and the local Vite dev server on port 5173). The Mac and iPhone apps send no origin and are unaffected.
 
 `upsert_monthly_bill` requires scope `bills:write`. `get_monthly_bills` requires `bills:read`. A granted token’s subject is `owner`. The read feed rejects OAuth tokens. Leave `MCP_BEARER_TOKEN` unset on the production project so ChatGPT is the only writer.
 
@@ -114,7 +117,8 @@ Dear reads `GET /v1/bills/history` with `DEAR_READ_TOKEN` and writes `bill_histo
 ## Tests
 
 ```bash
-python -m unittest discover -s tests -v
+pip install -r requirements.txt pytest
+python -m pytest -q
 ```
 
-The tests use SQLite. They cover discovery, PKCE exchange, refresh rotation, a rejected scope, the owner subject, the optional dev bearer, a read feed that refuses an OAuth token, and a second upsert that replaces the amount. Request logs are not written for tokens or amounts.
+Bridge checks runs the same command on Python 3.12 for every push that touches `dear_mcp_bridge/`. The tests use SQLite. They cover discovery, PKCE exchange, refresh rotation, a rejected scope, the owner subject, the optional dev bearer, a read feed that refuses an OAuth token, and a second upsert that replaces the amount. Request logs are not written for tokens or amounts.
