@@ -1,6 +1,6 @@
 import { appOrigin } from './origins.ts';
 
-export type TopTenChallengeMode = 'guess_mine' | 'rank_yours';
+export type TopTenChallengeMode = 'guess_mine' | 'rank_yours' | 'group';
 export type GridCell = 'exact' | 'close' | 'off';
 
 export const topTenChallengeType = 'DearTopTenChallenge';
@@ -60,6 +60,10 @@ export function detectDuplicateTopTenItems(items: readonly string[]): [string, s
     seen.set(key, item);
   }
   return null;
+}
+
+export function parseChallengeMode(raw: unknown): TopTenChallengeMode {
+  return raw === 'group' || raw === 'guess_mine' ? raw : 'rank_yours';
 }
 
 export function cleanDisplayName(raw: string): string {
@@ -227,6 +231,141 @@ export function computeTasteMatch(ownerItems: readonly string[], friendItems: re
   return { percent, sharedTop3, biggestGap, hotTake, noOverlap: overlapCount === 0 };
 }
 
+export interface GroupMember {
+  name: string;
+  items: readonly string[];
+}
+
+export interface GroupRankingEntry {
+  item: string;
+  key: string;
+  points: number;
+  count: number;
+}
+
+export interface GroupControversy {
+  item: string;
+  /** Population variance of the ranks given by members who included the item. */
+  variance: number;
+  highRank: number;
+  highBy: string;
+  lowRank: number;
+  lowBy: string;
+}
+
+export interface GroupMemberMatch {
+  name: string;
+  percent: number;
+}
+
+export interface GroupConsensusResult {
+  memberCount: number;
+  ranking: GroupRankingEntry[];
+  consensus: string[];
+  matches: GroupMemberMatch[];
+  controversial: GroupControversy | null;
+  closest: GroupMemberMatch | null;
+  outlier: GroupMemberMatch | null;
+}
+
+function compareCodePoints(a: string, b: string): number {
+  const ca = Array.from(a, ch => ch.codePointAt(0) ?? 0);
+  const cb = Array.from(b, ch => ch.codePointAt(0) ?? 0);
+  for (let i = 0; i < Math.min(ca.length, cb.length); i++) {
+    if (ca[i] !== cb[i]) return ca[i] - cb[i];
+  }
+  return ca.length - cb.length;
+}
+
+/** Owner first (when they ranked at least the minimum), then responses oldest first, ties by response ID. */
+export function groupMembers(
+  ownerName: string,
+  ownerItems: readonly string[],
+  responses: readonly { id: string; displayName: string; order: readonly string[]; created: number }[],
+): GroupMember[] {
+  const members: GroupMember[] = [];
+  if (ownerItems.length >= topTenMinItems) members.push({ name: ownerName.trim() || 'Owner', items: ownerItems });
+  const sorted = [...responses].sort((a, b) => (a.created - b.created) || compareCodePoints(a.id, b.id));
+  for (const r of sorted) members.push({ name: r.displayName, items: r.order });
+  return members;
+}
+
+/**
+ * Borda count consensus: #1 earns 10 points, #2 earns 9, and so on. Items match by normalized text and show the first
+ * member's original wording. Ties break by how many members included the item, then by normalized text in code point order.
+ */
+export function computeGroupConsensus(members: readonly GroupMember[], p = 0.9): GroupConsensusResult {
+  type Tally = { item: string; key: string; points: number; ranks: { rank: number; by: string }[] };
+  const tallies = new Map<string, Tally>();
+  for (const member of members) {
+    const seen = new Set<string>();
+    let rank = 0;
+    for (const raw of member.items) {
+      const key = normalizeTopTenItem(raw);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      rank++;
+      if (rank > topTenMaxItems) break;
+      let tally = tallies.get(key);
+      if (!tally) {
+        tally = { item: raw, key, points: 0, ranks: [] };
+        tallies.set(key, tally);
+      }
+      tally.points += topTenMaxItems + 1 - rank;
+      tally.ranks.push({ rank, by: member.name });
+    }
+  }
+
+  const sorted = [...tallies.values()].sort((a, b) =>
+    (b.points - a.points) || (b.ranks.length - a.ranks.length) || compareCodePoints(a.key, b.key));
+  const ranking = sorted.map(t => ({ item: t.item, key: t.key, points: t.points, count: t.ranks.length }));
+  const consensus = ranking.slice(0, topTenMaxItems).map(r => r.item);
+
+  let controversial: GroupControversy | null = null;
+  let bestNum = 0;
+  let bestDen = 1;
+  for (const t of sorted) {
+    const k = t.ranks.length;
+    if (k < 2) continue;
+    const sum = t.ranks.reduce((s, r) => s + r.rank, 0);
+    const sumSq = t.ranks.reduce((s, r) => s + r.rank * r.rank, 0);
+    const num = k * sumSq - sum * sum;
+    const den = k * k;
+    if (num > 0 && num * bestDen > bestNum * den) {
+      bestNum = num;
+      bestDen = den;
+      let high = t.ranks[0];
+      let low = t.ranks[0];
+      for (const r of t.ranks) {
+        if (r.rank < high.rank) high = r;
+        if (r.rank > low.rank) low = r;
+      }
+      controversial = { item: t.item, variance: num / den, highRank: high.rank, highBy: high.by, lowRank: low.rank, lowBy: low.by };
+    }
+  }
+
+  const matches = members.map(m => ({
+    name: m.name,
+    percent: Math.max(0, Math.min(100, Math.round(computeRBOExt(m.items, consensus, p) * 100))),
+  }));
+  let closest: GroupMemberMatch | null = null;
+  let outlier: GroupMemberMatch | null = null;
+  if (matches.length >= 2) {
+    closest = matches.reduce((best, m) => (m.percent > best.percent ? m : best));
+  }
+  if (matches.length >= 3) {
+    const low = matches.reduce((worst, m) => (m.percent < worst.percent ? m : worst));
+    if (closest && low.percent < closest.percent) outlier = low;
+  }
+
+  return { memberCount: members.length, ranking, consensus, matches, controversial, closest, outlier };
+}
+
+export function groupShareText(topic: string, memberCount: number, percent: number): string {
+  const cleanTopic = topic.replace(/^top 10\b\s*/i, '').trim() || topic.trim() || 'Top 10';
+  return `Dear Group Top 10 · ${cleanTopic}\n${memberCount} lists · ${percent}% in sync with the group`;
+}
+
 export function rankOffShareText(topic: string, emojiGrid: string, score: number, token: string): string {
   const cleanTopic = topic.replace(/^top 10\b\s*/i, '').trim() || topic.trim() || 'Top 10';
   return `Dear Top 10 · ${cleanTopic}\n${emojiGrid}  ${score}/100\nmy.dearnotes.app/?topten=${token}`;
@@ -255,8 +394,9 @@ export function scoreBand(score: number, mode: TopTenChallengeMode, ownerName = 
   return 'Total opposites. Respect.';
 }
 
-export function shareInviteText(topic: string, _count?: number, _mode?: TopTenChallengeMode): string {
+export function shareInviteText(topic: string, _count?: number, mode?: TopTenChallengeMode): string {
   const cleanTopic = topic.replace(/^top 10\b\s*/i, '').trim() || topic.trim();
+  if (mode === 'group') return `Let's make a group Top 10 ${cleanTopic}. Add yours and see what we all agree on.`;
   return `I made my Top 10 ${cleanTopic}. Make yours and let's see how our taste matches.`;
 }
 
@@ -326,7 +466,6 @@ export async function publishTopTenChallenge(
   const cleanTitle = input.title.replace(/^top 10\b\s*/i, '').trim() || input.title.trim();
   const fields: Record<string, CKField> = {
     title: { value: cleanTitle, type: 'STRING' },
-    items: { value: input.items, type: 'STRING_LIST' },
     mode: { value: input.mode ?? 'rank_yours', type: 'STRING' },
     expires: { value: expires, type: 'TIMESTAMP' },
     maxResponses: { value: topTenMaxResponses, type: 'INT64' },
@@ -334,6 +473,7 @@ export async function publishTopTenChallenge(
     listID: { value: input.listID, type: 'STRING' },
     ownerKeyHash: { value: await hashTopTenKey(ownerKey), type: 'STRING' },
   };
+  if (input.items.length > 0) fields.items = { value: input.items, type: 'STRING_LIST' };
   const owner = cleanDisplayName(input.ownerName ?? '').slice(0, topTenMaxNameLength);
   if (owner) fields.ownerName = { value: owner, type: 'STRING' };
   requireSaved(await database.saveRecords({ recordType: topTenChallengeType, recordName: token, fields }), token);
@@ -383,7 +523,7 @@ export async function fetchTopTenOwnerResponses(
 }
 
 export type FetchChallengeResult =
-  | { state: 'ready'; title: string; ownerName: string; itemCount: number; minItems: number; maxItems: number }
+  | { state: 'ready'; title: string; ownerName: string; mode: TopTenChallengeMode; itemCount: number; minItems: number; maxItems: number }
   | { state: 'missing' | 'expired' | 'revoked' | 'full' | 'unavailable' };
 
 export async function fetchTopTenChallenge(token: string, fetcher: typeof fetch = fetch): Promise<FetchChallengeResult> {
@@ -399,6 +539,7 @@ export async function fetchTopTenChallenge(token: string, fetcher: typeof fetch 
       state: 'ready',
       title: String(data.title || 'Top 10'),
       ownerName: String(data.ownerName ?? ''),
+      mode: parseChallengeMode(data.mode),
       itemCount: Number(data.itemCount ?? topTenMaxItems),
       minItems: Number(data.minItems ?? topTenMinItems),
       maxItems: Number(data.maxItems ?? topTenMaxItems),
@@ -434,6 +575,7 @@ export type SubmitResponseResult =
       order: string[];
       title: string;
       ownerName: string;
+      mode: TopTenChallengeMode;
       responses: ChallengeResponseRecord[];
     }
   | { state: 'expired' | 'revoked' | 'full' | 'missing' | 'invalid' | 'rate_limited' | 'unavailable' };
@@ -466,6 +608,7 @@ export async function submitTopTenResponse(
       order: Array.isArray(data.order) ? data.order.map(String) : [...order],
       title: String(data.title ?? 'Top 10'),
       ownerName: String(data.ownerName ?? ''),
+      mode: parseChallengeMode(data.mode),
       responses: parseResponsesList(data.responses, token),
     };
   }
@@ -482,6 +625,7 @@ export type FetchResultsResult =
       responseId: string;
       title: string;
       ownerName: string;
+      mode: TopTenChallengeMode;
       ownerItems: string[];
       responses: ChallengeResponseRecord[];
     }
@@ -509,6 +653,7 @@ export async function fetchTopTenResults(
       responseId: String(data.responseId ?? responseId),
       title: String(data.title ?? 'Top 10'),
       ownerName: String(data.ownerName ?? ''),
+      mode: parseChallengeMode(data.mode),
       ownerItems: data.ownerItems.map(String),
       responses: parseResponsesList(data.responses, token),
     };

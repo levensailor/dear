@@ -71,6 +71,7 @@ private struct TopTenTile: View {
     let onRemove: () -> Void
     @State private var drafts: [String]
     @State private var showingRankOff = false
+    @State private var showingGroup = false
     @State private var showingHistory = false
     @FocusState private var focused: Int?
 
@@ -110,6 +111,15 @@ private struct TopTenTile: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint(entries.filter { !$0.isEmpty }.count < TopTenSocial.minItems ? "Needs 3 filled slots" : "")
+                Button {
+                    showingGroup = true
+                } label: {
+                    Label("Group list", systemImage: "person.3")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.secondaryColor)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Group list for \(heading)")
                 Spacer()
                 Button {
                     showingHistory = true
@@ -128,10 +138,14 @@ private struct TopTenTile: View {
         .paperPlate()
         .contextMenu {
             Button("Start a Rank-Off…") { showingRankOff = true }
+            Button("Start a group list…") { showingGroup = true }
             Button("Rank Offs…") { showingHistory = true }
         }
         .sheet(isPresented: $showingRankOff) {
             TopTenRankOffSheet(note: note)
+        }
+        .sheet(isPresented: $showingGroup) {
+            TopTenRankOffSheet(note: note, mode: .group)
         }
         .sheet(isPresented: $showingHistory) {
             TopTenHistorySheet(note: note)

@@ -93,7 +93,7 @@ enum TopTenChallengeService {
         let id = CKRecord.ID(recordName: token)
         let record = CKRecord(recordType: TopTenSocial.challengeRecordType, recordID: id)
         record["title"] = cleanTitle as CKRecordValue
-        record["items"] = items as CKRecordValue
+        if !items.isEmpty { record["items"] = items as CKRecordValue }
         record["mode"] = mode.rawValue as CKRecordValue
         if !cleanOwner.isEmpty { record["ownerName"] = cleanOwner as CKRecordValue }
         record["expires"] = expires as CKRecordValue
@@ -150,7 +150,7 @@ enum TopTenChallengeService {
         }
         #else
         let controller = UIActivityViewController(activityItems: [text, url], applicationActivities: nil)
-        controller.setValue("Rank-Off: \(snapshot.title)", forKey: "subject")
+        controller.setValue("\(snapshot.mode == .group ? "Group list" : "Rank-Off"): \(snapshot.title)", forKey: "subject")
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         scene?.keyWindow?.rootViewController?.present(controller, animated: true)
         #endif
@@ -161,6 +161,7 @@ struct TopTenRankOffSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dearTheme) private var theme
     let note: Note
+    var mode: TopTenChallengeMode = .rankYours
     @State private var ownerName: String = TopTenChallengeService.savedOwnerName
     @State private var busy = false
     @State private var errorMessage = ""
@@ -173,9 +174,22 @@ struct TopTenRankOffSheet: View {
         TopTenSocial.detectDuplicate(filledEntries)
     }
 
+    private var ownerListCounts: Bool { filledEntries.count >= TopTenSocial.minItems }
+
+    private var groupPrivacyNote: String {
+        let vote = ownerListCounts
+            ? "Your list counts as one vote."
+            : "Your list isn't included until you rank at least \(TopTenSocial.minItems)."
+        return vote + " Everyone who adds a list can see the others. The link works for 7 days, for up to 20 people."
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if filledEntries.count < TopTenSocial.minItems {
+            if mode == .group, let dup = duplicate, ownerListCounts {
+                duplicateView(dup)
+            } else if mode == .group {
+                groupStartView
+            } else if filledEntries.count < TopTenSocial.minItems {
                 notEnoughView
             } else if let dup = duplicate {
                 duplicateView(dup)
@@ -204,7 +218,7 @@ struct TopTenRankOffSheet: View {
 
     private func duplicateView(_ dup: (String, String)) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Start a Rank-Off").font(.headline)
+            Text(mode == .group ? "Start a group list" : "Start a Rank-Off").font(.headline)
             Text("Two slots look the same: \(dup.0) and \(dup.1). Change one to start.")
                 .foregroundStyle(.red)
             HStack {
@@ -250,6 +264,41 @@ struct TopTenRankOffSheet: View {
         }
     }
 
+    private var groupStartView: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Start a group list").font(.headline)
+            Text("Everyone adds their own Top 10 through the link. Dear ranks the group's consensus: #1 is worth 10 points, #10 is worth 1.")
+                .font(.subheadline)
+                .foregroundStyle(theme.secondaryColor)
+
+            TextField("Your name (optional)", text: $ownerName)
+                .textFieldStyle(.roundedBorder)
+                .onChange(of: ownerName) { _, val in
+                    if val.count > TopTenSocial.maxNameLength {
+                        ownerName = String(val.prefix(TopTenSocial.maxNameLength))
+                    }
+                }
+
+            Text(groupPrivacyNote)
+                .font(.caption)
+                .foregroundStyle(theme.secondaryColor)
+
+            if !errorMessage.isEmpty {
+                Text(errorMessage).font(.caption).foregroundStyle(.red)
+            }
+
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                Button(busy ? "Making link…" : "Create link") {
+                    Task { await createChallenge() }
+                }
+                .disabled(busy)
+                .keyboardShortcut(.defaultAction)
+            }
+        }
+    }
+
     private func createChallenge() async {
         busy = true
         errorMessage = ""
@@ -259,8 +308,8 @@ struct TopTenRankOffSheet: View {
             let snapshot = try await TopTenChallengeService.publish(
                 listID: note.id.uuidString,
                 topic: note.title,
-                items: filledEntries,
-                mode: .rankYours,
+                items: mode == .group && !ownerListCounts ? [] : filledEntries,
+                mode: mode,
                 ownerName: ownerName
             )
             TopTenChallengeService.presentShare(snapshot: snapshot)
@@ -341,7 +390,8 @@ struct TopTenHistorySheet: View {
     private func challengeCard(_ snapshot: TopTenChallengeSnapshot, isActive: Bool) -> some View {
         let responses = responsesByToken[snapshot.token] ?? []
         let statusText = isActive ? "Active" : (snapshot.revoked ? "Revoked" : "Expired")
-        let badge = snapshot.mode == .guessMine ? "\(statusText) · Legacy (Guess mode)" : statusText
+        let isGroup = snapshot.mode == .group
+        let badge = snapshot.mode == .guessMine ? "\(statusText) · Legacy (Guess mode)" : (isGroup ? "\(statusText) · Group list" : statusText)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -350,10 +400,18 @@ struct TopTenHistorySheet: View {
                 Text(badge).font(.caption).foregroundStyle(theme.secondaryColor)
             }
 
+            if isGroup {
+                TopTenGroupConsensusView(
+                    topic: snapshot.title,
+                    members: TopTenSocial.groupMembers(ownerName: snapshot.ownerName, ownerItems: snapshot.items, responses: responses),
+                    selfOrder: snapshot.items.count >= TopTenSocial.minItems ? snapshot.items : nil
+                )
+            }
+
             if isActive {
                 HStack(spacing: 10) {
                     Button("Share link") { TopTenChallengeService.presentShare(snapshot: snapshot) }
-                    Button("End Rank-Off", role: .destructive) {
+                    Button(isGroup ? "End group list" : "End Rank-Off", role: .destructive) {
                         Task { await revoke(snapshot) }
                     }
                     .disabled(busy)
@@ -370,12 +428,14 @@ struct TopTenHistorySheet: View {
                     .foregroundStyle(theme.secondaryColor)
             } else {
                 ForEach(responses) { resp in
-                    let match = TopTenSocial.computeTasteMatch(owner: snapshot.items, friend: resp.order, p: 0.9)
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
                             Text(resp.displayName).fontWeight(.semibold)
                             Spacer()
-                            Text("\(match.percent)% Taste Match").monospacedDigit().font(.subheadline)
+                            if !snapshot.items.isEmpty {
+                                let match = TopTenSocial.computeTasteMatch(owner: snapshot.items, friend: resp.order, p: 0.9)
+                                Text("\(match.percent)% Taste Match").monospacedDigit().font(.subheadline)
+                            }
                         }
                         Text(resp.created, style: .date)
                             .font(.caption2)
@@ -407,7 +467,94 @@ struct TopTenHistorySheet: View {
             try await TopTenChallengeService.revoke(snapshot: snapshot)
             reload()
         } catch {
-            errorMessage = "Couldn't end this Rank-Off. Try again."
+            errorMessage = "Couldn't end this link. Try again."
         }
+    }
+}
+
+/// Borda consensus Top 10 and fun stats for a group list. Matches `GroupConsensusCard` in `web/src/TopTenSocialPage.tsx`.
+struct TopTenGroupConsensusView: View {
+    @Environment(\.dearTheme) private var theme
+    let topic: String
+    private let result: TopTenGroupConsensusResult
+    private let selfPercent: Int?
+    @State private var copied = false
+
+    init(topic: String, members: [TopTenGroupMember], selfOrder: [String]?) {
+        self.topic = topic
+        let result = TopTenSocial.computeGroupConsensus(members)
+        self.result = result
+        selfPercent = selfOrder.map { max(0, min(100, Int((TopTenSocial.computeRBOExt($0, result.consensus) * 100.0).rounded()))) }
+    }
+
+    private func pointsLabel(_ item: String) -> String {
+        guard let entry = result.ranking.first(where: { $0.item == item }) else { return "" }
+        return "\(entry.points) pts · \(entry.count) \(entry.count == 1 ? "list" : "lists")"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("GROUP TOP 10 · \(topic.uppercased())")
+                .font(.caption)
+                .fontWeight(.bold)
+                .foregroundStyle(theme.accentColor)
+            if let selfPercent {
+                Text("\(selfPercent)% in sync").font(.title2).fontWeight(.black).monospacedDigit()
+            }
+            Text("\(result.memberCount) \(result.memberCount == 1 ? "list" : "lists") · #1 is worth 10 points, #10 is worth 1")
+                .font(.caption)
+                .foregroundStyle(theme.secondaryColor)
+            if result.consensus.isEmpty {
+                Text("No lists yet.").font(.caption).foregroundStyle(theme.secondaryColor)
+            } else {
+                ForEach(Array(result.consensus.enumerated()), id: \.offset) { idx, item in
+                    HStack(spacing: 6) {
+                        Text("\(idx + 1).").monospacedDigit().foregroundStyle(theme.secondaryColor)
+                        Text(item)
+                        Spacer()
+                        Text(pointsLabel(item)).monospacedDigit().foregroundStyle(theme.secondaryColor)
+                    }
+                    .font(.caption)
+                }
+            }
+            Divider()
+            if result.memberCount < 2 {
+                Text("Fun stats show up once two people have added a list.")
+                    .font(.caption)
+                    .foregroundStyle(theme.secondaryColor)
+            } else {
+                if let c = result.controversial {
+                    Text("🔥 Most controversial: \(c.item): #\(c.highRank) for \(c.highBy), #\(c.lowRank) for \(c.lowBy)").font(.caption)
+                }
+                if let closest = result.closest {
+                    Text("🎯 Closest to the group: \(closest.name) (\(closest.percent)%)").font(.caption)
+                }
+                if let outlier = result.outlier {
+                    Text("🦄 The outlier: \(outlier.name) (\(outlier.percent)%)").font(.caption)
+                }
+            }
+            if let selfPercent {
+                Button(copied ? "Copied" : "Copy result") {
+                    copy(TopTenSocial.groupShareText(topic: topic, memberCount: result.memberCount, percent: selfPercent))
+                }
+                .font(.caption)
+            }
+        }
+        .padding(10)
+        .background(theme.backgroundColor.opacity(0.6))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Group Top 10 from \(result.memberCount) lists")
+    }
+
+    private func copy(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { copied = false }
     }
 }

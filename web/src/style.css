@@ -5413,6 +5413,8 @@ textarea::placeholder { color: var(--subtle); }
 .topten-compare-col h2 { font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; }
 .topten-compare-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .topten-compare-list li { display: flex; align-items: baseline; gap: 8px; }
+.topten-group-consensus { margin-bottom: 12px; }
+.topten-group-points { margin-left: auto; color: var(--muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .topten-other-friends { margin: 22px 0; }
 .topten-other-friends h2 { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 10px; }
 .topten-history-item { border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px; margin-bottom: 10px; }

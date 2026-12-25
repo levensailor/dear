@@ -102,7 +102,12 @@ Top 10 tiles on Mac, iPhone, and web can publish a `DearTopTenChallenge` record 
 - `GET /api/topten/og?t=<token>` & `GET /api/topten/page?topten=<token>`: serves a 1200×630 PNG Open Graph card and HTML meta tags showing only the list topic (never item names).
 - `GET /api/topten/sweep`: daily cron deleting expired `DearTopTenChallenge` records and their `DearTopTenResponse` records.
 
-Scoring (`RBO_ext` `p=0.9` Taste Match and normalization) and the owner-key hash are verified in Swift, TypeScript, and Python against `shared/topten-social-fixtures.json`.
+**Group lists.** The **Group list** button on a Top 10 tile publishes the same record with `mode` `group`. The owner's list counts as one vote once it has 3 or more items. Otherwise `items` is left out and the owner only collects lists. Everyone adds their own 3–10 picks through the link, with the same privacy rules, 20-response cap, 7-day expiry, and revoke as a Rank-Off. After submitting, each member sees the group's consensus Top 10 and fun stats, and the owner sees the same in **Rank Offs**:
+- Consensus is a Borda count: #1 is worth 10 points, #2 is worth 9, and so on. Items match by normalized text. Ties break by how many members included the item, then alphabetically by normalized text in code point order.
+- **Most controversial** is the item with the largest rank variance among members who included it. **Closest to the group** and **the outlier** are the members with the highest and lowest `RBO_ext` against the consensus. The outlier appears only when there are 3 or more members and it differs from the closest.
+- The share text, `Dear Group Top 10 · <topic>` / `<n> lists · <percent>% in sync with the group`, names no items.
+
+Scoring (`RBO_ext` `p=0.9` Taste Match and normalization) and the owner-key hash are verified in Swift, TypeScript, and Python against `shared/topten-social-fixtures.json`. The group Borda consensus and its stats are verified in Swift and TypeScript against the same file.
 
 `DearTopTenChallenge` and `DearTopTenResponse` are declared in `cloudkit/Schema.ckdb` (fields and grants in `CLOUDKIT.md`) and must be deployed to Production (CloudKit Console > Deploy Schema Changes) before links work. If a save is refused, Mac, iPhone, and web show an error instead of sharing a link.
 

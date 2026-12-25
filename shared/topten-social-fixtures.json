@@ -124,6 +124,114 @@
       "noOverlap": false
     }
   ],
+  "groupConsensus": [
+    {
+      "name": "three_members_borda",
+      "members": [
+        { "name": "Jeff", "items": ["Radiohead", "Bjork", "Robyn", "Daft Punk"] },
+        { "name": "Sam", "items": ["bjork!", "Radiohead", "Frank Ocean"] },
+        { "name": "Alex", "items": ["Frank Ocean", "Daft Punk", "Radiohead", "Robyn", "Bjork"] }
+      ],
+      "consensus": ["Radiohead", "Bjork", "Frank Ocean", "Daft Punk", "Robyn"],
+      "ranking": [
+        { "item": "Radiohead", "points": 27, "count": 3 },
+        { "item": "Bjork", "points": 25, "count": 3 },
+        { "item": "Frank Ocean", "points": 18, "count": 2 },
+        { "item": "Daft Punk", "points": 16, "count": 2 },
+        { "item": "Robyn", "points": 15, "count": 2 }
+      ],
+      "matches": [
+        { "name": "Jeff", "percent": 92 },
+        { "name": "Sam", "percent": 90 },
+        { "name": "Alex", "percent": 76 }
+      ],
+      "controversial": { "item": "Bjork", "highRank": 1, "highBy": "Sam", "lowRank": 5, "lowBy": "Alex" },
+      "closest": { "name": "Jeff", "percent": 92 },
+      "outlier": { "name": "Alex", "percent": 76 }
+    },
+    {
+      "name": "ties_by_count_then_alphabetical_and_top10_cut",
+      "members": [
+        { "name": "Ana", "items": ["Solo", "P2", "P3", "P4", "P5", "Shared"] },
+        { "name": "Ben", "items": ["Q1", "Q2", "Q3", "Q4", "Q5", "shared!"] }
+      ],
+      "consensus": ["Shared", "Q1", "Solo", "P2", "Q2", "P3", "Q3", "P4", "Q4", "P5"],
+      "ranking": [
+        { "item": "Shared", "points": 10, "count": 2 },
+        { "item": "Q1", "points": 10, "count": 1 },
+        { "item": "Solo", "points": 10, "count": 1 },
+        { "item": "P2", "points": 9, "count": 1 },
+        { "item": "Q2", "points": 9, "count": 1 },
+        { "item": "P3", "points": 8, "count": 1 },
+        { "item": "Q3", "points": 8, "count": 1 },
+        { "item": "P4", "points": 7, "count": 1 },
+        { "item": "Q4", "points": 7, "count": 1 },
+        { "item": "P5", "points": 6, "count": 1 },
+        { "item": "Q5", "points": 6, "count": 1 }
+      ],
+      "matches": [
+        { "name": "Ana", "percent": 57 },
+        { "name": "Ben", "percent": 51 }
+      ],
+      "controversial": null,
+      "closest": { "name": "Ana", "percent": 57 },
+      "outlier": null
+    },
+    {
+      "name": "normalization_keeps_first_wording_and_finds_outlier",
+      "members": [
+        { "name": "Kim", "items": ["The Matrix", "Alien", "Heat"] },
+        { "name": "Lee", "items": ["matrix", "Alien", "Heat"] },
+        { "name": "Max", "items": ["Blade Runner", "Heat", "Up"] }
+      ],
+      "consensus": ["Heat", "The Matrix", "Alien", "Blade Runner", "Up"],
+      "ranking": [
+        { "item": "Heat", "points": 25, "count": 3 },
+        { "item": "The Matrix", "points": 20, "count": 2 },
+        { "item": "Alien", "points": 18, "count": 2 },
+        { "item": "Blade Runner", "points": 10, "count": 1 },
+        { "item": "Up", "points": 8, "count": 1 }
+      ],
+      "matches": [
+        { "name": "Kim", "percent": 86 },
+        { "name": "Lee", "percent": 86 },
+        { "name": "Max", "percent": 60 }
+      ],
+      "controversial": { "item": "Heat", "highRank": 2, "highBy": "Max", "lowRank": 3, "lowBy": "Kim" },
+      "closest": { "name": "Kim", "percent": 86 },
+      "outlier": { "name": "Max", "percent": 60 }
+    },
+    {
+      "name": "single_member",
+      "members": [{ "name": "Solo", "items": ["Alpha", "Beta", "Gamma"] }],
+      "consensus": ["Alpha", "Beta", "Gamma"],
+      "ranking": [
+        { "item": "Alpha", "points": 10, "count": 1 },
+        { "item": "Beta", "points": 9, "count": 1 },
+        { "item": "Gamma", "points": 8, "count": 1 }
+      ],
+      "matches": [{ "name": "Solo", "percent": 100 }],
+      "controversial": null,
+      "closest": null,
+      "outlier": null
+    },
+    {
+      "name": "no_members",
+      "members": [],
+      "consensus": [],
+      "ranking": [],
+      "matches": [],
+      "controversial": null,
+      "closest": null,
+      "outlier": null
+    }
+  ],
+  "groupShare": {
+    "topic": "Top 10 Concerts",
+    "memberCount": 4,
+    "percent": 82,
+    "expected": "Dear Group Top 10 · Concerts\n4 lists · 82% in sync with the group"
+  },
   "shareCard": {
     "topic": "Concerts",
     "emojiGrid": "🟩🟩🟨⬜🟩🟨⬜",

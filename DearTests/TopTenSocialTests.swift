@@ -24,11 +24,28 @@ final class TopTenSocialTests: XCTestCase {
             var expectedRankOff: String
             var expectedTasteMatch: String
         }
+        struct GroupMember: Decodable { var name: String; var items: [String] }
+        struct GroupRank: Decodable, Equatable { var item: String; var points: Int; var count: Int }
+        struct GroupControversy: Decodable { var item: String; var highRank: Int; var highBy: String; var lowRank: Int; var lowBy: String }
+        struct GroupMatch: Decodable, Equatable { var name: String; var percent: Int }
+        struct GroupCase: Decodable {
+            var name: String
+            var members: [GroupMember]
+            var consensus: [String]
+            var ranking: [GroupRank]
+            var matches: [GroupMatch]
+            var controversial: GroupControversy?
+            var closest: GroupMatch?
+            var outlier: GroupMatch?
+        }
+        struct GroupShare: Decodable { var topic: String; var memberCount: Int; var percent: Int; var expected: String }
         var normalize: [Normalize]
         var duplicates: [Duplicate]
         var rankOff: [RankOff]
         struct OwnerKey: Decodable { var key: String; var hash: String }
         var tasteMatch: [TasteMatch]
+        var groupConsensus: [GroupCase]
+        var groupShare: GroupShare
         var shareCard: ShareCard
         var ownerKey: OwnerKey
     }
@@ -77,6 +94,48 @@ final class TopTenSocialTests: XCTestCase {
             XCTAssertEqual(result.hotTake?.item, row.hotTakeItem, "\(row.name) hotTake")
             XCTAssertEqual(result.noOverlap, row.noOverlap, "\(row.name) noOverlap")
         }
+    }
+
+    func testGroupConsensusAndFunStatsMatchSharedFixtures() throws {
+        let all = try fixtures()
+        for row in all.groupConsensus {
+            let members = row.members.map { TopTenGroupMember(name: $0.name, items: $0.items) }
+            let result = TopTenSocial.computeGroupConsensus(members, p: 0.9)
+            XCTAssertEqual(result.memberCount, row.members.count, "\(row.name) memberCount")
+            XCTAssertEqual(result.consensus, row.consensus, "\(row.name) consensus")
+            XCTAssertEqual(
+                result.ranking.map { Fixtures.GroupRank(item: $0.item, points: $0.points, count: $0.count) },
+                row.ranking,
+                "\(row.name) ranking"
+            )
+            XCTAssertEqual(result.matches.map { Fixtures.GroupMatch(name: $0.name, percent: $0.percent) }, row.matches, "\(row.name) matches")
+            XCTAssertEqual(result.controversial?.item, row.controversial?.item, "\(row.name) controversial")
+            XCTAssertEqual(result.controversial?.highRank, row.controversial?.highRank, "\(row.name) controversial highRank")
+            XCTAssertEqual(result.controversial?.highBy, row.controversial?.highBy, "\(row.name) controversial highBy")
+            XCTAssertEqual(result.controversial?.lowRank, row.controversial?.lowRank, "\(row.name) controversial lowRank")
+            XCTAssertEqual(result.controversial?.lowBy, row.controversial?.lowBy, "\(row.name) controversial lowBy")
+            XCTAssertEqual(result.closest.map { Fixtures.GroupMatch(name: $0.name, percent: $0.percent) }, row.closest, "\(row.name) closest")
+            XCTAssertEqual(result.outlier.map { Fixtures.GroupMatch(name: $0.name, percent: $0.percent) }, row.outlier, "\(row.name) outlier")
+        }
+        let s = all.groupShare
+        XCTAssertEqual(TopTenSocial.groupShareText(topic: s.topic, memberCount: s.memberCount, percent: s.percent), s.expected)
+    }
+
+    func testGroupMembersPutOwnerFirstThenResponsesOldestFirst() {
+        func response(_ id: String, _ name: String, _ at: TimeInterval) -> TopTenResponseItem {
+            TopTenResponseItem(id: id, challenge: "t", displayName: name, order: ["X", "Y", "Z"], score: 0, created: Date(timeIntervalSince1970: at))
+        }
+        let responses = [response("b", "Late", 2), response("a", "Early", 1), response("c", "Tie", 1)]
+        XCTAssertEqual(TopTenSocial.groupMembers(ownerName: "Jeff", ownerItems: ["A", "B", "C"], responses: responses).map(\.name), ["Jeff", "Early", "Tie", "Late"])
+        XCTAssertEqual(TopTenSocial.groupMembers(ownerName: " ", ownerItems: ["A", "B", "C"], responses: []).map(\.name), ["Owner"])
+        XCTAssertEqual(TopTenSocial.groupMembers(ownerName: "Jeff", ownerItems: [], responses: responses).map(\.name), ["Early", "Tie", "Late"])
+    }
+
+    func testGroupModeRoundTripsThroughSnapshotCoding() throws {
+        let snapshot = TopTenChallengeSnapshot(token: "t", listID: "l", title: "Concerts", items: [], mode: .group, ownerName: "", expires: Date(), revoked: false)
+        let decoded = try JSONDecoder().decode(TopTenChallengeSnapshot.self, from: JSONEncoder().encode(snapshot))
+        XCTAssertEqual(decoded.mode, .group)
+        XCTAssertEqual(TopTenChallengeMode(rawValue: "group"), .group)
     }
 
     func testShareCardAndResponseParsing() throws {

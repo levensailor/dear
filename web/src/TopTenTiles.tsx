@@ -6,6 +6,7 @@ import {
   computeTasteMatch,
   detectDuplicateTopTenItems,
   fetchTopTenOwnerResponses,
+  groupMembers,
   publishTopTenChallenge,
   revokeTopTenChallenge,
   shareInviteText,
@@ -15,8 +16,9 @@ import {
   type ChallengeResponseRecord,
   type ChallengeSummary,
   type PublicCKDB,
+  type TopTenChallengeMode,
 } from './toptenSocial.ts';
-import { TasteMatchCard } from './TopTenSocialPage.tsx';
+import { GroupConsensusCard, TasteMatchCard } from './TopTenSocialPage.tsx';
 
 const ACTIVE_KEY = 'dear-topten-active-challenges';
 const HISTORY_KEY = 'dear-topten-history';
@@ -126,6 +128,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
   const [historyMap, setHistoryMap] = useState<Record<string, ChallengeSummary[]>>(() => loadHistoryMap());
   const [modalNote, setModalNote] = useState<Note | null>(null);
   const [modalView, setModalView] = useState<'create' | 'history'>('create');
+  const [createMode, setCreateMode] = useState<TopTenChallengeMode>('rank_yours');
   const [ownerName, setOwnerName] = useState(() => {
     try { return localStorage.getItem(OWNER_NAME_KEY) ?? ''; } catch { return ''; }
   });
@@ -148,9 +151,10 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
     }
   };
 
-  const openStartRankOff = (note: Note) => {
+  const openStartRankOff = (note: Note, mode: TopTenChallengeMode = 'rank_yours') => {
     setModalNote(note);
     setModalView('create');
+    setCreateMode(mode);
     setError('');
     setCopiedToken(null);
     setSelectedTasteMatch(null);
@@ -165,11 +169,12 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
     loadResponsesForList(historyMap[note.id] ?? []);
   };
 
-  const createChallenge = async (note: Note, filled: string[]) => {
+  const createChallenge = async (note: Note, filled: string[], mode: TopTenChallengeMode) => {
     if (!publicDB) {
-      setError('Sign in to iCloud to send a Rank-Off.');
+      setError(mode === 'group' ? 'Sign in to iCloud to start a group list.' : 'Sign in to iCloud to send a Rank-Off.');
       return;
     }
+    const items = mode === 'group' && filled.length < topTenMinItems ? [] : filled;
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setError("You're offline. Try again when you're connected.");
       return;
@@ -182,16 +187,16 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
       const { token, url, expires, ownerKey } = await publishTopTenChallenge(publicDB, {
         listID: note.id,
         title: note.title,
-        items: filled,
-        mode: 'rank_yours',
+        items,
+        mode,
         ownerName: cleanName,
       });
       const summary: ChallengeSummary = {
         token,
         listID: note.id,
         title: note.title.replace(/^top 10\b\s*/i, '').trim() || note.title,
-        items: filled,
-        mode: 'rank_yours',
+        items,
+        mode,
         ownerName: cleanName,
         created: Date.now(),
         expires,
@@ -203,7 +208,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
       setHistoryMap(next);
       saveHistoryMap(next);
       setModalView('history');
-      const invite = `${shareInviteText(summary.title)}\n${url}`;
+      const invite = `${shareInviteText(summary.title, undefined, mode)}\n${url}`;
       if (typeof navigator !== 'undefined' && navigator.share) {
         try { await navigator.share({ text: invite, url }); } catch { /* cancelled */ }
       } else if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -249,14 +254,22 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
   const renderChallengeCard = (note: Note, challenge: ChallengeSummary, active: boolean) => {
     const responses = responsesByToken[challenge.token] ?? [];
     const statusLabel = active ? 'Active' : challenge.revoked ? 'Revoked' : 'Expired';
+    const isGroup = challenge.mode === 'group';
     return (
       <li key={challenge.token} className="topten-history-item">
         <div className="topten-response-head">
           <strong>{challenge.title}</strong>
           <span className="topten-status-badge">
-            {statusLabel}{challenge.mode === 'guess_mine' ? ' · Legacy (Guess mode)' : ''}
+            {statusLabel}{challenge.mode === 'guess_mine' ? ' · Legacy (Guess mode)' : isGroup ? ' · Group list' : ''}
           </span>
         </div>
+        {isGroup && (
+          <GroupConsensusCard
+            topic={challenge.title}
+            members={groupMembers(challenge.ownerName, challenge.items, responses)}
+            selfOrder={challenge.items.length >= topTenMinItems ? challenge.items : undefined}
+          />
+        )}
         <p className="topten-modal-sub">
           {!challenge.ownerKey
             ? 'Responses for this older Rank-Off are no longer available.'
@@ -270,7 +283,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
               onClick={async () => {
                 const url = topTenChallengeURL(challenge.token);
                 try {
-                  await navigator.clipboard.writeText(`${shareInviteText(challenge.title)}\n${url}`);
+                  await navigator.clipboard.writeText(`${shareInviteText(challenge.title, undefined, challenge.mode)}\n${url}`);
                   setCopiedToken(challenge.token);
                   window.setTimeout(() => setCopiedToken(null), 1600);
                 } catch { /* ignore */ }
@@ -279,19 +292,19 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
               {copiedToken === challenge.token ? 'Link copied' : 'Copy link'}
             </button>
             <button type="button" className="btn-ghost" disabled={busy} onClick={() => void revokeChallenge(note, challenge)}>
-              End Rank-Off
+              {isGroup ? 'End group list' : 'End Rank-Off'}
             </button>
           </div>
         )}
         {responses.length > 0 && (
           <ul className="topten-responses-list">
             {responses.map(resp => {
-              const tm = computeTasteMatch(challenge.items, resp.order, 0.9);
+              const tm = challenge.items.length > 0 ? computeTasteMatch(challenge.items, resp.order, 0.9) : null;
               return (
                 <li key={resp.id} className="topten-response-item">
                   <div className="topten-response-head">
                     <strong>{resp.displayName}</strong>
-                    <span>{tm.percent}% Taste Match</span>
+                    {tm && <span>{tm.percent}% Taste Match</span>}
                   </div>
                   {resp.created > 0 && <p className="topten-modal-sub">{formatSubmittedTime(resp.created)}</p>}
                   <ol className="topten-compare-list">
@@ -302,13 +315,15 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
                       </li>
                     ))}
                   </ol>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => setSelectedTasteMatch({ challenge, response: resp })}
-                  >
-                    Taste Match details
-                  </button>
+                  {tm && (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setSelectedTasteMatch({ challenge, response: resp })}
+                    >
+                      Taste Match details
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -343,6 +358,15 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
                 onClick={() => openStartRankOff(note)}
               >
                 ⇅ Rank-Off
+              </button>
+              <button
+                type="button"
+                className="btn-ghost topten-rankoff-btn"
+                disabled={!!note.partial}
+                aria-label={`Group list for ${heading}`}
+                onClick={() => openStartRankOff(note, 'group')}
+              >
+                Group list
               </button>
               <button
                 type="button"
@@ -410,6 +434,36 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
                 <button type="button" className="btn-ghost" onClick={() => setModalNote(null)}>Close</button>
               </div>
             </>
+          ) : createMode === 'group' && !(modalEntries.length >= topTenMinItems && modalDup) ? (
+            <>
+              <h2 id="topten-rankoff-title">Start a group list</h2>
+              <p className="topten-modal-sub">
+                Everyone adds their own Top 10 through the link. Dear ranks the group&apos;s consensus: #1 is worth 10 points, #10 is worth 1.
+              </p>
+              <label className="topten-name-field">
+                <span>Your name (optional)</span>
+                <input
+                  type="text"
+                  maxLength={topTenMaxNameLength}
+                  value={ownerName}
+                  onChange={e => setOwnerName(e.target.value)}
+                  placeholder="Optional"
+                />
+              </label>
+              <p className="topten-privacy-note">
+                {modalEntries.length >= topTenMinItems
+                  ? 'Your list counts as one vote.'
+                  : `Your list isn't included until you rank at least ${topTenMinItems}.`}{' '}
+                Everyone who adds a list can see the others. The link works for 7 days, for up to 20 people.
+              </p>
+              {error && <p className="skill-name-error" role="alert">{error}</p>}
+              <div className="skill-name-actions">
+                <button type="button" className="btn-ghost" onClick={() => setModalNote(null)}>Cancel</button>
+                <button type="button" className="btn-primary-soft" disabled={busy} onClick={() => void createChallenge(modalNote, modalEntries, 'group')}>
+                  {busy ? 'Making link…' : 'Create link'}
+                </button>
+              </div>
+            </>
           ) : modalEntries.length < topTenMinItems ? (
             <>
               <h2 id="topten-rankoff-title">Almost there</h2>
@@ -420,7 +474,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
             </>
           ) : modalDup ? (
             <>
-              <h2 id="topten-rankoff-title">Start a Rank-Off</h2>
+              <h2 id="topten-rankoff-title">{createMode === 'group' ? 'Start a group list' : 'Start a Rank-Off'}</h2>
               <p role="alert">Two slots look the same: <em>{modalDup[0]}</em> and <em>{modalDup[1]}</em>. Change one to start.</p>
               <div className="skill-name-actions">
                 <button type="button" className="btn-primary-soft" onClick={() => setModalNote(null)}>Back to list</button>
@@ -448,7 +502,7 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
               {error && <p className="skill-name-error" role="alert">{error}</p>}
               <div className="skill-name-actions">
                 <button type="button" className="btn-ghost" onClick={() => setModalNote(null)}>Cancel</button>
-                <button type="button" className="btn-primary-soft" disabled={busy} onClick={() => void createChallenge(modalNote, modalEntries)}>
+                <button type="button" className="btn-primary-soft" disabled={busy} onClick={() => void createChallenge(modalNote, modalEntries, 'rank_yours')}>
                   {busy ? 'Making link…' : 'Create link'}
                 </button>
               </div>

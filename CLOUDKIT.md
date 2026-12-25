@@ -91,8 +91,8 @@ Public default zone. Record name is the Rank-Off token in `https://my.dearnotes.
 | Field | Type | Now | Index |
 |---|---|---|---|
 | `title` | String | List topic without the "Top 10" prefix. | |
-| `items` | String list | Owner's filled slots in rank order, 3 to 10. | |
-| `mode` | String | `guess_mine` or `rank_yours`. | |
+| `items` | String list | Owner's filled slots in rank order, 3 to 10. Left out for a group list whose owner ranked fewer than 3. | |
+| `mode` | String | `rank_yours`, `group` (group list), or legacy `guess_mine`. | |
 | `ownerName` | String | Optional, at most 40 characters. | |
 | `expires` | Timestamp | Seven days from publish. | Queryable, sortable (daily sweep) |
 | `maxResponses` | Int64 | `20`. | |
