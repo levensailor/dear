@@ -24,11 +24,12 @@ struct NoteEntity: AppEntity {
 struct NoteEntityQuery: EntityStringQuery {
     static let suggestionLimit = 12
 
-    /// Siri, Shortcuts, and App Shortcut parameters never list a gift note.
+    /// Siri, Shortcuts, and App Shortcut parameters list only the user's own notes, never a gift or another integration's note.
     @MainActor
     static func exposed(_ query: String, limit: Int) async throws -> [LibraryNote] {
         let found = try await NoteCommands.shared.actions().search(query, limit: NoteActions.maxResults)
-        return Array(found.filter { !SearchExposure.isHidden(folder: $0.folder) }.prefix(limit))
+        let store = DearRuntime.store
+        return Array(found.filter { !SearchExposure.isHidden(folder: $0.folder) && (store.note($0.id).map(store.isGeneral) ?? false) }.prefix(limit))
     }
 
     @MainActor

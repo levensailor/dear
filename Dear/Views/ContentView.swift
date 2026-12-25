@@ -1344,20 +1344,22 @@ struct TypingCaret: View {
     }
 }
 
+/// `excluding` is the folders integrations own. All Notes, Pinned, Untagged, Todo, and tags leave their notes out.
 func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
     let notes = notes.filter { !BookmarkSync.isMarker($0) }
+    let general = { (note: Note) in !note.isTrashed && !NotePaths.isIntegrationOwned(note, owned: excluding) }
     switch item {
-    case .all: return notes.filter { note in !note.isTrashed && !Kanban.looksLikeBoard(note.body) && !MindMap.looksLikeMap(note.body) && !Gifts.isTree(note.folder) && !excluding.contains(where: { note.folder == $0 || note.folder.hasPrefix($0 + "/") }) }
-    case .pinned: return notes.filter { !$0.isTrashed && pinned.contains($0.path) }
-    case .untagged: return notes.filter { !$0.isTrashed && $0.tags.isEmpty }
-    case .todo: return notes.filter { !$0.isTrashed && $0.hasOpenTodo }
+    case .all: return notes.filter(general)
+    case .pinned: return notes.filter { general($0) && pinned.contains($0.path) }
+    case .untagged: return notes.filter { general($0) && $0.tags.isEmpty }
+    case .todo: return notes.filter { general($0) && $0.hasOpenTodo }
     case .trash: return notes.filter { $0.isTrashed }
     case .folder(let f):
         let sub = f + "/"
         return notes.filter { !$0.isTrashed && ($0.folder == f || $0.folder.hasPrefix(sub)) }
     case .tag(let t):
         let sub = t + "/"
-        return notes.filter { !$0.isTrashed && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
+        return notes.filter { general($0) && $0.tags.contains { $0 == t || $0.hasPrefix(sub) } }
     case .integration, .clipboard, .marketplace:
         return []   // ContentView shows an integration's folder, the Vault, or the clipboard instead
     }
@@ -1397,12 +1399,7 @@ struct NoteListView: View {
 
     /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
     private func filteredItems() -> [Note] {
-        var excluding = settings.excludedIntegrationFolders.union(integrations.ownedFolders)
-        excluding.formUnion(store.folders.filter(SkillsSync.isSkillRoot))
-        excluding.formUnion(store.folders.filter(Accounts.isAccountRoot))
-        excluding.formUnion(store.folders.filter(Gifts.isRoot))
-        excluding = excluding.filter { !ReadwiseModel.isRoot($0) }
-        var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: excluding)
+        var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: store.integrationFolders)
         if !search.isEmpty {
             if semanticMode {
                 let byID = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })

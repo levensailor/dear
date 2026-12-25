@@ -88,11 +88,17 @@ final class NoteStore {
     private(set) var externalRevision: [UUID: Int] = [:]
     /// Bumped when the note set changes in bulk (load, import, large sync batch) so the list rebuilds instead of diffing.
     private(set) var listGeneration = 0
+    /// Folders integrations own, here or on another device. Their notes stay out of the general lists and counts.
+    var integrationFolders: Set<String> = [] {
+        didSet { if integrationFolders != oldValue { scheduleDerived() } }
+    }
 
     // Internal state, not observed
     @ObservationIgnored private var attachmentIndex: [String: NoteAttachment] = [:]
     /// Title key to note, for wiki links. Pinned, then newest, wins when titles repeat.
     @ObservationIgnored private var titleIndex: [String: UUID] = [:]
+    /// Notes outside the Trash that no integration owns, from the last rebuild.
+    @ObservationIgnored private var generalIDs: Set<UUID> = []
     @ObservationIgnored private var lastAttachments: [NoteAttachment] = []
     @ObservationIgnored private var position: [UUID: Int] = [:]
     @ObservationIgnored private var ids: [String: UUID] = [:]
@@ -674,27 +680,32 @@ final class NoteStore {
         keyed.sort { $0.pin != $1.pin ? $0.pin : $0.note.modified > $1.note.modified }
         let newOrdered = keyed.map(\.note)
         if abs(newOrdered.count - ordered.count) > 50 { listGeneration += 1 }
-        if newOrdered != ordered {
-            ordered = newOrdered
-            SpotlightIndex.update(newOrdered)
-        }
+        let reordered = newOrdered != ordered
+        if reordered { ordered = newOrdered }
 
         var c = SidebarCounts()
         var tagCounts: [String: Int] = [:]
         var folderExact: [String: Int] = [:]
         var titles: [String: UUID] = [:]
         var links: [String: [UUID]] = [:]
+        var general: Set<UUID> = []
         for k in keyed {
             let n = k.note
             if n.isTrashed { c.trash += 1; continue }
             if titles[n.titleKey] == nil { titles[n.titleKey] = n.id }
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
-            if !Kanban.looksLikeBoard(n.body) && !MindMap.looksLikeMap(n.body) && !Gifts.isTree(n.folder) { c.all += 1 }
+            let f = n.folder
+            if !f.isEmpty { folderExact[f, default: 0] += 1 }
+            if NotePaths.isIntegrationOwned(n, owned: integrationFolders) { continue }
+            general.insert(n.id)
+            c.all += 1
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }
-            let f = n.folder
-            if !f.isEmpty { folderExact[f, default: 0] += 1 }
+        }
+        if reordered || general != generalIDs {
+            generalIDs = general
+            SpotlightIndex.update(newOrdered.filter { general.contains($0.id) })
         }
         for (f, k) in folderExact {
             var p = Substring(f)
@@ -736,12 +747,16 @@ final class NoteStore {
         return (backlinks[n.titleKey] ?? []).filter { $0 != id }.compactMap(note)
     }
 
+    /// A note of the user's own, outside the Trash, that no integration owns.
+    func isGeneral(_ n: Note) -> Bool { !n.isTrashed && !NotePaths.isIntegrationOwned(n, owned: integrationFolders) }
+
     /// Notes whose titles match `query`: prefix first, then word starts, then anywhere, then letters in order.
+    /// Integration notes stay on their own pages.
     func titleMatches(_ query: String, limit: Int = 50) -> [Note] {
         let q = WikiLink.key(query)
-        guard !q.isEmpty else { return Array(ordered.lazy.filter { !$0.isTrashed }.prefix(limit)) }
+        guard !q.isEmpty else { return Array(ordered.lazy.filter(isGeneral).prefix(limit)) }
         var scored: [(score: Int, index: Int, note: Note)] = []
-        for (i, n) in ordered.enumerated() where !n.isTrashed {
+        for (i, n) in ordered.enumerated() where isGeneral(n) {
             if let s = Self.matchScore(n.titleKey, q) { scored.append((s, i, n)) }
         }
         scored.sort { $0.score != $1.score ? $0.score < $1.score : $0.index < $1.index }
@@ -763,9 +778,9 @@ final class NoteStore {
         return 4
     }
 
-    /// Recently opened notes, most recent first. Gift notes never show in a recent list.
+    /// Recently opened notes, most recent first. Integration notes never show in a recent list.
     func recentlyOpened(limit: Int = 20) -> [Note] {
-        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter { !$0.isTrashed && !Gifts.isTree($0.folder) }.prefix(limit).map { $0 }
+        opened.sorted { $0.value > $1.value }.lazy.compactMap { self.note($0.key) }.filter(isGeneral).prefix(limit).map { $0 }
     }
 
     // MARK: Lookup

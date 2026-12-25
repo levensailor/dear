@@ -16,7 +16,7 @@ import { fromSourceText, sourceText } from './frontMatter.ts';
 import { parseBookmark } from './bookmarks.ts';
 import { bookmarksMigrationDoneKey, importLegacyBookmarks, legacyBookmarkNotes, retiredBookmarksNoticeKey } from './bookmarkMigration.ts';
 import { collectImport, collectPaprika, isPaprikaFile } from './importer.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, generalTags, githubRoots, gitlabRoots, inView, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, seedsWelcome, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -1415,16 +1415,14 @@ function App() {
     return () => { cancelled = true; window.clearTimeout(timer); };
   }, [semanticEnabled, semanticMode, query, library, semanticVersion, semanticIndex, semanticEmbedder]);
 
-  /** Readwise notes are prose, so All Notes keeps them; the other integrations are boards and stay out. */
-  const hiddenFromAll = useMemo(() => integrationFolders.filter(folder => !isReadwiseRoot(folder)), [integrationFolders]);
   const visible = useMemo(() => {
     if (semanticEnabled && semanticMode && query.trim()) {
-      const allowed = new Set(library.filter(note => matchesNote(note, filter, '') && (filter !== 'all' || (!isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note)))).map(n => n.id));
+      const allowed = new Set(library.filter(note => inView(note, filter, '', integrationFolders)).map(n => n.id));
       return semanticHits.map(hit => hit.note).filter(note => allowed.has(note.id));
     }
-    const list = library.filter(note => matchesNote(note, filter, query) && (filter !== 'all' || (!isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note))));
+    const list = library.filter(note => inView(note, filter, query, integrationFolders));
     return folderSort ? sortIntegrationNotes(list, folderSort, sortDirection, linkDates.current) : list.sort(sortByDirection(sortDirection));
-  }, [library, filter, query, hiddenFromAll, folderSort, sortDirection, semanticEnabled, semanticMode, semanticHits]);
+  }, [library, filter, query, integrationFolders, folderSort, sortDirection, semanticEnabled, semanticMode, semanticHits]);
   const folders = useMemo(() => {
     const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
       const parts = folder ? folder.split('/') : [];
@@ -1433,10 +1431,7 @@ function App() {
     const named = (appearance.userFolders ?? []).filter(folder => folderName(folder) === folder && !integrationFolders.includes(folder.split('/')[0]));
     return [...new Set([...fromNotes, ...named])].sort((a, b) => a.localeCompare(b));
   }, [library, integrationFolders, appearance.userFolders]);
-  const tags = useMemo(() => [...new Set(library.filter(note => !isTrashed(note)).flatMap(note => note.tags.flatMap(tag => {
-    const parts = tag.split('/');
-    return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
-  })))].sort(), [library]);
+  const tags = useMemo(() => generalTags(library, integrationFolders), [library, integrationFolders]);
   const choose = (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
     if (event.metaKey || event.ctrlKey) {
       setPicked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
@@ -2332,11 +2327,11 @@ function App() {
   }, [body, rendered, current?.id, appearance.fontSize, appearance.lineSpacing]);
 
   const counts = useMemo(() => ({
-    all: library.filter(note => matchesNote(note, 'all', '') && !isIntegrationNote(note, hiddenFromAll) && !isBoardListing(note) && !isMapListing(note)).length,
-    pinned: library.filter(note => matchesNote(note, 'pinned', '')).length,
-    tasks: library.filter(note => matchesNote(note, 'tasks', '')).length,
+    all: library.filter(note => inView(note, 'all', '', integrationFolders)).length,
+    pinned: library.filter(note => inView(note, 'pinned', '', integrationFolders)).length,
+    tasks: library.filter(note => inView(note, 'tasks', '', integrationFolders)).length,
     trash: library.filter(note => matchesNote(note, 'trash', '')).length,
-  }), [library, hiddenFromAll]);
+  }), [library, integrationFolders]);
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);

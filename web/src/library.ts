@@ -1,6 +1,8 @@
 import { billResets, billSchedule, billScheduleLines, withBillSchedule, type BillSchedule } from './bills.ts';
 import { conflictCopyBody, noteFrontMatterTags, noteTitle, retitled, splitFrontMatter, titleParts } from './frontMatter.ts';
 import { todayISO } from './house.ts';
+import { isBoardListing } from './kanban/model.ts';
+import { isMapListing } from './mindmap/model.ts';
 
 export type Note = { id: string; path: string; body: string; modified: number; pinned: boolean; title: string; folder: string; tags: string[]; links: string[]; changeTag?: string; partial?: boolean; kind?: string; repoHost?: string; repoFullName?: string; snippet?: string };
 
@@ -46,7 +48,10 @@ export function catalogNote(id: string, path: string, modified: number, pinned: 
 
 export const byRecent = (a: Note, b: Note) => Number(b.pinned) - Number(a.pinned) || b.modified - a.modified;
 
-const reservedFolder = /^(?:Skills|GitHub|GitLab|Dev|Accounts|Bookmarks|Raindrop|House|Top 10|Gifts|Songs|Lightr|Inspiration|Prompts|_Trash)(?: \d+)?$/;
+/** Top-level folder names that belong to an integration. Kanban and Mind Map folders are named by the user, so their notes are recognized by body. */
+const integrationRoots = ['Skills', 'GitHub', 'GitLab', 'Dev', 'Accounts', 'Bookmarks', 'Raindrop', 'House', 'Top 10', 'Gifts', 'Songs', 'Lightr', 'Inspiration', 'Prompts'];
+const integrationRoot = new RegExp(`^(?:${integrationRoots.join('|')})(?: [0-9]+)?$`);
+const reservedFolder = new RegExp(`^(?:${[...integrationRoots, '_Trash'].join('|')})(?: [0-9]+)?$`);
 
 /** An integration's folder name. Folders synced before a name was reserved are dropped instead of failing the list. */
 export function isReservedFolder(name: string): boolean {
@@ -146,6 +151,32 @@ export function rangeIDs(ids: readonly string[], anchor: string, target: string)
 
 export function isIntegrationNote(note: Note, folders: readonly string[] = []): boolean {
   return folders.some(folder => folder && (note.folder === folder || note.folder.startsWith(`${folder}/`)));
+}
+
+/**
+ * A note an integration owns: under a reserved integration folder, under a folder an integration was given, or a
+ * Kanban or Mind Map board. It shows only on its integration's page. Native mirrors this in `NotePaths.isIntegrationOwned`.
+ */
+export function isIntegrationOwned(note: Note, folders: readonly string[] = []): boolean {
+  return integrationRoot.test(note.folder.split('/')[0]) || isIntegrationNote(note, folders) || isBoardListing(note) || isMapListing(note);
+}
+
+/** All Notes, Pinned, To do, and tag views list only the user's own notes. */
+export function isGeneralView(filter: string): boolean {
+  return filter === 'all' || filter === 'pinned' || filter === 'tasks' || filter.startsWith('tag:');
+}
+
+/** Whether a note shows in the list for `filter`, leaving integration notes out of the general views. */
+export function inView(note: Note, filter: string, query: string, folders: readonly string[] = []): boolean {
+  return matchesNote(note, filter, query) && (!isGeneralView(filter) || !isIntegrationOwned(note, folders));
+}
+
+/** Tags of the user's own notes, with each parent of a nested tag, A to Z. */
+export function generalTags(notes: readonly Note[], folders: readonly string[] = []): string[] {
+  return [...new Set(notes.filter(note => !isTrashed(note) && !isIntegrationOwned(note, folders)).flatMap(note => note.tags.flatMap(tag => {
+    const parts = tag.split('/');
+    return parts.map((_, i) => parts.slice(0, i + 1).join('/'));
+  })))].sort();
 }
 
 const skillRoot = /^Skills(?: \d+)?$/;
