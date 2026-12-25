@@ -1,0 +1,115 @@
+{
+  "normalize": [
+    { "input": "The Beatles", "expected": "beatles" },
+    { "input": "  A   Tribe Called Quest! ", "expected": "tribe called quest" },
+    { "input": "An American Werewolf in London", "expected": "american werewolf in london" },
+    { "input": "Björk — Homogenic", "expected": "björk homogenic" },
+    { "input": "Ｆｕｌｌｗｉｄｔｈ   Title...", "expected": "fullwidth title" },
+    { "input": "the   end?", "expected": "end" }
+  ],
+  "duplicates": [
+    { "items": ["The Beatles", "Radiohead", "Beatles!"], "duplicate": ["The Beatles", "Beatles!"] },
+    { "items": ["Radiohead", "Björk", "Robyn"], "duplicate": null }
+  ],
+  "rankOff": [
+    {
+      "name": "n3_identical",
+      "owner": ["Alpha", "Beta", "Gamma"],
+      "friend": ["Alpha", "Beta", "Gamma"],
+      "score": 100,
+      "emojiGrid": "🟩🟩🟩"
+    },
+    {
+      "name": "n3_reversed",
+      "owner": ["Alpha", "Beta", "Gamma"],
+      "friend": ["Gamma", "Beta", "Alpha"],
+      "score": 0,
+      "emojiGrid": "🟨🟩🟨"
+    },
+    {
+      "name": "n3_one_swap",
+      "owner": ["Alpha", "Beta", "Gamma"],
+      "friend": ["Beta", "Alpha", "Gamma"],
+      "score": 50,
+      "emojiGrid": "🟨🟨🟩"
+    },
+    {
+      "name": "n10_identical",
+      "owner": ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"],
+      "friend": ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"],
+      "score": 100,
+      "emojiGrid": "🟩🟩🟩🟩🟩🟩🟩🟩🟩🟩"
+    },
+    {
+      "name": "n10_reversed",
+      "owner": ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"],
+      "friend": ["Kappa", "Iota", "Theta", "Eta", "Zeta", "Epsilon", "Delta", "Gamma", "Beta", "Alpha"],
+      "score": 0,
+      "emojiGrid": "⬜⬜⬜⬜🟨🟨⬜⬜⬜⬜"
+    },
+    {
+      "name": "n10_mixed",
+      "owner": ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"],
+      "friend": ["Alpha", "Gamma", "Beta", "Theta", "Epsilon", "Zeta", "Iota", "Delta", "Kappa", "Eta"],
+      "score": 68,
+      "emojiGrid": "🟩🟨🟨⬜🟩🟩⬜⬜🟨🟨"
+    },
+    {
+      "name": "ties_after_normalization",
+      "owner": ["The Beatles", "A Tribe Called Quest", "An American Werewolf"],
+      "friend": ["an american werewolf!", "Beatles", "Tribe Called Quest"],
+      "score": 0,
+      "emojiGrid": "🟨🟨🟨"
+    }
+  ],
+  "tasteMatch": [
+    {
+      "name": "identical_n10",
+      "owner": ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"],
+      "friend": ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Eta", "Theta", "Iota", "Kappa"],
+      "percent": 100,
+      "sharedTop3": ["Alpha", "Beta", "Gamma"],
+      "biggestGapItem": null,
+      "hotTakeItem": null,
+      "noOverlap": false
+    },
+    {
+      "name": "no_overlap",
+      "owner": ["Alpha", "Beta", "Gamma"],
+      "friend": ["Delta", "Epsilon", "Zeta"],
+      "percent": 0,
+      "sharedTop3": [],
+      "biggestGapItem": null,
+      "hotTakeItem": "Delta",
+      "noOverlap": true
+    },
+    {
+      "name": "separate_lists_partial_overlap",
+      "owner": ["Radiohead", "Bjork", "LCD Soundsystem", "Robyn", "Daft Punk"],
+      "friend": ["Bjork", "Radiohead", "Frank Ocean", "Daft Punk", "Robyn"],
+      "percent": 71,
+      "sharedTop3": ["Radiohead", "Bjork"],
+      "biggestGapItem": "Radiohead",
+      "hotTakeItem": "Frank Ocean",
+      "noOverlap": false
+    },
+    {
+      "name": "same_items_rank_yours_hot_take",
+      "owner": ["Radiohead", "Bjork", "LCD Soundsystem", "Daft Punk", "Robyn", "Portishead"],
+      "friend": ["Radiohead", "Bjork", "Robyn", "Daft Punk", "Portishead", "LCD Soundsystem"],
+      "percent": 94,
+      "sharedTop3": ["Radiohead", "Bjork"],
+      "biggestGapItem": "LCD Soundsystem",
+      "hotTakeItem": "Robyn",
+      "noOverlap": false
+    }
+  ],
+  "shareCard": {
+    "topic": "Concerts",
+    "emojiGrid": "🟩🟩🟨⬜🟩🟨⬜",
+    "score": 71,
+    "token": "11111111-2222-3333-4444-555555555555",
+    "expectedRankOff": "Dear Top 10 · Concerts\n🟩🟩🟨⬜🟩🟨⬜  71/100\nmy.dearnotes.app/?topten=11111111-2222-3333-4444-555555555555",
+    "expectedTasteMatch": "Dear Taste Match · Concerts\n71%"
+  }
+}

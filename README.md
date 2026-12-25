@@ -93,6 +93,15 @@ The web app is the Vite project in `web/`, deployed by the Vercel project `dear`
 
 The same function serves `POST /api/inspiration/describe`, which names an image pasted onto the web Inspiration globe. CloudKit web auth tokens are single-use, so the signed-in browser first creates a two-minute `DearShare` ticket (note `inspiration-describe`) that only an iCloud user can create; the endpoint deletes it, sends the image through Vercel AI Gateway to `INSPIRATION_MODEL` (default `google/gemini-2.5-flash`) with zero data retention required, and returns a 3 to 15 character title. It authenticates to the Gateway with the deployment's `x-vercel-oidc-token` header, or `AI_GATEWAY_API_KEY` when set. The Mac and iPhone name images on the device with Vision and Apple Intelligence instead.
 
+### Top 10 Social (Rank-Off & Taste Match)
+Top 10 tiles on Mac, iPhone, and web can publish a `DearTopTenChallenge` record to CloudKit's public database and share `https://my.dearnotes.app/?topten=<token>`. Friends play in the browser with no iCloud account through `web/api/topten.py`:
+- `GET /api/topten/challenge?t=<token>`: fetches the challenge with the server-to-server key and returns shuffled items without leaking the owner's order.
+- `POST /api/topten/respond`: rate-limited per IP, validates display name (1–40 chars) and item permutation, computes the Rank-Off score server-side, writes `DearTopTenResponse` to CloudKit's public database, and returns the reveal payload.
+- `GET /api/topten/og?t=<token>` & `GET /api/topten/page?topten=<token>`: serves a 1200×630 PNG Open Graph card and HTML meta tags showing only the list topic (never item names).
+- `GET /api/topten/sweep`: daily cron deleting expired `DearTopTenChallenge` records and their `DearTopTenResponse` records.
+
+Scoring (Rank-Off footrule + RBO_ext `p=0.9` Taste Match) is verified in both Swift and TypeScript against `shared/topten-social-fixtures.json`.
+
 The browser contacts Apple directly; no note content is stored by Vercel. Google OAuth and Sign in with Apple identity tokens do not authorize the user's private CloudKit database.
 
 To enable appearance sync, create a `DearAppearance` record type with one `payload` **String** field in the CloudKit Development schema. Deploy the schema change to Production (review the schema diff first). Updated native clients and the web app share a single `Dear-Appearance-v1` record in the user's **private default zone**. Use the same Apple Account, open updated native Dear to seed the record from the existing appearance settings, then refresh the web app. Only theme, custom palettes, font, size, and line spacing sync here; note drafts and native-only preferences do not. Verify on a disposable Apple Account before rollout.
