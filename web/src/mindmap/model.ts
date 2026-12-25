@@ -1,4 +1,4 @@
-import { byRank, clean, rankBetween, ranks } from '../kanban/model.ts';
+import { byRank, clean, rankBetween, ranks, validRank } from '../kanban/model.ts';
 import starter from '../../../shared/mindmap-starter.json' with { type: 'json' };
 
 /**
@@ -14,7 +14,11 @@ export const rootID = 'root';
 export const trashRetentionMs = 30 * 24 * 60 * 60 * 1000;
 const mapNamespace = '6d1f4a2b-8c3e-4b5a-9f60-7a8b9c0d1e2f';
 
-export type MapDoc = { name: string; version: number };
+/**
+ * `rank` orders the map among its integration's tabs and is empty for a map saved before tabs. `home` is the folder a
+ * closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open.
+ */
+export type MapDoc = { name: string; version: number; rank?: string; home?: string };
 
 /**
  * One MindMapNode record. `parent` is empty for a main branch. `trashed` is 0 or the removal time in ms.
@@ -94,13 +98,27 @@ export function parseMap(body: string): MapDoc | undefined {
   let raw: unknown;
   try { raw = JSON.parse(body.slice(start + boardMarker.length, end)); } catch { return; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-  const v = (raw as { v?: unknown }).v;
-  return { name: heading(body), version: typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1 };
+  const { v, rank, home } = raw as { v?: unknown; rank?: unknown; home?: unknown };
+  return {
+    name: heading(body),
+    version: typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1,
+    rank: typeof rank === 'string' && validRank(rank) ? rank : '',
+    home: typeof home === 'string' ? clean(home) : '',
+  };
+}
+
+/** A JSON string that cannot end the marker: quotes and backslashes are escaped, and so is every `>`. */
+function jsonString(value: string): string {
+  return `"${value.replace(/["\\>]/g, ch => (ch === '>' ? '\\u003e' : `\\${ch}`))}"`;
 }
 
 /** The one canonical text for a map note, the same bytes on every client. */
 export function mapBody(doc: MapDoc): string {
-  return `# ${clean(doc.name) || defaultMapName}\n\n${boardMarker}{"v":${Math.max(1, doc.version)}}${markerEnd}\n`;
+  let fields = `"v":${Math.max(1, doc.version)}`;
+  if (doc.rank && validRank(doc.rank)) fields += `,"rank":"${doc.rank}"`;
+  const home = clean(doc.home ?? '');
+  if (home) fields += `,"home":${jsonString(home)}`;
+  return `# ${clean(doc.name) || defaultMapName}\n\n${boardMarker}{${fields}}${markerEnd}\n`;
 }
 
 export function renameMap(body: string, name: string): string | undefined {
@@ -145,21 +163,71 @@ export function mindMapRoots(notes: readonly FolderNote[]): string[] {
   return [...found].sort();
 }
 
+/**
+ * A mind map folder holds at least one open map, or had its last tab closed: a map in the Trash that remembers this
+ * folder keeps it a mind map, so the empty tab bar stays.
+ */
 export function isMindMapFolder(folder: string | undefined, notes: readonly FolderNote[]): boolean {
   if (!folder) return false;
   const top = folder.split('/')[0];
   if (top === trashFolder) return false;
-  return notes.some(note => !inTrash(note) && (note.folder === top || note.folder.startsWith(`${top}/`)) && isMapNote(note));
+  return notes.some(note => inTrash(note)
+    ? isMapNote(note) && parseMap(note.body)?.home === top
+    : (note.folder === top || note.folder.startsWith(`${top}/`)) && isMapNote(note));
 }
 
-/** The map note a folder shows: the one with the folder's map id, otherwise the lowest id. */
-export function mapNoteIn<T extends FolderNote & { id: string; kind?: string }>(notes: readonly T[], folder: string, preferred?: string): T | undefined {
+/** A map as the tab bar orders it: its note id and its rank, empty for a map saved before tabs. */
+export type TabEntry = { id: string; rank: string };
+
+/**
+ * Tab order. Maps from before tabs have no rank and come first, the folder's original map leading; ranked maps follow
+ * by rank, then by id, so every client shows the same order. `web/src/mindmap/tabs.ts` holds the rest of the tab model.
+ */
+export function compareTabs(a: TabEntry, b: TabEntry, primary: string): number {
+  const aRanked = validRank(a.rank), bRanked = validRank(b.rank);
+  if (aRanked !== bRanked) return aRanked ? 1 : -1;
+  const aID = a.id.toUpperCase(), bID = b.id.toUpperCase();
+  if (!aRanked) {
+    const key = primary.toUpperCase();
+    if ((aID === key) !== (bID === key)) return aID === key ? -1 : 1;
+  } else if (a.rank !== b.rank) {
+    return a.rank < b.rank ? -1 : 1;
+  }
+  return aID === bID ? 0 : aID < bID ? -1 : 1;
+}
+
+export function orderedTabs<T extends TabEntry>(entries: readonly T[], primary: string): T[] {
+  return [...entries].sort((a, b) => compareTabs(a, b, primary));
+}
+
+type ListedNote = FolderNote & { id: string; kind?: string; title?: string; modified?: number };
+export type MapTab<T> = { id: string; rank: string; name: string; note: T };
+
+function tab<T extends ListedNote>(note: T): MapTab<T> {
+  const doc = note.partial ? undefined : parseMap(note.body);
+  return { id: note.id, rank: doc?.rank ?? '', name: doc?.name ?? (clean(note.title ?? '') || defaultMapName), note };
+}
+
+/** The open maps in a folder, in tab order. A map whose body has not loaded yet shows its note title. */
+export function mapTabsIn<T extends ListedNote>(notes: readonly T[], folder: string, primary = ''): MapTab<T>[] {
   const top = folder.split('/')[0];
-  if (!top) return;
+  if (!top || top === trashFolder) return [];
   const maps = notes.filter(note => !inTrash(note) && (note.folder === top || note.folder.startsWith(`${top}/`)) && (isMapNote(note) || (!!note.partial && note.kind === 'mindmap')));
-  const match = preferred ? maps.find(note => note.id.toUpperCase() === preferred.toUpperCase()) : undefined;
-  if (match) return match;
-  return [...maps].sort((a, b) => (a.id.toUpperCase() < b.id.toUpperCase() ? -1 : 1))[0];
+  return orderedTabs(maps.map(tab), primary);
+}
+
+/** Maps closed from this folder's tab bar and still in the Trash, the most recent first. */
+export function closedMapsIn<T extends ListedNote>(notes: readonly T[], folder: string): MapTab<T>[] {
+  const top = folder.split('/')[0];
+  if (!top || top === trashFolder) return [];
+  return notes.filter(note => inTrash(note) && isMapNote(note) && parseMap(note.body)?.home === top)
+    .sort((a, b) => (b.modified ?? 0) - (a.modified ?? 0))
+    .map(tab);
+}
+
+/** The map a folder leads with: its first tab. */
+export function mapNoteIn<T extends ListedNote>(notes: readonly T[], folder: string, preferred?: string): T | undefined {
+  return mapTabsIn(notes, folder, preferred ?? '')[0]?.note;
 }
 
 // MARK: Nodes
@@ -826,11 +894,263 @@ export function clickSelection(selection: string[], hitID: string | null, extend
   return selection.length > 1 ? selection.filter(id => id !== hitID) : selection;
 }
 
+// MARK: Cross connections
+
+/**
+ * One MindMapConnection record: an extra line from one node to another that is not its parent or child. `from` and
+ * `to` are node ids or `rootID`. `curveX` and `curveY` move the line's midpoint off the straight path, bending it.
+ * `color` is empty for the theme accent, `text` for the theme text color, or `#RRGGBB`.
+ */
+export type MapConnection = {
+  id: string; board: string; from: string; to: string; title: string; curveX: number; curveY: number;
+  startMarker: string; endMarker: string; width: number; dashed: boolean; color: string;
+  rev: number; trashed: number; modified: number;
+};
+export type ConnectionField = 'ends' | 'title' | 'curve' | 'style' | 'trashed';
+export const connectionFields: readonly ConnectionField[] = ['ends', 'title', 'curve', 'style', 'trashed'];
+
+export const linkMarkers = ['none', 'arrow', 'dot'] as const;
+export const minLinkWidth = 1;
+export const maxLinkWidth = 6;
+export const defaultLinkWidth = 2;
+export const textLinkColor = 'text';
+/** How close, in layout points, a click must land to a line to pick it. */
+export const linkHitTolerance = 6;
+export const linkHitSteps = 24;
+
+export function cleanMarker(value: string, fallback: string): string {
+  return (linkMarkers as readonly string[]).includes(value) ? value : fallback;
+}
+
+export function cleanLinkWidth(value: number): number {
+  if (!Number.isFinite(value)) return defaultLinkWidth;
+  return Math.min(Math.max(Math.round(value), minLinkWidth), maxLinkWidth);
+}
+
+export function cleanLinkColor(value: string): string {
+  return value === textLinkColor ? value : cleanColor(value);
+}
+
+export function newConnection(board: string, from: string, to: string, now: number, id = newID()): MapConnection {
+  return {
+    id, board: board.toUpperCase(), from, to, title: '', curveX: 0, curveY: 0, startMarker: 'none', endMarker: 'arrow',
+    width: defaultLinkWidth, dashed: true, color: '', rev: 1, trashed: 0, modified: now,
+  };
+}
+
+/** The drawn parent of a node: its tree parent, the map name for a main branch, or undefined for a main node of its own. */
+function treeParent(id: string, live: readonly MapNode[], parents: Map<string, string>): string | undefined {
+  if (id === rootID) return;
+  const node = live.find(item => item.id === id);
+  if (!node) return;
+  const up = parents.get(id) ?? '';
+  if (up) return up;
+  return node.floating ? undefined : rootID;
+}
+
+/** A connection joins two different live nodes (or the map name) that are not parent and child, once per pair. */
+export function canConnect(from: string, to: string, nodes: readonly MapNode[], connections: readonly MapConnection[]): boolean {
+  if (!from || !to || from === to) return false;
+  const live = nodes.filter(node => !node.trashed);
+  const ids = new Set(live.map(node => node.id));
+  if ((from !== rootID && !ids.has(from)) || (to !== rootID && !ids.has(to))) return false;
+  const parents = effectiveParents(live);
+  if (treeParent(to, live, parents) === from || treeParent(from, live, parents) === to) return false;
+  return !connections.some(link => !link.trashed && ((link.from === from && link.to === to) || (link.from === to && link.to === from)));
+}
+
+function bumpLink(link: MapConnection, now: number, change: Partial<MapConnection>): MapConnection {
+  return { ...link, ...change, rev: link.rev + 1, modified: now };
+}
+
+export function trashLink(link: MapConnection, now: number): MapConnection {
+  return bumpLink(link, now, { trashed: now });
+}
+
+/** The live connections that end at any of these nodes, trashed, for when the nodes are deleted. */
+export function trashLinksTouching(ids: ReadonlySet<string>, connections: Iterable<MapConnection>, now: number): MapConnection[] {
+  return [...connections].filter(link => !link.trashed && (ids.has(link.from) || ids.has(link.to))).map(link => trashLink(link, now));
+}
+
+/** Bends a line so its midpoint sits (x, y) from the straight midpoint, in whole points. Zero straightens it. */
+export function curveLink(link: MapConnection, x: number, y: number, now: number): MapConnection | undefined {
+  const cx = Number.isFinite(x) ? Math.floor(x + 0.5) + 0 : 0;
+  const cy = Number.isFinite(y) ? Math.floor(y + 0.5) + 0 : 0;
+  if (cx === link.curveX && cy === link.curveY) return;
+  return bumpLink(link, now, { curveX: cx, curveY: cy });
+}
+
+/** A new title, or an empty one to take it off. */
+export function retitleLink(link: MapConnection, title: string, now: number): MapConnection | undefined {
+  const label = clean(title);
+  if (label === link.title) return;
+  return bumpLink(link, now, { title: label });
+}
+
+export type LinkStyle = { startMarker?: string; endMarker?: string; width?: number; dashed?: boolean; color?: string };
+
+export function restyleLink(link: MapConnection, style: LinkStyle, now: number): MapConnection | undefined {
+  const next = { ...link };
+  if (style.startMarker !== undefined) next.startMarker = cleanMarker(style.startMarker, link.startMarker);
+  if (style.endMarker !== undefined) next.endMarker = cleanMarker(style.endMarker, link.endMarker);
+  if (style.width !== undefined) next.width = cleanLinkWidth(style.width);
+  if (style.dashed !== undefined) next.dashed = style.dashed;
+  if (style.color !== undefined) next.color = cleanLinkColor(style.color);
+  if (next.startMarker === link.startMarker && next.endMarker === link.endMarker && next.width === link.width
+    && next.dashed === link.dashed && next.color === link.color) return;
+  return bumpLink(next, now, {});
+}
+
+export function changedLinkFields(before: MapConnection | undefined, after: MapConnection): ConnectionField[] {
+  if (!before) return [...connectionFields];
+  const fields: ConnectionField[] = [];
+  if (before.board !== after.board || before.from !== after.from || before.to !== after.to) fields.push('ends');
+  if (before.title !== after.title) fields.push('title');
+  if (before.curveX !== after.curveX || before.curveY !== after.curveY) fields.push('curve');
+  if (before.startMarker !== after.startMarker || before.endMarker !== after.endMarker || before.width !== after.width
+    || before.dashed !== after.dashed || before.color !== after.color) fields.push('style');
+  if (before.trashed !== after.trashed) fields.push('trashed');
+  return fields;
+}
+
+/** The server connection with this tab's unsent groups on top. */
+export function mergeLink(server: MapConnection, local: MapConnection | undefined, dirty: ReadonlySet<ConnectionField>): MapConnection {
+  if (!local || !dirty.size) return server;
+  const next = { ...server, rev: Math.max(server.rev, local.rev), modified: Math.max(server.modified, local.modified) };
+  if (dirty.has('ends')) { next.board = local.board; next.from = local.from; next.to = local.to; }
+  if (dirty.has('title')) next.title = local.title;
+  if (dirty.has('curve')) { next.curveX = local.curveX; next.curveY = local.curveY; }
+  if (dirty.has('style')) {
+    next.startMarker = local.startMarker; next.endMarker = local.endMarker; next.width = local.width;
+    next.dashed = local.dashed; next.color = local.color;
+  }
+  if (dirty.has('trashed')) next.trashed = local.trashed;
+  return next;
+}
+
+export function expiredLinks(links: Iterable<MapConnection>, now: number): MapConnection[] {
+  return [...links].filter(link => link.trashed > 0 && now - link.trashed > trashRetentionMs);
+}
+
+/** A connection as drawn: a quadratic curve from the edge of one node to the edge of the other through `mid`. */
+export type LinkPath = {
+  id: string; startX: number; startY: number; controlX: number; controlY: number; endX: number; endY: number;
+  midX: number; midY: number; title: string; color: string; width: number; dashed: boolean; startMarker: string; endMarker: string;
+};
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Where a line from the node's center toward (x, y) leaves its frame. */
+export function edgePoint(node: Box, x: number, y: number): { x: number; y: number } {
+  const dx = x - node.x, dy = y - node.y;
+  if (dx === 0 && dy === 0) return { x: node.x, y: node.y };
+  const tx = dx === 0 ? Infinity : node.width / 2 / Math.abs(dx);
+  const ty = dy === 0 ? Infinity : node.height / 2 / Math.abs(dy);
+  const t = Math.min(tx, ty);
+  return { x: node.x + dx * t, y: node.y + dy * t };
+}
+
+/** The curve passes through the straight midpoint moved by the connection's curve, at its own halfway point. */
+export function linkPath(link: MapConnection, from: Box, to: Box): LinkPath {
+  const midX = (from.x + to.x) / 2 + link.curveX;
+  const midY = (from.y + to.y) / 2 + link.curveY;
+  const start = edgePoint(from, midX, midY);
+  const end = edgePoint(to, midX, midY);
+  return {
+    id: link.id, startX: start.x, startY: start.y, controlX: 2 * midX - (start.x + end.x) / 2, controlY: 2 * midY - (start.y + end.y) / 2,
+    endX: end.x, endY: end.y, midX, midY, title: link.title, color: link.color, width: link.width, dashed: link.dashed,
+    startMarker: link.startMarker, endMarker: link.endMarker,
+  };
+}
+
+/** The live connections whose two ends are both drawn, in id order. */
+export function linkPaths(layout: MapLayout, connections: readonly MapConnection[]): LinkPath[] {
+  const byID = new Map<string, LayoutNode>();
+  for (const node of layout.nodes) if (!byID.has(node.id)) byID.set(node.id, node);
+  return connections
+    .filter(link => !link.trashed && link.from !== link.to)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .flatMap(link => {
+      const from = byID.get(link.from), to = byID.get(link.to);
+      return from && to ? [linkPath(link, from, to)] : [];
+    });
+}
+
+export function linkPoint(path: LinkPath, t: number): { x: number; y: number } {
+  const u = 1 - t;
+  return {
+    x: u * u * path.startX + 2 * u * t * path.controlX + t * t * path.endX,
+    y: u * u * path.startY + 2 * u * t * path.controlY + t * t * path.endY,
+  };
+}
+
+function segmentDistance(px: number, py: number, a: { x: number; y: number }, b: { x: number; y: number }): number {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const length = dx * dx + dy * dy;
+  const t = length === 0 ? 0 : Math.min(Math.max(((px - a.x) * dx + (py - a.y) * dy) / length, 0), 1);
+  return Math.hypot(a.x + t * dx - px, a.y + t * dy - py);
+}
+
+/** The topmost line within `tolerance` of (x, y), or undefined. */
+export function linkHit(paths: readonly LinkPath[], x: number, y: number, tolerance = linkHitTolerance): string | undefined {
+  for (let index = paths.length - 1; index >= 0; index--) {
+    const path = paths[index];
+    let last = { x: path.startX, y: path.startY };
+    for (let step = 1; step <= linkHitSteps; step++) {
+      const next = linkPoint(path, step / linkHitSteps);
+      if (segmentDistance(x, y, last, next) <= tolerance) return path.id;
+      last = next;
+    }
+  }
+}
+
+type Point = { x: number; y: number };
+
+/** The dash pattern for a dashed line of this width. */
+export function linkDash(width: number): [number, number] {
+  return [width * 3, width * 2.5];
+}
+
+/** An arrowhead's three corners, its tip on the line's end and pointing the way the curve arrives there. */
+export function arrowHead(tip: Point, control: Point, other: Point, width: number): [Point, Point, Point] {
+  let dx = tip.x - control.x, dy = tip.y - control.y;
+  if (dx === 0 && dy === 0) { dx = tip.x - other.x; dy = tip.y - other.y; }
+  const length = Math.max(Math.hypot(dx, dy), 0.0001);
+  const ux = dx / length, uy = dy / length;
+  const size = 7 + width * 2;
+  const baseX = tip.x - ux * size, baseY = tip.y - uy * size;
+  return [tip, { x: baseX - uy * size * 0.55, y: baseY + ux * size * 0.55 }, { x: baseX + uy * size * 0.55, y: baseY - ux * size * 0.55 }];
+}
+
+export function dotRadius(width: number): number {
+  return 2.5 + width;
+}
+
+/** The radius of the handle at a selected line's midpoint that bends it. */
+export const linkHandleRadius = 6;
+
+/** The layout's bounds grown to hold every line's ends and midpoint, so export does not cut a curve off. */
+export function boundsWithLinks(layout: MapLayout, paths: readonly LinkPath[]): Bounds {
+  const b = { ...layout.bounds };
+  for (const path of paths) {
+    for (const [x, y] of [[path.startX, path.startY], [path.midX, path.midY], [path.endX, path.endY]]) {
+      b.minX = Math.min(b.minX, x); b.minY = Math.min(b.minY, y); b.maxX = Math.max(b.maxX, x); b.maxY = Math.max(b.maxY, y);
+    }
+  }
+  return b;
+}
+
+/**
+ * One undo step. Deleting nodes trashes the connections that end at them in the same step, so undo brings them back
+ * together; a connection edit alone has no node changes.
+ */
 export type UndoEntry = {
   before: MapNode[];
   after: MapNode[];
   selectBefore: string;
   selectAfter: string;
+  linksBefore?: MapConnection[];
+  linksAfter?: MapConnection[];
 };
 
 export class MindMapHistory {

@@ -60,6 +60,23 @@ final class MindMapExportTests: XCTestCase {
         XCTAssertNotNil(MindMapExport.pngData(folded, colors: .light))
     }
 
+    func testThePainterLeavesOutOnlyTheTitleOpenForEditing() {
+        let layout = sampleLayout()
+        let painter = MindMapPainter(colors: .light, editingID: "month")
+        for placed in layout.nodes {
+            XCTAssertEqual(painter.drawsTitle(placed), placed.id != "month", placed.id)
+        }
+        XCTAssertTrue(layout.nodes.allSatisfy(MindMapPainter(colors: .light).drawsTitle))
+    }
+
+    func testTheEditedNodeGrowsWithItsDraftTitle() {
+        let short = MindMap.layoutMap(title: "Plans", nodes: [node("goals", rank: "a0", title: "Go")])
+        let long = MindMap.layoutMap(title: "Plans", nodes: [node("goals", rank: "a0", title: "Goals for the whole year")])
+        let width = { (layout: MindMap.Layout) in layout.nodes.first { $0.id == "goals" }?.width ?? 0 }
+        XCTAssertGreaterThan(width(long), width(short))
+        XCTAssertEqual(width(long), MindMap.nodeWidth("Goals for the whole year"))
+    }
+
     func testAVeryLargeMapKeepsThePNGWithinTheSizeLimit() {
         XCTAssertEqual(MindMapExport.pngScale(for: CGRect(x: 0, y: 0, width: 800, height: 600)), 2)
         let big = CGRect(x: 0, y: 0, width: 16384, height: 900)

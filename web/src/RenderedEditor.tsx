@@ -8,6 +8,7 @@ import type { Format } from './format.ts';
 import { frontMatterProperties, frontMatterStrip, splitFrontMatter, underHeading } from './frontMatter.ts';
 import { splitTitleHeading } from './library.ts';
 import { imageFiles, imagePasteWins, layoutMarkdown, markdownForImageFiles, parseLayout, trackCanvasImages, trackImageEditing } from './pasteImage.ts';
+import { fenced, hasRich, remarkDearMath, renderRich } from './rich.ts';
 
 // Editable rendered Markdown, ported from the Mac app's RenderedEditing.swift. Each top-level block remembers the exact
 // source it came from, so blocks you don't touch are written back byte for byte and only edited blocks are re-serialised.
@@ -22,7 +23,7 @@ const annotate = () => (tree: Root) => {
 const safeLink = (href = '') => /^(https?:|mailto:)/i.test(href);
 
 export function renderHTML(markdown: string): string {
-  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
+  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm, remarkDearMath]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
     // A pasted picture stays in the note. Other pictures stay chips so the page never fetches a remote image.
     img: ({ alt, src, title }) => {
       const box = parseLayout(title);
@@ -32,12 +33,29 @@ export function renderHTML(markdown: string): string {
     },
     a: ({ href, children }) => <a href={safeLink(href) ? href : undefined} data-destination={href}>{children}</a>,
     input: ({ type, checked }) => type === 'checkbox' ? <input type="checkbox" aria-label="Task" defaultChecked={!!checked} /> : null,
-    pre: ({ children, ...rest }) => {
+    // Math and diagrams keep their Markdown in data-markdown, so saving writes back what was typed.
+    code: ({ node, className, children }) => {
+      if (!className?.includes('math-inline')) return <code className={className}>{children}</code>;
+      const tex = String(children ?? '');
+      const start = node?.position?.start.offset, end = node?.position?.end.offset;
+      const source = start !== undefined && end !== undefined ? markdown.slice(start, end) : `$${tex}$`;
+      return <span className="dear-math" contentEditable={false} data-tex={tex} data-markdown={source}>{source}</span>;
+    },
+    pre: ({ node: _node, children, ...rest }) => {
       const child = Array.isArray(children) ? children[0] : children;
       const props = (child && typeof child === 'object' && 'props' in child ? (child as { props: { className?: string; children?: unknown } }).props : {}) as { className?: string; children?: unknown };
       const rawLang = props.className?.match(/language-([\w+#.-]+)/)?.[1] ?? '';
       const lang = canonicalLanguage(rawLang);
       const rawCode = String(props.children ?? '').replace(/\n$/, '');
+      const block = rest as Record<string, unknown>;
+      const offsets = { 'data-start': block['data-start'] as number | undefined, 'data-end': block['data-end'] as number | undefined };
+      if (rawLang === 'math') {
+        const source = props.className?.includes('math-display') ? `$$\n${rawCode}\n$$` : fenced('math', rawCode);
+        return <div {...offsets} className="dear-math dear-math-display" contentEditable={false} data-tex={rawCode} data-markdown={source}>{rawCode}</div>;
+      }
+      if (rawLang === 'mermaid') {
+        return <div {...offsets} className="dear-diagram" contentEditable={false} data-diagram={rawCode} data-markdown={fenced('mermaid', rawCode)}><pre><code>{rawCode}</code></pre></div>;
+      }
       const highlighted = isCodeHighlightEnabled() && lang && lang !== 'plaintext' ? highlightToHTML(rawCode, lang) : null;
       return (
         <pre {...rest} data-code-lang={rawLang}>
@@ -106,6 +124,7 @@ const paragraph = (nodes: Node[]) => inlineNodes(nodes).split('\n').map(protectL
 
 function block(node: HTMLElement, depth = 0): string {
   const name = tag(node);
+  if (node.dataset.markdown) return node.dataset.markdown;
   if (/^h[1-6]$/.test(name)) {
     const value = inlineNodes(kids(node)).replace(/\s+(#+)\s*$/, part => part.replace(/#/g, '\\#'));
     return value ? '#'.repeat(Number(name[1])) + ' ' + value : '';
@@ -210,6 +229,16 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     }
     s.trailing = split.rest.slice(end);
     s.last = body;
+    if (hasRich(root)) {
+      // Drawing changes a block's HTML but not its Markdown, so a drawn block still counts as untouched.
+      const drawn = new Map(Array.from(root.children, element => [element as HTMLElement, element.outerHTML]));
+      void renderRich(root).catch(() => {}).finally(() => {
+        for (const [element, html] of drawn) {
+          const original = s.originals.get(element.dataset.start ?? '');
+          if (original?.html === html) original.html = element.outerHTML;
+        }
+      });
+    }
   }, [body]);
 
   useEffect(() => {
