@@ -281,11 +281,20 @@ export interface ChallengeResponseRecord {
 }
 
 type CKField = { value: string | number | string[]; type?: 'STRING' | 'STRING_LIST' | 'INT64' | 'TIMESTAMP' };
+type CKSaveResult = { records?: { recordName: string; recordChangeTag?: string; serverErrorCode?: string }[]; errors?: unknown[]; hasErrors?: boolean };
 export type PublicCKDB = {
-  saveRecords(record: { recordType: string; recordName: string; recordChangeTag?: string; fields: Record<string, CKField> }): Promise<{ records?: { recordName: string; recordChangeTag?: string }[] }>;
+  saveRecords(record: { recordType: string; recordName: string; recordChangeTag?: string; fields: Record<string, CKField> }): Promise<CKSaveResult>;
   fetchRecords?(recordName: string): Promise<{ records?: { recordName: string; recordChangeTag?: string; fields?: Record<string, { value?: unknown }> }[] }>;
   performQuery?(query: { recordType: string; filterBy: { comparator: string; fieldName: string; fieldValue: { value: string; type: string } }[] }): Promise<{ records?: { recordName: string; fields?: Record<string, { value?: unknown }> }[] }>;
 };
+
+/** CloudKit JS resolves `saveRecords` even when the record was refused, reporting the failure in `errors`/`hasErrors`. */
+function requireSaved(result: CKSaveResult | undefined, recordName: string): void {
+  const failure = result?.errors?.[0];
+  if (failure) throw failure instanceof Error ? failure : new Error(`CloudKit refused ${recordName}`);
+  const saved = result?.records?.find(record => record.recordName === recordName);
+  if (result?.hasErrors || !saved || saved.serverErrorCode) throw new Error(`CloudKit did not save ${recordName}`);
+}
 
 export async function publishTopTenChallenge(
   database: PublicCKDB,
@@ -306,7 +315,7 @@ export async function publishTopTenChallenge(
   };
   const owner = cleanDisplayName(input.ownerName ?? '').slice(0, topTenMaxNameLength);
   if (owner) fields.ownerName = { value: owner, type: 'STRING' };
-  await database.saveRecords({ recordType: topTenChallengeType, recordName: token, fields });
+  requireSaved(await database.saveRecords({ recordType: topTenChallengeType, recordName: token, fields }), token);
   return { token, url: topTenChallengeURL(token, origin), expires };
 }
 
@@ -316,12 +325,12 @@ export async function revokeTopTenChallenge(database: PublicCKDB, token: string)
     const res = await database.fetchRecords(token);
     changeTag = res.records?.[0]?.recordChangeTag;
   }
-  await database.saveRecords({
+  requireSaved(await database.saveRecords({
     recordType: topTenChallengeType,
     recordName: token,
     ...(changeTag ? { recordChangeTag: changeTag } : {}),
     fields: { revoked: { value: 1, type: 'INT64' } },
-  });
+  }), token);
 }
 
 export async function fetchTopTenResponses(database: PublicCKDB, token: string): Promise<ChallengeResponseRecord[]> {

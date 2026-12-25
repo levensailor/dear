@@ -6,10 +6,50 @@ import {
   computeTasteMatch,
   detectDuplicateTopTenItems,
   normalizeTopTenItem,
+  publishTopTenChallenge,
   rankOffShareText,
+  revokeTopTenChallenge,
   shuffleChallengeItems,
   tasteMatchShareText,
+  type PublicCKDB,
 } from '../src/toptenSocial.ts';
+
+const challengeInput = { listID: 'list-1', title: 'Top 10 Concerts', items: ['Radiohead', 'Bjork', 'Robyn'], mode: 'rank_yours' as const };
+
+test('publishTopTenChallenge returns the link only when CloudKit saved a record under that token', async () => {
+  let saved = null as { recordType: string; recordName: string } | null;
+  const db: PublicCKDB = {
+    saveRecords: async record => {
+      saved = record;
+      return { records: [{ recordName: record.recordName, recordChangeTag: 'tag-1' }] };
+    },
+  };
+  const result = await publishTopTenChallenge(db, challengeInput, 'https://my.dearnotes.app');
+  assert.equal(saved!.recordType, 'DearTopTenChallenge');
+  assert.equal(saved!.recordName, result.token);
+  assert.equal(result.url, `https://my.dearnotes.app/?topten=${result.token}`);
+});
+
+test('publishTopTenChallenge rejects when CloudKit resolves with a refused record (record type missing in Production)', async () => {
+  const db: PublicCKDB = {
+    saveRecords: async record => ({
+      records: [],
+      hasErrors: true,
+      errors: [Object.assign(new Error('Did not find record type: DearTopTenChallenge'), { serverErrorCode: 'NOT_FOUND', recordName: record.recordName })],
+    }),
+  };
+  await assert.rejects(publishTopTenChallenge(db, challengeInput), /Did not find record type/);
+});
+
+test('publishTopTenChallenge rejects when the save response has no record for the token', async () => {
+  const db: PublicCKDB = { saveRecords: async () => ({ records: [{ recordName: 'someone-else' }] }) };
+  await assert.rejects(publishTopTenChallenge(db, challengeInput), /did not save/);
+});
+
+test('revokeTopTenChallenge rejects when CloudKit refuses the update', async () => {
+  const db: PublicCKDB = { saveRecords: async record => ({ records: [{ recordName: record.recordName, serverErrorCode: 'ACCESS_DENIED' }] }) };
+  await assert.rejects(revokeTopTenChallenge(db, '11111111-2222-3333-4444-555555555555'), /did not save/);
+});
 
 test('normalization matches shared fixtures', () => {
   for (const row of fixtures.normalize) {

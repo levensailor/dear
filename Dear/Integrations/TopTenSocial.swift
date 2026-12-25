@@ -68,7 +68,8 @@ enum TopTenChallengeService {
         record["revoked"] = 0 as CKRecordValue
         record["listID"] = listID as CKRecordValue
 
-        _ = try await database.modifyRecords(saving: [record], deleting: [])
+        let (saveResults, _) = try await database.modifyRecords(saving: [record], deleting: [])
+        try TopTenSocial.requireSaved(saveResults, id: id)
         let snapshot = TopTenChallengeSnapshot(
             token: token,
             listID: listID,
@@ -104,7 +105,8 @@ enum TopTenChallengeService {
         let id = CKRecord.ID(recordName: snapshot.token)
         let record = try await database.record(for: id)
         record["revoked"] = 1 as CKRecordValue
-        _ = try await database.modifyRecords(saving: [record], deleting: [])
+        let (saveResults, _) = try await database.modifyRecords(saving: [record], deleting: [])
+        try TopTenSocial.requireSaved(saveResults, id: id)
         clearActive(for: snapshot.listID)
     }
 

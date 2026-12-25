@@ -1,3 +1,4 @@
+import CloudKit
 import Foundation
 
 enum TopTenChallengeMode: String, Codable, CaseIterable {
@@ -108,6 +109,14 @@ enum TopTenSocial {
 
     static func challengeURL(token: String) -> URL {
         URL(string: "\(appOrigin)/?topten=\(token)")!
+    }
+
+    /// `modifyRecords(saving:deleting:)` throws only when the whole operation fails; a refused record
+    /// (for example a record type missing from the Production schema) comes back in its save results.
+    @discardableResult
+    static func requireSaved(_ results: [CKRecord.ID: Result<CKRecord, Error>], id: CKRecord.ID) throws -> CKRecord {
+        guard let result = results[id] else { throw CKError(.unknownItem) }
+        return try result.get()
     }
 
     static func cleanDisplayName(_ raw: String) -> String {
