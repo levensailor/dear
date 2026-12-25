@@ -215,10 +215,20 @@ def test_relative_redirects_resolve_against_the_current_page():
 
 def test_a_redirect_to_another_scheme_is_refused():
     seen = []
-    routes = {("shop.test", "/p"): (302, {"location": "javascript:alert(1)"}, b"")}
+    routes = {("shop.test", "/p"): (302, {"location": "ftp://shop.test/x"}, b"")}
     fetcher = unfurl.SafeFetcher(httpx.MockTransport(handler_for(routes, seen)), resolver({"shop.test": [PUBLIC]}), host_throttle=no_throttle())
     with pytest.raises(unfurl.Unsafe):
         fetcher.get("https://shop.test/p", unfurl.PAGE_TYPES)
+    assert len(seen) == 1
+
+
+def test_a_redirect_httpx_cannot_parse_is_a_failed_fetch():
+    seen = []
+    routes = {("shop.test", "/p"): (302, {"location": "javascript:alert(1)"}, b"")}
+    fetcher = unfurl.SafeFetcher(httpx.MockTransport(handler_for(routes, seen)), resolver({"shop.test": [PUBLIC]}), host_throttle=no_throttle())
+    with pytest.raises(unfurl.FetchFailed) as failed:
+        fetcher.get("https://shop.test/p", unfurl.PAGE_TYPES)
+    assert failed.value.reason == "redirect"
     assert len(seen) == 1
 
 
