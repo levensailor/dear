@@ -408,7 +408,7 @@ struct MindMapBoardView: View {
         #if os(macOS)
         guard let id = pointerID else { return nil }
         #else
-        let id = selectedID
+        guard let id = selection.last else { return nil }
         #endif
         return ctx.layout.nodes.first { $0.id == id }
     }
@@ -635,6 +635,9 @@ struct MindMapBoardView: View {
         if mods.contains(.command), press.characters.lowercased() == "z" {
             if mods.contains(.shift) { redo() } else { undo() }
             return .handled
+        }
+        if selection.isEmpty, ![.escape, .upArrow, .downArrow, .leftArrow, .rightArrow].contains(press.key) {
+            return [.delete, .deleteForward].contains(press.key) ? .handled : .ignored
         }
         if mods == [.command, .option], letter == "r" || letter == "®" {
             resetPositions(ctx, around: selectedID)
@@ -1007,25 +1010,16 @@ struct MindMapBoardView: View {
             canvasFocused = true
             return
         }
-        if let nodeHit = layout.nodes.last(where: { frame($0).contains(point) }) {
-            if shiftHeld {
-                if !selection.contains(nodeHit.id) {
-                    selection.append(nodeHit.id)
-                } else if selection.count > 1 {
-                    selection.removeAll { $0 == nodeHit.id }
-                }
-            } else if selection == [nodeHit.id] {
-                if nodeHit.id == MindMap.rootID && focusID == nil {
-                    draft = ctx.name
-                    renaming = true
-                } else {
-                    startEditing(nodeHit.id, title: nodeHit.title)
-                }
+        let nodeHit = layout.nodes.last(where: { frame($0).contains(point) })
+        if let nodeHit, !shiftHeld, selection == [nodeHit.id] {
+            if nodeHit.id == MindMap.rootID && focusID == nil {
+                draft = ctx.name
+                renaming = true
             } else {
-                selection = [nodeHit.id]
+                startEditing(nodeHit.id, title: nodeHit.title)
             }
-            canvasFocused = true
-            return
+        } else {
+            selection = MindMap.clickSelection(selection, hit: nodeHit?.id, extend: shiftHeld)
         }
         canvasFocused = true
     }

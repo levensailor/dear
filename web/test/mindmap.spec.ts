@@ -534,3 +534,74 @@ test('Shift-click and Shift-arrow extend the selection, and Backspace deletes it
   await page.getByRole('button', { name: 'Undo' }).click();
   for (const title of ['Links', 'Books', 'Sketches']) await expect(mapNode(page, title)).toBeVisible();
 });
+
+const selectedNodes = (page: Page) => page.locator('.mindmap-node[data-selected="true"]');
+
+/** A spot in the top-right corner of the canvas, where the starter map draws nothing. */
+async function emptySpot(page: Page) {
+  const pane = (await page.locator('.react-flow__pane').boundingBox())!;
+  return { x: pane.x + pane.width - 40, y: pane.y + 30 };
+}
+
+test('clicking empty canvas clears the selection, and Delete or Backspace then deletes nothing', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Links').click();
+  await mapNode(page, 'Books').click({ modifiers: ['Shift'] });
+  await expect(selectedNodes(page)).toHaveCount(2);
+  const spot = await emptySpot(page);
+  await page.mouse.click(spot.x, spot.y);
+  await expect(selectedNodes(page)).toHaveCount(0);
+
+  await mapNode(page, 'Goals').click();
+  await expect(selectedNodes(page)).toHaveCount(1);
+  await page.mouse.click(spot.x, spot.y);
+  await expect(selectedNodes(page)).toHaveCount(0);
+  await expect(page.locator('.mindmap-canvas')).toBeFocused();
+  const before = (await saves(page)).length;
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Delete');
+  await page.waitForTimeout(200);
+  await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 1);
+  expect((await saves(page)).slice(before)).toHaveLength(0);
+});
+
+test('clicking a node, its fold control, or its well, or panning the canvas, keeps a selection', async ({ page }) => {
+  await openMap(page);
+  const goals = mapNode(page, 'Goals');
+  await goals.click();
+  await expect(selectedNodes(page)).toContainText('Goals');
+  await page.getByRole('button', { name: 'Collapse Goals' }).click();
+  await expect(selectedNodes(page)).toHaveCount(1);
+  await expect(selectedNodes(page)).toContainText('Goals');
+  await page.getByRole('button', { name: 'Expand Goals, 2 hidden' }).click();
+  await expect(selectedNodes(page)).toContainText('Goals');
+
+  const spot = await emptySpot(page);
+  const view = await viewport(page);
+  await page.mouse.move(spot.x, spot.y);
+  await page.mouse.down();
+  await page.mouse.move(spot.x - 100, spot.y + 60, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => viewport(page)).not.toBe(view);
+  await expect(selectedNodes(page)).toContainText('Goals');
+
+  await goals.hover();
+  await goals.getByRole('button', { name: 'Add child to Goals' }).click();
+  await expect(page.getByRole('textbox', { name: 'Node title' })).toBeVisible();
+  await expect(selectedNodes(page)).toHaveCount(1);
+});
+
+test('clicking empty canvas while a title is open saves the title, then clears the selection', async ({ page }) => {
+  await openMap(page);
+  await mapNode(page, 'Goals').click();
+  await page.keyboard.press('Tab');
+  const input = page.getByRole('textbox', { name: 'Node title' });
+  await expect(input).toBeVisible();
+  await input.fill('Milestone');
+  const spot = await emptySpot(page);
+  await page.mouse.click(spot.x, spot.y);
+  await expect(input).toHaveCount(0);
+  await expect(mapNode(page, 'Milestone')).toBeVisible();
+  await expect(selectedNodes(page)).toHaveCount(0);
+  await expect.poll(async () => (await saves(page)).some(record => record.recordType === 'MindMapNode' && record.fields.title?.value === 'Milestone')).toBe(true);
+});

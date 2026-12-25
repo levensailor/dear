@@ -844,6 +844,15 @@ enum MindMap {
         }
     }
 
+    /// The selection after a click: empty when it missed every node, otherwise that node alone. Shift adds the node or
+    /// takes it out, but never empties the selection.
+    static func clickSelection(_ selection: [String], hit: String?, extend: Bool) -> [String] {
+        guard let hit else { return [] }
+        guard extend else { return [hit] }
+        guard selection.contains(hit) else { return selection + [hit] }
+        return selection.count > 1 ? selection.filter { $0 != hit } : selection
+    }
+
     struct UndoEntry: Equatable, Sendable {
         var before: [Node]
         var after: [Node]

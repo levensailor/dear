@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-25
+
+- Mind Map on the Mac, iPhone, and web: a plain click or tap on empty canvas clears the selection, after saving any title being edited. Clicking a node, its fold control, or its plus still works as before, panning and dragging keep the selection, and with nothing selected Delete, Backspace, and other node shortcuts do nothing while the arrow keys start again from the center.
+
 ## 2026-12-23
 
 - Mind Map dragging and view on the Mac, iPhone, and web: any node drags with its whole subtree, and dragging the center node moves every branch attached to it while main nodes of their own stay put. A drop stays exactly where it is let go (no more snap-back; Option-Command-R and Reset Position still restore automatic layout), a node reconnects only when the pointer is over another node or Space is pressed, and dragging near the edge scrolls the canvas. New nodes and nodes reached with the arrow keys pan into view, zooming out only when needed and jumping instead of animating with Reduce Motion. The canvas no longer draws a focus ring around itself or React Flow's node wrappers.

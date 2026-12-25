@@ -242,6 +242,16 @@ final class MindMapModelTests: XCTestCase {
         XCTAssertEqual(MindMap.navigate(in: layout, from: "C", direction: .right), MindMap.rootID)
     }
 
+    func testClickOutsideEveryNodeClearsTheSelection() {
+        XCTAssertEqual(MindMap.clickSelection(["A", "B"], hit: nil, extend: false), [])
+        XCTAssertEqual(MindMap.clickSelection(["A"], hit: nil, extend: true), [])
+        XCTAssertEqual(MindMap.clickSelection([], hit: "A", extend: false), ["A"])
+        XCTAssertEqual(MindMap.clickSelection(["A", "B"], hit: "C", extend: false), ["C"])
+        XCTAssertEqual(MindMap.clickSelection(["A"], hit: "B", extend: true), ["A", "B"])
+        XCTAssertEqual(MindMap.clickSelection(["A", "B"], hit: "A", extend: true), ["B"])
+        XCTAssertEqual(MindMap.clickSelection(["A"], hit: "A", extend: true), ["A"])
+    }
+
     func testHistoryUndoRedoStacks() {
         var history = MindMap.History()
         let base = MindMap.Node(id: "A", board: "B", parent: "", rank: "a0", title: "Plan", collapsed: false, color: "", rev: 1, trashed: 0, modified: 0)

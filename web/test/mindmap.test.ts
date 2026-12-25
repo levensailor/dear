@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fetchNotes, emptySnapshot, refusesOptionalType, type Database } from '../src/cloud.ts';
 import { nodeFields, nodeFromFields, noteKind, noteRecordTypes } from '../src/cloudSchema.ts';
 import {
-  addChildNode, addSiblingAboveNode, addSiblingNode, canReparent, childrenOf, deleteNodes, deleteSingleNode, focusNodes, foldNodes,
+  addChildNode, addSiblingAboveNode, addSiblingNode, canReparent, childrenOf, clickSelection, deleteNodes, deleteSingleNode, focusNodes, foldNodes,
   insertParentNode, reorderNode, shiftNode, changedFields, cleanColor, deleteSubtree, expiredNodes, isMapListing, isMindMapFolder,
   layoutMap, layoutSpec, mapBody, mapNoteID, mapNoteIn, mergeNode, MindMapHistory, mindMapRoots, navigateMap, palette, parseMap,
   renameMap, renameNode, reparentNode, rootID, seedNodes, starterNodeID, toggleCollapsed, trashNode, trashRetentionMs, type MapNode,
@@ -461,6 +461,16 @@ test('arrow navigation moves through the visible tree', () => {
   assert.equal(navigateMap(layout, 'A', 'down'), 'B');
   assert.equal(navigateMap(layout, 'B', 'up'), 'A');
   assert.equal(navigateMap(layout, 'C', 'right'), rootID);
+});
+
+test('a click outside every node clears the selection, and a click on a node selects it', () => {
+  assert.deepEqual(clickSelection(['A', 'B'], null, false), []);
+  assert.deepEqual(clickSelection(['A'], null, true), []);
+  assert.deepEqual(clickSelection([], 'A', false), ['A']);
+  assert.deepEqual(clickSelection(['A', 'B'], 'C', false), ['C']);
+  assert.deepEqual(clickSelection(['A'], 'B', true), ['A', 'B']);
+  assert.deepEqual(clickSelection(['A', 'B'], 'A', true), ['B']);
+  assert.deepEqual(clickSelection(['A'], 'A', true), ['A']);
 });
 
 test('undo and redo restore snapshots and advance revisions in the store', async () => {

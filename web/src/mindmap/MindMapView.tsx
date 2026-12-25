@@ -3,7 +3,7 @@ import { Controls, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow,
 import '@xyflow/react/dist/style.css';
 import type { Note } from '../library.ts';
 import {
-  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, canReparent, deleteNodes, deleteSingleNode, deleteSubtree, detachNode, dragPreview,
+  addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, canReparent, clickSelection, deleteNodes, deleteSingleNode, deleteSubtree, detachNode, dragPreview,
   dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap, MindMapHistory, moveNode, moveRoot,
   navigateMap, nodeBounds, parseMap, renameNode, reorderNode, reparentNode, resetPositions, revealRect, rootID, shiftNode, toggleCollapsed, trashNode,
   type LayoutNode, type MapNode, type NavDirection,
@@ -38,6 +38,9 @@ type RevealState = { id: string; withParent: boolean };
 const handleStyle = { opacity: 0, pointerEvents: 'none' as const };
 const fitOptions = { padding: 0.2, maxZoom: 1.25 };
 const revealMs = 250;
+const navKeys: Record<string, NavDirection> = {
+  ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+};
 
 const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
   const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onToggle, onAddChild, onMenu } = data;
@@ -300,15 +303,19 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
   }, [store, record, real, primary, selectOne, drawnID]);
 
   const handleSelect = useCallback((id: string, extend: boolean) => {
-    if (extend) {
-      setSelection(prev => prev.includes(id) ? (prev.length > 1 ? prev.filter(item => item !== id) : prev) : [...prev, id]);
-    } else {
-      selectOne(id);
-    }
+    setSelection(prev => clickSelection(prev, id, extend));
     if (editingID && editingID !== id) setEditingID(null);
     setMenu(null);
     focusCanvas();
-  }, [editingID, focusCanvas, selectOne]);
+  }, [editingID, focusCanvas]);
+
+  /** A plain click on empty canvas. Focusing the canvas first blurs an open title field, which saves it. */
+  const handlePaneClick = useCallback(() => {
+    focusCanvas();
+    setEditingID(null);
+    setMenu(null);
+    setSelection(prev => clickSelection(prev, null, false));
+  }, [focusCanvas]);
 
   const handleStartEdit = useCallback((id: string) => {
     setMenu(null);
@@ -561,6 +568,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       handleRedo();
       return;
     }
+    if (!selection.length && key !== 'Escape' && !(key in navKeys)) return;
     if (mod && event.altKey && event.code === 'KeyR') {
       event.preventDefault();
       handleResetPositions();
@@ -581,9 +589,6 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
       openMenuAtNode(primary);
       return;
     }
-    const navKeys: Record<string, NavDirection> = {
-      ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
-    };
     if (key in navKeys) {
       const direction = navKeys[key];
       if (event.altKey) return;
@@ -857,7 +862,7 @@ function MindMapCanvas({ note, store, dark, onRename }: Props) {
           onNodesChange={handleNodesChange}
           onNodeDragStart={handleNodeDragStart}
           onNodeDragStop={handleNodeDragStop}
-          onPaneClick={() => { setEditingID(null); setMenu(null); focusCanvas(); }}
+          onPaneClick={handlePaneClick}
           onPaneContextMenu={event => { event.preventDefault(); setMenu(null); }}
         >
           <Controls showInteractive={false} fitViewOptions={fitOptions} />
