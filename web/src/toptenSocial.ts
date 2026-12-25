@@ -451,7 +451,7 @@ export type FetchResultsResult =
       ownerItems: string[];
       responses: ChallengeResponseRecord[];
     }
-  | { state: 'missing' | 'revoked' | 'unauthorized' | 'unavailable' };
+  | { state: 'missing' | 'revoked' | 'expired' | 'unauthorized' | 'unavailable' };
 
 export async function fetchTopTenResults(
   token: string,
@@ -479,6 +479,6 @@ export async function fetchTopTenResults(
     };
   }
   const state = data.state;
-  if (state === 'missing' || state === 'revoked' || state === 'unauthorized') return { state };
+  if (state === 'missing' || state === 'revoked' || state === 'expired' || state === 'unauthorized') return { state };
   return { state: 'unavailable' };
 }
