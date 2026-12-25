@@ -286,6 +286,8 @@ class SafeFetcher:
                     raise FetchFailed("timeout")
                 except httpx.HTTPError:
                     raise FetchFailed("network")
+                except httpx.InvalidURL:
+                    raise FetchFailed("redirect")
                 try:
                     if response.status_code in (301, 302, 303, 307, 308):
                         location = response.headers.get("location", "")
