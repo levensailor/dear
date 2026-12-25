@@ -70,4 +70,23 @@ final class ImportFormatsTests: XCTestCase {
             XCTAssertEqual(note.resources, want.resources.map { ImportFormats.EnexResource(mime: $0.mime, name: $0.name, data: $0.data) })
         }
     }
+
+    func testSharedImportFixturesMatchTheWeb() throws {
+        struct Case: Decodable { var name: String; var file: String; var folder: String; var modified: Double?; var body: String }
+        struct Spec: Decodable { var cases: [Case] }
+        let root = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "import-fixtures", withExtension: nil))
+        let spec = try JSONDecoder().decode(Spec.self, from: Data(contentsOf: root.appendingPathComponent("expected.json")))
+        for row in spec.cases {
+            let fileURL = root.appendingPathComponent(row.file)
+            let data = try Data(contentsOf: fileURL)
+            var result = ImportResult()
+            let items = BearImport.convert([BearImport.SourceFile(path: row.file, modified: Date(timeIntervalSince1970: 1_700_000_000), read: { data })], &result)
+            XCTAssertEqual(items.count, 1, row.name)
+            XCTAssertEqual(items[0].folder, row.folder, row.name)
+            XCTAssertEqual(items[0].body, row.body, row.name)
+            if let ms = row.modified {
+                XCTAssertEqual(items[0].modified.timeIntervalSince1970 * 1000, ms, accuracy: 1, row.name)
+            }
+        }
+    }
 }

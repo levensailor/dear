@@ -141,7 +141,7 @@ struct CalendarPane: View {
     @Environment(\.dearTheme) private var theme
 
     let config: IntegrationConfig
-    @Binding var selection: UUID?
+    @Binding var selection: Set<UUID>
 
     @State private var service = CalendarService()
 
@@ -170,7 +170,7 @@ struct CalendarPane: View {
             Divider()
             content
         }
-        .background(theme.listBackgroundColor)
+        .background(theme.backgroundColor)
         .onAppear {
             service.refreshAccess()
             if service.access == .authorized {
@@ -212,7 +212,9 @@ struct CalendarPane: View {
                     Image(systemName: "doc.text")
                         .foregroundStyle(selectedTemplate != nil ? theme.accentColor : theme.secondaryColor)
                 }
+                #if os(macOS)
                 .menuStyle(.borderlessButton)
+                #endif
                 .help(selectedTemplate.map { "Template: \($0.title)" } ?? "Meeting note template")
             }
             Button {
@@ -314,18 +316,18 @@ struct CalendarPane: View {
                             .padding(.horizontal, 14)
                         ForEach(meetingNotes) { note in
                             Button {
-                                selection = note.id
+                                selection = [note.id]
                             } label: {
                                 HStack {
                                     Text(note.title)
                                         .font(.subheadline)
-                                        .foregroundStyle(selection == note.id ? .white : theme.textColor)
+                                        .foregroundStyle(selection.contains(note.id) ? .white : theme.textColor)
                                         .lineLimit(1)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
-                                .background(selection == note.id ? theme.accentColor : Color.clear)
+                                .background(selection.contains(note.id) ? theme.accentColor : Color.clear)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .contentShape(Rectangle())
                             }
@@ -361,7 +363,7 @@ struct CalendarPane: View {
 
     private func eventRow(_ event: CalendarEventItem) -> some View {
         let existingID = existingNoteID(for: event)
-        let isSelected = existingID != nil && selection == existingID
+        let isSelected = existingID.map(selection.contains) ?? false
         return Button {
             openOrCreateNote(for: event)
         } label: {
@@ -417,12 +419,12 @@ struct CalendarPane: View {
 
     private func openOrCreateNote(for event: CalendarEventItem) {
         if let existing = existingNoteID(for: event) {
-            selection = existing
+            selection = [existing]
             return
         }
         let body = CalendarModel.noteBody(for: event, template: selectedTemplate)
         if let created = store.createNamed(in: config.folder, body: body, name: event.title) {
-            selection = created.id
+            selection = [created]
         }
     }
 
