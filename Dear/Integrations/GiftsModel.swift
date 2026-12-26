@@ -538,14 +538,6 @@ enum Gifts {
         return out
     }
 
-    static func withoutRecipient(_ config: Config, list: String, name: String) -> Config {
-        var out = config
-        for index in out.lists.indices where same(out.lists[index].name, list) {
-            out.lists[index].recipients.removeAll { same($0.name, name) }
-        }
-        return out
-    }
-
     /// The config's lists in order, then any only items name, A to Z. With none at all, "My wish list".
     static func listNames(_ config: Config, gifts: [Fields]) -> [String] {
         var names = config.lists.map(\.name)

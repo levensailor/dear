@@ -4,7 +4,6 @@ export type TopTenChallengeMode = 'guess_mine' | 'rank_yours' | 'group';
 export type GridCell = 'exact' | 'close' | 'off';
 
 export const topTenChallengeType = 'DearTopTenChallenge';
-export const topTenResponseType = 'DearTopTenResponse';
 export const topTenChallengeLifetime = 7 * 24 * 60 * 60 * 1000;
 export const topTenMaxResponses = 20;
 export const topTenMinItems = 3;

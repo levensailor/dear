@@ -59,10 +59,6 @@ export const giftPriorities: { priority: GiftPriority; label: string }[] = [
   { priority: 'nice', label: 'Nice to have' },
 ];
 
-export function priorityLabel(priority: GiftPriority | undefined): string {
-  return priority === 'must' ? 'Must have' : 'Nice to have';
-}
-
 export const giftCurrencies = ['USD', 'EUR', 'GBP', 'CAD', 'AUD', 'NZD', 'JPY', 'CHF', 'CNY', 'HKD', 'SGD', 'INR', 'KRW', 'MXN', 'BRL', 'ZAR', 'SEK', 'NOK', 'DKK', 'PLN'];
 export const defaultCurrency = 'USD';
 export const defaultListName = 'My wish list';
@@ -483,10 +479,6 @@ export function withRecipient(config: GiftsConfig, list: string, name: string): 
       return { ...item, recipients: [...item.recipients, { name: person }] };
     }),
   };
-}
-
-export function withoutRecipient(config: GiftsConfig, list: string, name: string): GiftsConfig {
-  return { ...config, lists: config.lists.map(item => same(item.name, list) ? { ...item, recipients: item.recipients.filter(recipient => !same(recipient.name, name)) } : item) };
 }
 
 /** The config's lists in order, then any only items name, A to Z. With none at all, "My wish list". */
