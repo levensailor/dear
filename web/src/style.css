@@ -5475,10 +5475,23 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
 }
 
 .shell[data-chrome="blood"] .pane-sash {
+  top: 0;
+  bottom: 42px;
   width: 10px;
 }
 
+.shell[data-chrome="blood"] .pane-sash[aria-label="Resize sidebar"] {
+  left: calc(var(--pane-sidebar, 14.25rem) - 5px);
+}
+
+.shell[data-chrome="blood"] .pane-sash[aria-label="Resize note list"] {
+  left: calc(var(--pane-sidebar, 14.25rem) + var(--pane-list, 18.5rem) - 5px);
+}
+
 .shell[data-chrome="blood"] .pane-sash::after {
+  top: 0;
+  bottom: 0;
+  left: 4.5px;
   width: 1px;
   background: var(--blood-line, var(--line));
 }
@@ -5515,5 +5528,6 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
 
 @media (max-width: 720px) {
   .shell[data-chrome="blood"] { grid-template-rows: minmax(0, 1fr); }
+  .shell[data-chrome="blood"] .pane-sash { bottom: 0; }
   .blood-status { display: none; }
 }

@@ -1,5 +1,4 @@
-Rank-Off and Taste Match still look and work the same.
-Wish List edits still keep each person's name on the list.
-Unused Rank-Off score-grid leftovers and unused gift helpers were removed.
-Liquid Glass and Blood keep the same Look control as before.
-No note, folder, or iCloud record format changed in this update.
+Blood now lines the column resize handles up with each pane edge.
+The sidebar and note list still drag from those handles, including after a resize.
+Liquid Glass keeps its spaced panes and the same resize handles as before.
+The Blood handles stop above the status band so they stay on the pane edges.
