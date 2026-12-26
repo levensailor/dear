@@ -142,6 +142,12 @@ function clampPane(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
+function paneMax(shellWidth: number, listOpen: boolean, other: number, blood: boolean) {
+  const inset = blood ? 0 : 20;
+  const gaps = blood ? 0 : (listOpen ? 20 : 10);
+  return shellWidth - inset - gaps - other - editorPaneMin;
+}
+
 const iconPaths = {
   all: 'M4 16l3-8h10l3 8v4H4z M4 16h5l1 2h4l1-2h5 M8 4h8',
   pinned: 'M9 3h6l-1 5 3 4v2H7v-2l3-4z M12 14v7',
@@ -3278,8 +3284,7 @@ function App() {
     const origin = which === 'sidebar' ? sidebarWidth : listWidth;
     const shellWidth = shellRef.current?.clientWidth ?? 0;
     const other = which === 'sidebar' ? (listOpen ? listWidth : 0) : sidebarWidth;
-    const gaps = listOpen ? 20 : 10;
-    const max = shellWidth - 20 - gaps - other - editorPaneMin;
+    const max = paneMax(shellWidth, listOpen, other, look === 'blood');
     const min = which === 'sidebar' ? sidebarPaneMin : listPaneMin;
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
@@ -3317,8 +3322,7 @@ function App() {
   const nudgePane = (which: 'sidebar' | 'list', delta: number) => {
     const shellWidth = shellRef.current?.clientWidth ?? 0;
     const other = which === 'sidebar' ? (listOpen ? listWidth : 0) : sidebarWidth;
-    const gaps = listOpen ? 20 : 10;
-    const max = shellWidth - 20 - gaps - other - editorPaneMin;
+    const max = paneMax(shellWidth, listOpen, other, look === 'blood');
     const min = which === 'sidebar' ? sidebarPaneMin : listPaneMin;
     const current = which === 'sidebar' ? sidebarWidth : listWidth;
     const next = clampPane(current + delta, min, max);
