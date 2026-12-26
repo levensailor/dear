@@ -17,26 +17,9 @@ import {
   topTenMaxNameLength,
   topTenMinItems,
   type ChallengeResponseRecord,
-  type GridCell,
   type GroupMember,
   type TopTenChallengeMode,
 } from './toptenSocial.ts';
-
-export function RankOffGrid({ grid, score }: { grid: readonly GridCell[]; score: number }) {
-  const exact = grid.filter(c => c === 'exact').length;
-  const close = grid.filter(c => c === 'close').length;
-  const off = grid.filter(c => c === 'off').length;
-  const label = `Score ${score} out of 100. ${exact} spot on, ${close} close, ${off} off.`;
-  return (
-    <div className="topten-grid" role="img" aria-label={label}>
-      {grid.map((cell, i) => (
-        <span key={i} className={`topten-grid-cell topten-grid-${cell}`} aria-hidden="true">
-          {cell === 'exact' ? '✓' : cell === 'close' ? '•' : ''}
-        </span>
-      ))}
-    </div>
-  );
-}
 
 export function TasteMatchCard({
   topic,
