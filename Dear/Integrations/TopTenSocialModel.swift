@@ -169,7 +169,6 @@ struct TopTenResponseItem: Identifiable, Equatable {
 /// Matches `web/src/toptenSocial.ts` and `shared/topten-social-fixtures.json`.
 enum TopTenSocial {
     static let challengeRecordType = "DearTopTenChallenge"
-    static let responseRecordType = "DearTopTenResponse"
     static let appOrigin = "https://my.dearnotes.app"
     static let lifetime: TimeInterval = 7 * 24 * 60 * 60
     static let maxResponses = 20
@@ -537,25 +536,5 @@ enum TopTenSocial {
             closest: closest,
             outlier: outlier
         )
-    }
-
-    static func scoreBand(score: Int, mode: TopTenChallengeMode, ownerName: String = "your friend") -> String {
-        let owner = ownerName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "your friend" : ownerName
-        switch mode {
-        case .guessMine:
-            if score >= 100 { return "Mind reader." }
-            if score >= 80 { return "You know \(owner) well." }
-            if score >= 60 { return "Pretty close." }
-            if score >= 40 { return "Half right." }
-            if score >= 20 { return "Bold guesses." }
-            return "Not even close. Respect."
-        case .rankYours, .group:
-            if score >= 100 { return "Same brain." }
-            if score >= 80 { return "Basically twins." }
-            if score >= 60 { return "Lots in common." }
-            if score >= 40 { return "Some common ground." }
-            if score >= 20 { return "Different tastes." }
-            return "Total opposites. Respect."
-        }
     }
 }
