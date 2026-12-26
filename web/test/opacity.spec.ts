@@ -37,8 +37,8 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--menu-opacity').trim())).toBe('0.4');
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
 
-  await page.emulateMedia({ reducedMotion: 'reduce', reducedTransparency: 'reduce' });
-  // Chromium also accepts the same preference over CDP, which keeps matchMedia in sync when emulateMedia is incomplete.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Playwright's emulateMedia types omit reducedTransparency; Chromium honors it over CDP.
   const session = await page.context().newCDPSession(page);
   await session.send('Emulation.setEmulatedMedia', {
     features: [
