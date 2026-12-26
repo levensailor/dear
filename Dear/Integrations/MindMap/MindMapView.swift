@@ -129,7 +129,7 @@ struct MindMapBoardView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .onChange(of: selection) { _, _ in
             if selectedLinkID != nil { selectedLinkID = nil }
         }
@@ -399,7 +399,7 @@ struct MindMapBoardView: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .overlay(alignment: .top) { Divider() }
     }
 
@@ -510,7 +510,7 @@ struct MindMapBoardView: View {
         .buttonStyle(.borderless)
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .overlay(alignment: .top) { Divider() }
     }
 

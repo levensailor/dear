@@ -46,7 +46,7 @@ struct KanbanBoardView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .onChange(of: engine.dragging) { _, dragging in store.kanban.hold(dragging) }
         .onDisappear { store.kanban.hold(false) }
     }

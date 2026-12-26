@@ -121,7 +121,7 @@ struct InspirationBoard: View {
             let next = Inspiration.body(json: json)
             if next != note.body { store.replaceBody(note.id, with: next) }
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         #if os(iOS)
         .overlay(alignment: .topTrailing) {
             // The system Paste button reads the pasteboard without the "Allow Paste" prompt.

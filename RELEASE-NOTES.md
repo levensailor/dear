@@ -1,5 +1,5 @@
-Settings now has a Look control for Liquid Glass or Blood.
-Liquid Glass stays the default and keeps the current wallpaper, glass panes, and color themes.
-Blood uses a compact toolbar, flat panels, hairline edges, and a status band on Mac, iPhone, and web.
-Blood Light and Blood Dark follow System or the light or dark side of the last Liquid Glass theme.
-Switching back to Liquid Glass restores the previous color theme.
+Settings now has an opacity percentage for section backgrounds, from 20% to 100%.
+Full app applies that opacity to the sidebar, note list, and editor or board.
+Menu only applies it to the sidebar and note list, and the editor stays solid.
+Text, icons, and controls stay fully opaque so notes stay readable.
+The choice syncs across Mac, iPhone, and web, and Reduce Transparency keeps every section solid.

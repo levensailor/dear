@@ -54,6 +54,7 @@ struct PromptsBoard: View {
             }
         }
         .foregroundStyle(theme.textColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .onAppear(perform: loadSelected)
         .onChange(of: selected) { _, _ in loadSelected() }
         .onChange(of: selectedBody) { _, body in

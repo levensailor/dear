@@ -28,7 +28,7 @@ struct MarketplaceBoard: View {
             }
             .padding(24)
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
     }
 
     private func tile(_ kind: IntegrationKind) -> some View {

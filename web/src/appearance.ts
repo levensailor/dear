@@ -8,11 +8,16 @@ export type Theme = Record<typeof colors[number], string> & { id: string; name: 
 export type BloodPalette = Theme & Record<typeof chromeKeys[number], string>;
 export const chromeStyles = ['liquid', 'blood'] as const;
 export type ChromeStyle = typeof chromeStyles[number];
-export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[]; userFolders?: string[]; chromeStyle?: ChromeStyle };
+export const opacityScopes = ['full', 'menus'] as const;
+export type OpacityScope = typeof opacityScopes[number];
+export const sectionOpacityMin = 20;
+export const sectionOpacityMax = 100;
+export const sectionOpacityStep = 5;
+export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[]; userFolders?: string[]; chromeStyle?: ChromeStyle; sectionOpacity?: number; opacityScope?: OpacityScope };
 export const appearanceID = 'Dear-Appearance-v1';
 export const appearanceType = 'DearAppearance';
 export const fonts = ['System', 'Serif', 'Mono', 'Avenir Next', 'Helvetica Neue', 'Georgia', 'Palatino', 'Menlo'];
-export const defaults: Appearance = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, chromeStyle: 'liquid' };
+export const defaults: Appearance = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, chromeStyle: 'liquid', sectionOpacity: 100, opacityScope: 'full' };
 
 const builtIn = (id: string, name: string, isDark: boolean, hex: string) => ({ id, name, isDark, isCustom: false,
   ...Object.fromEntries(colors.map((key, i) => [key, `#${hex.split(' ')[i]}`])),
@@ -39,6 +44,22 @@ export function chromeStyle(appearance: Appearance): ChromeStyle {
   return appearance.chromeStyle === 'blood' ? 'blood' : 'liquid';
 }
 
+export function sectionOpacity(appearance: Appearance): number {
+  return appearance.sectionOpacity ?? 100;
+}
+
+export function opacityScope(appearance: Appearance): OpacityScope {
+  return appearance.opacityScope === 'menus' ? 'menus' : 'full';
+}
+
+export function isValidSectionOpacity(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= sectionOpacityMin && value <= sectionOpacityMax && value % sectionOpacityStep === 0;
+}
+
+export function isValidOpacityScope(value: unknown): value is OpacityScope {
+  return value === 'full' || value === 'menus';
+}
+
 export function parseAppearance(payload: string): Appearance {
   if (payload.length > 64_000) throw new Error('Oversized appearance');
   const value = JSON.parse(payload) as Appearance;
@@ -53,6 +74,10 @@ export function parseAppearance(payload: string): Appearance {
     ids.add(theme.id);
   }
   if (!ids.has(value.themeID)) throw new Error('Unknown theme');
+  const opacity = value.sectionOpacity === undefined ? 100 : value.sectionOpacity;
+  if (!isValidSectionOpacity(opacity)) throw new Error('Invalid section opacity');
+  const scope = value.opacityScope === undefined ? 'full' : value.opacityScope;
+  if (!isValidOpacityScope(scope)) throw new Error('Invalid opacity scope');
   const folderIcons: Record<string, string> = {};
   if (value.folderIcons !== undefined) {
     if (!value.folderIcons || typeof value.folderIcons !== 'object' || Array.isArray(value.folderIcons)) throw new Error('Invalid folder icons');
@@ -80,7 +105,7 @@ export function parseAppearance(payload: string): Appearance {
       userFolders.push(folder);
     }
   }
-  const parsed = { ...value, folderIcons, chromeStyle: chromeStyle(value) };
+  const parsed = { ...value, folderIcons, chromeStyle: chromeStyle(value), sectionOpacity: opacity, opacityScope: scope };
   if (integrationFolders.length) parsed.integrationFolders = integrationFolders;
   else delete parsed.integrationFolders;
   if (userFolders.length) parsed.userFolders = userFolders;

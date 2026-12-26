@@ -267,7 +267,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   display: flex;
   flex-direction: column;
   padding: 0.85rem 0.75rem 0.85rem;
-  background: color-mix(in srgb, var(--surface-sidebar) 82%, transparent);
+  background: color-mix(in srgb, var(--surface-sidebar) calc(82% * var(--menu-opacity, 1)), transparent);
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.5);
   box-shadow: 0 10px 28px rgba(48, 32, 80, 0.06);
@@ -496,7 +496,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .list {
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--surface-list) 84%, transparent);
+  background: color-mix(in srgb, var(--surface-list) calc(84% * var(--menu-opacity, 1)), transparent);
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.5);
   box-shadow: 0 10px 28px rgba(48, 32, 80, 0.06);
@@ -2411,7 +2411,7 @@ main {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: color-mix(in srgb, var(--surface-canvas) 88%, transparent);
+  background: color-mix(in srgb, var(--surface-canvas) calc(88% * var(--editor-opacity, 1)), transparent);
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.55);
   box-shadow: 0 10px 28px rgba(48, 32, 80, 0.06);
@@ -2671,6 +2671,10 @@ main {
   text-align: right;
   font-size: 0.76rem;
   color: var(--muted);
+}
+
+.range-control output.opacity-value {
+  width: 2.8rem;
 }
 
 .appearance-actions {
@@ -5428,7 +5432,7 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
   gap: 0;
   padding: 0;
   grid-template-rows: minmax(0, 1fr) 42px;
-  background: var(--blood-bar, var(--dear-background));
+  background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
   color: var(--blood-ink, var(--dear-text));
 }
 
@@ -5439,17 +5443,17 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
   border: 0;
   border-right: 1px solid var(--blood-line, var(--line));
   box-shadow: none;
-  background: var(--blood-panel, var(--dear-sidebar));
+  background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--menu-opacity, 1) * 100%), transparent);
 }
 
 .shell[data-chrome="blood"] main {
-  background: var(--blood-paper, var(--dear-background));
+  background: color-mix(in srgb, var(--blood-paper, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
   border-right: 0;
 }
 
 .shell[data-chrome="blood"] .topbar {
   min-height: 55px;
-  background: var(--blood-bar, var(--dear-background));
+  background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
   border-bottom: 1px solid var(--blood-line, var(--line));
 }
 
@@ -5522,10 +5526,38 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
   height: 42px;
   padding: 0 12px;
   border-top: 1px solid var(--blood-line, var(--line));
-  background: var(--blood-panel, var(--dear-sidebar));
+  background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--editor-opacity, 1) * 100%), transparent);
   color: var(--blood-muted, var(--dear-secondary));
   font-size: 11.5px;
   font-weight: 500;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .shell {
+    --menu-opacity: 1;
+    --editor-opacity: 1;
+  }
+
+  .sidebar,
+  .list,
+  main {
+    background: var(--surface-canvas);
+  }
+
+  .shell[data-chrome="blood"] {
+    background: var(--blood-bar, var(--dear-background));
+  }
+
+  .shell[data-chrome="blood"] .sidebar,
+  .shell[data-chrome="blood"] .list,
+  .shell[data-chrome="blood"] .blood-status,
+  .shell[data-chrome="blood"] .topbar {
+    background: var(--blood-panel, var(--dear-sidebar));
+  }
+
+  .shell[data-chrome="blood"] main {
+    background: var(--blood-paper, var(--dear-background));
+  }
 }
 
 @media (max-width: 720px) {

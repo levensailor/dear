@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { chromeStyle, colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
+import { chromeStyle, colors, fonts, opacityScope, sectionOpacity, sectionOpacityMax, sectionOpacityMin, sectionOpacityStep, themes, type Appearance, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { sortDirections, type SortDirection } from './integrationSort.ts';
 import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
@@ -14,7 +14,15 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
 }) {
   const details = useRef<HTMLDetailsElement>(null);
   const [draft, setDraft] = useState(statements);
+  const [reduceTransparency, setReduceTransparency] = useState(false);
   useEffect(() => { setDraft(statements); }, [statements]);
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-transparency: reduce)');
+    const sync = () => setReduceTransparency(media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
   const update = (delta: Partial<Appearance>) => change({ ...value, ...delta });
   const customize = (delta: Partial<Theme>) => update({ customThemes: value.customThemes.map(item => item.id === theme.id ? { ...item, ...delta } : item) });
   const setFolderIcon = (folder: string, iconID: string) => {
@@ -62,6 +70,21 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
             <option value="blood">Blood</option>
           </select>
         </label>
+        <label className="range-field">
+          <span>Opacity</span>
+          <span className="range-control">
+            <input type="range" min={sectionOpacityMin} max={sectionOpacityMax} step={sectionOpacityStep} value={sectionOpacity(value)} aria-label="Opacity" onChange={event => update({ sectionOpacity: event.target.valueAsNumber })} />
+            <output className="num opacity-value">{sectionOpacity(value)}%</output>
+          </span>
+        </label>
+        <label>
+          <span>Apply to</span>
+          <select aria-label="Opacity scope" value={opacityScope(value)} onChange={event => update({ opacityScope: event.target.value === 'menus' ? 'menus' : 'full' })}>
+            <option value="full">Full app</option>
+            <option value="menus">Menu only</option>
+          </select>
+        </label>
+        {reduceTransparency && <p className="semantic-meta">Reduce Transparency is on, so every section stays solid.</p>}
         {chromeStyle(value) === 'blood'
           ? <p className="semantic-meta">Blood Light and Blood Dark follow System, or the light or dark side of the last Liquid Glass theme.</p>
           : <label>

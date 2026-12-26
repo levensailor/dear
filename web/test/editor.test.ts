@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { bloodDark, bloodLight, chromeStyle, defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
+import { bloodDark, bloodLight, chromeStyle, defaults, opacityScope, parseAppearance, resolveTheme, sectionOpacity, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
 import { fromSourceText, noteTitle, sourceText, underHeading } from '../src/frontMatter.ts';
@@ -76,6 +76,24 @@ test('missing chrome style stays Liquid Glass and Blood keeps the saved theme id
   assert.equal(bloodLight.accent, '#c22546');
   assert.equal(bloodDark.accent, '#ff718b');
   assert.equal(parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'neon' })).chromeStyle, 'liquid');
+});
+
+test('missing opacity loads as 100% Full app and values outside 20–100 step 5 are rejected', () => {
+  const missing = { themeID: 'nord', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
+  const parsed = parseAppearance(JSON.stringify(missing));
+  assert.equal(parsed.sectionOpacity, 100);
+  assert.equal(parsed.opacityScope, 'full');
+  assert.equal(sectionOpacity(parsed), 100);
+  assert.equal(opacityScope(parsed), 'full');
+  const chosen = parseAppearance(JSON.stringify({ ...defaults, sectionOpacity: 20, opacityScope: 'menus' }));
+  assert.equal(chosen.sectionOpacity, 20);
+  assert.equal(chosen.opacityScope, 'menus');
+  assert.equal(parseAppearance(JSON.stringify({ ...defaults, sectionOpacity: 55 })).sectionOpacity, 55);
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, sectionOpacity: 15 })));
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, sectionOpacity: 22 })));
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, sectionOpacity: 101 })));
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, sectionOpacity: 19 })));
+  assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, opacityScope: 'windows' })));
 });
 
 test('a skill name becomes the folder, the name key, and the tile label', () => {

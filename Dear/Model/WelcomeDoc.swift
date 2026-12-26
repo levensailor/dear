@@ -83,11 +83,11 @@ struct WelcomeGuide: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(theme.sidebarColor)
+            .dearSectionBackground(theme.sidebarColor, pane: .editor)
             WelcomeHTML(html: page, background: theme.background)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
     }
 
     private var page: String {

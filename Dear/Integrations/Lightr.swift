@@ -139,6 +139,7 @@ struct LightrBoard: View {
             }
         }
         .foregroundStyle(theme.textColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         #if os(macOS)
         .onPasteCommand(of: [.image, .png, .jpeg, .tiff]) { _ in paste() }
         .background(LightrPasteCatcher(onPaste: paste))

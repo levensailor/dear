@@ -90,7 +90,7 @@ struct GiftsBoard: View {
             .padding(compact ? 12 : 18)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .foregroundStyle(theme.textColor)
         #if os(macOS)
         .onPasteCommand(of: [.url, .plainText]) { _ in pasteFromPasteboard() }
