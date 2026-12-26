@@ -101,6 +101,9 @@ targets:
       - path: shared/top10.json
         type: file
         buildPhase: resources
+      - path: shared/blood-themes.json
+        type: file
+        buildPhase: resources
       - path: shared/topten-social-fixtures.json
         type: file
         buildPhase: resources
@@ -195,6 +198,9 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/top10.json
+        type: file
+        buildPhase: resources
+      - path: shared/blood-themes.json
         type: file
         buildPhase: resources
       - path: shared/skill-checks.json

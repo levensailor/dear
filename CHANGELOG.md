@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-26
+
+- Blood look on Mac, iPhone, and web: Settings has a Look control for Liquid Glass or Blood. Liquid Glass stays the default. Blood uses the FullBleed palettes, compact toolbar, flat panels, hairlines, and a status band, and keeps the saved Liquid Glass theme so switching back restores it.
+
 ## 2026-12-25
 
 - Top 10 "This or that" pairwise builder on Mac, iPhone, and web (LEVE-411): each Top 10 tile can drag slots to reorder, which stays the default, and offers optional **This or that** to place a new item with binary insertion (about 4 comparisons for 10 slots) or **Re-rank this list** as a merge-sort pass (10 items need at most 25 choices). Skip, undo, and "too close to call" keep the current position; a re-rank can stop early and keep the order so far. Mac and web use left and right arrows to choose and Esc to leave. Empty starter lists can be filled this way. Ranking stays on the device and uses the existing Top 10 note format. Swift and TypeScript share `shared/topten-pairwise-fixtures.json`.

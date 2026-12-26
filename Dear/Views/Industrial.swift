@@ -35,10 +35,54 @@ extension View {
 
     /// A paper pane inside the glass window: rounded, lightly lifted, readable.
     func paperCard(dark: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-        return clipShape(shape)
-            .overlay(shape.strokeBorder(Color.white.opacity(dark ? 0.14 : 0.62), lineWidth: 1))
-            .shadow(color: Color.black.opacity(dark ? 0.28 : 0.08), radius: 16, y: 6)
+        modifier(PaperCard(dark: dark))
+    }
+}
+
+extension View {
+    /// Flat Blood window: no wallpaper, no glass, hairline edges.
+    func bloodWindow() -> some View {
+        modifier(BloodWindow())
+    }
+
+    /// A Blood pane: panel or paper fill, 1 pt hairline, no lift.
+    func bloodCard() -> some View {
+        modifier(BloodCard())
+    }
+
+    func bloodPlate() -> some View {
+        modifier(BloodPlate())
+    }
+}
+
+private struct BloodWindow: ViewModifier {
+    @Environment(\.bloodPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.background(Color(hex: palette.bar))
+    }
+}
+
+private struct BloodCard: ViewModifier {
+    @Environment(\.bloodPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content
+            .background(Color(hex: palette.paper))
+            .overlay(Rectangle().strokeBorder(Color(hex: palette.line), lineWidth: 1))
+    }
+}
+
+private struct BloodPlate: ViewModifier {
+    @Environment(\.bloodPalette) private var palette
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        content.background {
+            shape
+                .fill(Color(hex: palette.panel))
+                .overlay(shape.strokeBorder(Color(hex: palette.line), lineWidth: 1))
+        }
     }
 }
 
@@ -62,16 +106,37 @@ extension View {
     }
 }
 
-private struct PaperPlate: ViewModifier {
-    @Environment(\.dearTheme) private var theme
+private struct PaperCard: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    var dark: Bool
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        content.background {
-            shape
-                .fill(theme.backgroundColor)
-                .overlay(shape.strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.08), radius: 12, y: 4)
+        if chrome == .blood {
+            content.bloodCard()
+        } else {
+            let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+            content.clipShape(shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(dark ? 0.14 : 0.62), lineWidth: 1))
+                .shadow(color: Color.black.opacity(dark ? 0.28 : 0.08), radius: 16, y: 6)
+        }
+    }
+}
+
+private struct PaperPlate: ViewModifier {
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+
+    func body(content: Content) -> some View {
+        if chrome == .blood {
+            content.bloodPlate()
+        } else {
+            let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+            content.background {
+                shape
+                    .fill(theme.backgroundColor)
+                    .overlay(shape.strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
+                    .shadow(color: Color.black.opacity(0.08), radius: 12, y: 4)
+            }
         }
     }
 }

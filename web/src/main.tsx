@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { themeSyntaxColors } from './code.ts';
-import { cacheAppearance, colors, defaults, readCachedAppearance, resolveTheme, type Appearance } from './appearance.ts';
+import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, readCachedAppearance, resolveBlood, resolveTheme, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { readGrammarEnabled, saveGrammarEnabled } from './grammar.ts';
 import { SourceEditor } from './SourceEditor.tsx';
@@ -1581,8 +1581,11 @@ function App() {
   const hasDraft = !!current && Object.hasOwn(drafts, current.id);
   const body = current ? hasDraft ? drafts[current.id] : current.body : '';
   const theme = resolveTheme(appearance, dark);
+  const look = chromeStyle(appearance);
+  const blood = look === 'blood' ? resolveBlood(appearance, dark) : undefined;
   const style = {
     ...Object.fromEntries(colors.map(key => [`--dear-${key}`, theme[key]])),
+    ...(blood ? Object.fromEntries(chromeKeys.map(key => [`--blood-${key}`, blood[key]])) : {}),
     ...Object.fromEntries(Object.entries(themeSyntaxColors(theme)).map(([role, color]) => [`--dear-tok-${role}`, color])),
     '--editor-font': ({ System: 'system-ui', Serif: 'Georgia, serif', Mono: 'ui-monospace, monospace' } as Record<string, string>)[appearance.fontName] ?? `"${appearance.fontName}", system-ui`,
     '--editor-size': `${appearance.fontSize}px`, '--editor-spacing': `${appearance.lineSpacing}px`,
@@ -3339,7 +3342,7 @@ function App() {
     localStorage.setItem('dear.paneWidths', JSON.stringify(widths));
   };
 
-  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} style={style}>
+  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} data-chrome={look} style={style}>
     <aside className="sidebar" inert={showGate}>
       <div className="brand">
         <div className="brand-mark">
@@ -3620,6 +3623,11 @@ function App() {
         </section>}
       </div>
     </main>
+    {look === 'blood' && <footer className="blood-status" role="status">
+      <span>{current?.folder || (filter === 'all' ? 'All notes' : filter)}</span>
+      <span>{body.trim() ? `${body.trim().split(/\s+/).length} words` : ''}</span>
+      <span>{demo ? 'Sample library' : status}</span>
+    </footer>}
     <AppleSignIn />
     {showGate && <>
       <div className="sign-in-scrim" />
