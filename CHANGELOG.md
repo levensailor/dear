@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-26
+
+- Blood look on Mac, iPhone, and web: Settings has a Look control for Liquid Glass or Blood. Liquid Glass stays the default. Blood uses the FullBleed palettes, compact toolbar, flat panels, hairlines, and a status band, and keeps the saved Liquid Glass theme so switching back restores it.
+
 ## 2026-12-25
 
 - Top 10 Social group lists on Mac, iPhone, and web (12:30 EST, LEVE-410): the new **Group list** button on every Top 10 tile publishes a `DearTopTenChallenge` with `mode` `group`, and friends add their own 3–10 picks through `my.dearnotes.app/?topten=<token>` with no account. After submitting, everyone sees a consensus Top 10 by Borda count (#1 is worth 10 points; ties break by how many lists include the item, then alphabetically), the most controversial pick (largest rank variance), who's closest to the group and the outlier (by `RBO_ext` against the consensus), and a share text with no item names. The owner's list counts once it has 3 or more items, and a group list can start with none. The privacy rules, 20-response cap, 7-day expiry, and revoke match Rank-Off. `/api/topten/*` now returns `mode`, and Swift and TypeScript share the new `groupConsensus` fixtures. No CloudKit schema change.

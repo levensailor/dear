@@ -104,10 +104,20 @@ extension Theme {
 }
 
 private struct ThemeKey: EnvironmentKey { static let defaultValue = Theme.dearLight }
+private struct ChromeStyleKey: EnvironmentKey { static let defaultValue = ChromeStyle.liquid }
+private struct BloodPaletteKey: EnvironmentKey { static let defaultValue = BloodTheme.light }
 extension EnvironmentValues {
     var dearTheme: Theme {
         get { self[ThemeKey.self] }
         set { self[ThemeKey.self] = newValue }
+    }
+    var dearChrome: ChromeStyle {
+        get { self[ChromeStyleKey.self] }
+        set { self[ChromeStyleKey.self] = newValue }
+    }
+    var bloodPalette: BloodPalette {
+        get { self[BloodPaletteKey.self] }
+        set { self[BloodPaletteKey.self] = newValue }
     }
 }
 
@@ -125,6 +135,7 @@ final class AppSettings {
     nonisolated static let fontChoices = ["System", "Serif", "Mono", "Avenir Next", "Helvetica Neue", "Georgia", "Palatino", "Menlo"]
 
     var themeID: String { didSet { persist() } }
+    var chromeStyle: ChromeStyle { didSet { persist() } }
     var customThemes: [Theme] { didSet { persist() } }
     var fontName: String { didSet { persist() } }
     var fontSize: Double { didSet { persist() } }
@@ -158,6 +169,7 @@ final class AppSettings {
         func string(_ k: String) -> String? { migrated ? d.string(forKey: k) : kv.string(forKey: k) ?? d.string(forKey: k) }
         func double(_ k: String) -> Double? { (migrated ? d.object(forKey: k) : kv.object(forKey: k) ?? d.object(forKey: k)) as? Double }
         themeID = string("themeID") ?? Self.systemThemeID
+        chromeStyle = ChromeStyle.parse(string("chromeStyle"))
         fontName = string("fontName") ?? "System"
         #if os(macOS)
         let defaultSize = 16.0
@@ -192,12 +204,12 @@ final class AppSettings {
         let namedFolders = try? JSONEncoder().encode(userFolders)
         for store in useCloudAppearance ? [d as AnyObject] : [d as AnyObject, kv] {
             if let s = store as? UserDefaults {
-                s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
+                s.set(themeID, forKey: "themeID"); s.set(chromeStyle.rawValue, forKey: "chromeStyle"); s.set(fontName, forKey: "fontName")
                 s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
                 s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
                 s.set(namedFolders, forKey: "userFolders")
             } else if let s = store as? NSUbiquitousKeyValueStore {
-                s.set(themeID, forKey: "themeID"); s.set(fontName, forKey: "fontName")
+                s.set(themeID, forKey: "themeID"); s.set(chromeStyle.rawValue, forKey: "chromeStyle"); s.set(fontName, forKey: "fontName")
                 s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
                 s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
                 s.set(namedFolders, forKey: "userFolders")
@@ -210,6 +222,7 @@ final class AppSettings {
         applyingRemote = true
         defer { applyingRemote = false }
         if let v = kv.string(forKey: "themeID") { themeID = v }
+        if kv.object(forKey: "chromeStyle") != nil { chromeStyle = ChromeStyle.parse(kv.string(forKey: "chromeStyle")) }
         if let v = kv.string(forKey: "fontName") { fontName = v }
         if let v = kv.object(forKey: "fontSize") as? Double { fontSize = v }
         if let v = kv.object(forKey: "lineSpacing") as? Double { lineSpacing = v }
@@ -219,7 +232,7 @@ final class AppSettings {
     }
 
     var editorAppearance: EditorAppearance {
-        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders, userFolders: userFolders.filter { !NoteStore.isReservedFolder($0) })
+        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders, userFolders: userFolders.filter { !NoteStore.isReservedFolder($0) }, chromeStyle: chromeStyle.rawValue)
     }
 
     func applyEditorAppearance(_ value: EditorAppearance) {
@@ -231,6 +244,7 @@ final class AppSettings {
         }
         applyingRemote = true
         themeID = value.themeID
+        chromeStyle = ChromeStyle.parse(value.chromeStyle)
         customThemes = value.customThemes
         fontName = value.fontName
         fontSize = value.fontSize
@@ -283,8 +297,18 @@ final class AppSettings {
     var allThemes: [Theme] { Theme.builtIn + customThemes }
 
     func resolved(_ scheme: ColorScheme) -> Theme {
+        if chromeStyle == .blood { return BloodTheme.theme(dark: bloodDark(scheme)) }
         if themeID == Self.systemThemeID { return scheme == .dark ? .dearDark : .dearLight }
         return allThemes.first { $0.id == themeID } ?? .dearLight
+    }
+
+    func bloodDark(_ scheme: ColorScheme) -> Bool {
+        if themeID == Self.systemThemeID { return scheme == .dark }
+        return (allThemes.first { $0.id == themeID } ?? .dearLight).isDark
+    }
+
+    func bloodPalette(_ scheme: ColorScheme) -> BloodPalette {
+        BloodTheme.palette(dark: bloodDark(scheme))
     }
 
     func duplicate(_ theme: Theme) {

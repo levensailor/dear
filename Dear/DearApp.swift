@@ -11,12 +11,18 @@ struct ThemedRoot<Content: View>: View {
 
     var body: some View {
         let t = settings.resolved(scheme)
+        let blood = settings.chromeStyle == .blood
         content
             .environment(\.dearTheme, t)
+            .environment(\.dearChrome, settings.chromeStyle)
+            .environment(\.bloodPalette, settings.bloodPalette(scheme))
             .preferredColorScheme(settings.themeID == AppSettings.systemThemeID ? nil : (t.isDark ? .dark : .light))
             .tint(t.accentColor)
-            .buttonBorderShape(.roundedRectangle(radius: 12))
-            .background { LiquidBackdrop(dark: t.isDark).ignoresSafeArea() }
+            .buttonBorderShape(.roundedRectangle(radius: blood ? 7 : 12))
+            .background {
+                if blood { Color(hex: settings.bloodPalette(scheme).bar).ignoresSafeArea() }
+                else { LiquidBackdrop(dark: t.isDark).ignoresSafeArea() }
+            }
     }
 }
 

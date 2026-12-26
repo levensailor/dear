@@ -5404,3 +5404,116 @@ textarea::placeholder { color: var(--subtle); }
 .topten-other-friends h2 { font-size: 0.85rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 10px; }
 .topten-history-item { border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .topten-status-badge { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
+
+/* Blood look. Liquid Glass stays the unscoped default above. */
+body:has(.shell[data-chrome="blood"][data-scheme="light"]) { background: #fbfafb; }
+body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21; }
+
+.shell[data-chrome="blood"] {
+  gap: 0;
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr) 42px;
+  background: var(--blood-bar, var(--dear-background));
+  color: var(--blood-ink, var(--dear-text));
+}
+
+.shell[data-chrome="blood"] .sidebar,
+.shell[data-chrome="blood"] .list,
+.shell[data-chrome="blood"] main {
+  border-radius: 0;
+  border: 0;
+  border-right: 1px solid var(--blood-line, var(--line));
+  box-shadow: none;
+  background: var(--blood-panel, var(--dear-sidebar));
+}
+
+.shell[data-chrome="blood"] main {
+  background: var(--blood-paper, var(--dear-background));
+  border-right: 0;
+}
+
+.shell[data-chrome="blood"] .topbar {
+  min-height: 55px;
+  background: var(--blood-bar, var(--dear-background));
+  border-bottom: 1px solid var(--blood-line, var(--line));
+}
+
+.shell[data-chrome="blood"] button,
+.shell[data-chrome="blood"] select {
+  border-radius: 7px;
+  min-height: 28px;
+  background: var(--blood-panel, var(--dear-sidebar));
+  border-color: var(--blood-line, var(--line));
+}
+
+.shell[data-chrome="blood"] .search {
+  border-radius: 7px;
+  background: var(--blood-editor, var(--dear-background));
+  border-color: var(--blood-line, var(--line));
+}
+
+.shell[data-chrome="blood"] .nav,
+.shell[data-chrome="blood"] .note-row {
+  min-height: 31px;
+  border-radius: 6px;
+}
+
+.shell[data-chrome="blood"] .nav[aria-pressed=true],
+.shell[data-chrome="blood"] button.note-row[aria-current=true],
+.shell[data-chrome="blood"] button.note-row[aria-selected="true"],
+.shell[data-chrome="blood"] button.note-row[aria-current=true]:hover,
+.shell[data-chrome="blood"] button.note-row[aria-selected="true"]:hover {
+  background: color-mix(in srgb, var(--blood-accent, var(--accent)) 14%, transparent);
+  border-color: transparent;
+  color: var(--blood-ink, var(--dear-text));
+}
+
+.shell[data-chrome="blood"][data-scheme="dark"] .nav[aria-pressed=true],
+.shell[data-chrome="blood"][data-scheme="dark"] button.note-row[aria-current=true],
+.shell[data-chrome="blood"][data-scheme="dark"] button.note-row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--blood-accent, var(--accent)) 5%, transparent);
+}
+
+.shell[data-chrome="blood"] .pane-sash {
+  width: 10px;
+}
+
+.shell[data-chrome="blood"] .pane-sash::after {
+  width: 1px;
+  background: var(--blood-line, var(--line));
+}
+
+.shell[data-chrome="blood"] .appearance-popover {
+  background: var(--blood-paper, var(--dear-background));
+  border: 1px solid var(--blood-line, var(--line));
+  border-radius: 11px;
+  box-shadow: none;
+}
+
+.shell[data-chrome="blood"] .appearance-fields,
+.shell[data-chrome="blood"] .statement-block {
+  background: var(--blood-panel, var(--dear-sidebar));
+  border: 1px solid var(--blood-line, var(--line));
+  border-radius: 11px;
+  padding: 10px;
+}
+
+.blood-status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 42px;
+  padding: 0 12px;
+  border-top: 1px solid var(--blood-line, var(--line));
+  background: var(--blood-panel, var(--dear-sidebar));
+  color: var(--blood-muted, var(--dear-secondary));
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+@media (max-width: 720px) {
+  .shell[data-chrome="blood"] { grid-template-rows: minmax(0, 1fr); }
+  .blood-status { display: none; }
+}

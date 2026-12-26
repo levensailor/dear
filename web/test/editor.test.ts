@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
+import { bloodDark, bloodLight, chromeStyle, defaults, parseAppearance, resolveTheme, themes } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
 import { fromSourceText, noteTitle, sourceText, underHeading } from '../src/frontMatter.ts';
@@ -59,6 +59,23 @@ test('validates shared appearance, rejects invalid CSS and resolves system mode'
   assert.deepEqual(parseAppearance(JSON.stringify(payload)), payload);
   assert.throws(() => parseAppearance(JSON.stringify({ ...payload, customThemes: [{ ...custom, accent: 'url(https://example.com)' }] })));
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, fontSize: 999 })));
+});
+
+test('missing chrome style stays Liquid Glass and Blood keeps the saved theme id', () => {
+  const missing = { themeID: 'nord', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
+  const parsed = parseAppearance(JSON.stringify(missing));
+  assert.equal(parsed.chromeStyle, 'liquid');
+  assert.equal(chromeStyle(parsed), 'liquid');
+  assert.equal(resolveTheme(parsed, false).id, 'nord');
+  const blood = parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'blood' }));
+  assert.equal(blood.themeID, 'nord');
+  assert.equal(resolveTheme(blood, false).id, 'blood-dark');
+  assert.equal(resolveTheme(blood, true).id, 'blood-dark');
+  assert.equal(resolveTheme({ ...blood, themeID: 'system' }, false).id, 'blood-light');
+  assert.equal(resolveTheme({ ...blood, themeID: 'system' }, false).accent, bloodLight.accent);
+  assert.equal(bloodLight.accent, '#c22546');
+  assert.equal(bloodDark.accent, '#ff718b');
+  assert.equal(parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'neon' })).chromeStyle, 'liquid');
 });
 
 test('a skill name becomes the folder, the name key, and the tile label', () => {

@@ -10,12 +10,13 @@ struct EditorAppearance: Codable, Equatable {
     var folderIcons: [String: String] = [:]
     var integrationFolders: [String] = []
     var userFolders: [String] = []
+    var chromeStyle: String = ChromeStyle.liquid.rawValue
 
     enum CodingKeys: String, CodingKey {
-        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons, integrationFolders, userFolders
+        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons, integrationFolders, userFolders, chromeStyle
     }
 
-    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:], integrationFolders: [String] = [], userFolders: [String] = []) {
+    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:], integrationFolders: [String] = [], userFolders: [String] = [], chromeStyle: String = ChromeStyle.liquid.rawValue) {
         self.themeID = themeID
         self.customThemes = customThemes
         self.fontName = fontName
@@ -24,6 +25,7 @@ struct EditorAppearance: Codable, Equatable {
         self.folderIcons = folderIcons
         self.integrationFolders = integrationFolders
         self.userFolders = userFolders
+        self.chromeStyle = ChromeStyle.parse(chromeStyle).rawValue
     }
 
     init(from decoder: Decoder) throws {
@@ -36,6 +38,7 @@ struct EditorAppearance: Codable, Equatable {
         folderIcons = try c.decodeIfPresent([String: String].self, forKey: .folderIcons) ?? [:]
         integrationFolders = try c.decodeIfPresent([String].self, forKey: .integrationFolders) ?? []
         userFolders = (try c.decodeIfPresent([String].self, forKey: .userFolders) ?? []).filter { !NoteStore.isReservedFolder($0) }
+        chromeStyle = ChromeStyle.parse(try c.decodeIfPresent(String.self, forKey: .chromeStyle)).rawValue
     }
 
     var isValid: Bool {
@@ -62,7 +65,7 @@ struct EditorAppearance: Codable, Equatable {
 
     /// Theme, type, and folder icons. Integration folders are republished by each Mac and are not a theme edit.
     var preferences: EditorPreferences {
-        EditorPreferences(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, userFolders: userFolders)
+        EditorPreferences(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, userFolders: userFolders, chromeStyle: chromeStyle)
     }
 }
 
@@ -74,6 +77,7 @@ struct EditorPreferences: Equatable {
     var lineSpacing: Double
     var folderIcons: [String: String]
     var userFolders: [String]
+    var chromeStyle: String
 }
 
 /// A separate default-zone record keeps settings out of the note cursor and away from filesystem writes.

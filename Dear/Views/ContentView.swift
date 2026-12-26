@@ -468,6 +468,14 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var columns: some View {
+        if settings.chromeStyle == .blood {
+            bloodColumns
+        } else {
+            liquidColumns
+        }
+    }
+
+    @ViewBuilder private var liquidColumns: some View {
         #if os(macOS)
         HStack(spacing: 10) {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
@@ -536,6 +544,121 @@ struct ContentView: View {
         .glassWindow()
         .padding(sizeClass == .compact ? 8 : 16)
         .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
+        #endif
+    }
+
+    @ViewBuilder private var bloodColumns: some View {
+        VStack(spacing: 0) {
+            bloodToolbar
+            #if os(macOS)
+            HStack(spacing: 0) {
+                SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
+                    .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
+                    .frame(maxHeight: .infinity)
+                    .background(theme.sidebarColor)
+                    .overlay(alignment: .trailing) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(width: 1) }
+                if !boardOpen {
+                    contentColumn
+                        .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
+                        .frame(maxHeight: .infinity)
+                        .background(theme.backgroundColor)
+                        .overlay(alignment: .trailing) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(width: 1) }
+                }
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(theme.backgroundColor)
+            }
+            #else
+            NavigationSplitView(columnVisibility: splitColumns) {
+                SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
+                    .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
+            } content: {
+                if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
+                    AccountBoard(folder: folder)
+                } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
+                    HouseBoard(folder: folder)
+                } else if topTenOpen && !accountsUseDetail, let folder = topTenFolder {
+                    TopTenBoard(folder: folder)
+                } else if giftsOpen && !accountsUseDetail, let folder = giftsFolder {
+                    GiftsBoard(folder: folder)
+                } else if songsOpen && !accountsUseDetail, let folder = songsFolder {
+                    SongsBoard(folder: folder)
+                } else if lightrOpen && !accountsUseDetail, let folder = lightrFolder {
+                    LightrBoard(folder: folder)
+                } else if promptsOpen && !accountsUseDetail, let folder = promptsFolder {
+                    PromptsBoard(folder: folder)
+                } else if recipesOpen && !accountsUseDetail, let folder = recipesFolder {
+                    RecipesBoard(folder: folder)
+                } else if inspirationOpen && !accountsUseDetail, let folder = inspirationFolder {
+                    InspirationBoard(folder: folder)
+                } else if kanbanOpen && !accountsUseDetail, let folder = kanbanFolder {
+                    KanbanBoardView(folder: folder)
+                } else if mindMapOpen && !accountsUseDetail, let folder = mindMapFolder {
+                    MindMapTabsView(folder: folder)
+                } else if clipboardOpen && !accountsUseDetail {
+                    ClipboardBoard()
+                } else if marketplaceOpen && !accountsUseDetail {
+                    MarketplaceBoard(onAdd: addFromMarketplace, onOpen: { sidebar = .integration($0) })
+                } else if !boardOpen {
+                    contentColumn
+                        .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
+                }
+            } detail: {
+                detail
+            }
+            #endif
+            bloodStatus
+        }
+        .bloodWindow()
+    }
+
+    private var bloodToolbar: some View {
+        HStack(spacing: 8) {
+            #if os(macOS)
+            Button { store.quickOpenTick += 1 } label: { Image(systemName: "magnifyingglass.circle") }
+                .buttonStyle(.plain)
+                .frame(width: 32, height: 30)
+                .help("Quick Open (⌘O)")
+            #endif
+            Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
+            TextField(semantic.isEnabled && semanticMode ? "Search by meaning" : searchPrompt, text: $search)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .medium))
+            Spacer(minLength: 8)
+            Text(detailSelection.first.flatMap { store.note($0)?.title } ?? (sidebar ?? .all).title)
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(theme.textColor)
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Button(action: newNote) { Image(systemName: "square.and.pencil") }
+                .buttonStyle(.plain)
+                .frame(width: 32, height: 30)
+                .help("New Note")
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 55)
+        .background(theme.backgroundColor)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
+    }
+
+    private var bloodStatus: some View {
+        let words = detailSelection.first.flatMap { store.note($0)?.body.split { $0.isWhitespace }.count } ?? 0
+        return HStack {
+            Text((sidebar ?? .all).title)
+            Spacer()
+            if words > 0 { Text("\(words) words") }
+            Spacer()
+            Text(store.syncStatus)
+        }
+        .font(.system(size: 11.5, weight: .medium))
+        .foregroundStyle(theme.secondaryColor)
+        .padding(.horizontal, 12)
+        .frame(height: 42)
+        .background(theme.sidebarColor)
+        .overlay(alignment: .top) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
+        #if os(iOS)
+        .opacity(sizeClass == .compact ? 0 : 1)
+        .frame(height: sizeClass == .compact ? 0 : 42)
         #endif
     }
 
