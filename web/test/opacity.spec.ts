@@ -40,9 +40,11 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--menu-opacity').trim())).toBe('0.4');
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
 
-  await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.emulateMedia({ reducedTransparency: 'reduce' });
   await expect(page.getByText('Reduce Transparency is on, so every section stays solid.')).toBeVisible();
+  await expect(shell).toHaveAttribute('data-reduce-transparency', 'true');
+  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--menu-opacity').trim())).toBe('1');
+  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--editor-opacity').trim())).toBe('1');
   expect(await backgroundAlpha(page, '.sidebar')).toBe(1);
   expect(await backgroundAlpha(page, 'main')).toBe(1);
 });

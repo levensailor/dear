@@ -5558,6 +5558,32 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
   }
 }
 
+.shell[data-reduce-transparency="true"] {
+  --menu-opacity: 1;
+  --editor-opacity: 1;
+}
+
+.shell[data-reduce-transparency="true"] .sidebar,
+.shell[data-reduce-transparency="true"] .list,
+.shell[data-reduce-transparency="true"] main {
+  background: var(--surface-canvas);
+}
+
+.shell[data-reduce-transparency="true"][data-chrome="blood"] {
+  background: var(--blood-bar, var(--dear-background));
+}
+
+.shell[data-reduce-transparency="true"][data-chrome="blood"] .sidebar,
+.shell[data-reduce-transparency="true"][data-chrome="blood"] .list,
+.shell[data-reduce-transparency="true"][data-chrome="blood"] .blood-status,
+.shell[data-reduce-transparency="true"][data-chrome="blood"] .topbar {
+  background: var(--blood-panel, var(--dear-sidebar));
+}
+
+.shell[data-reduce-transparency="true"][data-chrome="blood"] main {
+  background: var(--blood-paper, var(--dear-background));
+}
+
 @media (max-width: 720px) {
   .shell[data-chrome="blood"] { grid-template-rows: minmax(0, 1fr); }
   .shell[data-chrome="blood"] .pane-sash { bottom: 0; }
