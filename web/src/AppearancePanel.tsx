@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
+import { chromeStyle, colors, fonts, themes, type Appearance, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { sortDirections, type SortDirection } from './integrationSort.ts';
 import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
@@ -56,12 +56,21 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
       </div>
       <div className="appearance-fields">
         <label>
+          <span>Look</span>
+          <select aria-label="Look" value={chromeStyle(value)} onChange={event => update({ chromeStyle: event.target.value === 'blood' ? 'blood' : 'liquid' })}>
+            <option value="liquid">Liquid Glass</option>
+            <option value="blood">Blood</option>
+          </select>
+        </label>
+        {chromeStyle(value) === 'blood'
+          ? <p className="semantic-meta">Blood Light and Blood Dark follow System, or the light or dark side of the last Liquid Glass theme.</p>
+          : <label>
           <span>Theme</span>
           <select aria-label="Theme" value={value.themeID} onChange={event => update({ themeID: event.target.value })}>
             <option value="system">System</option>
             {[...themes, ...value.customThemes].map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
           </select>
-        </label>
+        </label>}
         <label>
           <span>Font</span>
           <select aria-label="Font" value={value.fontName} onChange={event => update({ fontName: event.target.value })}>{fonts.map(font => <option key={font}>{font}</option>)}</select>
@@ -102,13 +111,13 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
           </div>
         </div>}
       </div>
-      <div className="appearance-actions">
+      {chromeStyle(value) !== 'blood' && <div className="appearance-actions">
         <button type="button" className="btn-subtle" disabled={value.customThemes.length >= 100} onClick={() => {
           const copy = { ...theme, id: `custom-${crypto.randomUUID()}`, name: `${theme.name.slice(0, 95)} Copy`, isCustom: true };
           update({ themeID: copy.id, customThemes: [...value.customThemes, copy] });
         }}>Duplicate theme</button>
-      </div>
-      {theme.isCustom && <div className="custom-colors">
+      </div>}
+      {chromeStyle(value) !== 'blood' && theme.isCustom && <div className="custom-colors">
         <label><span>Name</span><input maxLength={100} defaultValue={theme.name} key={`${theme.id}:${theme.name}`} onBlur={event => { if (event.target.value.trim()) customize({ name: event.target.value.trim() }); }} /></label>
         <label className="checkbox-field"><span>Dark theme</span><input type="checkbox" checked={theme.isDark} onChange={event => customize({ isDark: event.target.checked })} /></label>
         <div className="color-grid">

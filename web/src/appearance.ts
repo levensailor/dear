@@ -1,13 +1,18 @@
 import { isValidFolderIconID } from './folderIcons.ts';
 import { folderName, isReservedFolder } from './library.ts';
+import bloodPalettes from '../../shared/blood-themes.json' with { type: 'json' };
 
 export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', 'heading', 'code', 'codeBackground', 'quote', 'link', 'tag'] as const;
+export const chromeKeys = ['bar', 'panel', 'editor', 'paper', 'ink', 'muted', 'line', 'hover', 'selected', 'button', 'buttonText', 'violet', 'blue', 'green', 'gold', 'code'] as const;
 export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
-export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[]; userFolders?: string[] };
+export type BloodPalette = Theme & Record<typeof chromeKeys[number], string>;
+export const chromeStyles = ['liquid', 'blood'] as const;
+export type ChromeStyle = typeof chromeStyles[number];
+export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[]; userFolders?: string[]; chromeStyle?: ChromeStyle };
 export const appearanceID = 'Dear-Appearance-v1';
 export const appearanceType = 'DearAppearance';
 export const fonts = ['System', 'Serif', 'Mono', 'Avenir Next', 'Helvetica Neue', 'Georgia', 'Palatino', 'Menlo'];
-export const defaults: Appearance = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {} };
+export const defaults: Appearance = { themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, chromeStyle: 'liquid' };
 
 const builtIn = (id: string, name: string, isDark: boolean, hex: string) => ({ id, name, isDark, isCustom: false,
   ...Object.fromEntries(colors.map((key, i) => [key, `#${hex.split(' ')[i]}`])),
@@ -25,6 +30,14 @@ export const themes = [
   builtIn('forest', 'Forest', true, '1B241E 151C17 DCE5DA 7F917F 8FBF6A B5D98F E0C27A 243028 9BAE9A 7FC4B0 D49A6A'),
   builtIn('midnight', 'Midnight', true, '0D1117 090C10 C9D1D9 6E7681 58A6FF 79C0FF FFA657 161B22 8B949E 58A6FF D2A8FF'),
 ];
+
+const asBlood = (value: typeof bloodPalettes.light): BloodPalette => ({ ...value, isCustom: false });
+export const bloodLight = asBlood(bloodPalettes.light);
+export const bloodDark = asBlood(bloodPalettes.dark);
+
+export function chromeStyle(appearance: Appearance): ChromeStyle {
+  return appearance.chromeStyle === 'blood' ? 'blood' : 'liquid';
+}
 
 export function parseAppearance(payload: string): Appearance {
   if (payload.length > 64_000) throw new Error('Oversized appearance');
@@ -67,7 +80,7 @@ export function parseAppearance(payload: string): Appearance {
       userFolders.push(folder);
     }
   }
-  const parsed = { ...value, folderIcons };
+  const parsed = { ...value, folderIcons, chromeStyle: chromeStyle(value) };
   if (integrationFolders.length) parsed.integrationFolders = integrationFolders;
   else delete parsed.integrationFolders;
   if (userFolders.length) parsed.userFolders = userFolders;
@@ -88,6 +101,20 @@ export function cacheAppearance(value: Appearance) {
   try { localStorage.setItem(appearanceCache, JSON.stringify(value)); } catch { /* private mode */ }
 }
 
-export function resolveTheme(appearance: Appearance, dark: boolean): Theme {
+function liquidTheme(appearance: Appearance, dark: boolean): Theme {
   return [...themes, ...appearance.customThemes].find(theme => theme.id === appearance.themeID) ?? themes[dark ? 1 : 0];
+}
+
+export function bloodDarkSide(appearance: Appearance, dark: boolean): boolean {
+  if (appearance.themeID === 'system') return dark;
+  return liquidTheme(appearance, dark).isDark;
+}
+
+export function resolveBlood(appearance: Appearance, dark: boolean): BloodPalette {
+  return bloodDarkSide(appearance, dark) ? bloodDark : bloodLight;
+}
+
+export function resolveTheme(appearance: Appearance, dark: boolean): Theme {
+  if (chromeStyle(appearance) === 'blood') return resolveBlood(appearance, dark);
+  return liquidTheme(appearance, dark);
 }
