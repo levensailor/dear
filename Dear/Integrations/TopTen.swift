@@ -52,7 +52,7 @@ struct TopTenBoard: View {
             }
             .padding(18)
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .sheet(isPresented: $adding) { TopTenSheet(folder: folder, taken: notes.map(\.title)) }
     }
 

@@ -556,7 +556,7 @@ struct ClipboardBoard: View {
             }
             .padding(18)
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
     }
 
     private var prompt: some View {

@@ -253,6 +253,7 @@ struct SongsBoard: View {
             }
         }
         .foregroundStyle(theme.textColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .coordinateSpace(.named("songs"))
         .overlay { dragGhost }
         .onAppear(perform: loadSelected)

@@ -40,7 +40,7 @@ struct MindMapTabsView: View {
                 emptyState(closed)
             }
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .background { shortcuts(tabs, closed: closed, current: current) }
         .overlay(alignment: .bottom) { undoToast }
         .confirmationDialog(closing.map { "Close “\($0.doc.name)”?" } ?? "", isPresented: Binding(get: { closing != nil }, set: { if !$0 { closing = nil } }),

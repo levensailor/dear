@@ -38,6 +38,7 @@ struct RecipesBoard: View {
             }
         }
         .foregroundStyle(theme.textColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .onChange(of: folder) { _, _ in open = nil; message = nil }
         .fileImporter(isPresented: $choosingExport, allowedContentTypes: Self.paprikaTypes) { result in
             guard case .success(let url) = result else { return }

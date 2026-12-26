@@ -139,7 +139,7 @@ struct RepoDetailView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .task(id: noteID) { await loadOverview() }
         .task(id: path) { await loadEntries() }
         .onAppear { store.editorNoteID = noteID }
@@ -751,7 +751,7 @@ struct DevProjectView: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .task(id: noteID) { path = ""; filePath = ""; await reload() }
         .task(id: path) { await reloadEntries() }
         .onChange(of: draft) { _, _ in

@@ -49,6 +49,7 @@ targets:
       - path: Dear/Actions/DearLink.swift
       - path: Dear/Actions/TitlesIndex.swift
       - path: Dear/Integrations/RepoSelection.swift
+      - path: Dear/Model/SectionOpacity.swift
       - path: Dear/Model/FrontMatter.swift
       - path: Dear/Model/MarkdownTree.swift
       - path: Dear/Editor/MarkdownHTML.swift

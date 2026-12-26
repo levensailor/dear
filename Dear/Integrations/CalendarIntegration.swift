@@ -170,7 +170,7 @@ struct CalendarPane: View {
             Divider()
             content
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .onAppear {
             service.refreshAccess()
             if service.access == .authorized {

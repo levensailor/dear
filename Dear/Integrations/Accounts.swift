@@ -247,7 +247,7 @@ struct AccountBoard: View {
             .padding(18)
         }
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .sheet(isPresented: $adding) { AccountSheet(folder: folder, note: nil) }
         .sheet(item: $editing) { note in AccountSheet(folder: folder, note: note) }
         .task(id: notes.map { "\($0.id.uuidString)|\(Accounts.field("provider", in: $0.body))|\(Accounts.field("account", in: $0.body))" }.joined(separator: "\n")) {

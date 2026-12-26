@@ -11,12 +11,14 @@ struct EditorAppearance: Codable, Equatable {
     var integrationFolders: [String] = []
     var userFolders: [String] = []
     var chromeStyle: String = ChromeStyle.liquid.rawValue
+    var sectionOpacity: Double = SectionOpacity.defaultPercent
+    var opacityScope: String = OpacityScope.full.rawValue
 
     enum CodingKeys: String, CodingKey {
-        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons, integrationFolders, userFolders, chromeStyle
+        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons, integrationFolders, userFolders, chromeStyle, sectionOpacity, opacityScope
     }
 
-    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:], integrationFolders: [String] = [], userFolders: [String] = [], chromeStyle: String = ChromeStyle.liquid.rawValue) {
+    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:], integrationFolders: [String] = [], userFolders: [String] = [], chromeStyle: String = ChromeStyle.liquid.rawValue, sectionOpacity: Double = SectionOpacity.defaultPercent, opacityScope: String = OpacityScope.full.rawValue) {
         self.themeID = themeID
         self.customThemes = customThemes
         self.fontName = fontName
@@ -26,6 +28,8 @@ struct EditorAppearance: Codable, Equatable {
         self.integrationFolders = integrationFolders
         self.userFolders = userFolders
         self.chromeStyle = ChromeStyle.parse(chromeStyle).rawValue
+        self.sectionOpacity = sectionOpacity
+        self.opacityScope = opacityScope
     }
 
     init(from decoder: Decoder) throws {
@@ -39,6 +43,8 @@ struct EditorAppearance: Codable, Equatable {
         integrationFolders = try c.decodeIfPresent([String].self, forKey: .integrationFolders) ?? []
         userFolders = (try c.decodeIfPresent([String].self, forKey: .userFolders) ?? []).filter { !NoteStore.isReservedFolder($0) }
         chromeStyle = ChromeStyle.parse(try c.decodeIfPresent(String.self, forKey: .chromeStyle)).rawValue
+        sectionOpacity = SectionOpacity.stored(try c.decodeIfPresent(Double.self, forKey: .sectionOpacity))
+        opacityScope = try c.decodeIfPresent(String.self, forKey: .opacityScope) ?? OpacityScope.full.rawValue
     }
 
     var isValid: Bool {
@@ -46,7 +52,8 @@ struct EditorAppearance: Codable, Equatable {
               customThemes.count <= 100, folderIcons.count <= 500, integrationFolders.count <= 100, userFolders.count <= 200,
               integrationFolders.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf16.count <= 200 }),
               Set(userFolders.map { $0.lowercased() }).count == userFolders.count,
-              userFolders.allSatisfy({ NoteStore.folderName($0) == $0 }) else { return false }
+              userFolders.allSatisfy({ NoteStore.folderName($0) == $0 }),
+              SectionOpacity.isValid(sectionOpacity), OpacityScope.isKnown(opacityScope) else { return false }
         for (folder, icon) in folderIcons {
             guard !folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, folder.utf16.count <= 200,
                   FolderIcons.isValidID(icon) else { return false }
@@ -65,7 +72,7 @@ struct EditorAppearance: Codable, Equatable {
 
     /// Theme, type, and folder icons. Integration folders are republished by each Mac and are not a theme edit.
     var preferences: EditorPreferences {
-        EditorPreferences(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, userFolders: userFolders, chromeStyle: chromeStyle)
+        EditorPreferences(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, userFolders: userFolders, chromeStyle: chromeStyle, sectionOpacity: sectionOpacity, opacityScope: opacityScope)
     }
 }
 
@@ -78,6 +85,8 @@ struct EditorPreferences: Equatable {
     var folderIcons: [String: String]
     var userFolders: [String]
     var chromeStyle: String
+    var sectionOpacity: Double
+    var opacityScope: String
 }
 
 /// A separate default-zone record keeps settings out of the note cursor and away from filesystem writes.

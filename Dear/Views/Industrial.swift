@@ -57,9 +57,12 @@ extension View {
 
 private struct BloodWindow: ViewModifier {
     @Environment(\.bloodPalette) private var palette
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        content.background(Color(hex: palette.bar))
+        let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .editor, reduceTransparency: reduceTransparency)
+        content.background(Color(hex: palette.bar).opacity(factor))
     }
 }
 
@@ -83,6 +86,35 @@ private struct BloodPlate: ViewModifier {
                 .fill(Color(hex: palette.panel))
                 .overlay(shape.strokeBorder(Color(hex: palette.line), lineWidth: 1))
         }
+    }
+}
+
+extension View {
+    /// Section fill. Text and controls stay opaque; only the pane color uses the chosen opacity.
+    func dearSectionBackground(_ color: Color, pane: SectionPane, base: Double = 1) -> some View {
+        modifier(DearSectionBackground(color: color, pane: pane, base: base))
+    }
+
+    /// Lets the wallpaper show through iPhone split-view columns.
+    @ViewBuilder func dearClearNavigationBackground() -> some View {
+        #if os(iOS)
+        containerBackground(.clear, for: .navigation)
+        #else
+        self
+        #endif
+    }
+}
+
+private struct DearSectionBackground: ViewModifier {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    var color: Color
+    var pane: SectionPane
+    var base: Double
+
+    func body(content: Content) -> some View {
+        let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: pane, reduceTransparency: reduceTransparency)
+        content.background(color.opacity(base * factor))
     }
 }
 

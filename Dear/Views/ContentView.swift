@@ -489,12 +489,12 @@ struct ContentView: View {
                 }
                 .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
                 .frame(maxHeight: .infinity)
-                .background(theme.backgroundColor.opacity(0.9))
+                .dearSectionBackground(theme.backgroundColor, pane: .list, base: 0.9)
                 .paperCard(dark: theme.isDark)
             }
             detail
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(theme.backgroundColor.opacity(0.92))
+                .dearSectionBackground(theme.backgroundColor, pane: .editor, base: 0.92)
                 .paperCard(dark: theme.isDark)
         }
         .padding(10)
@@ -506,7 +506,9 @@ struct ContentView: View {
         NavigationSplitView(columnVisibility: splitColumns) {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
+                .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
         } content: {
+            Group {
             if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
                 AccountBoard(folder: folder)
             } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
@@ -537,11 +539,15 @@ struct ContentView: View {
                 contentColumn
                     .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
             }
+            }
+            .dearSectionBackground(theme.backgroundColor, pane: boardOpen && !accountsUseDetail ? .editor : .list)
         } detail: {
             detail
+                .dearSectionBackground(theme.backgroundColor, pane: .editor)
         }
         .padding(sizeClass == .compact ? 8 : 14)
         .glassWindow()
+        .dearClearNavigationBackground()
         .padding(sizeClass == .compact ? 8 : 16)
         .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
         #endif
@@ -555,24 +561,26 @@ struct ContentView: View {
                 SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                     .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                     .frame(maxHeight: .infinity)
-                    .background(theme.sidebarColor)
+                    .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
                     .overlay(alignment: .trailing) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(width: 1) }
                 if !boardOpen {
                     contentColumn
                         .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
                         .frame(maxHeight: .infinity)
-                        .background(theme.backgroundColor)
+                        .dearSectionBackground(theme.backgroundColor, pane: .list)
                         .overlay(alignment: .trailing) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(width: 1) }
                 }
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(theme.backgroundColor)
+                    .dearSectionBackground(theme.backgroundColor, pane: .editor)
             }
             #else
             NavigationSplitView(columnVisibility: splitColumns) {
                 SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                     .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
+                    .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
             } content: {
+                Group {
                 if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
                     AccountBoard(folder: folder)
                 } else if houseOpen && !accountsUseDetail, let folder = houseFolder {
@@ -603,9 +611,13 @@ struct ContentView: View {
                     contentColumn
                         .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
                 }
+                }
+                .dearSectionBackground(theme.backgroundColor, pane: boardOpen && !accountsUseDetail ? .editor : .list)
             } detail: {
                 detail
+                    .dearSectionBackground(theme.backgroundColor, pane: .editor)
             }
+            .dearClearNavigationBackground()
             #endif
             bloodStatus
         }
@@ -637,7 +649,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 55)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .overlay(alignment: .bottom) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
     }
 
@@ -654,7 +666,7 @@ struct ContentView: View {
         .foregroundStyle(theme.secondaryColor)
         .padding(.horizontal, 12)
         .frame(height: 42)
-        .background(theme.sidebarColor)
+        .dearSectionBackground(theme.sidebarColor, pane: .editor)
         .overlay(alignment: .top) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
         #if os(iOS)
         .opacity(sizeClass == .compact ? 0 : 1)
@@ -991,7 +1003,7 @@ struct MultiNoteSelection: View {
                 .buttonStyle(.borderedProminent)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
     }
 }
 
@@ -1046,7 +1058,7 @@ struct EmptyState: View {
             .frame(maxWidth: .infinity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
     }
 
     private func bubble(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -1262,7 +1274,7 @@ struct SidebarView: View {
         .listStyle(.plain)
         #endif
         .scrollContentBackground(.hidden)
-        .background(theme.sidebarColor.opacity(0.9))
+        .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
             Text("Dear")
@@ -1710,7 +1722,7 @@ struct NoteListView: View {
         .listStyle(.plain)
         #endif
         .scrollContentBackground(.hidden)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .list)
     }
 
     private func repoCards(_ items: [Note]) -> some View {
@@ -1738,7 +1750,7 @@ struct NoteListView: View {
             .padding(12)
         }
         .onDeleteKey { discard(selection) }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .list)
         .task {
             guard let id = integrationID, integrations.items[id] == nil else { return }
             integrations.sync(id)
@@ -1770,7 +1782,7 @@ struct NoteListView: View {
             .padding(12)
         }
         .onDeleteKey { discard(selection) }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .list)
         .task {
             guard let id = integrationID, integrations.items[id] == nil else { return }
             integrations.sync(id)
@@ -1861,7 +1873,7 @@ struct NoteListView: View {
             .padding(16)
         }
         .onDeleteKey { discard(selection) }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .list)
     }
 
     private func choose(_ id: UUID, in items: [Note]) {
@@ -2187,7 +2199,7 @@ struct SkillReviewPanel: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.15)).frame(height: 1) }
     }
 
@@ -2351,7 +2363,7 @@ struct EditorPane: View {
             editor(style: style)
             #endif
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 0) {
                 #if os(iOS)
@@ -2371,7 +2383,7 @@ struct EditorPane: View {
                                 .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
                         }
                     }
-                    .background(theme.sidebarColor)
+                    .dearSectionBackground(theme.sidebarColor, pane: .editor)
                 }
                 #endif
                 SemanticNotePanel(noteID: noteID)
@@ -2604,7 +2616,7 @@ struct EditorPane: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(theme.backgroundColor)
+                    .dearSectionBackground(theme.backgroundColor, pane: .editor)
                     .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.35)).frame(height: 1) }
             }
         }
@@ -2873,7 +2885,7 @@ struct SemanticNotePanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-                .background(theme.sidebarColor.opacity(0.6))
+                .dearSectionBackground(theme.sidebarColor, pane: .editor, base: 0.6)
             }
         }
     }
@@ -2915,7 +2927,7 @@ struct BacklinksBar: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16).padding(.vertical, 6)
-            .background(theme.backgroundColor)
+            .dearSectionBackground(theme.backgroundColor, pane: .editor)
         }
     }
 }
@@ -2966,7 +2978,7 @@ struct EditorFooter: View {
         .tracking(0.8)
         .foregroundStyle(theme.secondaryColor)
         .padding(.horizontal, 16).padding(.vertical, 6)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .overlay(alignment: .top) { Rectangle().fill(theme.textColor.opacity(0.35)).frame(height: 1) }
     }
 }
@@ -2989,7 +3001,7 @@ struct AttachmentBar: View {
                     }
                 }.padding(.horizontal, 16).padding(.vertical, 8)
             }
-            .background(theme.sidebarColor)
+            .dearSectionBackground(theme.sidebarColor, pane: .editor)
             #if os(iOS)
             .quickLookPreview($preview)
             #endif

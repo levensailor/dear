@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { themeSyntaxColors } from './code.ts';
-import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, readCachedAppearance, resolveBlood, resolveTheme, type Appearance } from './appearance.ts';
+import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, opacityScope, readCachedAppearance, resolveBlood, resolveTheme, sectionOpacity, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { readGrammarEnabled, saveGrammarEnabled } from './grammar.ts';
 import { SourceEditor } from './SourceEditor.tsx';
@@ -608,6 +608,7 @@ function App() {
   const [appearance, setAppearance] = useState(() => readCachedAppearance() ?? defaults);
   const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
+  const [reduceTransparency, setReduceTransparency] = useState(() => matchMedia('(prefers-reduced-transparency: reduce)').matches);
   const [page, setPage] = useState<'library' | 'note'>(sampleStart ? 'note' : 'library');
   const search = useRef<HTMLInputElement>(null);
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -711,6 +712,13 @@ function App() {
   useEffect(() => {
     const preference = matchMedia('(prefers-color-scheme: dark)');
     const update = () => setDark(preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
+    const preference = matchMedia('(prefers-reduced-transparency: reduce)');
+    const update = () => setReduceTransparency(preference.matches);
     preference.addEventListener('change', update);
     return () => preference.removeEventListener('change', update);
   }, []);
@@ -1597,6 +1605,8 @@ function App() {
     '--editor-size': `${appearance.fontSize}px`, '--editor-spacing': `${appearance.lineSpacing}px`,
     '--pane-sidebar': `${sidebarWidth}px`,
     '--pane-list': `${listWidth}px`,
+    '--menu-opacity': reduceTransparency ? '1' : `${sectionOpacity(appearance) / 100}`,
+    '--editor-opacity': reduceTransparency || opacityScope(appearance) === 'menus' ? '1' : `${sectionOpacity(appearance) / 100}`,
     colorScheme: theme.isDark ? 'dark' : 'light',
   } as CSSProperties;
   const changeAppearance = (value: Appearance) => {
@@ -3346,7 +3356,7 @@ function App() {
     localStorage.setItem('dear.paneWidths', JSON.stringify(widths));
   };
 
-  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} data-chrome={look} style={style}>
+  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} data-chrome={look} data-opacity-scope={opacityScope(appearance)} data-reduce-transparency={reduceTransparency ? 'true' : 'false'} style={style}>
     <aside className="sidebar" inert={showGate}>
       <div className="brand">
         <div className="brand-mark">

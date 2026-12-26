@@ -6,6 +6,7 @@ import AppKit
 struct ThemedRoot<Content: View>: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.colorScheme) var scheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let content: Content
     init(@ViewBuilder _ content: () -> Content) { self.content = content() }
 
@@ -20,7 +21,11 @@ struct ThemedRoot<Content: View>: View {
             .tint(t.accentColor)
             .buttonBorderShape(.roundedRectangle(radius: blood ? 7 : 12))
             .background {
-                if blood { Color(hex: settings.bloodPalette(scheme).bar).ignoresSafeArea() }
+                if blood {
+                    Color(hex: settings.bloodPalette(scheme).bar)
+                        .opacity(SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .editor, reduceTransparency: reduceTransparency))
+                        .ignoresSafeArea()
+                }
                 else { LiquidBackdrop(dark: t.isDark).ignoresSafeArea() }
             }
     }

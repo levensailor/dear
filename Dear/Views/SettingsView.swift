@@ -23,6 +23,7 @@ struct SettingsView: View {
 
     @Environment(\.dearChrome) private var chrome
     @Environment(\.bloodPalette) private var palette
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private var current: Theme? { settings.allThemes.first { $0.id == settings.themeID } }
 
     var body: some View {
@@ -36,6 +37,28 @@ struct SettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .accessibilityLabel("Look")
+                HStack {
+                    Text("Opacity")
+                    Slider(value: $settings.sectionOpacity, in: SectionOpacity.minimum...SectionOpacity.maximum, step: SectionOpacity.step)
+                    Text("\(Int(settings.sectionOpacity))%")
+                        .monospacedDigit()
+                        .frame(minWidth: 40, alignment: .trailing)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("Opacity")
+                .accessibilityValue("\(Int(settings.sectionOpacity)) percent")
+                Picker("Apply to", selection: $settings.opacityScope) {
+                    ForEach(OpacityScope.allCases) { scope in
+                        Text(scope.title).tag(scope)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .accessibilityLabel("Opacity scope")
+                if reduceTransparency {
+                    Text("Reduce Transparency is on, so every section stays solid.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             if settings.chromeStyle == .blood {
                 Section("Theme") {

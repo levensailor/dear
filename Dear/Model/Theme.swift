@@ -136,6 +136,8 @@ final class AppSettings {
 
     var themeID: String { didSet { persist() } }
     var chromeStyle: ChromeStyle { didSet { persist() } }
+    var sectionOpacity: Double { didSet { persist() } }
+    var opacityScope: OpacityScope { didSet { persist() } }
     var customThemes: [Theme] { didSet { persist() } }
     var fontName: String { didSet { persist() } }
     var fontSize: Double { didSet { persist() } }
@@ -170,6 +172,9 @@ final class AppSettings {
         func double(_ k: String) -> Double? { (migrated ? d.object(forKey: k) : kv.object(forKey: k) ?? d.object(forKey: k)) as? Double }
         themeID = string("themeID") ?? Self.systemThemeID
         chromeStyle = ChromeStyle.parse(string("chromeStyle"))
+        let storedOpacity = double("sectionOpacity") ?? SectionOpacity.defaultPercent
+        sectionOpacity = SectionOpacity.isValid(storedOpacity) ? storedOpacity : SectionOpacity.defaultPercent
+        opacityScope = OpacityScope.parse(string("opacityScope"))
         fontName = string("fontName") ?? "System"
         #if os(macOS)
         let defaultSize = 16.0
@@ -206,11 +211,13 @@ final class AppSettings {
             if let s = store as? UserDefaults {
                 s.set(themeID, forKey: "themeID"); s.set(chromeStyle.rawValue, forKey: "chromeStyle"); s.set(fontName, forKey: "fontName")
                 s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
+                s.set(sectionOpacity, forKey: "sectionOpacity"); s.set(opacityScope.rawValue, forKey: "opacityScope")
                 s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
                 s.set(namedFolders, forKey: "userFolders")
             } else if let s = store as? NSUbiquitousKeyValueStore {
                 s.set(themeID, forKey: "themeID"); s.set(chromeStyle.rawValue, forKey: "chromeStyle"); s.set(fontName, forKey: "fontName")
                 s.set(fontSize, forKey: "fontSize"); s.set(lineSpacing, forKey: "lineSpacing")
+                s.set(sectionOpacity, forKey: "sectionOpacity"); s.set(opacityScope.rawValue, forKey: "opacityScope")
                 s.set(themes, forKey: "customThemes"); s.set(icons, forKey: "folderIcons")
                 s.set(namedFolders, forKey: "userFolders")
             }
@@ -223,6 +230,8 @@ final class AppSettings {
         defer { applyingRemote = false }
         if let v = kv.string(forKey: "themeID") { themeID = v }
         if kv.object(forKey: "chromeStyle") != nil { chromeStyle = ChromeStyle.parse(kv.string(forKey: "chromeStyle")) }
+        if let v = kv.object(forKey: "sectionOpacity") as? Double, SectionOpacity.isValid(v) { sectionOpacity = v }
+        if kv.object(forKey: "opacityScope") != nil { opacityScope = OpacityScope.parse(kv.string(forKey: "opacityScope")) }
         if let v = kv.string(forKey: "fontName") { fontName = v }
         if let v = kv.object(forKey: "fontSize") as? Double { fontSize = v }
         if let v = kv.object(forKey: "lineSpacing") as? Double { lineSpacing = v }
@@ -232,7 +241,7 @@ final class AppSettings {
     }
 
     var editorAppearance: EditorAppearance {
-        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders, userFolders: userFolders.filter { !NoteStore.isReservedFolder($0) }, chromeStyle: chromeStyle.rawValue)
+        EditorAppearance(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, integrationFolders: publishedIntegrationFolders, userFolders: userFolders.filter { !NoteStore.isReservedFolder($0) }, chromeStyle: chromeStyle.rawValue, sectionOpacity: sectionOpacity, opacityScope: opacityScope.rawValue)
     }
 
     func applyEditorAppearance(_ value: EditorAppearance) {
@@ -245,6 +254,8 @@ final class AppSettings {
         applyingRemote = true
         themeID = value.themeID
         chromeStyle = ChromeStyle.parse(value.chromeStyle)
+        sectionOpacity = SectionOpacity.isValid(value.sectionOpacity) ? value.sectionOpacity : SectionOpacity.defaultPercent
+        opacityScope = OpacityScope.parse(value.opacityScope)
         customThemes = value.customThemes
         fontName = value.fontName
         fontSize = value.fontSize

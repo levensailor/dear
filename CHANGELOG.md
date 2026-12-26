@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- Section opacity on Mac, iPhone, and web: Settings and the web Appearance panel have an opacity percentage from 20% to 100% in steps of 5, plus Full app or Menu only. Full app fades every section background; Menu only fades the sidebar and note list and leaves the editor solid. Text and controls stay fully opaque. The choice syncs in the appearance record, older records load as 100% and Full app, and Reduce Transparency keeps every section solid.
 - Mem-to-Dear migration page at dearnotes.app/switch-from-mem (LEVE-374): export steps for Mem’s Markdown ZIP before the January 15, 2027 shutdown, import steps for Mac, iPhone, and web, and Data Encrypted At Rest positioning. `/migrate/mem` redirects there. Dear imports the Markdown ZIP, not a JSON dump.
 - Blood look on Mac, iPhone, and web: Settings has a Look control for Liquid Glass or Blood. Liquid Glass stays the default. Blood uses the FullBleed palettes, compact toolbar, flat panels, hairlines, and a status band, and keeps the saved Liquid Glass theme so switching back restores it.
 

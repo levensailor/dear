@@ -89,7 +89,7 @@ struct VersionHistoryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
     }
 
     private func select(_ v: NoteHistory.Version?) {

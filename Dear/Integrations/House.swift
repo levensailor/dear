@@ -245,7 +245,7 @@ struct HouseBoard: View {
             }
             .padding(16)
         }
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .sheet(isPresented: $adding) { HouseSheet(folder: folder, note: nil) }
         .sheet(item: $editing) { note in HouseSheet(folder: folder, note: note) }
     }

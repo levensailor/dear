@@ -897,7 +897,7 @@ struct VaultView: View {
             if model.unlocked { unlocked } else { locked }
         }
         .scrollContentBackground(.hidden)
-        .background(theme.backgroundColor)
+        .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .navigationTitle("Vault")
         .toolbar {
             if model.unlocked {
