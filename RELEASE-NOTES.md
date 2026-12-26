@@ -1,5 +1,5 @@
-Settings now has a Look control for Liquid Glass or Blood.
-Liquid Glass stays the default and keeps the current wallpaper, glass panes, and color themes.
-Blood uses a compact toolbar, flat panels, hairline edges, and a status band on Mac, iPhone, and web.
-Blood Light and Blood Dark follow System or the light or dark side of the last Liquid Glass theme.
-Switching back to Liquid Glass restores the previous color theme.
+Rank-Off and Taste Match still look and work the same.
+Wish List edits still keep each person's name on the list.
+Unused Rank-Off score-grid leftovers and unused gift helpers were removed.
+Liquid Glass and Blood keep the same Look control as before.
+No note, folder, or iCloud record format changed in this update.
