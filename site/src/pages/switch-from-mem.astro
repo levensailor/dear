@@ -1,0 +1,304 @@
+---
+import Layout from '~/layouts/PageLayout.astro';
+
+import Features from '~/components/widgets/Features.astro';
+import Steps from '~/components/widgets/Steps.astro';
+import FAQs from '~/components/widgets/FAQs.astro';
+import CallToAction from '~/components/widgets/CallToAction.astro';
+import Button from '~/components/ui/Button.astro';
+import StructuredData from '~/components/common/StructuredData.astro';
+
+import { DEAR, SITE } from 'astrowind:config';
+import { getCanonical, getPermalink } from '~/utils/permalinks';
+
+const importURL = `${DEAR.appURL}/?import=1`;
+const pagePath = '/switch-from-mem';
+const pageURL = String(getCanonical(pagePath));
+const memExportHelp = 'https://help.mem.ai/migration/save-a-copy';
+
+const metadata = {
+  title: 'Switch from Mem to Dear',
+  description: `Mem shuts down on January 15, 2027. Export your Mem notes as a Markdown ZIP and import them into ${DEAR.productName}. Notes stay in your own private iCloud, encrypted at rest, on Mac, iPhone, and the web.`,
+  openGraph: {
+    type: 'website',
+  },
+};
+
+const exportSteps = [
+  {
+    title: 'Sign in to Mem on a computer',
+    description:
+      'Open Mem in a browser on a Mac or PC. Notes have been read-only since December 18, 2026. You can still read and export until Mem closes on <strong>January 15, 2027</strong>.',
+    icon: 'tabler:device-desktop',
+  },
+  {
+    title: 'Start a Markdown export',
+    description: `Go to <strong>Settings → Exports</strong>, click <strong>Start new export</strong>, choose <strong>My Computer</strong>, then <strong>Start export</strong>. Mem’s own walkthrough is <a href="${memExportHelp}">Save a copy on your computer</a>.`,
+    icon: 'tabler:file-export',
+  },
+  {
+    title: 'Include meeting audio if you need it',
+    description:
+      'Transcripts are included by default where Mem has them. Select the audio recordings option before you start if you also want the original sound. A meeting note, its transcript, and its recording are separate items.',
+    icon: 'tabler:microphone',
+  },
+  {
+    title: 'Download the ZIP and keep it',
+    description:
+      'Return to Exports, wait until the download is ready, and save the ZIP. Keep the original archive. If <code>export-report.md</code> is inside, open it while you can still run another export.',
+    icon: 'tabler:download',
+  },
+];
+
+const importSteps = [
+  {
+    title: 'Import the ZIP as it arrives',
+    description:
+      'Dear reads the ZIP directly. You can also unpack it and choose the outer folder that still holds <code>notes/</code>, <code>collections/</code>, and <code>attachments/</code> together. Importing only <code>notes/</code> leaves pictures behind.',
+    icon: 'tabler:file-zip',
+  },
+  {
+    title: 'On the web',
+    description: `Open <a href="${importURL}">Import on the web</a>, sign in with your Apple Account, then choose <strong>Choose files</strong> and the ZIP, or <strong>Choose folder</strong> for the unpacked export.`,
+    icon: 'tabler:world',
+  },
+  {
+    title: 'On the Mac',
+    description:
+      'Download Dear, open the <strong>+</strong> menu at the bottom of the sidebar, choose <strong>Import Notes</strong>, and pick the ZIP or the unpacked folder.',
+    icon: 'tabler:device-laptop',
+  },
+  {
+    title: 'On iPhone',
+    description: `The iPhone app uses the same <strong>+</strong> menu and <strong>Import Notes</strong>. ${DEAR.iPhoneAvailability} for iPhone and iPad. Until then, import on the Mac or the web; the notes sync through iCloud.`,
+    icon: 'tabler:device-mobile',
+  },
+];
+
+const carried = [
+  {
+    title: 'Each Markdown note',
+    description:
+      'Every <code>.md</code> file in <code>notes/</code> becomes a note. A file that does not start with a heading gets its file name as the title. Front matter stays at the top.',
+    icon: 'tabler:markdown',
+  },
+  {
+    title: 'Collections as index notes',
+    description:
+      'Mem collections were not folders. Each collection index in <code>collections/</code> becomes a note. Links to other exported Markdown files become <code>[[wiki links]]</code>.',
+    icon: 'tabler:folders',
+  },
+  {
+    title: 'Pictures in the note',
+    description:
+      'A picture a note embeds with Markdown image syntax comes along when <code>attachments/</code> is in the same import. The Mac and iPhone store it as an attachment. The web stores it in the note, up to the size one iCloud record can hold.',
+    icon: 'tabler:photo',
+  },
+  {
+    title: 'Folders from the export',
+    description:
+      '<code>notes</code> and <code>collections</code> become folders in Dear. A folder that shares a name with an integration gets “Imported” in front, so nothing lands in the wrong place.',
+    icon: 'tabler:folder',
+  },
+  {
+    title: 'Dates from the export files',
+    description:
+      'Notes keep the dates on the files in the ZIP, so a recent export still sorts near the top of the list.',
+    icon: 'tabler:calendar',
+  },
+  {
+    title: 'Safe to run twice',
+    description: 'A note already in Dear is skipped, so importing the same export again never makes duplicates.',
+    icon: 'tabler:copy-check',
+  },
+];
+
+const leftOut = [
+  {
+    title: 'JSON from the Mem API',
+    description:
+      'Dear imports Markdown files, folders, and ZIPs. A JSON dump is not an import format. Use <strong>Settings → Exports → My Computer</strong> and import that ZIP.',
+    icon: 'tabler:braces',
+  },
+  {
+    title: 'PDFs, audio, and plain file links',
+    description:
+      'Dear attaches a file a note embeds as a Markdown image. A plain link to a PDF or a meeting recording stays as text. Keep the original ZIP as the complete copy of those files.',
+    icon: 'tabler:file-unknown',
+  },
+  {
+    title: 'Mem Chat, search, and AI views',
+    description:
+      'Those lived in Mem’s app, not in your files. After the move, Dear searches the Markdown you imported.',
+    icon: 'tabler:message-off',
+  },
+];
+
+const why = [
+  {
+    title: 'Data Encrypted At Rest',
+    description: `Notes live in the private CloudKit database of your own iCloud account. ${DEAR.publisher} runs no sync server that can shut down with the product. DEAR is Data Encrypted At Rest.`,
+    icon: 'tabler:lock',
+  },
+  {
+    title: 'Markdown on every client',
+    description: `Write and read the same notes on the Mac, iPhone, and the web at <a href="${DEAR.appURL}">${new URL(DEAR.appURL).host}</a>. Notes open as rendered Markdown, with the source one click away.`,
+    icon: 'tabler:devices',
+  },
+  {
+    title: 'Import stays on your device',
+    description: `The import runs in the app, or in your browser tab. Notes go straight into your iCloud. ${DEAR.publisher} never receives the files.`,
+    icon: 'tabler:device-desktop-check',
+  },
+];
+
+const faqs = [
+  {
+    title: 'When do I have to export?',
+    description:
+      'Mem closes on January 15, 2027. After that you cannot sign in or download your notes. Export now, while you can still sign in.',
+  },
+  {
+    title: 'Can I import a JSON export?',
+    description:
+      'No. Dear reads <code>.md</code>, <code>.markdown</code>, and <code>.txt</code> files, folders of those files, and ZIP archives. Use Mem’s Markdown ZIP from Settings → Exports.',
+  },
+  {
+    title: 'Do collections become folders of notes?',
+    description:
+      'No. Each collection arrives as an index note in the <code>collections</code> folder, with wiki links to the notes it lists. A note that belonged to two collections is still one note, linked from both indexes.',
+  },
+  {
+    title: 'Are my files uploaded anywhere?',
+    description: `No. The import runs on your Mac, iPhone, or in the browser tab. Notes save to the private CloudKit database of your Apple Account. See the <a href="${getPermalink('/privacy')}">Privacy Policy</a>.`,
+  },
+  {
+    title: 'What should I check after the import?',
+    description:
+      'Open a note you know well, follow a collection index link, and open a note that had a picture. If <code>export-report.md</code> came in as a note, read what Mem could not include.',
+  },
+];
+
+const howTo = {
+  '@context': 'https://schema.org',
+  '@type': 'HowTo',
+  name: `Switch from Mem to ${DEAR.productName}`,
+  description: metadata.description,
+  url: pageURL,
+  totalTime: 'PT15M',
+  step: [
+    {
+      '@type': 'HowToStep',
+      position: 1,
+      name: 'Export Markdown from Mem',
+      text: 'On a computer, open Settings → Exports in Mem, start a new export to My Computer, and download the ZIP before January 15, 2027.',
+      url: `${pageURL}#export`,
+    },
+    {
+      '@type': 'HowToStep',
+      position: 2,
+      name: `Import the ZIP into ${DEAR.productName}`,
+      text: 'Import the ZIP, or the unpacked folder with notes, collections, and attachments together, on the Mac, iPhone, or the web.',
+      url: `${pageURL}#import`,
+    },
+  ],
+};
+
+const webPage = {
+  '@context': 'https://schema.org',
+  '@type': 'WebPage',
+  name: metadata.title,
+  description: metadata.description,
+  url: pageURL,
+  isPartOf: { '@type': 'WebSite', name: SITE.name, url: SITE.site },
+};
+---
+
+<Layout metadata={metadata}>
+  <StructuredData slot="head" schema={[webPage, howTo]} />
+
+  <section class="relative overflow-hidden bg-dear-gradient">
+    <div class="relative max-w-4xl mx-auto px-4 sm:px-6 py-16 md:py-24 text-center">
+      <p class="text-sm font-bold uppercase tracking-widest text-white/85">Mem closes January 15, 2027</p>
+      <h1 class="mt-4 text-4xl md:text-6xl font-bold font-heading tracking-tight text-white text-balance">
+        Switch from Mem to {DEAR.productName}
+      </h1>
+      <p class="mt-5 max-w-2xl mx-auto text-lg md:text-xl text-white/90 text-balance">
+        Export your Mem library as Markdown, then import it into {DEAR.productName}. Your notes land in your own private
+        iCloud, encrypted at rest, with no startup sync server to shut down.
+      </p>
+      <div class="mt-9 flex flex-wrap justify-center gap-3">
+        <Button
+          variant="primary"
+          href={importURL}
+          text="Import on the web"
+          icon="tabler:file-import"
+          class="bg-white text-[rgb(42_40_38)] border-white hover:bg-white/90 hover:border-white hover:text-[rgb(42_40_38)] dark:bg-white dark:text-[rgb(42_40_38)] dark:border-white dark:hover:bg-white/90"
+        />
+        <Button
+          variant="secondary"
+          href={DEAR.macDownloadURL}
+          text="Download for Mac"
+          class="text-white border-white/70 hover:bg-white/15 hover:border-white dark:text-white dark:border-white/70 dark:hover:bg-white/15"
+        />
+      </div>
+    </div>
+  </section>
+
+  <Features
+    id="why"
+    tagline="Why Dear"
+    title="A notes library that stays in your iCloud"
+    subtitle="Mem’s servers are closing. Dear keeps the library in the Apple Account you already have."
+    columns={3}
+    items={why}
+  />
+
+  <Steps
+    id="export"
+    tagline="Step one"
+    title="Export Markdown from Mem"
+    subtitle="Use the Markdown ZIP from Mem’s Exports screen. That is the format Dear reads."
+    items={exportSteps}
+  />
+
+  <Steps
+    id="import"
+    tagline="Step two"
+    title={`Import into ${DEAR.productName}`}
+    subtitle="Choose the ZIP or the unpacked folder. Dear does the rest on your device."
+    items={importSteps}
+    callToAction={{ text: 'Import on the web', href: importURL, icon: 'tabler:file-import' }}
+    isReversed
+  />
+
+  <Features
+    id="carried"
+    tagline="What comes along"
+    title="Notes, collections, and pictures"
+    subtitle="Import the whole export so relative picture links can find the attachments folder."
+    columns={3}
+    items={carried}
+  />
+
+  <Features
+    id="left-out"
+    tagline="What stays behind"
+    title="Keep the original ZIP"
+    subtitle="A few Mem pieces are not notes. Hold on to the archive until you have checked the move."
+    columns={3}
+    items={leftOut}
+  />
+
+  <FAQs id="faq" tagline="Questions" title="Before Mem closes" items={faqs} schema />
+
+  <CallToAction
+    layout="banner"
+    title="Bring your Mem notes into your iCloud"
+    subtitle={`Sign in with your Apple Account and import in the browser, or download ${DEAR.productName} for your Mac.`}
+    actions={[
+      { variant: 'primary', text: 'Import on the web', href: importURL, icon: 'tabler:file-import' },
+      { variant: 'secondary', text: 'Other apps', href: getPermalink('/switch') },
+    ]}
+  />
+</Layout>

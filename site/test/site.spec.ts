@@ -41,10 +41,32 @@ test('the switch page explains each export and opens the web import', async ({ p
   await page.goto('/switch');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bring every note with you');
   for (const app of ['Obsidian', 'Notion', 'Evernote', 'Mem', 'Apple Notes']) await expect(page.locator('#sources')).toContainText(app);
+  await expect(page.getByRole('link', { name: 'Mem migration guide' })).toHaveAttribute('href', '/switch-from-mem');
   await expect(page.getByRole('link', { name: 'Import on the web' }).first()).toHaveAttribute('href', `${config.appURL}/?import=1`);
   await expect(page.locator('main')).not.toContainText('Bear');
   await page.goto('/');
-  await expect(page.getByRole('link', { name: 'Switching from Obsidian, Notion, or Evernote?' })).toHaveAttribute('href', '/switch');
+  await expect(page.getByRole('link', { name: 'Switching from Obsidian, Notion, Evernote, or Mem?' })).toHaveAttribute('href', '/switch');
+});
+
+test('the Mem migration page explains export, import, and iCloud storage', async ({ page }) => {
+  await page.goto('/switch-from-mem');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Switch from Mem to Dear');
+  await expect(page).toHaveTitle(/Switch from Mem to Dear/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Mem shuts down on January 15, 2027/);
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', /Switch from Mem to Dear/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'https://dearnotes.app/switch-from-mem');
+  await expect(page.locator('#export')).toContainText('Settings → Exports');
+  await expect(page.locator('#export')).toContainText('My Computer');
+  await expect(page.locator('#import')).toContainText('Import Notes');
+  await expect(page.locator('#why')).toContainText('Data Encrypted At Rest');
+  await expect(page.locator('#left-out')).toContainText('JSON');
+  await expect(page.getByRole('link', { name: 'Import on the web' }).first()).toHaveAttribute('href', `${config.appURL}/?import=1`);
+  await expect(page.locator('main')).not.toContainText('Bear');
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Switch from Mem' })).toHaveAttribute('href', '/switch-from-mem');
+  await page.goto('/migrate/mem');
+  await page.waitForURL(/\/switch-from-mem$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Switch from Mem to Dear');
 });
 
 for (const [path, title, mustSay] of [
@@ -68,7 +90,7 @@ for (const [path, title, mustSay] of [
 
 test('every internal link on every page resolves', async ({ page, request }) => {
   const seen = new Set<string>();
-  const queue = ['/', '/switch', '/marketplace', '/privacy', '/terms', '/data-retention'];
+  const queue = ['/', '/switch', '/switch-from-mem', '/marketplace', '/privacy', '/terms', '/data-retention'];
   while (queue.length) {
     const path = queue.shift()!;
     if (seen.has(path)) continue;

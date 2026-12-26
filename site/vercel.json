@@ -50,6 +50,11 @@
       "permanent": false
     },
     {
+      "source": "/migrate/mem",
+      "destination": "/switch-from-mem",
+      "permanent": true
+    },
+    {
       "source": "/marketplace",
       "has": [
         {
