@@ -79,9 +79,15 @@ export function withTopTenEntry(body: string, topic: string, slot: number, value
   if (!Number.isInteger(slot) || slot < 0 || slot >= topTenSlots) return body;
   const entries = topTenEntries(body);
   entries[slot] = cleanEntry(value);
+  return withTopTenEntries(body, topic, entries);
+}
+
+/** Writes slots 1 to 10 from the list as it is now. Front matter stays. */
+export function withTopTenEntries(body: string, topic: string, entries: readonly string[]): string {
+  const next = Array.from({ length: topTenSlots }, (_, at) => cleanEntry(entries[at] ?? ''));
   const head = body.match(frontMatter)?.[0] ?? '';
   const front = head && !head.endsWith('\n') ? `${head}\n` : head;
-  return `${front}${front ? '\n' : ''}${topTenBody(topic, entries)}`;
+  return `${front}${front ? '\n' : ''}${topTenBody(topic, next)}`;
 }
 
 export function topTenFileBase(topic: string): string {
