@@ -34,6 +34,7 @@ export function navigation(base = '') {
           { text: 'How sync works', href: link('/#sync') },
           { text: 'Clients', href: link('/#clients') },
           { text: 'Switch from another app', href: link('/switch') },
+          { text: 'Switch from Mem', href: link('/switch-from-mem') },
           { text: 'Marketplace', href: DEAR.marketplaceURL },
         ],
       },

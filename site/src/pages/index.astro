@@ -180,7 +180,7 @@ const faqs = [
   },
   {
     title: 'Can I bring my notes from another app?',
-    description: `Yes. ${DEAR.productName} imports Obsidian vaults, Notion and Markdown ZIP exports, Evernote .enex files, and Markdown from Apple Notes, on every client. The import runs on your device and saves straight to your iCloud. See <a href="${getPermalink('/switch')}">how to switch</a>.`,
+    description: `Yes. ${DEAR.productName} imports Obsidian vaults, Notion and Markdown ZIP exports, Evernote .enex files, Mem Markdown exports, and Markdown from Apple Notes, on every client. The import runs on your device and saves straight to your iCloud. See <a href="${getPermalink('/switch')}">how to switch</a>, or the <a href="${getPermalink('/switch-from-mem')}">Mem migration guide</a>.`,
   },
   {
     title: 'Where do I report a bug?',
@@ -205,7 +205,7 @@ const faqs = [
     items={features}
   />
   <div class="-mt-6 mb-16 text-center">
-    <a class="btn-primary" href={getPermalink('/switch')}>Switching from Obsidian, Notion, or Evernote?</a>
+    <a class="btn-primary" href={getPermalink('/switch')}>Switching from Obsidian, Notion, Evernote, or Mem?</a>
   </div>
 
   <SyncDiagram />
