@@ -1,0 +1,921 @@
+{
+  "note": "Pairwise Top 10 ranking. Insert places one item with binary search (left is the new item). Rerank is merge sort split at floor(n/2); left is the left run head. Skip on insert leaves the list unchanged; skip and too close on a re-rank keep the current pair order (left wins). Too close on insert places the item at the current midpoint. Undo restores the previous comparison. Stop keeps the order so far.",
+  "insertMax": [
+    {
+      "n": 0,
+      "max": 0
+    },
+    {
+      "n": 1,
+      "max": 1
+    },
+    {
+      "n": 2,
+      "max": 2
+    },
+    {
+      "n": 3,
+      "max": 2
+    },
+    {
+      "n": 4,
+      "max": 3
+    },
+    {
+      "n": 5,
+      "max": 3
+    },
+    {
+      "n": 9,
+      "max": 4
+    },
+    {
+      "n": 10,
+      "max": 4
+    }
+  ],
+  "rerankMax": [
+    {
+      "n": 0,
+      "max": 0
+    },
+    {
+      "n": 1,
+      "max": 0
+    },
+    {
+      "n": 2,
+      "max": 1
+    },
+    {
+      "n": 3,
+      "max": 3
+    },
+    {
+      "n": 4,
+      "max": 5
+    },
+    {
+      "n": 5,
+      "max": 8
+    },
+    {
+      "n": 9,
+      "max": 21
+    },
+    {
+      "n": 10,
+      "max": 25
+    }
+  ],
+  "insert": [
+    {
+      "name": "empty_first_item",
+      "ranked": [],
+      "item": "Alien",
+      "actions": [],
+      "steps": [],
+      "result": [
+        "Alien"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 0
+    },
+    {
+      "name": "beats_only_item",
+      "ranked": [
+        "Alien"
+      ],
+      "item": "Aliens",
+      "actions": [
+        {
+          "type": "choose",
+          "side": "left"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Aliens",
+          "right": "Alien",
+          "comparison": 1,
+          "maxComparisons": 1
+        }
+      ],
+      "result": [
+        "Aliens",
+        "Alien"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 1
+    },
+    {
+      "name": "loses_to_only_item",
+      "ranked": [
+        "Alien"
+      ],
+      "item": "Nope",
+      "actions": [
+        {
+          "type": "choose",
+          "side": "right"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Nope",
+          "right": "Alien",
+          "comparison": 1,
+          "maxComparisons": 1
+        }
+      ],
+      "result": [
+        "Alien",
+        "Nope"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 1
+    },
+    {
+      "name": "binary_into_four",
+      "ranked": [
+        "Alpha",
+        "Beta",
+        "Gamma",
+        "Delta"
+      ],
+      "item": "Echo",
+      "actions": [
+        {
+          "type": "choose",
+          "side": "left"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Echo",
+          "right": "Gamma",
+          "comparison": 1,
+          "maxComparisons": 3
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Echo",
+          "right": "Beta",
+          "comparison": 2,
+          "maxComparisons": 3
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Beta",
+        "Echo",
+        "Gamma",
+        "Delta"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 2
+    },
+    {
+      "name": "binary_into_nine",
+      "ranked": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H",
+        "I"
+      ],
+      "item": "E2",
+      "actions": [
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "E2",
+          "right": "E",
+          "comparison": 1,
+          "maxComparisons": 4
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "E2",
+          "right": "H",
+          "comparison": 2,
+          "maxComparisons": 4
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "E2",
+          "right": "I",
+          "comparison": 3,
+          "maxComparisons": 4
+        }
+      ],
+      "result": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H",
+        "E2",
+        "I"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 3
+    }
+  ],
+  "rerank": [
+    {
+      "name": "four_items",
+      "items": [
+        "Delta",
+        "Alpha",
+        "Gamma",
+        "Beta"
+      ],
+      "actions": [
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Delta",
+          "right": "Alpha",
+          "comparison": 1,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Gamma",
+          "right": "Beta",
+          "comparison": 2,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Alpha",
+          "right": "Beta",
+          "comparison": 3,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Delta",
+          "right": "Beta",
+          "comparison": 4,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Delta",
+          "right": "Gamma",
+          "comparison": 5,
+          "maxComparisons": 5
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Beta",
+        "Delta",
+        "Gamma"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 5
+    },
+    {
+      "name": "already_sorted_three",
+      "items": [
+        "A",
+        "B",
+        "C"
+      ],
+      "actions": [
+        {
+          "type": "choose",
+          "side": "left"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "B",
+          "right": "C",
+          "comparison": 1,
+          "maxComparisons": 3
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "A",
+          "right": "B",
+          "comparison": 2,
+          "maxComparisons": 3
+        }
+      ],
+      "result": [
+        "A",
+        "B",
+        "C"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 2
+    }
+  ],
+  "skip": [
+    {
+      "name": "insert_skip_leaves_list",
+      "mode": "insert",
+      "ranked": [
+        "Alpha",
+        "Beta"
+      ],
+      "item": "Zed",
+      "actions": [
+        {
+          "type": "skip"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "skip"
+          },
+          "left": "Zed",
+          "right": "Beta",
+          "comparison": 1,
+          "maxComparisons": 2
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Beta"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": true,
+      "comparison": 0
+    },
+    {
+      "name": "rerank_skip_keeps_pair_order",
+      "mode": "rerank",
+      "items": [
+        "Delta",
+        "Alpha",
+        "Gamma",
+        "Beta"
+      ],
+      "actions": [
+        {
+          "type": "skip"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "skip"
+          },
+          "left": "Delta",
+          "right": "Alpha",
+          "comparison": 1,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Gamma",
+          "right": "Beta",
+          "comparison": 2,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Delta",
+          "right": "Beta",
+          "comparison": 3,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Delta",
+          "right": "Gamma",
+          "comparison": 4,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Alpha",
+          "right": "Gamma",
+          "comparison": 5,
+          "maxComparisons": 5
+        }
+      ],
+      "result": [
+        "Beta",
+        "Delta",
+        "Alpha",
+        "Gamma"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 5
+    }
+  ],
+  "undo": [
+    {
+      "name": "insert_undo_restores_pair",
+      "mode": "insert",
+      "ranked": [
+        "Alpha",
+        "Beta",
+        "Gamma",
+        "Delta"
+      ],
+      "item": "Echo",
+      "actions": [
+        {
+          "type": "choose",
+          "side": "left"
+        },
+        {
+          "type": "undo"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Echo",
+          "right": "Gamma",
+          "comparison": 1,
+          "maxComparisons": 3
+        },
+        {
+          "action": {
+            "type": "undo"
+          },
+          "left": "Echo",
+          "right": "Beta",
+          "comparison": 2,
+          "maxComparisons": 3
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Beta",
+        "Gamma",
+        "Delta"
+      ],
+      "done": false,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 1
+    },
+    {
+      "name": "insert_undo_after_skip",
+      "mode": "insert",
+      "ranked": [
+        "Alpha",
+        "Beta"
+      ],
+      "item": "Zed",
+      "actions": [
+        {
+          "type": "skip"
+        },
+        {
+          "type": "undo"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "skip"
+          },
+          "left": "Zed",
+          "right": "Beta",
+          "comparison": 1,
+          "maxComparisons": 2
+        },
+        {
+          "action": {
+            "type": "undo"
+          },
+          "left": null,
+          "right": null,
+          "comparison": 0,
+          "maxComparisons": 2
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Beta"
+      ],
+      "done": false,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 1
+    }
+  ],
+  "tooClose": [
+    {
+      "name": "insert_keeps_midpoint",
+      "mode": "insert",
+      "ranked": [
+        "Alpha",
+        "Beta",
+        "Gamma",
+        "Delta"
+      ],
+      "item": "Echo",
+      "actions": [
+        {
+          "type": "tooClose"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "tooClose"
+          },
+          "left": "Echo",
+          "right": "Gamma",
+          "comparison": 1,
+          "maxComparisons": 3
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Beta",
+        "Echo",
+        "Gamma",
+        "Delta"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 1
+    },
+    {
+      "name": "rerank_keeps_pair_order",
+      "mode": "rerank",
+      "items": [
+        "Delta",
+        "Alpha",
+        "Gamma",
+        "Beta"
+      ],
+      "actions": [
+        {
+          "type": "tooClose"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        },
+        {
+          "type": "choose",
+          "side": "left"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "tooClose"
+          },
+          "left": "Delta",
+          "right": "Alpha",
+          "comparison": 1,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Gamma",
+          "right": "Beta",
+          "comparison": 2,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Delta",
+          "right": "Beta",
+          "comparison": 3,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Delta",
+          "right": "Gamma",
+          "comparison": 4,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Alpha",
+          "right": "Gamma",
+          "comparison": 5,
+          "maxComparisons": 5
+        }
+      ],
+      "result": [
+        "Beta",
+        "Delta",
+        "Alpha",
+        "Gamma"
+      ],
+      "done": true,
+      "stopped": false,
+      "skippedItem": false,
+      "comparison": 5
+    }
+  ],
+  "stopEarly": [
+    {
+      "name": "rerank_stop_before_any_choice",
+      "mode": "rerank",
+      "items": [
+        "Delta",
+        "Alpha",
+        "Gamma",
+        "Beta"
+      ],
+      "actions": [
+        {
+          "type": "stop"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "stop"
+          },
+          "left": "Delta",
+          "right": "Alpha",
+          "comparison": 1,
+          "maxComparisons": 5
+        }
+      ],
+      "result": [
+        "Delta",
+        "Alpha",
+        "Gamma",
+        "Beta"
+      ],
+      "done": true,
+      "stopped": true,
+      "skippedItem": false,
+      "comparison": 0
+    },
+    {
+      "name": "rerank_stop_after_first_half",
+      "mode": "rerank",
+      "items": [
+        "Delta",
+        "Alpha",
+        "Gamma",
+        "Beta"
+      ],
+      "actions": [
+        {
+          "type": "choose",
+          "side": "right"
+        },
+        {
+          "type": "stop"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "right"
+          },
+          "left": "Delta",
+          "right": "Alpha",
+          "comparison": 1,
+          "maxComparisons": 5
+        },
+        {
+          "action": {
+            "type": "stop"
+          },
+          "left": "Gamma",
+          "right": "Beta",
+          "comparison": 2,
+          "maxComparisons": 5
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Delta",
+        "Gamma",
+        "Beta"
+      ],
+      "done": true,
+      "stopped": true,
+      "skippedItem": false,
+      "comparison": 1
+    },
+    {
+      "name": "insert_stop_keeps_original",
+      "mode": "insert",
+      "ranked": [
+        "Alpha",
+        "Beta",
+        "Gamma"
+      ],
+      "item": "Echo",
+      "actions": [
+        {
+          "type": "choose",
+          "side": "left"
+        },
+        {
+          "type": "stop"
+        }
+      ],
+      "steps": [
+        {
+          "action": {
+            "type": "choose",
+            "side": "left"
+          },
+          "left": "Echo",
+          "right": "Beta",
+          "comparison": 1,
+          "maxComparisons": 2
+        },
+        {
+          "action": {
+            "type": "stop"
+          },
+          "left": "Echo",
+          "right": "Alpha",
+          "comparison": 2,
+          "maxComparisons": 2
+        }
+      ],
+      "result": [
+        "Alpha",
+        "Beta",
+        "Gamma"
+      ],
+      "done": true,
+      "stopped": true,
+      "skippedItem": false,
+      "comparison": 1
+    }
+  ]
+}

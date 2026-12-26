@@ -36,6 +36,7 @@ struct TopTenBoard: View {
                     TopTenTile(
                         note: note,
                         onSlot: { slot, value in save(note.id, slot: slot, value: value) },
+                        onReorder: { entries in saveList(note.id, entries: entries) },
                         onRemove: { store.trash(note.id) }
                     )
                 }
@@ -62,22 +63,32 @@ struct TopTenBoard: View {
         let text = TopTen.setting(current, topic: note.title, slot: slot, to: value)
         if text != current { store.replaceBody(id, with: text) }
     }
+
+    private func saveList(_ id: Note.ID, entries: [String]) {
+        guard let note = store.ordered.first(where: { $0.id == id }) else { return }
+        let current = store.currentBody(id)
+        let text = TopTen.replacing(current, topic: note.title, entries: entries)
+        if text != current { store.replaceBody(id, with: text) }
+    }
 }
 
 private struct TopTenTile: View {
     @Environment(\.dearTheme) private var theme
     let note: Note
     let onSlot: (Int, String) -> Void
+    let onReorder: ([String]) -> Void
     let onRemove: () -> Void
     @State private var drafts: [String]
     @State private var showingRankOff = false
     @State private var showingGroup = false
     @State private var showingHistory = false
+    @State private var showingPairwise = false
     @FocusState private var focused: Int?
 
-    init(note: Note, onSlot: @escaping (Int, String) -> Void, onRemove: @escaping () -> Void) {
+    init(note: Note, onSlot: @escaping (Int, String) -> Void, onReorder: @escaping ([String]) -> Void, onRemove: @escaping () -> Void) {
         self.note = note
         self.onSlot = onSlot
+        self.onReorder = onReorder
         self.onRemove = onRemove
         _drafts = State(initialValue: TopTen.entries(note.body))
     }
@@ -101,7 +112,18 @@ private struct TopTenTile: View {
                 ForEach(0..<TopTen.slots, id: \.self) { at in slot(at) }
             }
             Divider()
+            VStack(alignment: .leading, spacing: 6) {
             HStack {
+                Button {
+                    showingPairwise = true
+                } label: {
+                    Label("This or that", systemImage: "rectangle.split.2x1")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(theme.secondaryColor)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("This or that for \(heading)")
+                .accessibilityHint("Optional pairwise ranking. Dragging stays the default.")
                 Button {
                     showingRankOff = true
                 } label: {
@@ -132,14 +154,19 @@ private struct TopTenTile: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Rank Offs for \(heading)")
             }
+            }
         }
         .padding(16)
         .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
         .paperPlate()
         .contextMenu {
+            Button("This or that…") { showingPairwise = true }
             Button("Start a Rank-Off…") { showingRankOff = true }
             Button("Start a group list…") { showingGroup = true }
             Button("Rank Offs…") { showingHistory = true }
+        }
+        .sheet(isPresented: $showingPairwise) {
+            TopTenPairwiseSheet(note: note, onSave: onReorder)
         }
         .sheet(isPresented: $showingRankOff) {
             TopTenRankOffSheet(note: note)
@@ -178,6 +205,7 @@ private struct TopTenTile: View {
                 .foregroundStyle(theme.secondaryColor)
                 .frame(width: 22, alignment: .trailing)
                 .accessibilityHidden(true)
+                .draggable(String(at))
             TextField("—", text: Binding(get: { drafts[at] }, set: { drafts[at] = $0 }))
                 .textFieldStyle(.plain)
                 .font(.system(size: 15, weight: .medium))
@@ -200,6 +228,13 @@ private struct TopTenTile: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(focused == at ? theme.backgroundColor : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused == at ? theme.accentColor : Color.clear, lineWidth: 1))
                 .accessibilityLabel("\(heading) number \(at + 1)")
+        }
+        .dropDestination(for: String.self) { items, _ in
+            guard let raw = items.first, let from = Int(raw), from != at else { return false }
+            let next = TopTenPairwise.move(drafts, from: from, to: at)
+            drafts = next
+            onReorder(next)
+            return true
         }
         #if os(iOS)
         .frame(minHeight: 32)

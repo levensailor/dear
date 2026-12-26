@@ -67,9 +67,18 @@ enum TopTen {
         guard (0..<slots).contains(slot) else { return body }
         var list = entries(body)
         list[slot] = clean(value)
+        return replacing(body, topic: topic, entries: list)
+    }
+
+    /// Writes slots 1 to 10 from the list as it is now. Front matter stays.
+    static func replacing(_ body: String, topic: String, entries list: [String]) -> String {
+        var padded = list
+        if padded.count > slots { padded = Array(padded.prefix(slots)) }
+        while padded.count < slots { padded.append("") }
+        padded = padded.map(clean)
         var front = frontMatter(body)
         if !front.isEmpty, !front.hasSuffix("\n") { front += "\n" }
-        return front + (front.isEmpty ? "" : "\n") + self.body(topic: topic, entries: list)
+        return front + (front.isEmpty ? "" : "\n") + self.body(topic: topic, entries: padded)
     }
 
     private static func clean(_ value: String) -> String {

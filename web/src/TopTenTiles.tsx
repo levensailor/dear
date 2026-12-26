@@ -19,6 +19,8 @@ import {
   type TopTenChallengeMode,
 } from './toptenSocial.ts';
 import { GroupConsensusCard, TasteMatchCard } from './TopTenSocialPage.tsx';
+import { TopTenPairwiseDialog } from './TopTenPairwise.tsx';
+import { moveTopTenSlot } from './toptenPairwise.ts';
 
 const ACTIVE_KEY = 'dear-topten-active-challenges';
 const HISTORY_KEY = 'dear-topten-history';
@@ -73,7 +75,7 @@ function formatSubmittedTime(ms: number): string {
 }
 
 /** One ranked slot, edited in place. It saves when it loses focus; Enter moves to the next slot and Escape puts the text back. */
-function TopTenSlot({ rank, value, heading, disabled, onSave }: { rank: number; value: string; heading: string; disabled: boolean; onSave: (value: string) => void }) {
+function TopTenSlot({ rank, value, heading, disabled, onSave, onDragStart, onDrop }: { rank: number; value: string; heading: string; disabled: boolean; onSave: (value: string) => void; onDragStart: () => void; onDrop: () => void }) {
   const [draft, setDraft] = useState(value);
   const editing = useRef(false);
   const discard = useRef(false);
@@ -100,8 +102,23 @@ function TopTenSlot({ rank, value, heading, disabled, onSave }: { rank: number; 
     const next = inputs[inputs.indexOf(event.currentTarget) + (event.shiftKey ? -1 : 1)];
     if (next) next.focus(); else event.currentTarget.blur();
   };
-  return <li className="topten-slot">
-    <span className="topten-rank" aria-hidden="true">{rank}</span>
+  return <li
+    className="topten-slot"
+    onDragOver={event => { if (!disabled) { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; } }}
+    onDrop={event => { event.preventDefault(); if (!disabled) onDrop(); }}
+  >
+    <span
+      className="topten-rank"
+      draggable={!disabled}
+      aria-hidden="true"
+      title="Drag to reorder"
+      onDragStart={event => {
+        if (disabled) return;
+        event.dataTransfer.setData('text/plain', String(rank));
+        event.dataTransfer.effectAllowed = 'move';
+        onDragStart();
+      }}
+    >{rank}</span>
     <input
       aria-label={`${heading} number ${rank}`}
       value={draft}
@@ -116,10 +133,11 @@ function TopTenSlot({ rank, value, heading, disabled, onSave }: { rank: number; 
   </li>;
 }
 
-export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }: {
+export function TopTenTiles({ notes, watch, onSlot, onReorder, onAdd, onRemove, publicDB }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
   onSlot: (note: Note, slot: number, value: string) => void;
+  onReorder: (note: Note, entries: string[]) => void;
   onAdd: () => void;
   onRemove: (note: Note) => void;
   publicDB?: PublicCKDB | null;
@@ -137,6 +155,8 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
   const [copiedToken, setCopiedToken] = useState<string | null>(null);
   const [responsesByToken, setResponsesByToken] = useState<Record<string, ChallengeResponseRecord[]>>({});
   const [selectedTasteMatch, setSelectedTasteMatch] = useState<{ challenge: ChallengeSummary; response: ChallengeResponseRecord } | null>(null);
+  const [pairwiseNote, setPairwiseNote] = useState<Note | null>(null);
+  const dragFrom = useRef<number | null>(null);
 
   const ordered = [...notes].sort((a, b) => a.title.localeCompare(b.title));
 
@@ -347,9 +367,32 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
           <div className="account-body">
             <h3>{heading}</h3>
             <ol className="topten-list">
-              {entries.map((entry, at) => <TopTenSlot key={at} rank={at + 1} value={entry} heading={heading} disabled={!!note.partial} onSave={value => onSlot(note, at, value)} />)}
+              {entries.map((entry, at) => <TopTenSlot
+                key={at}
+                rank={at + 1}
+                value={entry}
+                heading={heading}
+                disabled={!!note.partial}
+                onSave={value => onSlot(note, at, value)}
+                onDragStart={() => { dragFrom.current = at; }}
+                onDrop={() => {
+                  const from = dragFrom.current;
+                  dragFrom.current = null;
+                  if (from === null || from === at) return;
+                  onReorder(note, moveTopTenSlot(entries, from, at));
+                }}
+              />)}
             </ol>
             <div className="topten-tile-footer">
+              <button
+                type="button"
+                className="btn-ghost topten-rankoff-btn"
+                disabled={!!note.partial}
+                aria-label={`This or that for ${heading}`}
+                onClick={() => setPairwiseNote(note)}
+              >
+                This or that
+              </button>
               <button
                 type="button"
                 className="btn-ghost topten-rankoff-btn"
@@ -383,6 +426,15 @@ export function TopTenTiles({ notes, watch, onSlot, onAdd, onRemove, publicDB }:
       })}
       <button type="button" className="account-add" aria-label="New Top 10 list" onClick={onAdd}>+</button>
     </div>
+
+    {pairwiseNote && (
+      <TopTenPairwiseDialog
+        topic={pairwiseNote.title}
+        entries={topTenEntries(pairwiseNote.partial ? '' : pairwiseNote.body)}
+        onSave={entries => onReorder(pairwiseNote, entries)}
+        onClose={() => setPairwiseNote(null)}
+      />
+    )}
 
     {modalNote && (
       <div

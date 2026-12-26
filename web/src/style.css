@@ -1517,6 +1517,11 @@ article .skill-review {
 
 .account-grid.toptens { grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
 .account-tile.topten-tile { min-height: 0; }
+.account-tile.topten-tile .account-body,
+.account-tile.topten-tile .topten-slot,
+.account-tile.topten-tile .topten-rank,
+.account-tile.topten-tile .topten-tile-footer,
+.account-tile.topten-tile .topten-tile-footer button { pointer-events: auto; }
 .topten-tile h3 { font-size: 1.45rem; }
 .topten-list { display: grid; gap: 0.1rem; margin: 0; padding: 0; list-style: none; }
 .topten-slot { display: grid; grid-template-columns: 1.6rem minmax(0, 1fr); align-items: center; gap: 0.35rem; }
@@ -5341,7 +5346,17 @@ textarea::placeholder { color: var(--subtle); }
     --topten-close: color-mix(in srgb, #E5A000 85%, white);
   }
 }
-.topten-tile-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.topten-tile-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.topten-rank[draggable="true"] { cursor: grab; }
+.topten-pairwise-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.topten-pairwise-choice { min-height: 88px; padding: 12px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--surface-canvas); color: inherit; text-align: left; cursor: pointer; }
+.topten-pairwise-choice:hover, .topten-pairwise-choice:focus-visible { border-color: var(--accent); }
+.topten-pairwise-side { display: block; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
+.topten-pairwise-preview { margin: 0 0 12px; padding-left: 1.2rem; }
+.topten-pairwise-tools { flex-wrap: wrap; }
+@media (prefers-reduced-motion: reduce) {
+  .topten-pairwise-choice { transition: none; }
+}
 .topten-rankoff-btn { font-size: 0.85rem; font-weight: 600; color: var(--muted); padding: 4px 8px; }
 .topten-rankoff-btn:hover, .topten-rankoff-btn:focus-visible { color: var(--accent); }
 .topten-live-chip { border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); border-radius: 999px; font-size: 0.78rem; font-weight: 600; padding: 2px 10px; cursor: pointer; }
