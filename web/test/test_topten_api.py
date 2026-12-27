@@ -617,3 +617,110 @@ def test_results_rate_limit(monkeypatch):
     )
     assert r2.status_code == 429
     assert r2.json() == {"state": "rate_limited"}
+
+
+def test_sweep_retains_challenge_until_all_responses_are_deleted(monkeypatch):
+    class PartialDB(FakeDB):
+        refuse = True
+
+        def expired_challenges(self, now_ms, marker):
+            return [TOKEN, OTHER_TOKEN], None
+
+        def response_names_for(self, token):
+            if token == OTHER_TOKEN:
+                return [OTHER_RESP]
+            return [name for name in (RESP_1, RESP_2) if name not in self.deleted]
+
+        def delete(self, record_names):
+            removed = [name for name in record_names if not (self.refuse and name == RESP_2)]
+            self.deleted.extend(removed)
+            return removed
+
+    db = PartialDB()
+    setup_env(monkeypatch, db)
+    client = TestClient(topten.app)
+    headers = {"Authorization": "Bearer secret"}
+    first = client.get("/api/topten/sweep", headers=headers)
+    assert first.status_code == 502
+    assert first.json() == {"state": "error", "found": 2, "deleted": 3}
+    assert set(db.deleted) == {RESP_1, OTHER_RESP, OTHER_TOKEN}
+
+    db.refuse = False
+    monkeypatch.setattr(db, "expired_challenges", lambda now_ms, marker: ([TOKEN], None))
+    second = client.get("/api/topten/sweep", headers=headers)
+    assert second.status_code == 200
+    assert second.json() == {"state": "done", "found": 1, "deleted": 2}
+    assert db.deleted[-2:] == [RESP_2, TOKEN]
+
+
+def mock_cloudkit(handler):
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    settings = topten.Settings(container="iCloud.com.example.dear", environment="production", key_id="kid", private_key_pem=pem)
+    return topten.PublicDatabase(settings, client=httpx.Client(base_url=topten.CLOUDKIT_HOST, transport=httpx.MockTransport(handler)))
+
+
+def test_topten_malformed_cloudkit_response_is_unavailable(monkeypatch):
+    import pytest
+
+    for body in ([], {}, {"records": [None]}, {"records": [{"recordName": TOKEN, "fields": ["bad"]}]}):
+        db = mock_cloudkit(lambda request, body=body: httpx.Response(200, json=body))
+        setup_env(monkeypatch, db)
+        client = TestClient(topten.app)
+        response = client.get(f"/api/topten/challenge?t={TOKEN}")
+        assert response.status_code == 503
+        assert response.json() == {"state": "unavailable"}
+        with pytest.raises(topten.CloudKitError):
+            db.response_names_for(TOKEN)
+
+
+def test_topten_requires_confirmation_that_response_was_created():
+    import pytest
+
+    for records in ([], [{}]):
+        db = mock_cloudkit(lambda request, records=records: httpx.Response(200, json={"records": records}))
+        with pytest.raises(topten.CloudKitError):
+            db.create_response(TOKEN, "Sam", ["One", "Two", "Three"], 50, 1000, topten.key_hash(VIEWER_KEY_1))
+
+
+def test_sweep_follows_response_pages_and_limits_delete_batches(monkeypatch):
+    response_names = [f"response-{i}" for i in range(201)]
+    batches = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        if request.url.path.endswith("records/modify"):
+            names = [op["record"]["recordName"] for op in body["operations"]]
+            batches.append(names)
+            return httpx.Response(200, json={"records": [{"recordName": name, "deleted": True} for name in names]})
+        if body["query"]["recordType"] == topten.CHALLENGE_TYPE:
+            return httpx.Response(200, json={"records": [{"recordName": TOKEN}]})
+        if body.get("continuationMarker") == "next":
+            return httpx.Response(200, json={"records": [{"recordName": response_names[-1]}]})
+        return httpx.Response(200, json={"records": [{"recordName": name} for name in response_names[:-1]], "continuationMarker": "next"})
+
+    setup_env(monkeypatch, mock_cloudkit(handler))
+    result = TestClient(topten.app).get("/api/topten/sweep", headers={"Authorization": "Bearer secret"})
+    assert result.status_code == 200
+    assert result.json() == {"state": "done", "found": 1, "deleted": 202}
+    assert [len(batch) for batch in batches] == [200, 1, 1]
+    assert batches[-1] == [TOKEN]
+
+
+def test_sweep_keeps_challenge_when_response_query_reports_an_error(monkeypatch):
+    modified = []
+
+    def handler(request):
+        body = json.loads(request.content)
+        if request.url.path.endswith("records/modify"):
+            modified.append(body)
+            return httpx.Response(200, json={"records": []})
+        if body["query"]["recordType"] == topten.CHALLENGE_TYPE:
+            return httpx.Response(200, json={"records": [{"recordName": TOKEN}]})
+        return httpx.Response(200, json={"records": [{"recordName": RESP_1, "serverErrorCode": "THROTTLED"}]})
+
+    setup_env(monkeypatch, mock_cloudkit(handler))
+    result = TestClient(topten.app).get("/api/topten/sweep", headers={"Authorization": "Bearer secret"})
+    assert result.status_code == 502
+    assert result.json() == {"state": "error", "found": 1, "deleted": 0}
+    assert modified == []

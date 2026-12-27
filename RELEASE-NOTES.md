@@ -1,5 +1,4 @@
-Liquid Glass opacity now fades every layer, including the wallpaper behind the window.
-Lowering opacity lets the computer background show through, the same way Blood does.
-Menu only still keeps the open note solid while the canvas and menus fade.
-Full app also fades the note along with the glass and panes.
-Reduce Transparency still keeps the wallpaper and every section solid.
+Shared notes and Top 10 lists now report a temporary service problem when iCloud returns an unexpected response.
+Expired Top 10 lists and their responses are removed more reliably, with another attempt if cleanup is incomplete.
+Top 10 submissions now confirm that a response was saved before showing results.
+Gmail scans now report a handled error when an email cannot be read.
