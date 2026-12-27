@@ -42,6 +42,17 @@ struct SidebarCounts: Equatable {
     var tags: [TagCount] = []
 }
 
+/// Where the Kanban boards and mind maps are, worked out once per batch of changes. The sidebar asks about every folder
+/// on each draw, and answering from the notes meant reading the whole library for each one.
+struct BoardFolders: Equatable {
+    /// Folders with a board note in them or below them.
+    var kanban: Set<String> = []
+    /// The board notes. A board keeps the id of the folder it was made for, even after it moves.
+    var kanbanNotes: Set<UUID> = []
+    /// The name of the first map under each top folder.
+    var maps: [String: String] = [:]
+}
+
 /// Notes are plain markdown files under `rootURL` (local, in the app's Documents). `CloudSync` mirrors them into
 /// the user's private CloudKit database, so sync works without iCloud Drive and uses the device's iCloud account.
 ///
@@ -84,6 +95,10 @@ final class NoteStore {
     private(set) var ordered: [Note] = []
     /// Derived: sidebar numbers.
     private(set) var counts = SidebarCounts()
+    /// Derived: folders that show a board or a map.
+    private(set) var boards = BoardFolders()
+    /// Derived: notes outside the Trash that no integration owns. All Notes, Pinned, Untagged, Todo, and tags show these.
+    private(set) var generalIDs: Set<UUID> = []
     /// Bumped when a note's text changes from outside the open editor (sync, another app), so the editor reloads it.
     private(set) var externalRevision: [UUID: Int] = [:]
     /// Bumped when the note set changes in bulk (load, import, large sync batch) so the list rebuilds instead of diffing.
@@ -97,8 +112,6 @@ final class NoteStore {
     @ObservationIgnored private var attachmentIndex: [String: NoteAttachment] = [:]
     /// Title key to note, for wiki links. Pinned, then newest, wins when titles repeat.
     @ObservationIgnored private var titleIndex: [String: UUID] = [:]
-    /// Notes outside the Trash that no integration owns, from the last rebuild.
-    @ObservationIgnored private var generalIDs: Set<UUID> = []
     @ObservationIgnored private var lastAttachments: [NoteAttachment] = []
     @ObservationIgnored private var position: [UUID: Int] = [:]
     @ObservationIgnored private var ids: [String: UUID] = [:]
@@ -638,8 +651,9 @@ final class NoteStore {
             == stockWelcome.replacingOccurrences(of: "\r\n", with: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// Runs after every save, so the id and title rule a note out before its text is read.
     private func refreshStockWelcome(in notes: [Note]) {
-        for note in notes where Self.isStockWelcome(note.body) && (note.id == Self.welcomeID || note.title == "Welcome to Dear") {
+        for note in notes where (note.id == Self.welcomeID || note.title == "Welcome to Dear") && Self.isStockWelcome(note.body) {
             replaceBody(note.id, with: WelcomeDoc.markdown)
         }
     }
@@ -689,6 +703,10 @@ final class NoteStore {
         var titles: [String: UUID] = [:]
         var links: [String: [UUID]] = [:]
         var general: Set<UUID> = []
+        var found = BoardFolders()
+        var mapFolders: Set<String> = []
+        let owned = integrationFolders
+        var ownedFolders: [String: Bool] = [:]   // notes share few folders, so each folder is checked once
         for k in keyed {
             let n = k.note
             if n.isTrashed { c.trash += 1; continue }
@@ -696,17 +714,33 @@ final class NoteStore {
             for l in n.wikiLinks { links[l, default: []].append(n.id) }
             let f = n.folder
             if !f.isEmpty { folderExact[f, default: 0] += 1 }
-            if NotePaths.isIntegrationOwned(n, owned: integrationFolders) { continue }
+            if n.holdsBoard {
+                let body = currentBody(n.id)
+                if kanban.isBoard(n, body: body) {
+                    found.kanbanNotes.insert(n.id)
+                    var p = Substring(f)
+                    while true {
+                        found.kanban.insert(String(p))
+                        guard let r = p.lastIndex(of: "/") else { break }
+                        p = p[..<r]
+                    }
+                }
+                if mindmap.isMap(n, body: body) { mapFolders.insert(MindMap.topFolder(f)) }
+                continue   // a board never shows in the general lists
+            }
+            if ownedFolders[f] == nil { ownedFolders[f] = NotePaths.isIntegrationFolder(f, owned: owned) }
+            if ownedFolders[f] == true { continue }
             general.insert(n.id)
             c.all += 1
             if k.pin { c.pinned += 1 }
             if n.tags.isEmpty { c.untagged += 1 } else { for t in n.tags { tagCounts[t, default: 0] += 1 } }
             if n.hasOpenTodo { c.todo += 1 }
         }
-        if reordered || general != generalIDs {
-            generalIDs = general
-            SpotlightIndex.update(newOrdered.filter { general.contains($0.id) })
-        }
+        let listed = general != generalIDs
+        if listed { generalIDs = general }
+        if reordered || listed { SpotlightIndex.update(newOrdered.filter { general.contains($0.id) }) }
+        for top in mapFolders { found.maps[top] = MindMap.firstMapName(in: top, store: self) }
+        if found != boards { boards = found }
         for (f, k) in folderExact {
             var p = Substring(f)
             while true {
@@ -754,9 +788,10 @@ final class NoteStore {
     /// Integration notes stay on their own pages.
     func titleMatches(_ query: String, limit: Int = 50) -> [Note] {
         let q = WikiLink.key(query)
-        guard !q.isEmpty else { return Array(ordered.lazy.filter(isGeneral).prefix(limit)) }
+        let general = generalIDs
+        guard !q.isEmpty else { return Array(ordered.lazy.filter { general.contains($0.id) }.prefix(limit)) }
         var scored: [(score: Int, index: Int, note: Note)] = []
-        for (i, n) in ordered.enumerated() where isGeneral(n) {
+        for (i, n) in ordered.enumerated() where general.contains(n.id) {
             if let s = Self.matchScore(n.titleKey, q) { scored.append((s, i, n)) }
         }
         scored.sort { $0.score != $1.score ? $0.score < $1.score : $0.index < $1.index }

@@ -87,7 +87,7 @@ enum WordPress {
 
     private static func send(_ request: URLRequest) async throws -> (Data, Int) {
         do {
-            let (data, response) = try await URLSession.shared.data(for: request, delegate: NoRedirects())
+            let (data, response) = try await APISession.shared.data(for: request, delegate: NoRedirects())
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
         } catch {
             throw IntegrationError("WordPress did not respond.")

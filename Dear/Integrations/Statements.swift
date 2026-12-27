@@ -122,7 +122,7 @@ enum Statements {
         register.httpMethod = "POST"
         register.httpBody = body
         authorize(&register)
-        guard (try? await URLSession.shared.data(for: register)) != nil else { return }
+        guard (try? await APISession.shared.data(for: register)) != nil else { return }
         await applyHistory(store: store, base: base)
     }
 
@@ -130,7 +130,7 @@ enum Statements {
         guard let historyURL = URL(string: base + "/v1/bills/history") else { return }
         var history = URLRequest(url: historyURL)
         authorize(&history)
-        guard let (data, response) = try? await URLSession.shared.data(for: history),
+        guard let (data, response) = try? await APISession.shared.data(for: history),
               let http = response as? HTTPURLResponse, http.statusCode == 200,
               let payload = try? JSONDecoder().decode(History.self, from: data) else { return }
         for row in payload.accounts {
@@ -165,11 +165,11 @@ enum Statements {
         register.httpMethod = "POST"
         register.httpBody = body
         authorize(&register)
-        guard (try? await URLSession.shared.data(for: register)) != nil else { return "Gmail could not be searched." }
+        guard (try? await APISession.shared.data(for: register)) != nil else { return "Gmail could not be searched." }
         var scan = URLRequest(url: scanURL)
         authorize(&scan)
         scan.timeoutInterval = 60
-        guard let (data, response) = try? await URLSession.shared.data(for: scan),
+        guard let (data, response) = try? await APISession.shared.data(for: scan),
               let http = response as? HTTPURLResponse, http.statusCode == 200,
               let payload = try? JSONDecoder().decode(ScanResult.self, from: data) else {
             return "Gmail could not be searched."
@@ -194,7 +194,7 @@ enum Statements {
         request.httpMethod = "POST"
         request.httpBody = body
         authorize(&request)
-        _ = try? await URLSession.shared.data(for: request)
+        _ = try? await APISession.shared.data(for: request)
     }
 
     private static func normalized(_ raw: String) -> String? {

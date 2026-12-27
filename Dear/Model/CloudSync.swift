@@ -50,6 +50,30 @@ final class CloudSync: CKSyncEngineDelegate {
         }
     }
 
+    /// The engine's state on its own. It changes after every fetch, and the record file is far too big to write that often.
+    private struct EngineFile: Codable {
+        var engine: CKSyncEngine.State.Serialization?
+    }
+
+    /// What the engine file holds now. Only the `io` queue touches it.
+    private final class EngineCopy: @unchecked Sendable {
+        var data: Data?
+    }
+
+    /// The record file also holds the engine state from when it was written, so the file written last has the newest one.
+    /// That covers a quit between the two writes, and an older Dear that writes only the record file. Without readable
+    /// records the engine file is ignored: an engine that believes it has fetched everything would leave them missing.
+    private static func load(records: URL, engine: URL) -> Persisted {
+        guard let data = try? Data(contentsOf: records), var saved = try? JSONDecoder().decode(Persisted.self, from: data) else { return Persisted() }
+        if written(engine) >= written(records), let data = try? Data(contentsOf: engine),
+           let own = try? JSONDecoder().decode(EngineFile.self, from: data) { saved.engine = own.engine }
+        return saved
+    }
+
+    private static func written(_ url: URL) -> Date {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+    }
+
     /// Creating a CKContainer without the iCloud entitlement raises an exception, so check first.
     nonisolated static var isEntitled: Bool {
         if NoteStore.demoLibrary != nil { return false }
@@ -68,7 +92,13 @@ final class CloudSync: CKSyncEngineDelegate {
     private let container = CKContainer(identifier: CloudSync.containerID)
     private let zoneID = CKRecordZone.ID(zoneName: "Notes")
     private let fileURL: URL
-    private var p: Persisted
+    private let engineURL: URL
+    /// What sync knows about each record. Any change to it marks the record file for writing. Its `engine` is only for the file.
+    private var p: Persisted { didSet { recordsDirty = true } }
+    private var recordsDirty = false
+    private var engineState: CKSyncEngine.State.Serialization? { didSet { engineDirty = true } }
+    private var engineDirty = false
+    private let engineCopy = EngineCopy()
     private var inflight: [String: String] = [:]
     private var inflightBase: [String: String] = [:]
     private var saveScheduled = false
@@ -106,13 +136,15 @@ final class CloudSync: CKSyncEngineDelegate {
         }
         #endif
         fileURL = NoteStore.supportDir.appendingPathComponent(stateName)
-        p = (try? JSONDecoder().decode(Persisted.self, from: Data(contentsOf: fileURL))) ?? Persisted()
+        engineURL = NoteStore.supportDir.appendingPathComponent("engine-" + stateName)
+        p = Self.load(records: fileURL, engine: engineURL)
+        engineState = p.engine
         var config = CKSyncEngine.Configuration(database: container.privateCloudDatabase,
-                                                stateSerialization: p.engine, delegate: self)
+                                                stateSerialization: engineState, delegate: self)
         config.automaticallySync = true
         engine = CKSyncEngine(config)
         store.kanban.awaitingRestore = !p.restoredKanbanCards
-        if p.engine == nil {
+        if engineState == nil {
             engine.state.add(pendingDatabaseChanges: [.saveZone(CKRecordZone(zoneID: zoneID))])
         }
         Task { await refreshAccountStatus() }
@@ -366,7 +398,7 @@ final class CloudSync: CKSyncEngineDelegate {
     func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
         switch event {
         case .stateUpdate(let e):
-            p.engine = e.stateSerialization
+            engineState = e.stateSerialization
             save()
         case .accountChange(let e):
             fetchTask?.cancel()
@@ -375,6 +407,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 reuploadAll()
             case .signOut, .switchAccounts:
                 p = Persisted()
+                engineState = nil
                 store?.kanban.awaitingRestore = true
                 save()
             @unknown default: break
@@ -879,7 +912,8 @@ final class CloudSync: CKSyncEngineDelegate {
         }
     }
 
-    /// Coalesced: the state file holds every record's system fields, so writing it per record was O(n²) on first sync.
+    /// Writes what changed within a second. Coalesced: the record file holds every record's system fields, so writing it per
+    /// record was O(n²) on first sync.
     private func save() {
         guard !saveScheduled else { return }
         saveScheduled = true
@@ -892,18 +926,52 @@ final class CloudSync: CKSyncEngineDelegate {
     /// Serial queue: writes land in order, so an older snapshot never overwrites a newer one.
     private static let io = DispatchQueue(label: "com.levensailor.dear.sync-state", qos: .utility)
 
-    /// `wait` blocks until the file is written (used when the app goes inactive or quits).
+    /// Writes what changed. `wait` blocks until it is on disk (used when the app goes inactive or quits).
     func persistNow(wait: Bool = false) {
         saveScheduled = false
-        let snapshot = p
-        let url = fileURL
-        let work = {
-            if let data = try? JSONEncoder().encode(snapshot) {
-                try? data.write(to: url, options: .atomic)
-                NoteStore.protect(url)
+        let records: Persisted? = recordsDirty ? recordFile : nil
+        let state: EngineFile? = engineDirty ? EngineFile(engine: engineState) : nil
+        let hadRecords = recordsDirty, hadState = engineDirty
+        recordsDirty = false
+        engineDirty = false
+        let recordURL = fileURL, stateURL = engineURL, copy = engineCopy
+        let work = { () -> Bool in
+            if let records {
+                guard let data = try? JSONEncoder().encode(records), (try? data.write(to: recordURL, options: .atomic)) != nil else { return false }
+                NoteStore.protect(recordURL)
+            }
+            if let state {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .sortedKeys
+                guard let data = try? encoder.encode(state) else { return false }
+                if data == copy.data { return true }
+                guard (try? data.write(to: stateURL, options: .atomic)) != nil else { return false }
+                NoteStore.protect(stateURL)
+                copy.data = data
+            }
+            return true
+        }
+        if wait {
+            if !Self.io.sync(execute: work) { writeFailed(records: hadRecords, engine: hadState) }
+        } else {
+            Self.io.async { [weak self] in
+                guard !work() else { return }
+                Task { @MainActor in self?.writeFailed(records: hadRecords, engine: hadState) }
             }
         }
-        if wait { Self.io.sync(execute: work) } else { Self.io.async(execute: work) }
+    }
+
+    private var recordFile: Persisted {
+        var file = p
+        file.engine = engineState
+        return file
+    }
+
+    /// Keeps the change marked, so the next write tries again.
+    private func writeFailed(records: Bool, engine: Bool) {
+        Self.log.error("Could not save the iCloud sync state")
+        if records { recordsDirty = true }
+        if engine { engineDirty = true }
     }
 
     private func digest(_ n: Note, pinned: Bool) -> String {
@@ -995,7 +1063,8 @@ enum CloudSchema {
         return Accounts.enteredBill(in: next) == typed ? next : body
     }
 
-    static func mirrorAppearance(_ database: CKDatabase, _ value: EditorAppearance) async {
+    /// Returns whether the request went through.
+    static func mirrorAppearance(_ database: CKDatabase, _ value: EditorAppearance) async -> Bool {
         let record = CKRecord(recordType: "Appearance", recordID: CKRecord.ID(recordName: "Dear-Appearance-fields-v1"))
         record["themeID"] = value.themeID as CKRecordValue
         record["fontName"] = value.fontName as CKRecordValue
@@ -1019,6 +1088,6 @@ enum CloudSchema {
             folder["kind"] = (value.integrationFolders.contains(name) ? "integration" : "user") as CKRecordValue
             records.append(folder)
         }
-        _ = try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)
+        return (try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)) != nil
     }
 }

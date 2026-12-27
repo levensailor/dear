@@ -18,7 +18,8 @@ enum BenchHooks {
             _ = total
         }
         Bench.ms("note list items x2 (filter+sort)", 20) {
-            for _ in 0..<2 { _ = filter(store.ordered, item: .all, pinned: store.pinned) }
+            let general = store.generalIDs
+            for _ in 0..<2 { _ = filter(store.ordered, item: .all, pinned: store.pinned) { general.contains($0.id) } }
         }
         Bench.ms("search 'meeting' (all notes)", 20) {
             let q = Note.fold("meeting")

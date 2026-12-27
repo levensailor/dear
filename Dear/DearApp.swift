@@ -142,6 +142,7 @@ struct DearApp: App {
         .onChange(of: phase) { _, p in
             if p != .active {
                 store.flushAll()
+                integrations.flush()
             } else {
                 store.reload()
                 store.refreshSync()

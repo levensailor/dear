@@ -94,7 +94,14 @@ struct EditorPreferences: Equatable {
 final class AppearanceSync {
     private let id = CKRecord.ID(recordName: "Dear-Appearance-v1")
     private var lastSynced: EditorAppearance?
+    /// The settings last saved as separate fields. A refresh runs every few seconds, so they are saved again only after a change.
+    private var mirrored: EditorAppearance?
     private var running = false
+
+    private func mirror(_ value: EditorAppearance, to database: CKDatabase) async {
+        guard value != mirrored, await CloudSchema.mirrorAppearance(database, value) else { return }
+        mirrored = value
+    }
 
     func refresh(_ settings: AppSettings) async {
         guard CloudSync.isEntitled, !running else { return }
@@ -108,7 +115,7 @@ final class AppearanceSync {
             let baselineKey = "dear.cloudAppearanceBaseline"
             let previousOwner = UserDefaults.standard.string(forKey: ownerKey)
             let accountChanged = previousOwner != nil && previousOwner != account.recordName
-            if accountChanged { lastSynced = nil }
+            if accountChanged { lastSynced = nil; mirrored = nil }
             else if lastSynced == nil, let data = UserDefaults.standard.data(forKey: baselineKey) {
                 lastSynced = try? JSONDecoder().decode(EditorAppearance.self, from: data)
             }
@@ -146,7 +153,7 @@ final class AppearanceSync {
                     guard let saved = result.saveResults[id] else { return }
                     _ = try saved.get()
                 }
-                await CloudSchema.mirrorAppearance(database, settings.editorAppearance)
+                await mirror(settings.editorAppearance, to: database)
                 return
             }
             guard local.isValid, let json = String(data: try JSONEncoder().encode(local), encoding: .utf8), json.utf16.count <= 64_000 else { return }
@@ -156,7 +163,7 @@ final class AppearanceSync {
                 guard let saved = result.saveResults[id] else { return }
                 _ = try saved.get()
             }
-            await CloudSchema.mirrorAppearance(database, local)
+            await mirror(local, to: database)
             lastSynced = local
             if local == settings.editorAppearance { settings.applyEditorAppearance(local) }
             UserDefaults.standard.set(account.recordName, forKey: ownerKey)

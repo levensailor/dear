@@ -79,21 +79,26 @@ final class KanbanDragEngine {
         update(point)
     }
 
+    /// Runs for every pointer move. Only `location` changes each time; the lanes read the rest, so those are set only when
+    /// they differ.
     func update(_ point: CGPoint) {
         guard let item, !cancelled, !settling else { return }
         location = point
         let distance = Self.distance(from: point, to: laneFrames.values)
-        if distance > Kanban.dockArm { armed = true } else if distance < Kanban.dockDisarm { armed = false }
-        target = armed ? nil : resolve(item, point)
+        let arm = distance > Kanban.dockArm || (armed && distance >= Kanban.dockDisarm)
+        if armed != arm { armed = arm }
+        let next = arm ? nil : resolve(item, point)
+        if target != next { target = next }
         if boardFrame.width > 0 {
-            edge = point.x < boardFrame.minX + Self.edgeBand ? -1 : (point.x > boardFrame.maxX - Self.edgeBand ? 1 : 0)
+            let side = point.x < boardFrame.minX + Self.edgeBand ? -1 : (point.x > boardFrame.maxX - Self.edgeBand ? 1 : 0)
+            if edge != side { edge = side }
         }
-        if item.kind == .card, case .card(let lane, _)? = target, let list = listFrames[lane] {
+        var nextEdge: LaneEdge?
+        if item.kind == .card, case .card(let lane, _)? = next, let list = listFrames[lane] {
             let direction = point.y < list.minY + Self.laneEdgeBand ? -1 : (point.y > list.maxY - Self.laneEdgeBand ? 1 : 0)
-            laneEdge = direction == 0 ? nil : LaneEdge(lane: lane, direction: direction)
-        } else {
-            laneEdge = nil
+            if direction != 0 { nextEdge = LaneEdge(lane: lane, direction: direction) }
         }
+        if laneEdge != nextEdge { laneEdge = nextEdge }
     }
 
     /// Ends the drag. A drop with no target, or after Escape, springs back to where it started.

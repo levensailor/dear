@@ -299,7 +299,8 @@ enum MindMap {
     }
 
     /// Each live node's parent in the drawn tree. A node whose parent is missing or trashed becomes a main branch,
-    /// and a cycle is broken at its lowest id, so a bad sync never hides a node.
+    /// and a cycle is broken at its lowest id, so a bad sync never hides a node. Every frame of a pan or zoom asks for this,
+    /// so each node is visited once.
     static func effectiveParents(_ nodes: [Node]) -> [String: String] {
         let live = nodes.filter { $0.trashed == 0 }
         let ids = Set(live.map(\.id))
@@ -307,21 +308,19 @@ enum MindMap {
         for node in live {
             parent[node.id] = !node.parent.isEmpty && node.parent != node.id && ids.contains(node.parent) ? node.parent : ""
         }
+        var kids: [String: [String]] = [:]
+        for (child, up) in parent { kids[up, default: []].append(child) }
         var reached: Set<String> = []
         func walk(_ start: String) {
-            var queue = [start]
-            while !queue.isEmpty {
-                let id = queue.removeFirst()
-                for (child, up) in parent where up == id && !reached.contains(child) {
-                    reached.insert(child)
-                    queue.append(child)
-                }
+            var stack = kids[start] ?? []
+            while let id = stack.popLast() {
+                guard reached.insert(id).inserted else { continue }
+                stack.append(contentsOf: kids[id] ?? [])
             }
         }
         walk("")
-        while true {
-            let left = live.map(\.id).filter { !reached.contains($0) }
-            guard let pick = left.min(by: Kanban.less) else { break }
+        // What is left hangs from cycles. The lowest id of each becomes a main branch, and the rest of that cycle follows it.
+        for pick in live.map(\.id).filter({ !reached.contains($0) }).sorted(by: Kanban.less) where !reached.contains(pick) {
             parent[pick] = ""
             reached.insert(pick)
             walk(pick)
@@ -483,6 +482,18 @@ enum MindMap {
         if (parents[id] ?? "") == target, !(target.isEmpty && byID[id]?.floating == true) { return false }
         if !target.isEmpty, descendantIDs(of: id, in: live).contains(target) { return false }
         return true
+    }
+
+    /// Every place `canReparent` allows for a node, with the map name first and then the nodes in their given order. One pass
+    /// over the map, for the Move to list.
+    static func reparentTargets(_ id: String, in nodes: [Node]) -> [String] {
+        guard !id.isEmpty, id != rootID else { return [] }
+        let live = nodes.filter { $0.trashed == 0 }
+        guard let node = live.first(where: { $0.id == id }) else { return [] }
+        let parent = effectiveParents(live)[id] ?? ""
+        let below = descendantIDs(of: id, in: live)
+        let root = parent.isEmpty && !node.floating ? [] : [rootID]
+        return root + live.map(\.id).filter { $0 != id && $0 != parent && !below.contains($0) }
     }
 
     /// Connects a node to a new parent in its automatic slot. `keepColor` is the color the node shows now; passing it

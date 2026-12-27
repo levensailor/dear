@@ -286,6 +286,37 @@ final class MindMapModelTests: XCTestCase {
         return known.compactMap { byID[$0] } + changed.filter { !known.contains($0.id) }
     }
 
+    func testEveryNodeStaysOnTheMapWhenAParentIsMissingOrLoops() {
+        let nodes = [
+            make("Z", "Y", "a0"), make("Y", "X", "a0"), make("X", "Z", "a0"), make("X1", "X", "a1"),
+            make("Q", "P", "a0"), make("P", "Q", "a0"),
+            make("M", "missing", "a0"), make("M1", "M", "a0"), make("S", "S", "a1"),
+        ]
+        let expected = ["X": "", "X1": "X", "Y": "X", "Z": "Y", "P": "", "Q": "P", "M": "", "M1": "M", "S": ""]
+        XCTAssertEqual(MindMap.effectiveParents(nodes), expected)
+        XCTAssertEqual(MindMap.effectiveParents(Array(nodes.reversed())), expected)
+    }
+
+    /// The Move to list comes from one pass over the map, so it has to offer exactly what `canReparent` allows.
+    func testMoveToOffersEveryPlaceANodeCanGo() {
+        var trashed = make("T", "", "a2")
+        trashed.trashed = 5
+        var floating = make("F", "", "a3")
+        floating.floating = true
+        let nodes = [
+            make("A", "", "a0"), make("A1", "A", "a0"), make("A2", "A1", "a0"), make("B", "", "a1"),
+            trashed, make("T1", "T", "a0"), make("M", "missing", "a4"),
+            floating, make("F1", "F", "a0"),
+            make("X", "Z", "a0"), make("Y", "X", "a0"), make("Z", "Y", "a0"),
+        ]
+        let places = [MindMap.rootID] + nodes.filter { $0.trashed == 0 }.map(\.id)
+        for id in nodes.map(\.id) + [MindMap.rootID, "", "unknown"] {
+            XCTAssertEqual(MindMap.reparentTargets(id, in: nodes), places.filter { MindMap.canReparent(id, to: $0, in: nodes) }, id)
+        }
+        XCTAssertEqual(MindMap.reparentTargets("A1", in: nodes), [MindMap.rootID, "B", "T1", "M", "F", "F1", "X", "Y", "Z"])
+        XCTAssertEqual(MindMap.reparentTargets("F", in: nodes).first, MindMap.rootID)
+    }
+
     func testSiblingAboveAndInsertParent() throws {
         let all = [make("A", "", "a0"), make("A1", "A", "a0"), make("A2", "A", "a1")]
         let above = MindMap.addSiblingAbove(board: "B", nodes: all, siblingID: "A2", now: 10, title: "Between", id: "M")
