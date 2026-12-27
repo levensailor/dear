@@ -7,8 +7,6 @@ import { frontMatterProperties, frontMatterStrip, splitFrontMatter } from './fro
 // A note as a standalone HTML page, matching the Mac and iPhone export (NoteExport.swift).
 // Pictures pasted into a note are data URLs and stay; anything on the web is shown as a link, never loaded.
 
-export type ExportFormat = 'md' | 'html';
-
 export const exportPolicy = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
 
 /** Keeps pasted pictures (data URLs) that the default transform would drop. */
