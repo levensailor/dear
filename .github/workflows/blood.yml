@@ -38,6 +38,8 @@ jobs:
           BLOOD_DB: ${{ runner.temp }}/blood-store
         run: |
           set -euo pipefail
+          export PATH="${RUNNER_TEMP}/blood-toolchain:${PATH}"
+          command -v blood
           blood --version
           blood pkg lock
           blood load .
