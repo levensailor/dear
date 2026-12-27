@@ -567,6 +567,10 @@ priv fn paint(s: Model, mut v: ui.View<Msg>) {
  }
 }
 
+priv fn handle_run(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
+ handle(mut s, msg, mut cmds)
+}
+
 priv fn handle(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
  match msg {
   .Place(place) => {
@@ -691,6 +695,6 @@ impl ui.App<Msg> for Model {
 pub fn main() -> u8 {
  provide { ui.WindowHost } {
   let model = create(true)
-  ui.app.run("Dear", 1200.0, 800.0, move model, paint, handle)
+  ui.app.run("Dear", 1200.0, 800.0, move model, paint, handle_run)
  }
 }
