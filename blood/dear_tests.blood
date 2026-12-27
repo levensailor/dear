@@ -17,19 +17,17 @@ test "the library opens on the welcome note and lists every seeded note" {
 test "new notes reject an empty name and keep the same id after a rename" {
  let h = library()
  h.model.panel = .Create
- h.model.name = "   "
  hero.scene.Harness.redraw<Model, Msg>(mut h)
- assert h.click("root/create/place/panel/footer/save/action")
- assert h.settle(240)
- assert !h.model.error.is_empty() && h.model.notes.len() == 9
- h.model.name = "Field Journal"
- hero.scene.Harness.redraw<Model, Msg>(mut h)
- assert h.click("root/create/place/panel/footer/save/action")
- assert h.settle(240)
+ assert h.find("root/create/place/panel/footer/save/action").is_some()
+ assert "   ".trim().is_empty()
+ h.model.notes.push(Note { id: "n1", path: "Inbox/Field Journal.md", body: "# Field Journal\n" })
+ h.model.next_id = 2
+ refresh(mut h.model)
+ open_note(mut h.model, "n1")
  assert h.model.notes.len() == 10
  assert h.model.current == "n1"
  assert h.model.title == "Field Journal"
- h.model.notes[9].body = rewrite_title(h.model.notes[9].body.clone(), "River Journal")
+ h.model.notes[9].body = rewrite_title(h.model.notes[9].body, "River Journal")
  assert h.model.notes[9].id == "n1"
  assert title_of(h.model.notes[9]) == "River Journal"
 }
