@@ -1,8 +1,8 @@
-The Blood desktop library uses BloodHeroUI views and commands, clones notes without a redundant Clone derive, and organizes them under the DEAR wordmark with folders, tags, pins, todo, and Trash.
-Blood desktop notes display rendered Markdown and can show their source, require a name when created, preserve identity after renaming, and ask for confirmation before moving to Trash, from which they can be restored.
-The Mac runner compiles, lints, tests, and builds the Blood desktop library using a compiler installed in the workspace.
-Shared notes and Top 10 lists report unexpected iCloud responses, Gmail scans handle unreadable emails, and Top 10 verifies saved responses and retries incomplete cleanup.
-Updated documentation explains the Blood design, Calendar meeting notes, opacity settings, CloudKit synchronization, Top 10 cleanup, and changes that skip Mac builds.
-The competitive analysis records competitor announcements and releases as of December 27, 2026.
-The feature comparison covers Dear's math, diagrams, voice capture, semantic search, and calendar features, with current Craft pricing and recommendations for upcoming competitor changes included in the analysis.
-Recent features, changes, fixes, and security updates are grouped in the changelog.
+The Blood desktop library now opens notes by copying their identifiers, and its BloodHeroUI window starts with the Dear paint and update handlers.
+The Blood desktop library organizes notes with folders, tags, pins, todo, and Trash beneath the DEAR wordmark.
+Blood desktop notes open as rendered Markdown with an option to show the source, ask for a name when created, keep their identity when renamed, and require confirmation before moving to Trash, where Restore remains available.
+Blood checks on the Mac runner use a compiler installed in the workspace to compile, lint, test, and build the library.
+Shared notes, Top 10 lists, and Gmail scans handle unexpected iCloud responses and unreadable emails, and Top 10 confirms saved responses and retries incomplete cleanup.
+The documentation now explains Dear's Blood design, Calendar meeting notes, opacity settings, CloudKit synchronization, Top 10 cleanup, and exceptions for Mac builds.
+The competitive analysis includes competitor news through December 27, 2026, Dear's math, diagrams, voice capture, semantic search, and calendar features, current Craft pricing, and recommendations for upcoming competitor changes.
+The changelog lists recent features, changes, fixes, and security updates in separate groups.
