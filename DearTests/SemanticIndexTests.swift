@@ -47,6 +47,32 @@ final class SemanticIndexTests: XCTestCase {
         XCTAssertEqual(dups.map(\.id), ["n2"])
     }
 
+    /// A note is checked only when its score would show it. One that fails the check gives its place to the next match.
+    func testANoteThatLeftAllNotesGivesItsPlaceToTheNextMatch() async {
+        let vocab = ["espresso", "roast"]
+        func note(_ id: String, _ path: String, _ text: String) -> SemanticNoteInput {
+            SemanticNoteInput(id: id, path: path, title: id, body: "# \(id)\n\n\(text)")
+        }
+        let indexed = [note("n1", "Notes/1.md", "espresso"), note("n2", "Notes/2.md", "espresso"), note("n3", "Notes/3.md", "espresso roast")]
+        let engine = SemanticIndexEngine()
+        _ = await engine.reconcile(notes: indexed, modelID: "test-v1") { self.keywordEmbed($0, vocab: vocab) }
+
+        // n1 went to the Trash after it was indexed.
+        let now = [note("n1", "_Trash/1.md", "espresso"), indexed[1], indexed[2]]
+        let query = keywordEmbed("espresso", vocab: vocab)
+        XCTAssertEqual(engine.search(queryVector: query, notes: now, limit: 2).map(\.id), ["n2", "n3"])
+        XCTAssertEqual(engine.relatedNotes(for: "n2", in: now, limit: 1).map(\.id), ["n3"])
+    }
+
+    func testALongFirstPassHandsOverWhatItHasSoFar() async {
+        let notes = (0..<250).map { SemanticNoteInput(id: "n\($0)", path: "Notes/\($0).md", title: "", body: "espresso \($0)") }
+        let engine = SemanticIndexEngine()
+        var counts: [Int] = []
+        _ = await engine.reconcile(notes: notes, modelID: "test-v1", embed: { _ in [1] }, progress: { counts.append($0.count) })
+        XCTAssertEqual(counts, [100, 200])
+        XCTAssertEqual(engine.count, 250)
+    }
+
     func testInvalidationAndLocalOnlyStorageExcludedFromBackup() async throws {
         let vocab = ["alpha", "beta"]
         let engine = SemanticIndexEngine()
@@ -74,5 +100,10 @@ final class SemanticIndexTests: XCTestCase {
         reloaded.load(from: tempURL)
         XCTAssertEqual(reloaded.count, 1)
         XCTAssertEqual(reloaded.entries["n1"]?.hash, engine.entries["n1"]?.hash)
+
+        let copied = SemanticIndexEngine()
+        copied.replace(with: try XCTUnwrap(SemanticIndexEngine.entries(at: tempURL)))
+        XCTAssertEqual(copied.entries, engine.entries)
+        XCTAssertNil(SemanticIndexEngine.entries(at: tempURL.appendingPathExtension("missing")))
     }
 }

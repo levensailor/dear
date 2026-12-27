@@ -446,16 +446,10 @@ struct MindMapBoardView: View {
         let current = ctx.layout.nodes.first(where: { $0.id == selectedID })
         let isRoot = selectedID == MindMap.rootID
         let source = real(selectedID)
-        let reparentTargets: [(id: String, title: String)] = isRoot ? [] : {
-            var list: [(String, String)] = []
-            if MindMap.canReparent(source, to: MindMap.rootID, in: ctx.nodes) {
-                list.append((MindMap.rootID, ctx.name))
-            }
-            for node in ctx.nodes where node.trashed == 0 && MindMap.canReparent(source, to: node.id, in: ctx.nodes) {
-                list.append((node.id, node.title))
-            }
-            return list
-        }()
+        let titles = Dictionary(ctx.nodes.map { ($0.id, $0.title) }, uniquingKeysWith: { a, _ in a })
+        let reparentTargets: [(id: String, title: String)] = isRoot ? [] : MindMap.reparentTargets(source, in: ctx.nodes).map { id in
+            (id: id, title: id == MindMap.rootID ? ctx.name : titles[id] ?? "")
+        }
 
         return HStack(spacing: 12) {
             Text(current?.title ?? ctx.name)

@@ -1,12 +1,34 @@
 import Foundation
 
 enum ChromeStyle: String, Codable, CaseIterable, Identifiable {
-    case liquid, blood
+    case liquid, blood, te
     var id: String { rawValue }
-    var title: String { self == .blood ? "Blood" : "Liquid Glass" }
+    var title: String {
+        switch self {
+        case .liquid: "Liquid Glass"
+        case .blood: "Blood"
+        case .te: "Teenage Engineering"
+        }
+    }
+    /// Blood and Teenage Engineering use the flat window. Liquid Glass stays the default.
+    var flat: Bool { self != .liquid }
+
+    /// Font, size, and spacing written into Settings when this design system is chosen.
+    var editorPreset: (fontName: String, fontSize: Double, lineSpacing: Double) {
+        switch self {
+        case .liquid:
+            #if os(macOS)
+            ("System", 16, 5)
+            #else
+            ("System", 17, 5)
+            #endif
+        case .blood: ("System", 16, 5)
+        case .te: ("Helvetica Neue", 16, 3)
+        }
+    }
 
     static func parse(_ raw: String?) -> ChromeStyle {
-        raw == ChromeStyle.blood.rawValue ? .blood : .liquid
+        ChromeStyle(rawValue: raw ?? "") ?? .liquid
     }
 }
 
@@ -40,6 +62,36 @@ struct BloodPalette: Codable, Hashable {
     var quote: String
     var link: String
     var tag: String
+
+    /// Chrome stays on this design system's structure, and the selected theme supplies the colors.
+    func following(_ theme: Theme) -> BloodPalette {
+        var next = self
+        next.id = theme.id
+        next.name = theme.name
+        next.isDark = theme.isDark
+        next.bar = theme.sidebar
+        next.panel = theme.sidebar
+        next.editor = theme.background
+        next.paper = theme.background
+        next.ink = theme.text
+        next.muted = theme.secondary
+        next.line = theme.secondary
+        next.hover = theme.sidebar
+        next.selected = theme.accent
+        next.accent = theme.accent
+        next.button = theme.accent
+        next.code = theme.codeBackground
+        next.background = theme.background
+        next.sidebar = theme.sidebar
+        next.text = theme.text
+        next.secondary = theme.secondary
+        next.heading = theme.heading
+        next.codeBackground = theme.codeBackground
+        next.quote = theme.quote
+        next.link = theme.link
+        next.tag = theme.tag
+        return next
+    }
 
     var theme: Theme {
         Theme(id: id, name: name, isDark: isDark, background: background, sidebar: sidebar, text: text,
@@ -84,6 +136,22 @@ enum BloodTheme {
         violet: "#8050b5", blue: "#2366aa", green: "#147662", gold: "#ad5716", code: "#f5f4f7",
         background: "#ffffff", sidebar: "#f5f4f6", text: "#26232d", secondary: "#696673", heading: "#26232d",
         codeBackground: "#f5f4f7", quote: "#696673", link: "#2366aa", tag: "#8050b5")
+    /// Teenage Engineering: warm white, true black, and the orange accent. Light and dark follow the system.
+    static let teLight = BloodPalette(
+        id: "te-light", name: "Teenage Engineering Light", isDark: false,
+        bar: "#f5f5f5", panel: "#f5f5f5", editor: "#f5f5f5", paper: "#f5f5f5", ink: "#0f0e12", muted: "#7f7f7f",
+        line: "#cccccc", hover: "#e5e5e5", selected: "#e5e5e5", accent: "#f05a24", button: "#0f0e12", buttonText: "#f5f5f5",
+        violet: "#4d4d4d", blue: "#0071bb", green: "#006837", gold: "#f05a24", code: "#e5e5e5",
+        background: "#f5f5f5", sidebar: "#f5f5f5", text: "#0f0e12", secondary: "#7f7f7f", heading: "#0f0e12",
+        codeBackground: "#e5e5e5", quote: "#7f7f7f", link: "#0f0e12", tag: "#f05a24")
+    static let teDark = BloodPalette(
+        id: "te-dark", name: "Teenage Engineering Dark", isDark: true,
+        bar: "#000000", panel: "#0f0e12", editor: "#000000", paper: "#0f0e12", ink: "#f5f5f5", muted: "#b2b2b2",
+        line: "#272727", hover: "#272727", selected: "#272727", accent: "#f05a24", button: "#f5f5f5", buttonText: "#0f0e12",
+        violet: "#b2b2b2", blue: "#0071bb", green: "#006837", gold: "#f05a24", code: "#0f0e12",
+        background: "#000000", sidebar: "#0f0e12", text: "#f5f5f5", secondary: "#b2b2b2", heading: "#f5f5f5",
+        codeBackground: "#0f0e12", quote: "#b2b2b2", link: "#f5f5f5", tag: "#f05a24")
+
     private static let fallbackDark = BloodPalette(
         id: "blood-dark", name: "Blood Dark", isDark: true,
         bar: "#1c1b21", panel: "#19181e", editor: "#1e1d24", paper: "#222128", ink: "#eeeaf1", muted: "#aaa6b5",

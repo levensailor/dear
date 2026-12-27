@@ -6,7 +6,7 @@ export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', '
 export const chromeKeys = ['bar', 'panel', 'editor', 'paper', 'ink', 'muted', 'line', 'hover', 'selected', 'button', 'buttonText', 'violet', 'blue', 'green', 'gold', 'code'] as const;
 export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
 export type BloodPalette = Theme & Record<typeof chromeKeys[number], string>;
-export const chromeStyles = ['liquid', 'blood'] as const;
+export const chromeStyles = ['liquid', 'blood', 'te'] as const;
 export type ChromeStyle = typeof chromeStyles[number];
 export const opacityScopes = ['full', 'menus'] as const;
 export type OpacityScope = typeof opacityScopes[number];
@@ -40,8 +40,38 @@ const asBlood = (value: typeof bloodPalettes.light): BloodPalette => ({ ...value
 export const bloodLight = asBlood(bloodPalettes.light);
 export const bloodDark = asBlood(bloodPalettes.dark);
 
+const te = (id: string, name: string, isDark: boolean, hex: string): BloodPalette => ({
+  ...builtIn(id, name, isDark, hex),
+  bar: isDark ? '#000000' : '#f5f5f5', panel: isDark ? '#0f0e12' : '#f5f5f5', editor: isDark ? '#000000' : '#f5f5f5',
+  paper: isDark ? '#0f0e12' : '#f5f5f5', ink: isDark ? '#f5f5f5' : '#0f0e12', muted: isDark ? '#b2b2b2' : '#7f7f7f',
+  line: isDark ? '#272727' : '#cccccc', hover: isDark ? '#272727' : '#e5e5e5', selected: isDark ? '#272727' : '#e5e5e5',
+  button: isDark ? '#f5f5f5' : '#0f0e12', buttonText: isDark ? '#0f0e12' : '#f5f5f5',
+  violet: isDark ? '#b2b2b2' : '#4d4d4d', blue: '#0071bb', green: '#006837', gold: '#f05a24', code: isDark ? '#0f0e12' : '#e5e5e5',
+});
+// colors order: background sidebar text secondary accent heading code codeBackground quote link tag
+export const teLight = te('te-light', 'Teenage Engineering Light', false, 'F5F5F5 F5F5F5 0F0E12 7F7F7F F05A24 0F0E12 4D4D4D E5E5E5 7F7F7F 0F0E12 F05A24');
+export const teDark = te('te-dark', 'Teenage Engineering Dark', true, '000000 0F0E12 F5F5F5 B2B2B2 F05A24 F5F5F5 B2B2B2 0F0E12 B2B2B2 F5F5F5 F05A24');
+
 export function chromeStyle(appearance: Appearance): ChromeStyle {
-  return appearance.chromeStyle === 'blood' ? 'blood' : 'liquid';
+  return appearance.chromeStyle === 'blood' || appearance.chromeStyle === 'te' ? appearance.chromeStyle : 'liquid';
+}
+
+export function flatChrome(appearance: Appearance): boolean {
+  return chromeStyle(appearance) !== 'liquid';
+}
+
+export function designSystemPreset(style: ChromeStyle): Pick<Appearance, 'fontName' | 'fontSize' | 'lineSpacing'> {
+  if (style === 'te') return { fontName: 'Helvetica Neue', fontSize: 16, lineSpacing: 3 };
+  return { fontName: 'System', fontSize: 16, lineSpacing: 5 };
+}
+
+function followTheme(base: BloodPalette, theme: Theme): BloodPalette {
+  return {
+    ...base, ...theme,
+    bar: theme.sidebar, panel: theme.sidebar, editor: theme.background, paper: theme.background,
+    ink: theme.text, muted: theme.secondary, line: theme.secondary, hover: theme.sidebar,
+    selected: theme.accent, button: theme.accent, code: theme.codeBackground,
+  };
 }
 
 export function sectionOpacity(appearance: Appearance): number {
@@ -139,7 +169,12 @@ export function resolveBlood(appearance: Appearance, dark: boolean): BloodPalett
   return bloodDarkSide(appearance, dark) ? bloodDark : bloodLight;
 }
 
+export function resolveFlat(appearance: Appearance, dark: boolean): BloodPalette {
+  const theme = liquidTheme(appearance, dark);
+  const base = chromeStyle(appearance) === 'te' ? (theme.isDark ? teDark : teLight) : (theme.isDark ? bloodDark : bloodLight);
+  return followTheme(base, theme);
+}
+
 export function resolveTheme(appearance: Appearance, dark: boolean): Theme {
-  if (chromeStyle(appearance) === 'blood') return resolveBlood(appearance, dark);
   return liquidTheme(appearance, dark);
 }

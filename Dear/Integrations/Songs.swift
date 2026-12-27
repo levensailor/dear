@@ -202,24 +202,33 @@ struct SongsBoard: View {
     @State private var ghost: (note: String, point: CGPoint)?
     @State private var moving: PillDrag?
     @State private var draggingSong: UUID?
+    @State private var memo = NoteMemo<Songs.Draft>()
 
     private struct PillDrag { var id: String; var start: CGPoint; var off: Bool }
+
+    private struct Song: Identifiable {
+        let note: Note
+        let draft: Songs.Draft
+        var id: UUID { note.id }
+    }
 
     /// Three columns once the editor keeps 240 points, as the web does above its 1100-pixel breakpoint.
     private static let wideWidth: CGFloat = 220 + 240 + 320 + 2 * 14 + 2 * 16
     /// The web stage's phone proportions, used when the board stacks.
     private static let phoneAspect: CGFloat = 286 / 658
 
-    /// In song order, then by name, as the web lists them.
-    private var notes: [Note] {
-        let songs: [(note: Note, draft: Songs.Draft)] = store.ordered
-            .filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
-            .map { note in (note, Songs.draft(title: note.title, body: store.currentBody(note.id))) }
-        return songs.sorted { a, b in
+    /// In song order, then by name, as the web lists them. Each song is decoded once per version of its note, because every
+    /// letter typed in the lyrics redraws the board.
+    private var songs: [Song] {
+        let inFolder = store.ordered.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+        let read = inFolder.map { note -> Song in
+            let body = store.currentBody(note.id)
+            return Song(note: note, draft: memo.value(for: note, body: body) { Songs.draft(title: note.title, body: body) })
+        }
+        return read.sorted { a, b in
             if a.draft.fields.sort != b.draft.fields.sort { return a.draft.fields.sort < b.draft.fields.sort }
             return a.draft.title.localizedCompare(b.draft.title) == .orderedAscending
         }
-        .map(\.note)
     }
 
     private var pages: [String] { Songs.pages(lyrics) }
@@ -233,10 +242,11 @@ struct SongsBoard: View {
     private var muted: Color { theme.textColor.opacity(0.72) }
 
     var body: some View {
+        let all = songs
         GeometryReader { geo in
             if geo.size.width >= Self.wideWidth {
                 HStack(alignment: .top, spacing: 14) {
-                    panel(fill: true) { list(scrolls: true) }.frame(width: 220)
+                    panel(fill: true) { list(all, scrolls: true) }.frame(width: 220)
                     panel(fill: true) { editor(lyricsHeight: nil) }
                     panel(fill: true) { stage(phoneWidth: nil) }.frame(width: 320)
                 }
@@ -244,7 +254,7 @@ struct SongsBoard: View {
             } else {
                 ScrollView {
                     VStack(spacing: 14) {
-                        panel(fill: false) { list(scrolls: false) }
+                        panel(fill: false) { list(all, scrolls: false) }
                         panel(fill: false) { editor(lyricsHeight: 280) }
                         panel(fill: false) { stage(phoneWidth: min(max(geo.size.width - 64, 160), 300)) }
                     }
@@ -263,7 +273,7 @@ struct SongsBoard: View {
             loaded = nil
             loadSelected()
         }
-        .onChange(of: notes.map(\.id)) { _, ids in
+        .onChange(of: all.map(\.id)) { _, ids in
             if selected == nil || !ids.contains(selected!) { selected = ids.first }
         }
     }
@@ -279,36 +289,36 @@ struct SongsBoard: View {
 
     // MARK: Song list
 
-    @ViewBuilder private func list(scrolls: Bool) -> some View {
+    @ViewBuilder private func list(_ songs: [Song], scrolls: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("SONGS").font(.system(size: 12, weight: .heavy)).tracking(0.96)
                 Spacer()
                 Button("New song", action: create).buttonStyle(SongsButtonStyle())
             }
-            if notes.isEmpty {
+            if songs.isEmpty {
                 Text("No songs yet. Create the first one to shape pages for the iPhone.")
                     .font(.system(size: 13))
                     .foregroundStyle(muted)
                     .padding(.top, 8)
             } else if scrolls {
-                ScrollView { rows }.scrollIndicators(.never)
+                ScrollView { rows(songs) }.scrollIndicators(.never)
             } else {
-                rows
+                rows(songs)
             }
         }
     }
 
-    private var rows: some View {
+    private func rows(_ songs: [Song]) -> some View {
         VStack(spacing: 8) {
-            ForEach(Array(notes.enumerated()), id: \.element.id) { index, note in
-                SongRow(index: index + 1, title: songTitle(note), selected: selected == note.id) {
-                    selected = note.id
+            ForEach(Array(songs.enumerated()), id: \.element.id) { index, song in
+                SongRow(index: index + 1, title: song.draft.title, selected: selected == song.id) {
+                    selected = song.id
                 } onDrag: {
-                    draggingSong = note.id
-                    return NSItemProvider(object: note.id.uuidString as NSString)
+                    draggingSong = song.id
+                    return NSItemProvider(object: song.id.uuidString as NSString)
                 } drop: {
-                    moveSong(onto: note.id)
+                    moveSong(onto: song.id)
                 }
             }
         }
@@ -462,12 +472,8 @@ struct SongsBoard: View {
 
     // MARK: Actions
 
-    private func songTitle(_ note: Note) -> String {
-        Songs.draft(title: note.title, body: store.currentBody(note.id)).title
-    }
-
     private func loadSelected() {
-        let id = selected ?? notes.first?.id
+        let id = selected ?? songs.first?.id
         selected = id
         guard let id, loaded != id, let note = store.note(id) else { return }
         let body = store.currentBody(id)
@@ -490,7 +496,7 @@ struct SongsBoard: View {
     }
 
     private func create() {
-        let sort = (notes.map { Songs.draft(title: $0.title, body: store.currentBody($0.id)).fields.sort }.max() ?? -1) + 1
+        let sort = (songs.map { $0.draft.fields.sort }.max() ?? -1) + 1
         let draft = Songs.Draft(title: "Untitled song", lyrics: "", fields: Songs.Fields(sort: sort))
         guard let id = store.createNamed(in: folder, body: Songs.body(draft), name: "Untitled song") else { return }
         loaded = nil
@@ -499,16 +505,16 @@ struct SongsBoard: View {
 
     private func moveSong(onto target: UUID) {
         guard let draggingSong, draggingSong != target else { return }
-        var rows = notes
+        var rows = songs
         guard let from = rows.firstIndex(where: { $0.id == draggingSong }), let to = rows.firstIndex(where: { $0.id == target }) else { return }
         let row = rows.remove(at: from)
         rows.insert(row, at: to)
-        for (index, note) in rows.enumerated() {
-            var draft = Songs.draft(title: note.title, body: store.currentBody(note.id))
+        for (index, song) in rows.enumerated() {
+            var draft = song.draft
             guard draft.fields.sort != index else { continue }
             draft.fields.sort = index
-            if note.id == selected { fields.sort = index }
-            store.replaceBody(note.id, with: Songs.body(draft))
+            if song.id == selected { fields.sort = index }
+            store.replaceBody(song.id, with: Songs.body(draft))
         }
         self.draggingSong = nil
     }

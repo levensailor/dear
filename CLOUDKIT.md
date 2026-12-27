@@ -145,7 +145,8 @@ Both types must be in the Production schema before Rank-Off links work: release 
 | Dev folder grant | Security-scoped bookmark | The grant cannot move to another Mac. |
 | WordPress application password | Keychain, `dear.wordpress.<configID>` | Stays on the Mac that publishes to WordPress. |
 | Keychain copy of tokens | Keychain | The private CloudKit payload is the copy other clients read. |
-| `sync-state.json` | Application Support | Sync cursor, record system fields, and body hashes. |
+| `sync-state.json` | Application Support | Record system fields and body hashes, plus the sync cursor at that moment. It is written again only when a record changes. |
+| `engine-sync-state.json` | Application Support | Sync cursor. Every fetch changes it, so it has a small file of its own. On launch the file written last supplies the cursor. When `sync-state.json` cannot be read, Dear ignores this one and fetches everything again. |
 
 `ExternalLink` today: `integration`, `externalID`, `target`, `baseHash`, `created`, `updated`, `hidden`, `fullName`, `detail`, `language`, `stars`, `forks`, `visibility`, `homepage`, `namespace`, `role`, `issues`, `mergeRequests`, `pipeline`.
 

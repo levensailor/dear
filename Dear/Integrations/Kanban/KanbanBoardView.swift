@@ -73,7 +73,7 @@ struct KanbanBoardView: View {
             closeOpenCard(outside: value.location)
         })
         .coordinateSpace(.named(KanbanDragEngine.space))
-        .overlay { dragLayer }
+        .overlay { KanbanDragLayer(engine: engine, poof: poof) }
         .overlay(alignment: .bottom) { undoToast }
         .task(id: engine.edge) { await scrollWhileAtEdge(lanes: lanes) }
         .sensoryFeedback(.impact(weight: .light), trigger: engine.lifts)
@@ -135,42 +135,6 @@ struct KanbanBoardView: View {
             .padding(.horizontal, Self.gap)
             .padding(.top, 10)
         }
-    }
-
-    @ViewBuilder private var dragLayer: some View {
-        ZStack {
-            if let item = engine.item {
-                preview(item)
-                    .position(x: engine.location.x - item.grab.width + item.origin.width / 2,
-                              y: engine.location.y - item.grab.height + item.origin.height / 2)
-                if engine.armed {
-                    Text("Remove")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(theme.backgroundColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(theme.textColor, in: Capsule())
-                        .position(x: engine.location.x, y: engine.location.y - 30)
-                        .accessibilityHidden(true)
-                }
-            }
-            if let poof { KanbanPoof().position(poof) }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func preview(_ item: KanbanDragEngine.Item) -> some View {
-        Text(item.title)
-            .font(item.kind == .card ? .subheadline.weight(.semibold) : .headline)
-            .foregroundStyle(theme.textColor)
-            .lineLimit(item.kind == .card ? 3 : 1)
-            .padding(.vertical, 8)
-            .padding(.horizontal, 10)
-            .frame(width: item.origin.width, alignment: .leading)
-            .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: item.kind == .card ? 8 : 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: item.kind == .card ? 8 : 12, style: .continuous).strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 8)
-            .opacity(engine.armed ? 0.5 : 1)
     }
 
     @ViewBuilder private var undoToast: some View {
@@ -351,6 +315,50 @@ struct KanbanBoardView: View {
                 try? await Task.sleep(for: .milliseconds(16))
             }
         }
+    }
+}
+
+/// The lifted card or lane under the pointer. Only this view reads where the pointer is, so a move redraws the preview and
+/// not every lane and card.
+private struct KanbanDragLayer: View {
+    @Environment(\.dearTheme) private var theme
+    let engine: KanbanDragEngine
+    let poof: CGPoint?
+
+    var body: some View {
+        ZStack {
+            if let item = engine.item {
+                preview(item)
+                    .position(x: engine.location.x - item.grab.width + item.origin.width / 2,
+                              y: engine.location.y - item.grab.height + item.origin.height / 2)
+                if engine.armed {
+                    Text("Remove")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(theme.backgroundColor)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .background(theme.textColor, in: Capsule())
+                        .position(x: engine.location.x, y: engine.location.y - 30)
+                        .accessibilityHidden(true)
+                }
+            }
+            if let poof { KanbanPoof().position(poof) }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func preview(_ item: KanbanDragEngine.Item) -> some View {
+        Text(item.title)
+            .font(item.kind == .card ? .subheadline.weight(.semibold) : .headline)
+            .foregroundStyle(theme.textColor)
+            .lineLimit(item.kind == .card ? 3 : 1)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 10)
+            .frame(width: item.origin.width, alignment: .leading)
+            .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: item.kind == .card ? 8 : 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: item.kind == .card ? 8 : 12, style: .continuous).strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 8)
+            .opacity(engine.armed ? 0.5 : 1)
     }
 }
 

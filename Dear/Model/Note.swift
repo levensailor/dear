@@ -5,10 +5,16 @@ struct Note: Identifiable, Equatable, Hashable {
 
     let id: UUID
     /// Path relative to the notes root, e.g. "Recipes/Pasta.md".
-    var path: String
+    var path: String { didSet { locate() } }
     var modified: Date
     var body: String { didSet { derive() } }
 
+    /// The folder part of `path`, or "" at the root. Lists read it for every note, so it is worked out once per path.
+    private(set) var folder = ""
+    /// A bookmark folder's `_folder.md`, which no list shows.
+    private(set) var isFolderMarker = false
+    /// The text holds a Kanban board or a mind map, so the general lists leave the note out.
+    private(set) var holdsBoard = false
     private(set) var title = "Untitled"
     private(set) var snippet = ""
     private(set) var tags: [String] = []
@@ -25,14 +31,16 @@ struct Note: Identifiable, Equatable, Hashable {
         self.path = path
         self.body = body
         self.modified = modified
+        locate()
         derive()
     }
 
-    var folder: String {
-        let ns = path as NSString
-        let dir = ns.deletingLastPathComponent
-        return dir == "." ? "" : dir
+    private mutating func locate() {
+        let dir = (path as NSString).deletingLastPathComponent
+        folder = dir == "." ? "" : dir
+        isFolderMarker = BookmarkSync.isMarkerPath(path)
     }
+
     var isTrashed: Bool { NotePaths.isTrashed(path) }
 
     private static let fenceRE = try! NSRegularExpression(pattern: "```[\\s\\S]*?(```|$)|`[^`\\n]*`")
@@ -89,6 +97,7 @@ struct Note: Identifiable, Equatable, Hashable {
             wikiLinks = []
         }
         hasOpenTodo = Note.todoRE.firstMatch(in: body, range: full) != nil
+        holdsBoard = Kanban.looksLikeBoard(body) || MindMap.looksLikeMap(body)
         searchKey = Note.fold(body)
     }
 

@@ -59,11 +59,31 @@ final class ClipboardStore {
     private var timer: Timer?
     private var loaded = false
     private var cloudRunning = false
-    private var applyingCloud = false
+    /// Counts the changes made on this device. A sync that started before the latest one is out of date.
+    private var revision = 0
+    /// What the last sync left matching, so the next one can stop as soon as it sees the same.
+    private var settled: SyncPoint?
+    /// The time of each text copy saved as its own iCloud record since launch.
+    private var mirrored: [String: Double] = [:]
 
     private struct ClipboardTomb: Codable, Equatable {
         var id: UUID
         var at: Double
+    }
+
+    private struct SyncPoint: Equatable {
+        /// The change tag of the iCloud record, or nil when there is no record yet.
+        var tag: String?
+        var revision: Int
+    }
+
+    /// What a sync has to do once it has compared this device with iCloud.
+    private struct SyncPlan {
+        var book: ClipboardCloud.Book
+        /// This device's new history, or nil when it already matches.
+        var local: (items: [ClipboardEntry], removed: [ClipboardTomb])?
+        /// The text to save to iCloud, or nil when the record already matches.
+        var payload: String?
     }
 
     private struct ClipboardDisk: Codable {
@@ -170,77 +190,101 @@ final class ClipboardStore {
         cloudRunning = true
         defer { cloudRunning = false }
         load()
-        let container = CKContainer(identifier: CloudSync.containerID)
-        let database = container.privateCloudDatabase
+        var started: Int
+        repeat {
+            started = revision
+            await syncCloud()
+        } while revision != started   // A copy made during a sync is not in it, so it gets its own.
+    }
+
+    /// One sync. Dear asks every few seconds, so it stops after the download when neither side has changed.
+    private func syncCloud() async {
+        let database = CKContainer(identifier: CloudSync.containerID).privateCloudDatabase
         let recordID = CKRecord.ID(recordName: ClipboardCloud.recordName)
         do {
-            let now = Date().timeIntervalSince1970 * 1000
-            let local = ClipboardCloud.book(items: items, removed: removed.map { (id: $0.id, at: $0.at) }, cleared: cleared)
             let fetched: CKRecord?
             do {
                 fetched = try await database.record(for: recordID)
             } catch let error as CKError where error.code == .unknownItem {
                 fetched = nil
             }
-            let remote: ClipboardCloud.Book?
-            if let fetched {
-                guard let json = fetched["payload"] as? String else { return }
-                remote = try ClipboardCloud.parse(json)
-            } else {
-                remote = nil
+            let start = SyncPoint(tag: fetched?.recordChangeTag, revision: revision)
+            guard start != settled else { return }
+            let payload = fetched?["payload"] as? String
+            guard fetched == nil || payload != nil else { return }
+            let current = (items: items, removed: removed, cleared: cleared)
+            let plan = try await Task.detached(priority: .utility) {
+                try Self.plan(items: current.items, removed: current.removed, cleared: current.cleared, payload: payload)
+            }.value
+            // Something was copied or removed meanwhile. Using this plan would undo that, so the next sync starts over.
+            guard revision == start.revision else { return }
+            if let local = plan.local {
+                items = local.items
+                removed = local.removed
+                cleared = plan.book.cleared
+                saveLocal()
             }
-            let merged = ClipboardCloud.merge(local, remote, now: now)
-            if merged.writeLocal {
-                let previous = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
-                let nextItems = merged.book.items.compactMap { item -> ClipboardEntry? in
-                    guard let id = UUID(uuidString: item.id) else { return nil }
-                    if let existing = previous[id], existing.text == item.text,
-                       (existing.date.timeIntervalSince1970 * 1000).rounded() == item.at.rounded() {
-                        var kept = existing
-                        if kept.image == nil, let data = ClipboardCloud.imageData(item.image) { kept.image = data }
-                        return kept
-                    }
-                    return ClipboardCloud.entry(item)
-                }
-                let nextRemoved = merged.book.removed.compactMap { tomb -> ClipboardTomb? in
-                    guard let id = UUID(uuidString: tomb.id) else { return nil }
-                    return ClipboardTomb(id: id, at: tomb.at)
-                }
-                if nextItems != items || nextRemoved != removed || merged.book.cleared != cleared {
-                    applyingCloud = true
-                    items = nextItems
-                    removed = nextRemoved
-                    cleared = merged.book.cleared
-                    saveLocal()
-                    applyingCloud = false
-                }
+            var tag = start.tag
+            if let payload = plan.payload {
+                let record = fetched ?? CKRecord(recordType: "DearAppearance", recordID: recordID)
+                record["payload"] = payload
+                let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
+                guard let saved = result.saveResults[recordID] else { return }
+                tag = try saved.get().recordChangeTag
             }
-            guard merged.writeRemote, let json = ClipboardCloud.encode(ClipboardCloud.fit(merged.book)), json.utf8.count <= ClipboardCloud.payloadLimit else {
-                await mirror(merged.book, database)
-                return
-            }
-            let record = fetched ?? CKRecord(recordType: "DearAppearance", recordID: recordID)
-            record["payload"] = json
-            let result = try await database.modifyRecords(saving: [record], deleting: [], savePolicy: .ifServerRecordUnchanged)
-            guard let saved = result.saveResults[recordID] else { return }
-            _ = try saved.get()
-            await mirror(merged.book, database)
+            settled = SyncPoint(tag: tag, revision: start.revision)
+            await mirror(plan.book, database)
         } catch {
             // A missing schema or a conflict waits for the next refresh. The copies stay on this device.
         }
     }
 
+    /// Compares this device's history with the iCloud record. That reads, merges, and encodes up to 700 KB of text and
+    /// images, so it runs off the main thread.
+    nonisolated private static func plan(items: [ClipboardEntry], removed: [ClipboardTomb], cleared: Double, payload: String?) throws -> SyncPlan {
+        let local = ClipboardCloud.book(items: items, removed: removed.map { (id: $0.id, at: $0.at) }, cleared: cleared)
+        let remote = try payload.map { try ClipboardCloud.parse($0) }
+        let merged = ClipboardCloud.merge(local, remote, now: Date().timeIntervalSince1970 * 1000)
+        var plan = SyncPlan(book: merged.book)
+        if merged.writeLocal {
+            let previous = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let nextItems = merged.book.items.compactMap { item -> ClipboardEntry? in
+                guard let id = UUID(uuidString: item.id) else { return nil }
+                if let existing = previous[id], existing.text == item.text,
+                   (existing.date.timeIntervalSince1970 * 1000).rounded() == item.at.rounded() {
+                    var kept = existing
+                    if kept.image == nil, let data = ClipboardCloud.imageData(item.image) { kept.image = data }
+                    return kept
+                }
+                return ClipboardCloud.entry(item)
+            }
+            let nextRemoved = merged.book.removed.compactMap { tomb -> ClipboardTomb? in
+                guard let id = UUID(uuidString: tomb.id) else { return nil }
+                return ClipboardTomb(id: id, at: tomb.at)
+            }
+            if nextItems != items || nextRemoved != removed || merged.book.cleared != cleared {
+                plan.local = (items: nextItems, removed: nextRemoved)
+            }
+        }
+        if merged.writeRemote, let json = ClipboardCloud.encode(ClipboardCloud.fit(merged.book)), json.utf8.count <= ClipboardCloud.payloadLimit {
+            plan.payload = json
+        }
+        return plan
+    }
+
+    /// Text copies are also saved as records of their own, once each. One that could not be saved goes with the next change.
     private func mirror(_ book: ClipboardCloud.Book, _ database: CKDatabase) async {
-        let records = book.items.prefix(40).compactMap { item -> CKRecord? in
-            guard item.image == nil, !item.text.isEmpty else { return nil }
+        let fresh = book.items.filter { $0.image == nil && !$0.text.isEmpty && mirrored[$0.id] != $0.at }
+        guard !fresh.isEmpty else { return }
+        let records = fresh.map { item -> CKRecord in
             let record = CKRecord(recordType: "ClipboardItem", recordID: CKRecord.ID(recordName: item.id))
             record["text"] = item.text as CKRecordValue
             record["at"] = Date(timeIntervalSince1970: item.at / 1000) as CKRecordValue
             record["removed"] = 0 as CKRecordValue
             return record
         }
-        guard !records.isEmpty else { return }
-        _ = try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)
+        guard (try? await database.modifyRecords(saving: records, deleting: [], savePolicy: .changedKeys)) != nil else { return }
+        for item in fresh { mirrored[item.id] = item.at }
     }
 
     private func watch() {
@@ -318,8 +362,8 @@ final class ClipboardStore {
     }
 
     private func save() {
+        revision += 1
         saveLocal()
-        guard !applyingCloud else { return }
         Task { await refreshCloud() }
     }
 

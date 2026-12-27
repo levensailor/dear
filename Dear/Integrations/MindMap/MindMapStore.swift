@@ -322,7 +322,7 @@ extension MindMap {
     static func tabs(in folder: String, store: NoteStore) -> [Tab] {
         let top = topFolder(folder)
         var found: [String: Tab] = [:]
-        for note in store.notes where !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/")) {
+        for note in store.notes where note.holdsBoard && !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/")) {
             let body = store.currentBody(note.id)
             guard store.mindmap.isMap(note, body: body), let doc = parse(body) else { continue }
             found[note.id.uuidString] = Tab(note: note, doc: doc)
@@ -336,7 +336,7 @@ extension MindMap {
     static func closedTabs(in folder: String, store: NoteStore) -> [Tab] {
         let top = topFolder(folder)
         return store.notes.compactMap { note -> Tab? in
-            guard note.isTrashed else { return nil }
+            guard note.holdsBoard, note.isTrashed else { return nil }
             let body = store.currentBody(note.id)
             guard store.mindmap.isMap(note, body: body), let doc = parse(body), doc.home == top else { return nil }
             return Tab(note: note, doc: doc)
@@ -344,10 +344,10 @@ extension MindMap {
         .sorted { $0.note.modified > $1.note.modified }
     }
 
-    /// The map that speaks for a folder, such as its name under Integrations: the first tab.
+    /// The first tab's name, which speaks for the folder under Integrations.
     @MainActor
-    static func mapNote(in folder: String, store: NoteStore) -> Note? { tabs(in: folder, store: store).first?.note }
+    static func firstMapName(in folder: String, store: NoteStore) -> String? { tabs(in: folder, store: store).first?.doc.name }
 
     @MainActor
-    static func containsMap(_ folder: String, store: NoteStore) -> Bool { mapNote(in: folder, store: store) != nil }
+    static func containsMap(_ folder: String, store: NoteStore) -> Bool { store.boards.maps[topFolder(folder)] != nil }
 }

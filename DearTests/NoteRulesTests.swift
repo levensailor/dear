@@ -82,6 +82,29 @@ final class NoteRulesTests: XCTestCase {
         XCTAssertTrue(library.filter { $0.folder.hasPrefix("Skills") }.allSatisfy { NotePaths.isIntegrationOwned($0, owned: []) })
     }
 
+    /// Lists read these for every note, so `Note` keeps them ready. They have to follow each move and edit.
+    func testFolderAndBoardFlagsFollowTheNote() {
+        var note = Note(path: "Recipes/Italian/Pasta.md", body: "# Pasta", modified: Date())
+        XCTAssertEqual(note.folder, "Recipes/Italian")
+        XCTAssertFalse(note.isFolderMarker)
+        XCTAssertFalse(note.holdsBoard)
+
+        note.path = "Pasta.md"
+        XCTAssertEqual(note.folder, "")
+        note.path = "Bookmarks/Reading/_FOLDER.md"
+        XCTAssertEqual(note.folder, "Bookmarks/Reading")
+        XCTAssertTrue(note.isFolderMarker)
+        note.path = "Bookmarks/Reading/Article.md"
+        XCTAssertFalse(note.isFolderMarker)
+
+        note.body = "# Sprint\n\n<!-- dear-kanban2 {} -->"
+        XCTAssertTrue(note.holdsBoard)
+        note.body = "# Ideas\n\n<!-- dear-mindmap {} -->"
+        XCTAssertTrue(note.holdsBoard)
+        note.body = "# Ideas"
+        XCTAssertFalse(note.holdsBoard)
+    }
+
     func testLongNamesStopAtSixtyCharacters() {
         let long = String(repeating: "x", count: 58) + "  . yz"
         XCTAssertEqual(NotePaths.folderName(long), String(repeating: "x", count: 58))

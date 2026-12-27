@@ -433,11 +433,6 @@ struct ContentView: View {
         addIntegration = AddIntegrationRequest(kind: kind)
     }
 
-    /// The sidebar's Add Integration button opens the sheet on its picker.
-    private var showAddIntegration: Binding<Bool> {
-        Binding(get: { addIntegration != nil }, set: { addIntegration = $0 ? AddIntegrationRequest(kind: nil) : nil })
-    }
-
     /// A board on a wide iPhone or iPad hides the note list column.
     private var splitColumns: Binding<NavigationSplitViewVisibility> {
         Binding(get: { boardOpen && accountsUseDetail ? .doubleColumn : splitVisibility }, set: { splitVisibility = $0 })
@@ -468,7 +463,7 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var columns: some View {
-        if settings.chromeStyle == .blood {
+        if settings.chromeStyle.flat {
             bloodColumns
         } else {
             liquidColumns
@@ -478,7 +473,7 @@ struct ContentView: View {
     @ViewBuilder private var liquidColumns: some View {
         #if os(macOS)
         HStack(spacing: 10) {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                 .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                 .frame(maxHeight: .infinity)
                 .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
@@ -505,7 +500,7 @@ struct ContentView: View {
         .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
         #else
         NavigationSplitView(columnVisibility: splitColumns) {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
+            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
                 .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
         } content: {
@@ -559,7 +554,7 @@ struct ContentView: View {
             bloodToolbar
             #if os(macOS)
             HStack(spacing: 0) {
-                SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
+                SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                     .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                     .frame(maxHeight: .infinity)
                     .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
@@ -577,7 +572,7 @@ struct ContentView: View {
             }
             #else
             NavigationSplitView(columnVisibility: splitColumns) {
-                SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
+                SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                     .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
                     .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
             } content: {
@@ -655,11 +650,10 @@ struct ContentView: View {
     }
 
     private var bloodStatus: some View {
-        let words = detailSelection.first.flatMap { store.note($0)?.body.split { $0.isWhitespace }.count } ?? 0
-        return HStack {
+        HStack {
             Text((sidebar ?? .all).title)
             Spacer()
-            if words > 0 { Text("\(words) words") }
+            if let id = detailSelection.first { BloodWordCount(noteID: id) }
             Spacer()
             Text(store.syncStatus)
         }
@@ -789,12 +783,14 @@ struct ContentView: View {
                 }
             }
             #endif
-            .task(id: "\(semantic.isEnabled)-\(store.listGeneration)") {
+            .task(id: "\(semantic.isEnabled)-\(store.isLoaded)-\(store.listGeneration)") {
                 guard semantic.isEnabled else {
                     semanticMode = false
                     semanticIDs = []
                     return
                 }
+                // Before the library loads there are no notes, and indexing none of them would empty the saved index.
+                guard store.isLoaded else { return }
                 let inputs = store.notes.map { SemanticNoteInput(id: $0.id.uuidString, path: $0.path, title: $0.title, body: $0.body) }
                 await semantic.reconcile(notes: inputs)
             }
@@ -860,7 +856,7 @@ struct ContentView: View {
         switch current {
         case .integration(let cid): visible = integrations.config(cid).map { !$0.folder.isEmpty && n.folder == $0.folder } ?? false
         case .clipboard, .marketplace: visible = false
-        default: visible = !filter([n], item: current, pinned: store.pinned).isEmpty
+        default: visible = !filter([n], item: current, pinned: store.pinned) { !$0.isTrashed && !NotePaths.isIntegrationOwned($0, owned: []) }.isEmpty
         }
         if !visible {
             if n.isTrashed { sidebar = .trash }
@@ -982,6 +978,19 @@ struct ContentView: View {
         guard let id = store.ensureWelcome() else { return }
         sidebar = store.note(id)?.isTrashed == true ? .trash : .all
         selection = [id]
+    }
+}
+
+/// The open note's words in the Blood status band. They are counted in the background, as in the editor's footer, because
+/// the band is drawn with the whole window.
+private struct BloodWordCount: View {
+    @Environment(NoteStore.self) private var store
+    let noteID: UUID
+    @State private var stats = TextStats()
+
+    var body: some View {
+        Text(stats.words > 0 ? "\(stats.words) words" : "")
+            .onChange(of: store.note(noteID)?.body ?? "", initial: true) { _, text in stats.update(text, delay: .zero) }
     }
 }
 
@@ -1133,6 +1142,7 @@ private struct FolderIconGrid: View {
     }
 }
 
+/// Takes only `$state` bindings. A binding built from closures is new on every draw, so SwiftUI could never skip the sidebar.
 struct SidebarView: View {
     @Environment(NoteStore.self) private var store
     @Environment(AppSettings.self) private var settings
@@ -1142,7 +1152,6 @@ struct SidebarView: View {
     @Binding var selection: SidebarItem?
     @Binding var showImport: Bool
     @Binding var showSettings: Bool
-    @Binding var showAddIntegration: Bool
     @State private var newFolderName = ""
     @State private var askNewFolder = false
     @State private var removing: IntegrationConfig?
@@ -1367,10 +1376,7 @@ struct SidebarView: View {
     private static let mapRemovalMessage = "Every map and its branches move to the Trash on every device. Restore a map from the Trash to bring it back."
 
     /// The integration shows its first map's name, which a rename on any device changes, rather than its folder name.
-    private func mapLabel(_ folder: String) -> String {
-        guard let note = MindMap.mapNote(in: folder, store: store), let doc = MindMap.parse(store.currentBody(note.id)) else { return folder }
-        return doc.name
-    }
+    private func mapLabel(_ folder: String) -> String { store.boards.maps[MindMap.topFolder(folder)] ?? folder }
 
     /// A board has no notes to leave behind, so removing it moves its board note, and with it the cards, to the Trash.
     private func removeBoard(_ folder: String) {
@@ -1480,10 +1486,9 @@ struct TypingCaret: View {
     }
 }
 
-/// `excluding` is the folders integrations own. All Notes, Pinned, Untagged, Todo, and tags leave their notes out.
-func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, excluding: Set<String> = []) -> [Note] {
-    let notes = notes.filter { !BookmarkSync.isMarker($0) }
-    let general = { (note: Note) in !note.isTrashed && !NotePaths.isIntegrationOwned(note, owned: excluding) }
+/// `general` tells which notes All Notes, Pinned, Untagged, Todo, and tags may show. Integration notes are left out.
+func filter(_ notes: [Note], item: SidebarItem, pinned: Set<String>, general: (Note) -> Bool) -> [Note] {
+    let notes = notes.filter { !$0.isFolderMarker }
     switch item {
     case .all: return notes.filter(general)
     case .pinned: return notes.filter { general($0) && pinned.contains($0.path) }
@@ -1534,9 +1539,11 @@ struct NoteListView: View {
     private var noun: String { skills ? "skill" : gitlab || dev ? "project" : github ? "repo" : "note" }
     private var nouns: String { skills ? "skills" : gitlab || dev ? "projects" : github ? "repos" : "notes" }
 
-    /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter.
+    /// `store.ordered` is already sorted (pinned first, newest first), so this is one linear filter. The store worked out
+    /// which notes are general after the last change; doing it here read every note's text on each draw.
     private func filteredItems() -> [Note] {
-        var list = filter(store.ordered, item: item, pinned: store.pinned, excluding: store.integrationFolders)
+        let general = store.generalIDs
+        var list = filter(store.ordered, item: item, pinned: store.pinned) { general.contains($0.id) }
         if !search.isEmpty {
             if semanticMode {
                 let byID = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
@@ -2837,25 +2844,24 @@ struct SemanticNotePanel: View {
     @Environment(\.openNote) private var openNote
     let noteID: UUID
     @State private var expanded = true
+    /// What the last look found, and the note it was for, so another note's matches never show here.
+    @State private var found = SemanticSearchStore.Nearby()
+    @State private var foundFor: UUID?
 
     var body: some View {
-        let _ = semantic.version
-        if semantic.isEnabled {
-            let inputs = store.notes.map { SemanticNoteInput(id: $0.id.uuidString, path: $0.path, title: $0.title, body: $0.body) }
-            let byID = Dictionary(uniqueKeysWithValues: store.notes.map { ($0.id.uuidString, $0) })
-            let dups = semantic.duplicateHints(for: noteID.uuidString, in: inputs).compactMap { match in
-                byID[match.id].map { ($0, match.score) }
-            }
-            let related = semantic.relatedNotes(for: noteID.uuidString, in: inputs).compactMap { byID[$0.id] }
-
+        let shown = semantic.isEnabled && foundFor == noteID
+        let dups = shown ? notes(found.duplicates) : []
+        let related = shown ? notes(found.related).map(\.note) : []
+        // The outer stack is always there, so the look below runs even while there is nothing to show.
+        VStack(spacing: 0) {
             if !dups.isEmpty || !related.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
                     if !dups.isEmpty {
                         HStack(spacing: 6) {
                             Image(systemName: "doc.on.doc").font(.caption2).foregroundStyle(theme.accentColor)
                             Text("Possible duplicate:").font(.caption.weight(.semibold)).foregroundStyle(theme.accentColor)
-                            ForEach(dups, id: \.0.id) { item in
-                                Button("\(item.0.title) (\(Int((item.1 * 100).rounded()))%)") { openNote(item.0.id) }
+                            ForEach(dups, id: \.note.id) { item in
+                                Button("\(item.note.title) (\(Int((item.score * 100).rounded()))%)") { openNote(item.note.id) }
                                     .buttonStyle(.bordered).controlSize(.mini)
                             }
                         }
@@ -2890,6 +2896,26 @@ struct SemanticNotePanel: View {
                 .padding(.vertical, 8)
                 .dearSectionBackground(theme.sidebarColor, pane: .editor, base: 0.6)
             }
+        }
+        .task(id: "\(noteID)-\(semantic.isEnabled)-\(semantic.version)-\(store.listGeneration)") { await look() }
+    }
+
+    /// Compares this note with the library in the background. Doing it while drawing held up every note that opened.
+    private func look() async {
+        guard semantic.isEnabled else { return }
+        let id = noteID
+        let inputs = store.notes.map { SemanticNoteInput(id: $0.id.uuidString, path: $0.path, title: $0.title, body: $0.body) }
+        let nearby = await semantic.nearby(id.uuidString, notes: inputs)
+        guard !Task.isCancelled else { return }
+        found = nearby
+        foundFor = id
+    }
+
+    /// Matches that are still in the library and outside the Trash.
+    private func notes(_ matches: [SemanticMatch]) -> [(note: Note, score: Float)] {
+        matches.compactMap { match in
+            guard let id = UUID(uuidString: match.id), let note = store.note(id), !note.isTrashed else { return nil }
+            return (note, match.score)
         }
     }
 }

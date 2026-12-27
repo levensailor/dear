@@ -62,7 +62,7 @@ enum BookmarkSync {
     }
 
     static func isMarker(_ note: Note) -> Bool {
-        isMarkerPath(note.path)
+        note.isFolderMarker
     }
 
     static func isMarkerPath(_ path: String) -> Bool {

@@ -95,7 +95,7 @@ enum RepoSources {
         var req = URLRequest(url: url, timeoutInterval: 30)
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         req.setValue("Dear", forHTTPHeaderField: "User-Agent")
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await APISession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw IntegrationError("No response from \(url.host ?? "server")") }
         switch http.statusCode {
         case 200..<300: break
@@ -261,7 +261,7 @@ enum RepoSources {
         var req = URLRequest(url: url, timeoutInterval: 20)
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
         req.setValue("Dear", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: req),
+        guard let (data, response) = try? await APISession.shared.data(for: req),
               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
         return (data, http)
     }
@@ -796,7 +796,7 @@ enum RepoSources {
         var req = URLRequest(url: url, timeoutInterval: 30)
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         req.setValue("Dear", forHTTPHeaderField: "User-Agent")
-        let (data, resp) = try await URLSession.shared.data(for: req)
+        let (data, resp) = try await APISession.shared.data(for: req)
         guard let http = resp as? HTTPURLResponse else { throw IntegrationError("No response from \(url.host ?? "server")") }
         switch http.statusCode {
         case 200..<300, 404: return (data, http.statusCode)

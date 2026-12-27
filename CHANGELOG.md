@@ -4,6 +4,8 @@
 
 ### Added
 
+- Themes stay selectable with Liquid Glass, Blood, and Teenage Engineering. Choosing a design system presets its font, size, and spacing in Settings.
+- Teenage Engineering is a Design System on Mac, iPhone, and web. Settings calls the control Design System. The look uses warm white or true black, hairline edges, and an orange accent, and keeps the saved Liquid Glass theme so switching back restores it.
 - Blood desktop Dear: a native notes library in `blood/` built with Blood 0.0.23 and BloodHeroUI. The window keeps the DEAR wordmark, All Notes, Pinned, Todo, Trash, folders, and tags, opens notes as rendered Markdown with Show Markdown as the alternate, and uses the demo library plus a Welcome to Dear note. New notes ask for a name, a rename keeps the same note id, and Move to Trash asks first.
 
 ### Fixed

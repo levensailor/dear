@@ -199,7 +199,7 @@ final class KanbanStore {
     func reconcile() {
         guard let notes, !awaitingRestore else { return }
         let now = Kanban.now()
-        for note in notes.notes where !note.isTrashed {
+        for note in notes.notes where note.holdsBoard && !note.isTrashed {
             let body = notes.currentBody(note.id)
             guard isBoard(note, body: body), let doc = Kanban.parse(body) else { continue }
             let board = note.id.uuidString
@@ -211,7 +211,7 @@ final class KanbanStore {
             }
         }
         foldBoards(notes, now: now)
-        for note in notes.notes where !note.isTrashed {
+        for note in notes.notes where note.holdsBoard && !note.isTrashed {
             let body = notes.currentBody(note.id)
             guard isBoard(note, body: body), let doc = Kanban.parse(body) else { continue }
             let current = cards(board: note.id)
@@ -231,7 +231,7 @@ final class KanbanStore {
     /// primary board, its cards move there, and the extra note goes to the Trash.
     private func foldBoards(_ notes: NoteStore, now: Int64) {
         var groups: [String: [Note]] = [:]
-        for note in notes.notes where !note.isTrashed && isBoard(note, body: notes.currentBody(note.id)) {
+        for note in notes.notes where note.holdsBoard && !note.isTrashed && isBoard(note, body: notes.currentBody(note.id)) {
             let top = note.folder.split(separator: "/").first.map(String.init) ?? note.folder
             groups[top, default: []].append(note)
         }
@@ -289,12 +289,17 @@ extension Kanban {
     static func boardNote(in folder: String, store: NoteStore) -> Note? {
         if let note = store.note(noteID(folder: folder)), !note.isTrashed, store.kanban.isBoard(note, body: store.currentBody(note.id)) { return note }
         let boards = store.notes.filter { note in
-            !note.isTrashed && (note.folder == folder || note.folder.hasPrefix(folder + "/")) && store.kanban.isBoard(note, body: store.currentBody(note.id))
+            note.holdsBoard && !note.isTrashed && (note.folder == folder || note.folder.hasPrefix(folder + "/"))
+                && store.kanban.isBoard(note, body: store.currentBody(note.id))
         }
         let id = primaryBoardID(boards.map(\.id.uuidString), preferred: nil)
         return boards.first { $0.id.uuidString == id }
     }
 
+    /// The same answer as `boardNote(in:)`, from what the store worked out after the last change.
     @MainActor
-    static func containsBoard(_ folder: String, store: NoteStore) -> Bool { boardNote(in: folder, store: store) != nil }
+    static func containsBoard(_ folder: String, store: NoteStore) -> Bool {
+        let boards = store.boards
+        return !boards.kanbanNotes.isEmpty && (boards.kanban.contains(folder) || boards.kanbanNotes.contains(noteID(folder: folder)))
+    }
 }

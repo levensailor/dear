@@ -30,9 +30,12 @@ struct RenderedNoteView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         let c = context.coordinator
+        let previous = c.parent
         c.parent = self
         if files != c.assets.files { c.assets.files = files }
         view.dearClearPageBackground()
+        // Turning the note into a page is the slow part, so it waits for a change to what the page is made from.
+        guard text != previous.text || style != previous.style else { return }
         let html = RenderedPage.readOnlyHTML(text: text, style: style)
         if html != c.html { c.load(view, html: html) }
     }

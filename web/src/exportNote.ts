@@ -2,6 +2,29 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] };
+
+/** Single newlines stay line breaks, as the Mac and iPhone renderers already do. */
+export const remarkHardBreaks = () => (tree: MarkdownNode) => {
+  const walk = (node: MarkdownNode) => {
+    if (!node.children) return;
+    const next: MarkdownNode[] = [];
+    for (const child of node.children) {
+      if (child.type === 'text' && child.value?.includes('\n') && node.type === 'paragraph') {
+        child.value.split('\n').forEach((part, index) => {
+          if (index) next.push({ type: 'break' });
+          if (part) next.push({ type: 'text', value: part });
+        });
+      } else {
+        walk(child);
+        next.push(child);
+      }
+    }
+    node.children = next;
+  };
+  walk(tree);
+};
 import { frontMatterProperties, frontMatterStrip, splitFrontMatter } from './frontMatter.ts';
 
 // A note as a standalone HTML page, matching the Mac and iPhone export (NoteExport.swift).
@@ -32,7 +55,7 @@ export function exportFragment(markdown: string): string {
     ? '<div class="front-matter">' + rows.map(row => `<span class="front-matter-row"><span class="front-matter-key">${escapeHTML(row.key)}</span> ${escapeHTML(row.text)}</span>`).join('')
       + tags.map(tag => `<span class="front-matter-tag">#${escapeHTML(tag)}</span>`).join('') + '</div>\n'
     : '';
-  return strip + renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm], skipHtml: true, urlTransform: noteURL, components }, rest));
+  return strip + renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm, remarkHardBreaks], skipHtml: true, urlTransform: noteURL, components }, rest));
 }
 
 export const exportCSS = `:root { color-scheme: light; }

@@ -48,7 +48,7 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   expect(await backgroundAlpha(page, 'main')).toBeGreaterThan(0.8);
   expect(await canvasOpacity(page)).toBeCloseTo(0.4, 2);
 
-  await page.getByLabel('Look', { exact: true }).selectOption('blood');
+  await page.getByLabel('Design System', { exact: true }).selectOption('blood');
   await expect(shell).toHaveAttribute('data-chrome', 'blood');
   await expect(shell).toHaveAttribute('data-translucent', 'true');
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
@@ -62,7 +62,7 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   expect(await backgroundAlpha(page, 'main')).toBeLessThan(1);
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
 
-  await page.getByLabel('Look', { exact: true }).selectOption('liquid');
+  await page.getByLabel('Design System', { exact: true }).selectOption('liquid');
   await expect(shell).toHaveAttribute('data-chrome', 'liquid');
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(liquidSidebar - 0.2);
   expect(await backgroundAlpha(page, 'main')).toBeLessThan(liquidMain - 0.2);
@@ -81,7 +81,7 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect(shell).toHaveAttribute('data-reduce-transparency', 'true');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--menu-opacity').trim())).toBe('1');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--editor-opacity').trim())).toBe('1');
-  expect(await backgroundAlpha(page, '.sidebar')).toBe(1);
-  expect(await backgroundAlpha(page, 'main')).toBe(1);
-  expect(await canvasOpacity(page)).toBeCloseTo(1, 2);
+  await expect.poll(() => backgroundAlpha(page, '.sidebar')).toBe(1);
+  await expect.poll(() => backgroundAlpha(page, 'main')).toBe(1);
+  await expect.poll(() => canvasOpacity(page)).toBeCloseTo(1, 2);
 });

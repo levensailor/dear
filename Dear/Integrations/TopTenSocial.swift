@@ -123,7 +123,7 @@ enum TopTenChallengeService {
     static func fetchResponses(snapshot: TopTenChallengeSnapshot) async throws -> [TopTenResponseItem] {
         guard let ownerKey = snapshot.ownerKey else { return [] }
         let request = TopTenSocial.ownerResponsesRequest(token: snapshot.token, ownerKey: ownerKey)
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await APISession.shared.data(for: request)
         guard (response as? HTTPURLResponse)?.statusCode == 200,
               let items = TopTenSocial.parseOwnerResponses(data, token: snapshot.token) else {
             throw URLError(.badServerResponse)

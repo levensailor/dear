@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { themeSyntaxColors } from './code.ts';
-import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, opacityScope, readCachedAppearance, resolveBlood, resolveTheme, sectionOpacity, type Appearance } from './appearance.ts';
+import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, flatChrome, opacityScope, readCachedAppearance, resolveFlat, resolveTheme, sectionOpacity, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { readGrammarEnabled, saveGrammarEnabled } from './grammar.ts';
 import { SourceEditor } from './SourceEditor.tsx';
@@ -1596,7 +1596,7 @@ function App() {
   const body = current ? hasDraft ? drafts[current.id] : current.body : '';
   const theme = resolveTheme(appearance, dark);
   const look = chromeStyle(appearance);
-  const blood = look === 'blood' ? resolveBlood(appearance, dark) : undefined;
+  const blood = flatChrome(appearance) ? resolveFlat(appearance, dark) : undefined;
   const style = {
     ...Object.fromEntries(colors.map(key => [`--dear-${key}`, theme[key]])),
     ...(blood ? Object.fromEntries(chromeKeys.map(key => [`--blood-${key}`, blood[key]])) : {}),
@@ -3638,7 +3638,7 @@ function App() {
         </section>}
       </div>
     </main>
-    {look === 'blood' && <footer className="blood-status" role="status">
+    {look !== 'liquid' && <footer className="blood-status" role="status">
       <span>{current?.folder || (filter === 'all' ? 'All notes' : filter)}</span>
       <span>{body.trim() ? `${body.trim().split(/\s+/).length} words` : ''}</span>
       <span>{demo ? 'Sample library' : status}</span>

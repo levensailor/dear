@@ -37,6 +37,7 @@ struct GiftsBoard: View {
     @State private var photoFor: Item?
     @State private var photoBusy: Set<UUID> = []
     @State private var dropOn: UUID?
+    @State private var memo = NoteMemo<Reading>()
 
     struct Item {
         let note: Note
@@ -44,48 +45,68 @@ struct GiftsBoard: View {
         let since: Int
     }
 
+    /// What one note in the folder is: an item, or the `_gifts.md` that holds the lists.
+    private struct Reading {
+        let item: Item
+        let isConfig: Bool
+    }
+
+    /// Everything one draw shows, worked out once and passed to each part. When every part worked it out for itself, a list
+    /// of twenty items read its notes thousands of times per draw.
+    private struct Board {
+        let configNote: Note?
+        let items: [Item]
+        let fields: [Gifts.Fields]
+        let config: Gifts.Config
+        let lists: [String]
+        let current: String
+        let list: Gifts.GiftList?
+        let onList: [Item]
+        let people: [Gifts.Recipient]
+        let shown: [Item]
+    }
+
     private var compact: Bool { sizeClass == .compact }
     private var root: String { folder.split(separator: "/").first.map(String.init) ?? folder }
-    private var tree: [Note] {
-        store.ordered.filter { !$0.isTrashed && ($0.folder == root || $0.folder.hasPrefix(root + "/")) }
-    }
-    private var configNote: Note? {
-        let id = Gifts.configID(folder: root)
-        let configs = tree.filter { Gifts.isConfig(path: $0.path, body: $0.body) }
-        return configs.first { $0.id == id } ?? configs.min { $0.id.uuidString < $1.id.uuidString }
-    }
-    private var items: [Item] {
-        tree.filter { !Gifts.isConfig(path: $0.path, body: $0.body) }.map { note in
-            let fields = Gifts.read(note.body)
-            return Item(note: note, fields: fields, since: Gifts.addedTime(fields, fallback: Int(note.modified.timeIntervalSince1970)))
+
+    /// The board as the notes are now. Actions call this again, so they never save over a change made since the last draw.
+    private func readBoard() -> Board {
+        let top = root
+        var items: [Item] = []
+        var configs: [Note] = []
+        for note in store.ordered where !note.isTrashed && (note.folder == top || note.folder.hasPrefix(top + "/")) {
+            let reading = memo.value(for: note, body: note.body) {
+                let fields = Gifts.read(note.body)
+                let since = Gifts.addedTime(fields, fallback: Int(note.modified.timeIntervalSince1970))
+                return Reading(item: Item(note: note, fields: fields, since: since), isConfig: Gifts.isConfig(path: note.path, body: note.body))
+            }
+            if reading.isConfig { configs.append(note) } else { items.append(reading.item) }
         }
-    }
-    private var allFields: [Gifts.Fields] { items.map(\.fields) }
-    private var config: Gifts.Config {
-        Gifts.migrateConfig(configNote.map { Gifts.readConfig($0.body) } ?? Gifts.freshConfig(), gifts: allFields)
-    }
-    private var lists: [String] { Gifts.listNames(config, gifts: allFields) }
-    private var current: String {
-        lists.first { Gifts.same($0, picked) } ?? lists.first ?? Gifts.defaultListName
-    }
-    private var list: Gifts.GiftList? { config.lists.first { Gifts.same($0.name, current) } }
-    private var onList: [Item] { items.filter { Gifts.same($0.fields.occasion, current) } }
-    private var people: [Gifts.Recipient] { Gifts.recipients(config, list: current, gifts: allFields) }
-    private var shown: [Item] {
+        let id = Gifts.configID(folder: top)
+        let configNote = configs.first { $0.id == id } ?? configs.min { $0.id.uuidString < $1.id.uuidString }
+        let fields = items.map(\.fields)
+        let config = Gifts.migrateConfig(configNote.map { Gifts.readConfig($0.body) } ?? Gifts.freshConfig(), gifts: fields)
+        let lists = Gifts.listNames(config, gifts: fields)
+        let current = lists.first { Gifts.same($0, picked) } ?? lists.first ?? Gifts.defaultListName
+        let onList = items.filter { Gifts.same($0.fields.occasion, current) }
         let kept = onList.filter { Gifts.matches($0.fields, state: filter, showPurchased: showPurchased, person: person) }
-        return Gifts.sorted(kept, by: sort, fields: \.fields, since: \.since)
+        return Board(configNote: configNote, items: items, fields: fields, config: config, lists: lists, current: current,
+                     list: config.lists.first { Gifts.same($0.name, current) }, onList: onList,
+                     people: Gifts.recipients(config, list: current, gifts: fields),
+                     shown: Gifts.sorted(kept, by: sort, fields: \.fields, since: \.since))
     }
 
     var body: some View {
+        let board = readBoard()
         ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 14) {
-                header
-                if !onList.isEmpty { toolbar }
+                header(board)
+                if !board.onList.isEmpty { toolbar(board) }
                 if !notice.isEmpty {
                     Text(verbatim: notice).font(.system(size: 12)).foregroundStyle(theme.secondaryColor)
                         .accessibilityAddTraits(.updatesFrequently)
                 }
-                if onList.isEmpty && pending.isEmpty { emptyState } else { content }
+                if board.onList.isEmpty && pending.isEmpty { emptyState(board) } else { content(board) }
             }
             .padding(compact ? 12 : 18)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -97,22 +118,22 @@ struct GiftsBoard: View {
         .background(GiftsPasteCatcher(onPaste: pasteFromPasteboard))
         #endif
         .sheet(item: $editing) { edit in
-            GiftSheet(edit: edit, people: people.map(\.name), lists: lists, currency: config.currency, folder: root)
+            GiftSheet(edit: edit, people: board.people.map(\.name), lists: board.lists, currency: board.config.currency, folder: root)
         }
         .sheet(item: $listForm) { form in
-            GiftListSheet(form: form, taken: lists) { saveList(form, $0) }
+            GiftListSheet(form: form, taken: board.lists) { saveList(form, $0) }
         }
         .sheet(isPresented: $settingsOpen) {
-            GiftSettingsSheet(currency: config.currency) { currency in
-                var next = config
+            GiftSettingsSheet(currency: board.config.currency) { currency in
+                var next = readBoard().config
                 next.currency = currency
                 saveConfig(next)
             }
         }
         .sheet(isPresented: Binding(get: { amazonFor != nil }, set: { if !$0 { amazonFor = nil } })) {
-            let name = amazonFor ?? current
-            GiftAmazonSheet(url: config.lists.first { Gifts.same($0.name, name) }?.amazon ?? "") { url in
-                saveConfig(Gifts.withAmazonList(config, list: name, url: url))
+            let name = amazonFor ?? board.current
+            GiftAmazonSheet(url: board.config.lists.first { Gifts.same($0.name, name) }?.amazon ?? "") { url in
+                saveConfig(Gifts.withAmazonList(readBoard().config, list: name, url: url))
             }
         }
         .fileImporter(isPresented: Binding(get: { photoFor != nil }, set: { if !$0 { photoFor = nil } }), allowedContentTypes: [.image]) { result in
@@ -121,10 +142,10 @@ struct GiftsBoard: View {
             if case .success(let url) = result { addPhoto(item, data: GiftPhotos.file(url)) }
         }
         .sheet(isPresented: $exportOpen) {
-            GiftExportSheet(gifts: allFields, currentList: current)
+            GiftExportSheet(gifts: board.fields, currentList: board.current)
         }
         .sheet(isPresented: $importOpen) {
-            GiftImportSheet(lists: lists, initialList: current, currency: config.currency) { imported in
+            GiftImportSheet(lists: board.lists, initialList: board.current, currency: board.config.currency) { imported in
                 let now = ProductUnfurl.checkedStamp(Date())
                 for var item in imported {
                     if item.added.isEmpty { item.added = now }
@@ -133,52 +154,51 @@ struct GiftsBoard: View {
             }
         }
         .sheet(isPresented: $amazonImportOpen) {
-            let linked = config.lists.first { Gifts.same($0.name, current) }?.amazon ?? ""
-            AmazonWishListSheet(initialURL: linked, list: current, currency: config.currency) { imported in
+            AmazonWishListSheet(initialURL: board.list?.amazon ?? "", list: board.current, currency: board.config.currency) { imported in
                 let now = ProductUnfurl.checkedStamp(Date())
                 for var item in imported {
                     if item.added.isEmpty { item.added = now }
                     store.createNamed(in: root, body: Gifts.body(item), name: item.title)
                 }
             } onAddManual: {
-                editing = GiftEdit(note: nil, fields: Gifts.empty(list: current, recipient: person ?? ""))
+                editing = GiftEdit(note: nil, fields: Gifts.empty(list: board.current, recipient: person ?? ""))
             }
         }
         .confirmationDialog(removing.map { "Delete \($0)?" } ?? "", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible) {
             Button("Delete list", role: .destructive) { removeList() }
             Button("Cancel", role: .cancel) { removing = nil }
         } message: {
-            let count = removing.map { name in items.filter { Gifts.same($0.fields.occasion, name) }.count } ?? 0
+            let count = removing.map { name in board.items.filter { Gifts.same($0.fields.occasion, name) }.count } ?? 0
             Text(verbatim: count == 0 ? "It has no items." : "Its \(count) \(count == 1 ? "item moves" : "items move") to the Trash.")
         }
     }
 
     // MARK: Header
 
-    private var header: some View {
+    private func header(_ board: Board) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .top, spacing: 12) {
-                title
+                title(board)
                 Spacer(minLength: 8)
-                actions
+                actions(board)
             }
             VStack(alignment: .leading, spacing: 10) {
-                title
-                actions
+                title(board)
+                actions(board)
             }
         }
     }
 
-    private var title: some View {
+    private func title(_ board: Board) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Menu {
-                Picker("List", selection: Binding(get: { current }, set: pickList)) {
-                    ForEach(lists, id: \.self) { name in Text(verbatim: name).tag(name) }
+                Picker("List", selection: Binding(get: { board.current }, set: pickList)) {
+                    ForEach(board.lists, id: \.self) { name in Text(verbatim: name).tag(name) }
                 }
                 .pickerStyle(.inline)
             } label: {
                 HStack(spacing: 6) {
-                    Text(verbatim: current)
+                    Text(verbatim: board.current)
                         .font(.system(size: compact ? 22 : 26, weight: .heavy))
                         .lineLimit(1)
                     Image(systemName: "chevron.down").font(.system(size: 12, weight: .bold))
@@ -187,35 +207,35 @@ struct GiftsBoard: View {
             }
             .giftMenu()
             .accessibilityLabel("List")
-            .accessibilityValue(Text(verbatim: current))
+            .accessibilityValue(Text(verbatim: board.current))
             .help("Switch lists")
             HStack(spacing: 10) {
-                Text(verbatim: "\(onList.count) \(onList.count == 1 ? "item" : "items")")
-                if let date = Self.dateLabel(list?.date ?? "") { Text(verbatim: date) }
+                Text(verbatim: "\(board.onList.count) \(board.onList.count == 1 ? "item" : "items")")
+                if let date = Self.dateLabel(board.list?.date ?? "") { Text(verbatim: date) }
             }
             .font(.system(size: 12))
             .foregroundStyle(theme.secondaryColor)
         }
     }
 
-    private var actions: some View {
+    private func actions(_ board: Board) -> some View {
         HStack(spacing: 8) {
             Button { listForm = GiftListForm(mode: .new) } label: { Label("New list", systemImage: "plus") }
                 .buttonStyle(.bordered)
                 .help("Start another list, like Mom or Wedding registry")
-            if let amazon = list?.amazon, !amazon.isEmpty, let url = URL(string: amazon) {
+            if let amazon = board.list?.amazon, !amazon.isEmpty, let url = URL(string: amazon) {
                 Button { openURL(url) } label: { Label("Open on Amazon", systemImage: "arrow.up.right.square") }
                     .buttonStyle(.bordered)
                     .help("Open the linked Amazon list")
-                    .accessibilityLabel(Text(verbatim: "Open \(current) on Amazon"))
+                    .accessibilityLabel(Text(verbatim: "Open \(board.current) on Amazon"))
             }
             Menu {
                 Button { editList() } label: { Label("Edit list…", systemImage: "pencil") }
                 Button {
-                    listForm = GiftListForm(mode: .duplicate, original: current, name: Gifts.nextListName(current))
+                    listForm = GiftListForm(mode: .duplicate, original: board.current, name: Gifts.nextListName(board.current))
                 } label: { Label("Duplicate list…", systemImage: "plus.square.on.square") }
-                Button { amazonFor = current } label: {
-                    Label((list?.amazon ?? "").isEmpty ? "Link an Amazon list…" : "Edit Amazon list link…", systemImage: "link")
+                Button { amazonFor = board.current } label: {
+                    Label((board.list?.amazon ?? "").isEmpty ? "Link an Amazon list…" : "Edit Amazon list link…", systemImage: "link")
                 }
                 Button { settingsOpen = true } label: { Label("Currency…", systemImage: "dollarsign.circle") }
                 Divider()
@@ -224,9 +244,9 @@ struct GiftsBoard: View {
                 }
                 Button { importOpen = true } label: { Label("Import CSV…", systemImage: "square.and.arrow.down") }
                 Button { exportOpen = true } label: { Label("Export CSV…", systemImage: "square.and.arrow.up") }
-                    .disabled(items.isEmpty)
+                    .disabled(board.items.isEmpty)
                 Divider()
-                Button(role: .destructive) { removing = current } label: { Label("Delete list…", systemImage: "trash") }
+                Button(role: .destructive) { removing = board.current } label: { Label("Delete list…", systemImage: "trash") }
             } label: {
                 Label("List options", systemImage: "ellipsis")
                     .labelStyle(.iconOnly)
@@ -237,31 +257,32 @@ struct GiftsBoard: View {
             Button(action: openNew) { Label("Add item", systemImage: "plus") }
                 .buttonStyle(.borderedProminent)
                 .tint(theme.accentColor)
-                .help("Add an item to \(current)")
+                .help("Add an item to \(board.current)")
         }
         .controlSize(compact ? .regular : .large)
     }
 
     // MARK: Filters
 
-    private var toolbar: some View {
-        let counts = Gifts.counts(onList.map(\.fields))
+    private func toolbar(_ board: Board) -> some View {
+        let counts = Gifts.counts(board.onList.map(\.fields))
+        let total = board.onList.count
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
-                segments(counts)
+                segments(counts, total: total)
                 Spacer(minLength: 8)
-                controls
+                controls(board.people)
             }
             VStack(alignment: .leading, spacing: 10) {
-                ScrollView(.horizontal, showsIndicators: false) { segments(counts) }
-                controls
+                ScrollView(.horizontal, showsIndicators: false) { segments(counts, total: total) }
+                controls(board.people)
             }
         }
     }
 
-    private func segments(_ counts: [Gifts.State: Int]) -> some View {
+    private func segments(_ counts: [Gifts.State: Int], total: Int) -> some View {
         HStack(spacing: 2) {
-            segment(label: "All", count: onList.count, selected: filter == nil) { filter = nil }
+            segment(label: "All", count: total, selected: filter == nil) { filter = nil }
             ForEach(Gifts.State.allCases) { state in
                 segment(label: state.label, count: counts[state] ?? 0, selected: filter == state) { filter = state }
             }
@@ -294,7 +315,7 @@ struct GiftsBoard: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var controls: some View {
+    private func controls(_ people: [Gifts.Recipient]) -> some View {
         HStack(spacing: 12) {
             if !people.isEmpty {
                 Picker("For", selection: Binding(get: { person ?? "" }, set: { person = $0.isEmpty ? nil : $0 })) {
@@ -320,7 +341,7 @@ struct GiftsBoard: View {
 
     // MARK: Content
 
-    private var emptyState: some View {
+    private func emptyState(_ board: Board) -> some View {
         VStack(spacing: 14) {
             Image(systemName: "gift")
                 .font(.system(size: 26, weight: .regular))
@@ -328,7 +349,7 @@ struct GiftsBoard: View {
                 .frame(width: 60, height: 60)
                 .background(Circle().fill(theme.accentColor.opacity(0.13)))
                 .accessibilityHidden(true)
-            Text(verbatim: "Nothing on \(current) yet")
+            Text(verbatim: "Nothing on \(board.current) yet")
                 .font(.system(size: 20, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
             Text("Keep everything you want from any store in one place, with its picture, price, and whether it's in stock.")
@@ -370,7 +391,7 @@ struct GiftsBoard: View {
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(_ board: Board) -> some View {
         HStack(spacing: 10) {
             Text(compact ? "Paste a product link to add it." : "Paste a product link anywhere on this list to add it.")
                 .font(.system(size: 12))
@@ -380,7 +401,7 @@ struct GiftsBoard: View {
             pasteButton.labelStyle(.titleAndIcon).controlSize(.small)
             #endif
         }
-        if shown.isEmpty && pending.isEmpty {
+        if board.shown.isEmpty && pending.isEmpty {
             VStack(spacing: 10) {
                 Text("No items match these filters.").foregroundStyle(theme.secondaryColor)
                 Button("Show every item") { filter = nil; showPurchased = true; person = nil }
@@ -389,20 +410,20 @@ struct GiftsBoard: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
         } else if compact {
-            LazyVStack(spacing: 10) { cards }
+            LazyVStack(spacing: 10) { cards(board) }
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210, maximum: 320), spacing: 16)], alignment: .leading, spacing: 16) { cards }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210, maximum: 320), spacing: 16)], alignment: .leading, spacing: 16) { cards(board) }
         }
     }
 
     @ViewBuilder
-    private var cards: some View {
+    private func cards(_ board: Board) -> some View {
         ForEach(pending) { row in
             GiftPendingCard(store: row.store, compact: compact)
         }
-        ForEach(shown, id: \.note.id) { item in
+        ForEach(board.shown, id: \.note.id) { item in
             GiftCard(
-                fields: item.fields, currency: config.currency, compact: compact,
+                fields: item.fields, currency: board.config.currency, compact: compact,
                 photoBusy: photoBusy.contains(item.note.id), dropping: dropOn == item.note.id,
                 onOpen: { editing = GiftEdit(note: item.note, fields: item.fields) },
                 onState: { setState(item.note, $0) },
@@ -426,11 +447,13 @@ struct GiftsBoard: View {
     }
 
     private func openNew() {
-        editing = GiftEdit(note: nil, fields: Gifts.Fields(recipient: person ?? "", occasion: current, currency: config.currency))
+        let board = readBoard()
+        editing = GiftEdit(note: nil, fields: Gifts.Fields(recipient: person ?? "", occasion: board.current, currency: board.config.currency))
     }
 
     private func editList() {
-        listForm = GiftListForm(mode: .edit, original: current, name: current, date: list?.date ?? "", people: list?.recipients ?? [])
+        let board = readBoard()
+        listForm = GiftListForm(mode: .edit, original: board.current, name: board.current, date: board.list?.date ?? "", people: board.list?.recipients ?? [])
     }
 
     #if os(macOS)
@@ -458,8 +481,9 @@ struct GiftsBoard: View {
     /// Adds the item right away from the product page. A store that doesn't share details still adds it, named from the link.
     private func addFromLink(_ url: String) {
         let row = GiftPending(store: ProductUnfurl.store(for: url))
-        let target = current
-        let currency = config.currency
+        let board = readBoard()
+        let target = board.current
+        let currency = board.config.currency
         pending.append(row)
         notice = "Adding an item from \(row.store)…"
         if filter != nil && filter != .wanted { filter = nil }
@@ -534,6 +558,8 @@ struct GiftsBoard: View {
     private func saveList(_ form: GiftListForm, _ result: GiftListForm) {
         let name = Gifts.cleanName(result.name)
         guard !name.isEmpty else { return }
+        let board = readBoard()
+        let config = board.config
         switch form.mode {
         case .new:
             saveConfig(Gifts.withListDetails(Gifts.withList(config, name), original: name, name: name, date: result.date))
@@ -550,7 +576,7 @@ struct GiftsBoard: View {
             for index in next.lists.indices where Gifts.same(next.lists[index].name, name) { next.lists[index].recipients = unique }
             saveConfig(next)
             if name != form.original {
-                for item in items where Gifts.same(item.fields.occasion, form.original) {
+                for item in board.items where Gifts.same(item.fields.occasion, form.original) {
                     var moved = Gifts.read(store.currentBody(item.note.id))
                     moved.occasion = name
                     store.replaceBody(item.note.id, with: Gifts.body(moved))
@@ -562,9 +588,9 @@ struct GiftsBoard: View {
 
     private func removeList() {
         guard let name = removing else { return }
-        let doomed = items.filter { Gifts.same($0.fields.occasion, name) }
+        let doomed = readBoard().items.filter { Gifts.same($0.fields.occasion, name) }
         for item in doomed { store.trash(item.note.id) }
-        saveConfig(Gifts.withoutList(config, name))
+        saveConfig(Gifts.withoutList(readBoard().config, name))
         notice = doomed.isEmpty ? "Deleted \(name)." : "Deleted \(name) and moved \(doomed.count) \(doomed.count == 1 ? "item" : "items") to the Trash."
         removing = nil
         pickList("")
@@ -572,7 +598,7 @@ struct GiftsBoard: View {
 
     private func saveConfig(_ next: Gifts.Config) {
         let text = Gifts.configBody(next)
-        if let note = configNote {
+        if let note = readBoard().configNote {
             if text != note.body { store.replaceBody(note.id, with: text) }
         } else {
             store.createNamed(in: root, body: text, name: Gifts.configFileBase, id: Gifts.configID(folder: root))

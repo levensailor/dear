@@ -61,7 +61,7 @@ test('validates shared appearance, rejects invalid CSS and resolves system mode'
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, fontSize: 999 })));
 });
 
-test('missing chrome style stays Liquid Glass and Blood keeps the saved theme id', () => {
+test('missing chrome style stays Liquid Glass and every design system keeps the saved theme', () => {
   const missing = { themeID: 'nord', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
   const parsed = parseAppearance(JSON.stringify(missing));
   assert.equal(parsed.chromeStyle, 'liquid');
@@ -69,13 +69,17 @@ test('missing chrome style stays Liquid Glass and Blood keeps the saved theme id
   assert.equal(resolveTheme(parsed, false).id, 'nord');
   const blood = parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'blood' }));
   assert.equal(blood.themeID, 'nord');
-  assert.equal(resolveTheme(blood, false).id, 'blood-dark');
-  assert.equal(resolveTheme(blood, true).id, 'blood-dark');
-  assert.equal(resolveTheme({ ...blood, themeID: 'system' }, false).id, 'blood-light');
-  assert.equal(resolveTheme({ ...blood, themeID: 'system' }, false).accent, bloodLight.accent);
+  assert.equal(resolveTheme(blood, false).id, 'nord');
+  assert.equal(resolveTheme(blood, true).id, 'nord');
+  assert.equal(resolveTheme({ ...blood, themeID: 'system' }, false).id, 'dear-light');
   assert.equal(bloodLight.accent, '#c22546');
   assert.equal(bloodDark.accent, '#ff718b');
   assert.equal(parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'neon' })).chromeStyle, 'liquid');
+  const te = parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'te' }));
+  assert.equal(te.chromeStyle, 'te');
+  assert.equal(resolveTheme(te, false).id, 'nord');
+  assert.equal(resolveTheme({ ...te, themeID: 'system' }, false).id, 'dear-light');
+  assert.equal(resolveTheme({ ...te, themeID: 'system' }, true).id, 'dear-dark');
 });
 
 test('missing opacity loads as 100% Full app and values outside 20–100 step 5 are rejected', () => {
