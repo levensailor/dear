@@ -173,9 +173,30 @@ class PublicDatabase:
         try:
             data = response.json()
         except ValueError:
-            data = {}
+            data = None
         if response.status_code >= 400:
-            raise CloudKitError(str(data.get("serverErrorCode") or "HTTP_ERROR"), response.status_code)
+            code = data.get("serverErrorCode") if isinstance(data, dict) else None
+            raise CloudKitError(str(code or "HTTP_ERROR"), response.status_code)
+        if not isinstance(data, dict):
+            raise CloudKitError("INVALID_RESPONSE", response.status_code)
+        if data.get("serverErrorCode"):
+            raise CloudKitError(str(data["serverErrorCode"]), response.status_code)
+        records = data.get("records")
+        marker = data.get("continuationMarker")
+        if not isinstance(records, list) or (marker is not None and not isinstance(marker, str)):
+            raise CloudKitError("INVALID_RESPONSE", response.status_code)
+        for record in records:
+            if not isinstance(record, dict):
+                raise CloudKitError("INVALID_RESPONSE", response.status_code)
+            for name in ("recordName", "serverErrorCode"):
+                if record.get(name) is not None and not isinstance(record[name], str):
+                    raise CloudKitError("INVALID_RESPONSE", response.status_code)
+            fields = record.get("fields")
+            if fields is not None and (
+                not isinstance(fields, dict)
+                or any(value is not None and not isinstance(value, dict) for value in fields.values())
+            ):
+                raise CloudKitError("INVALID_RESPONSE", response.status_code)
         return data
 
     def lookup(self, record_name: str) -> dict[str, Any] | None:
@@ -228,14 +249,19 @@ class PublicDatabase:
             "atomic": True,
         }
         data = self.post("records/modify", payload)
-        result = (data.get("records") or [{}])[0]
+        records = data.get("records") or []
+        if not records:
+            raise CloudKitError("INVALID_RESPONSE")
+        result = records[0]
         code = result.get("serverErrorCode")
         if code:
             raise CloudKitError(code)
-        return str(result.get("recordName") or record_name)
+        if not result.get("recordName"):
+            raise CloudKitError("INVALID_RESPONSE")
+        return str(result["recordName"])
 
     def response_names_for(self, token: str) -> list[str]:
-        payload = {
+        payload: dict[str, Any] = {
             "query": {
                 "recordType": RESPONSE_TYPE,
                 "filterBy": [{"comparator": "EQUALS", "fieldName": "challenge", "fieldValue": {"value": token, "type": "STRING"}}],
@@ -243,8 +269,27 @@ class PublicDatabase:
             "resultsLimit": BATCH,
             "desiredKeys": ["challenge"],
         }
-        data = self.post("records/query", payload)
-        return [r["recordName"] for r in (data.get("records") or []) if r.get("recordName") and not r.get("serverErrorCode")]
+        names: list[str] = []
+        markers: set[str] = set()
+        for _ in range(SWEEP_PAGES):
+            data = self.post("records/query", payload)
+            for r in data.get("records") or []:
+                code = r.get("serverErrorCode")
+                if code == "NOT_FOUND":
+                    continue
+                if code:
+                    raise CloudKitError(code)
+                if not r.get("recordName"):
+                    raise CloudKitError("INVALID_RESPONSE")
+                names.append(r["recordName"])
+            marker = data.get("continuationMarker")
+            if not marker:
+                return names
+            if marker in markers:
+                raise CloudKitError("INVALID_RESPONSE")
+            markers.add(marker)
+            payload["continuationMarker"] = marker
+        raise CloudKitError("TOO_MANY_RESPONSES")
 
     def list_responses(self, token: str, limit: int = DEFAULT_MAX_RESPONSES) -> list[dict[str, Any]]:
         payload = {
@@ -871,18 +916,29 @@ def sweep(authorization: str | None = Header(default=None)) -> JSONResponse:
         return JSONResponse({"state": "unauthorized"}, status_code=401)
     now_ms = int(time.time() * 1000)
     found = deleted = 0
+    incomplete = False
     marker: str | None = None
     try:
         db = database_factory(settings)
         for _ in range(SWEEP_PAGES):
             names, next_marker = db.expired_challenges(now_ms, marker)
             found += len(names)
+            ready: list[str] = []
             for challenge_token in names:
                 resp_names = db.response_names_for(challenge_token)
-                if resp_names:
-                    deleted += len(db.delete(resp_names))
-            if names:
-                deleted += len(db.delete(names))
+                removed: set[str] = set()
+                for start in range(0, len(resp_names), BATCH):
+                    batch = db.delete(resp_names[start:start + BATCH])
+                    deleted += len(batch)
+                    removed.update(batch)
+                # Keep the parent so the next daily sweep can retry remaining responses.
+                if set(resp_names).issubset(removed):
+                    ready.append(challenge_token)
+                else:
+                    incomplete = True
+                    log.warning("sweep: retained challenge because some responses remain")
+            if ready:
+                deleted += len(db.delete(ready))
             if not next_marker or next_marker == marker:
                 break
             marker = next_marker
@@ -891,6 +947,8 @@ def sweep(authorization: str | None = Header(default=None)) -> JSONResponse:
         return JSONResponse({"state": "error", "found": found, "deleted": deleted}, status_code=502)
     except (httpx.HTTPError, ValueError) as error:
         log.error("sweep: %s after %d deleted", type(error).__name__, deleted)
+        return JSONResponse({"state": "error", "found": found, "deleted": deleted}, status_code=502)
+    if incomplete:
         return JSONResponse({"state": "error", "found": found, "deleted": deleted}, status_code=502)
     log.info("sweep: found %d expired challenges, deleted %d records", found, deleted)
     return JSONResponse({"state": "done", "found": found, "deleted": deleted})

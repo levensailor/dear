@@ -152,6 +152,14 @@ def _attachment(access: str, message_id: str, attachment_id: str) -> bytes:
 
 def _message(access: str, message_id: str) -> Mail | None:
     try:
+        return _read_message(access, message_id)
+    except (ValueError, TypeError, RecursionError) as error:
+        log.info("gmail message invalid: %s", type(error).__name__)
+        raise ScanError("gmail") from error
+
+
+def _read_message(access: str, message_id: str) -> Mail | None:
+    try:
         response = httpx.get(
             f"{GMAIL}/messages/{message_id}",
             headers={"Authorization": f"Bearer {access}"},
