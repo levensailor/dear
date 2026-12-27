@@ -1,4 +1,4 @@
-The Blood desktop library now reads each note message in the app handler, uses Dear's paint and update handlers, and copies note identifiers when opening notes.
+The Blood desktop window now moves messages into a run handler while the test harness reads them through the app handler, and the window uses Dear's paint and update handlers and copies note identifiers when opening notes.
 Built with BloodHeroUI, the Blood desktop library shows the DEAR wordmark and supports folders, tags, pins, todo, and Trash.
 Blood desktop notes render Markdown and can display their source, ask for names when created, keep their identity after renaming, and confirm moves to Trash, where notes can be restored.
 The Mac runner uses a compiler installed in the workspace and a fresh compiler store for each run to compile, lint, test, and build the Blood desktop library.
