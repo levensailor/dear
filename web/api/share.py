@@ -168,9 +168,30 @@ class PublicDatabase:
         try:
             data = response.json()
         except ValueError:
-            data = {}
+            data = None
         if response.status_code >= 400:
-            raise CloudKitError(str(data.get("serverErrorCode") or "HTTP_ERROR"), response.status_code)
+            code = data.get("serverErrorCode") if isinstance(data, dict) else None
+            raise CloudKitError(str(code or "HTTP_ERROR"), response.status_code)
+        if not isinstance(data, dict):
+            raise CloudKitError("INVALID_RESPONSE", response.status_code)
+        if data.get("serverErrorCode"):
+            raise CloudKitError(str(data["serverErrorCode"]), response.status_code)
+        records = data.get("records")
+        marker = data.get("continuationMarker")
+        if not isinstance(records, list) or (marker is not None and not isinstance(marker, str)):
+            raise CloudKitError("INVALID_RESPONSE", response.status_code)
+        for record in records:
+            if not isinstance(record, dict):
+                raise CloudKitError("INVALID_RESPONSE", response.status_code)
+            for name in ("recordName", "serverErrorCode"):
+                if record.get(name) is not None and not isinstance(record[name], str):
+                    raise CloudKitError("INVALID_RESPONSE", response.status_code)
+            fields = record.get("fields")
+            if fields is not None and (
+                not isinstance(fields, dict)
+                or any(value is not None and not isinstance(value, dict) for value in fields.values())
+            ):
+                raise CloudKitError("INVALID_RESPONSE", response.status_code)
         return data
 
     def lookup(self, record_name: str) -> dict[str, Any] | None:

@@ -222,5 +222,35 @@ class GmailTests(unittest.TestCase):
         self.assertFalse(mailstore.take_state("old-state"))
 
 
+    def test_malformed_gmail_message_returns_scan_failed(self):
+        from unittest.mock import patch
+        import httpx
+        from bridge import gmail_api
+
+        self.client.post("/v1/accounts", headers=READ, json={"accounts": [self.account]})
+        mailstore.save_connection("z" * 40, "owner@example.com")
+        mailstore.save_statement(NOTE, "2026-10", "12.00")
+        payloads = [
+            {"headers": [{"name": "Date", "value": "Mon, 01 Dec 2026 00:00:00 +0000"}],
+             "mimeType": "text/plain", "body": {"data": "A"}},
+            {"headers": 1},
+            {"parts": 1},
+        ]
+        for payload in payloads:
+            def get(url, **kwargs):
+                if url.endswith("/messages"):
+                    return httpx.Response(200, json={"messages": [{"id": "message-1"}]})
+                return httpx.Response(200, json={"payload": payload})
+
+            with self.subTest(payload=payload), \
+                    patch.dict(os.environ, {"GOOGLE_CLIENT_ID": "client", "GOOGLE_CLIENT_SECRET": "secret"}), \
+                    patch.object(gmail_api, "_access", return_value="access"), \
+                    patch.object(gmail_api.httpx, "get", side_effect=get):
+                response = self.client.get("/v1/gmail/scan?now=1", headers=READ)
+                self.assertEqual(response.status_code, 502, response.text)
+                self.assertEqual(response.json(), {"error": "scan_failed"})
+        self.assertEqual(mailstore.history()["accounts"][0]["months"], [{"period": "2026-10", "amount": "12.00"}])
+
+
 if __name__ == "__main__":
     unittest.main()
