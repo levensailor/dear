@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Blood 0.0.23
-        working-directory: ${{ env.RUNNER_TEMP }}
+        working-directory: ${{ github.workspace }}
         run: |
           set -euo pipefail
           archive="blood-0.0.23-macos-arm64.tar.gz"
@@ -29,16 +29,16 @@ jobs:
           curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.23/SHA256SUMS.txt" -o SHA256SUMS.txt
           grep "  ${archive}$" SHA256SUMS.txt > archive.sha256
           shasum -a 256 -c archive.sha256
-          mkdir -p blood-toolchain
-          tar -xzf "${archive}" -C blood-toolchain
-          test -x blood-toolchain/blood
-          echo "${{ runner.temp }}/blood-toolchain" >> "$GITHUB_PATH"
+          mkdir -p .blood-toolchain
+          tar -xzf "${archive}" -C .blood-toolchain
+          test -x .blood-toolchain/blood
+          .blood-toolchain/blood --version
       - name: Check, lint, test, and build Dear
         env:
           BLOOD_DB: ${{ runner.temp }}/blood-store
         run: |
           set -euo pipefail
-          export PATH="${RUNNER_TEMP}/blood-toolchain:${PATH}"
+          export PATH="${GITHUB_WORKSPACE}/.blood-toolchain:${PATH}"
           command -v blood
           blood --version
           blood pkg lock
