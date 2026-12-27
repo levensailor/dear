@@ -23,7 +23,6 @@ import io
 import json
 import logging
 import os
-import random
 import re
 import secrets
 import time
@@ -404,18 +403,6 @@ def validate_friend_order(raw_order: list[str]) -> list[str] | None:
         seen.add(key)
         cleaned.append(entry)
     return cleaned
-
-
-def shuffle_not_original_or_reverse(items: list[str]) -> list[str]:
-    if len(items) < 3:
-        return list(items)
-    out = list(items)
-    rev = list(reversed(items))
-    for _ in range(12):
-        random.shuffle(out)
-        if out != items and out != rev:
-            return out
-    return [items[1], items[0], *items[2:]]
 
 
 def challenge_mode(record: dict[str, Any]) -> str:

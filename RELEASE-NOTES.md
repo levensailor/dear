@@ -1,5 +1,3 @@
-Liquid Glass opacity now fades every layer, including the wallpaper behind the window.
-Lowering opacity lets the computer background show through, the same way Blood does.
-Menu only still keeps the open note solid while the canvas and menus fade.
-Full app also fades the note along with the glass and panes.
-Reduce Transparency still keeps the wallpaper and every section solid.
+Removed unused code left over from the previous Rank-Off implementation.
+Simplified maintenance of the service that shares Top 10 lists.
+This maintenance update preserves the existing behavior of Top 10 lists.
