@@ -1,24 +1,24 @@
 # Competitive analysis
 
-December 2026, last checked against competitor changelogs on December 22, 2026. This compares Dear with the ten apps closest to it: a native Apple, markdown-first notes app. It replaces the older Bear-only analysis. Claims about other apps come from the sources at the end; the Dear column comes from the code on `main`.
+December 2026, last checked against competitor changelogs on December 27, 2026. This compares Dear with the ten apps closest to it: a native Apple, markdown-first notes app. It replaces the older Bear-only analysis. Claims about other apps come from the sources at the end; the Dear column comes from the code on `main`.
 
 ## Why these ten
-Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three keep notes as plain markdown files, as Dear does (Obsidian, iA Writer, NotePlan). Three are apps people commonly switch to or from (UpNote, Notion, Evernote). Left out: Ulysses (writing only), Standard Notes and Notesnook (encryption niche), Logseq (stalled), Joplin, Capacities, Anytype, Reflect, Simplenote, Agenda.
+Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three keep notes as plain markdown files, as Dear does (Obsidian, iA Writer, NotePlan). Three are apps people commonly switch to or from (UpNote, Notion, Evernote). These ten apps are the competitor registry for each changelog review. Left out: Ulysses (writing only), Standard Notes and Notesnook (encryption niche), Logseq (stalled), Joplin, Capacities, Anytype, Reflect, Simplenote, Agenda.
 
 ## The ten apps
 
 | App | Platforms | Price (Dec 2026) | Storage | Recent changes | Known for |
 |---|---|---|---|---|---|
 | Bear | Mac, iOS, web (Nov 2026) | Free; Pro $3.99/mo or $39.99/yr | Database, CloudKit sync | LaTeX (2.5), CLI, MCP server and Claude connector (2.8), Workspaces (2.9), Mermaid, Siri AI (2.10.1), typewriter mode (3.0.3), Bear Web (Nov 24), selection stats and PDF export with a table of contents (3.0.8, Dec 22) | Nested tags, polished hybrid editor, locked notes, OCR |
-| Apple Notes | All Apple devices, iCloud.com | Free | Apple database | Audio transcripts, Math Notes, markdown import/export one note at a time (26), Siri AI and Copy/Paste as Markdown on the Mac only (27); nothing new for Notes in iOS 26.2 | Free, built in, collaboration |
-| Obsidian | Mac, Windows, Linux, iOS, Android | Free; Sync $4/mo, Publish $8/mo | Local markdown folder | CLI (1.12), Bases with kanban and opening single markdown files (1.14), default template for new notes, tag rename, native mobile UI, scanning and drawing (1.16.0), Quick Capture on the Lock Screen, Control Center and Shortcuts with Apple Intelligence titles (1.16.1, Dec 21) | Plugins, graph, wiki links, local files |
-| Craft | Mac, iOS, Windows, web, Android | Free; Plus $4.80/mo yearly | Cloud database, some local folders | Kanban, Mermaid, Shortcuts rebuild, AI with your own key or on-device; Dec release: MCP v3 (partial edits, about 47% fewer agent tokens), rewritten iOS share sheet, Mac Quick Entry with attachments, Space Guests; OCR including handwriting announced for early 2027 | Beautiful documents, whiteboards, tasks |
+| Apple Notes | All Apple devices, iCloud.com | Free | Apple database | Audio transcripts, Math Notes, markdown import/export one note at a time (26), Siri AI and Copy/Paste as Markdown on the Mac only (27); iOS 27.3 (Dec 14) expanded Siri AI editing and organization inside Notes; no Notes changes reported in iOS 27.4 beta 1 | Free, built in, collaboration |
+| Obsidian | Mac, Windows, Linux, iOS, Android | Free; Sync $4/mo, Publish $8/mo | Local markdown folder | CLI (1.12), Bases with kanban and opening single markdown files (1.14); 1.16.2 public (Dec 22): native mobile UI, scanning and drawing, voice capture widgets, default templates, tag rename; Dec 26 survey announced collaboration for 2027 | Plugins, graph, wiki links, local files |
+| Craft | Mac, iOS, Windows, web, Android | Free; Plus $8/mo or $6/mo billed yearly | Cloud database, some local folders | Kanban, Mermaid, Shortcuts rebuild, AI with your own key or on-device; 3.7.4 (Dec 14): MCP v3 (partial edits, estimated 46.6% less agent usage), rewritten iOS share sheet, Mac Quick Entry with attachments, Space Guests; OCR including handwriting announced for early 2027 | Beautiful documents, whiteboards, tasks |
 | NotePlan | Mac, iOS, web | About $8.33/mo yearly | Markdown files in iCloud | Two-way Apple Reminders sync (3.21.2), Siri AI (3.21.3), built-in MCP server and Mac share extension (3.22), Mac widgets, Safari web clipper and pinned notes (3.22.1, Dec 2), Memo AI voice notes | Daily notes linked to a calendar |
-| Drafts | Mac, iOS, Watch | Free; Pro $19.99/yr | CloudKit | On-device AI, 50+ Shortcuts actions; 56.0 builds MCP and CLI into the app (writes need Pro), rebuilds Spotlight on OS 27 app entities for Siri, and lets the chat console use local model servers (Ollama, LM Studio) | Capture first, then run actions |
-| iA Writer | Mac, iOS, Windows, Android | One-time per platform | Markdown files, any folder | iA Writer 8, Authorship (typed vs pasted vs AI) | Focused writing |
-| UpNote | All platforms | Free to 50 notes; $1.99/mo or $39.99 lifetime | Own cloud | Steady small updates | Cheap, simple, Bear-like |
-| Notion | Web, desktop, mobile | Free, Plus $10, Business $20 per seat | Cloud database (offline since 2025) | AI agents (3.0), Mail shut down, a skills library that downloads as `SKILL.md` for Claude Code, Codex and Cursor (3.7), Skills API and MCP overhaul (3.8), Notion Notetaker (Dec 1), Custom Blocks beta (Dec 16) | Databases, team wiki |
-| Evernote | All platforms | Free to 50 notes, $99 to $249.99/yr | Cloud database | AI assistant and semantic search (v11), 2026 price restructuring | Web clipper, OCR, long history |
+| Drafts | Mac, iOS, Watch | Free; Pro $19.99/yr | CloudKit | On-device AI, 50+ Shortcuts actions; 56.0 builds MCP and CLI into the app (writes need Pro), rebuilds Spotlight on OS 27 app entities for Siri, and lets the chat console use local model servers (Ollama, LM Studio); 56.0.2 adds Apex Markdown and RTF export; iOS 56.0.3 (Dec 24) fixes background email | Capture first, then run actions |
+| iA Writer | Mac, iOS, Windows; Android returning, Linux beta | One-time per platform | Markdown files, any folder | iA Writer 8, Authorship (typed vs pasted vs AI); 8.3 (Dec 12) adds offline Style Check and rebuilt syntax highlighting in 20 languages; rebuilt Android app and Linux beta announced Dec 15–16 | Focused writing |
+| UpNote | All platforms | Free to 50 notes; $1.99/mo or $39.99 lifetime | Own cloud | Steady small updates; iOS 9.22.11 (Oct 23) optimized for iPhone Duo; desktop 9.22.9 (Oct 26) fixes | Cheap, simple, Bear-like |
+| Notion | Web, desktop, mobile | Free, Plus $10, Business $20 per seat | Cloud database (offline since 2025) | AI agents (3.0), Mail shut down, a skills library that downloads as `SKILL.md` for Claude Code, Codex and Cursor (3.7), Skills API and MCP overhaul (3.8), Notion Notetaker (Dec 1), MCP file reads (Dec 15), Custom Blocks beta (Dec 16) | Databases, team wiki |
+| Evernote | All platforms | Free to 50 notes, $99 to $249.99/yr | Cloud database | AI assistant and semantic search (v11), 2026 price restructuring, inline video (Dec 3), searchable note menu (Dec 9); 11.48.3 (Dec 22–24) adds AI task assignment, recurring date ranges, bulk duplication, and undo for tag removal | Web clipper, OCR, long history |
 
 ## Feature matrix
 ✓ yes, ◐ partial, ✗ no. A few cells for other apps (OCR, Spotlight, split view, handwriting) are best effort.
@@ -29,19 +29,19 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | Graph view | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Live-styled markdown | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
 | Tables | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ |
-| Math (LaTeX) | ✗ | ✓ | ◐ | ✓ | ✓ | ✗ | ◐ | ✓ | ✗ | ✓ | ✗ |
-| Mermaid diagrams | ✗ | ✓ | ✗ | ✓ | ✓ | ◐ | ✗ | ✗ | ✗ | ✓ | ✗ |
-| Code highlighting by language | ◐ | ✓ | ✗ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
+| Math (LaTeX) | ✓ | ✓ | ◐ | ✓ | ✓ | ✗ | ◐ | ✓ | ✗ | ✓ | ✗ |
+| Mermaid diagrams | ✓ | ✓ | ✗ | ✓ | ✓ | ◐ | ✗ | ✗ | ✗ | ✓ | ✗ |
+| Code highlighting by language | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
 | Attachments, images, PDF | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ✓ | ✓ | ✓ |
 | OCR in images | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ◐ | ✗ | ✗ | ✗ | ✓ |
 | Handwriting, Pencil | ✗ | ◐ | ✓ | ◐ | ◐ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ |
-| Audio and transcripts | ✗ | ✗ | ✓ | ◐ | ✗ | ◐ | ◐ | ✗ | ✗ | ✓ | ✓ |
+| Audio and transcripts | ◐ | ✗ | ✓ | ◐ | ✗ | ◐ | ◐ | ✗ | ✗ | ✓ | ✓ |
 | Web clipper | ✗ | ✓ | ◐ | ✓ | ◐ | ✓ | ◐ | ✗ | ✓ | ✓ | ✓ |
 | Templates | ◐ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ |
 | Daily notes | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ◐ | ✗ | ✗ | ◐ | ✗ |
 | Tasks with due dates, reminders | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ | ✓ | ✓ |
-| Calendar | ✗ | ✗ | ✗ | ◐ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✓ |
-| Databases, properties | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ |
+| Calendar | ◐ | ✗ | ✗ | ◐ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✓ |
+| Databases, properties | ◐ | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ |
 | Kanban, canvas, whiteboard | ✓ | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ |
 | Version history | ✓ | ✗ | ✗ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ |
 | Publishing, share links | ◐ | ✗ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ |
@@ -49,23 +49,25 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | End-to-end encryption | ✗ | ◐ | ◐ | ✓ | ✗ | ◐ | ◐ | ◐ | ✗ | ✗ | ✗ |
 | Note locking | ✗ | ✓ | ✓ | ✗ | ◐ | ✗ | ✗ | ✗ | ✓ | ✗ | ◐ |
 | Plugins, API | ◐ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✗ | ✗ | ✓ | ◐ |
-| MCP server, CLI | ◐ | ✓ | ✗ | ◐ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
+| MCP server, CLI | ◐ | ✓ | ✗ | ◐ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ◐ |
 | Built-in AI | ◐ | ◐ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✓ |
-| Semantic search | ✗ | ✗ | ◐ | ✗ | ◐ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
+| Semantic search | ✓ | ✗ | ◐ | ✗ | ◐ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Shortcuts, App Intents | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ | ◐ | ◐ |
 | Widgets | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ✓ | ✓ |
 | Share extension | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Quick capture, menu bar | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ◐ | ✓ |
-| Spotlight | ✗ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ |
+| Spotlight | ◐ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ |
 | Export (PDF, HTML, DOCX, MD) | ◐ | ✓ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ |
-| Import from other apps | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
+| Import from other apps | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
 | Multiple windows, tabs | ✗ | ◐ | ◐ | ✓ | ✓ | ◐ | ✓ | ✓ | ◐ | ✓ | ✓ |
 | Focus, typewriter mode | ✗ | ✓ | ✗ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✗ | ✗ |
 | Word count | ✓ | ✓ | ✗ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ |
 | Themes | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✗ | ✗ |
 | Web app | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ◐ | ✗ | ✗ | ✓ | ✓ |
 
-Dear notes: wiki links with backlinks, aligned tables, version history, Kanban boards and the web app are shipped; pictures and files can be pasted or dropped into a note; Prompts with `{{variables}}` are the closest thing to templates; share links are one-time `DearShare` links, not publishing; the Todo list has no dates; integrations (GitHub, GitLab, Dev, Songs) are the closest thing to an API; AI is on-device (Vault, and Apple Vision naming Inspiration bubbles); import covers Bear backups and markdown folders. Export (Markdown, HTML, PDF) and full YAML frontmatter are in review and not on `main` yet.
+Dear notes: wiki links with backlinks, aligned tables, YAML frontmatter, version history, Kanban boards, Mind Map, and the web app are shipped. Rendered notes show LaTeX math and Mermaid diagrams, and code blocks have language highlighting. Pictures and files can be pasted or dropped into a note. Quick Capture on the iPhone Lock Screen, Control Center and Action button, and Control-Cmd-N on the Mac, work with App Intents; Quick Capture on Mac and iPhone also records voice, transcribes it on the device and deletes the audio. Spotlight indexes note titles and folders only. The dedicated share extension is still planned.
+
+The built-in Mac MCP server reads notes, serves skills and allows opt-in partial edits; it hides Vault-detected secrets and rejects stale edits. Dear has no CLI, and the MCP server does not return attachment contents. Semantic search, related notes and duplicate hints are opt-in and run on each device; the web editor also has offline grammar checking. The Calendar integration on Mac and iPhone creates meeting notes titled after calendar events. Prompts with `{{variables}}` are the closest thing to templates. Share links are one-time `DearShare` links; WordPress on the Mac publishes draft posts. Export covers Markdown, HTML and PDF, without DOCX. Import covers Bear backups, Markdown folders and ZIP files, Obsidian, Notion, Evernote ENEX and Apple Notes (Markdown and HTML). Raindrop and Readwise save bookmarks and highlights; Dear has no dedicated web clipper since the Chrome Bookmarks extension was retired.
 
 ## Table stakes
 Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in brackets.
@@ -79,23 +81,63 @@ Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in bracket
 | 5 | Shortcuts, App Intents | 8 | shipped |
 | 5 | Wiki links and backlinks | 8 | shipped |
 | 5 | Live-styled markdown | 8 | partial |
-| 5 | Import from other apps | 8 | partial |
+| 5 | Import from other apps | 8 | shipped |
 | 5 | Export | 8 | partial (no DOCX) |
 | 5 | Multiple windows, tabs | 8 | missing |
-| 11 | Code highlighting | 7.5 | partial |
+| 11 | Code highlighting | 7.5 | shipped |
 | 11 | Templates | 7.5 | partial (Prompts) |
 | 11 | Quick capture | 7.5 | shipped (no Mac menu bar yet) |
-| 11 | Web clipper | 7.5 | missing |
-| 11 | Publishing, share links | 7.5 | partial (one-time links) |
+| 11 | Web clipper | 7.5 | missing (Raindrop and Readwise save links and highlights) |
+| 11 | Publishing, share links | 7.5 | partial (one-time links; WordPress drafts on Mac) |
 
-Just below: version history (shipped), word count (shipped) and Spotlight (missing) (7); built-in AI (partial), MCP server (shipped on the Mac, no CLI), web app (shipped), themes and tasks with due dates (6.5).
+Just below: version history (shipped), word count (shipped), Spotlight (partial: titles and folders) and MCP server (shipped on the Mac, no CLI) (7); built-in AI (partial), web app (shipped), themes and tasks with due dates (6.5).
 
 The 2025-2026 trend: Bear, NotePlan, Craft, Drafts and Notion shipped MCP servers or CLIs; Bear, NotePlan, Drafts and Apple Notes added Siri AI and App Intents for iOS 27; Craft and Drafts adopted Apple's on-device models; Bear, Craft and Obsidian added Mermaid; Obsidian, Craft and NotePlan added kanban. In the fourth quarter of 2026 the trend moved from "has an MCP server" to "MCP and CLI built into the app" (Drafts 56, NotePlan 3.22) with cheaper partial edits (Craft MCP v3), and from "has a share extension" to capture that never opens the app (Obsidian Lock Screen and Control Center capture, Craft Quick Entry, NotePlan Mac share extension and widgets).
 
 ## Changelog watch
 Each entry is a material change seen in a competitor's changelog, what it means for Dear, and the call: ignore, monitor, match, differentiate, integrate or investigate.
 
+### December 27, 2026
+All sources below were observed on December 27, 2026. The review covers changes since the December 25 review on LEVE-388, plus earlier December changes that were missing from this document. No tracked competitor published a new feature release between December 25 and December 27 in the sources checked. The only new announcement in that period was Obsidian's survey.
+
+| Change | Source date | Dear today | Call |
+|---|---|---|---|
+| Obsidian plans to bring collaboration in 2027. In its [survey](https://obsidian.md/2026/) of 3,785 users, half collaborate or would like to, most often with family or a partner. The survey requires an Obsidian account and leans toward engaged users. Confidence: high for the announcement, medium for its relevance to Dear users. | Dec 26 | One-time share links; WordPress drafts on Mac. Real-time collaboration is not planned. | **MONITOR.** Kanye kept the roadmap order on LEVE-476. Revisit if Obsidian ships collaboration that people use and Dear users ask for ongoing shared notes. |
+| Apple Notes: iOS 27.3 lets Siri AI create, edit and delete notes, folders and tags, lock notes, edit checklists, and start recordings or scans ([Apple](https://www.apple.com/newsroom/2026/12/apple-expands-siri-ai-to-be-even-more-helpful-with-27-3-software-updates/), [9to5Mac](https://9to5mac.com/2026/12/15/apple-notes-adds-a-powerful-new-advantage-in-ios-27-3/)). Confidence: high. | Dec 14 | Siri and Shortcuts can capture, append, search and open notes; the Mac MCP server supports partial edits. | **MONITOR.** This gives the free built-in app an advantage in hands-free editing. Keep Siri app skills on the roadmap for spring 2027, when third-party apps are expected to gain similar controls, and route voice edits through the existing version history. |
+| Obsidian 1.16.2 public release: native mobile UI, voice capture widgets, scanning and drawing, tag rename and nesting, default templates ([desktop](https://obsidian.md/changelog/2026-12-22-desktop-v1.16.2/), [mobile](https://obsidian.md/changelog/2026-12-22-mobile-v1.16.2/)). Confidence: high. | Dec 22 | Native apps; on-device voice capture inside Quick Capture; no dedicated voice capture widget or library-wide tag rename found. | **MATCH.** Kanye prioritized a voice capture widget and then global tag rename on LEVE-388. Obsidian's native mobile interface narrows Dear's advantage on iPhone polish. |
+| Evernote 11.48.3: AI task assignment, recurring task date ranges, bulk duplication, calendar titles for untitled notes, and undo when removing tags ([release notes](https://evernote.com/release-notes), [Mac App Store](https://apps.apple.com/us/app/evernote/id406056744?mt=12)). Confidence: high. | Dec 22–24 | Calendar creates meeting notes named after events; recurring tasks are planned for v0.7. | **IGNORE.** Team task automation is outside Dear's focus. Include undo if Dear adds library-wide tag removal. |
+| Notion MCP reads page attachments up to 5 MiB ([developer changelog](https://developers.notion.com/page/changelog)). Earlier, on Dec 4, Notion deprecated `notion-query-multiple-data-sources` in favor of `notion-query-data-sources`; the old tool still works for now. Confidence: high. | Dec 4–15 | Mac MCP server reads and edits note text with secret redaction; no attachment tool. | **INVESTIGATE.** Continue the previously prioritized review of attachment reads, scanning extracted text for secrets before returning it. |
+| iA Writer 8.3 adds offline Style Check; iA announced a rebuilt Android app and a Linux beta ([8.3](https://ia.net/writer/support/help/version-history/apple), [Android](https://ia.net/topics/return-of-the-droid), [Linux](https://ia.net/topics/ia-writer-for-linux)). Confidence: high. | Dec 12–16 | Offline grammar checking in the web editor; Mac, iPhone and web clients. | **MONITOR.** Offline writing assistance fits Dear's privacy position, but expanding to Android or Linux would not change its Apple and web focus. |
+| Drafts iOS 56.0.3 fixes background email ([App Store](https://apps.apple.com/us/app/drafts/id1236254471)). Confidence: high. | Dec 24 | Not applicable. | **IGNORE.** Bug fix only. |
+| Craft Plus is listed at $8/month or $6/month billed yearly ([pricing](https://www.craft.do/pricing)), compared with $4.80/month yearly recorded here previously. No announcement dating this price change was found. Confidence: high for the current listing. | Undated | Sync through the user's own iCloud; planned free core plus one-time Pro. | **MONITOR.** The higher listed price supports Dear's free-sync positioning. |
+
+Other removals and restrictions: Evernote 11.48.3 allows tag deletion only from the Tags view and requires macOS 12 or later for desktop. Notion saves unsupported date mentions as plain text and removes empty ones (Dec 15). No tracked competitor removed a major feature in the latest releases checked.
+
+Emerging expectations (inferred from the releases and survey above):
+- Voice control is expanding from creating notes to editing and organizing them, as Apple Notes shows.
+- Capture on mobile increasingly includes voice and works without opening the app.
+- Agents are expected to read attachments as well as note text, while users still want control over privacy. Obsidian reports that two in five respondents use AI with their notes, most AI users prefer local models, and the most common uses are organizing notes, semantic search and extracting information.
+- Users expect tags to be manageable across the whole library, including renaming, moving and undoing removal.
+
+Positioning: keep "the notes app for people who build things." Obsidian's survey supports the value of local files, Markdown and privacy. Apple's Siri controls and Obsidian's native mobile interface reduce the advantage of native Apple integration alone, so Dear should emphasize notes connected to code and projects, secret redaction for agents, and free sync.
+
+#### Coverage on December 27, 2026
+| Competitor | Latest item checked |
+|---|---|
+| Bear | [3.0.8](https://apps.apple.com/us/app/bear-markdown-notes-journal/id1016366447), Dec 21 (UTC); [blog](https://blog.bear.app/), Dec 17 |
+| Apple Notes | [Apple releases](https://developer.apple.com/news/releases/), Dec 22; [iOS 27 updates](https://support.apple.com/en-us/149076) |
+| Obsidian | [Changelog](https://obsidian.md/changelog/), 1.16.2, Dec 22; [blog](https://obsidian.md/blog/), Dec 26 |
+| Craft | [What's new](https://www.craft.do/whats-new), 3.7.4, Dec 14 |
+| NotePlan | [Changelog](https://noteplan.co/changelog), 3.22.1, Dec 2 |
+| Drafts | [iOS App Store](https://apps.apple.com/us/app/drafts/id1236254471), 56.0.3, Dec 24; [changelog](https://docs.getdrafts.com/changelog/) |
+| iA Writer | [iOS 8.3.1](https://apps.apple.com/us/app/ia-writer-focused-writing/id775737172), Dec 20; Mac 8.3.1, Dec 21; [blog](https://ia.net/writer/blog), Dec 21 |
+| UpNote | [Desktop release notes](https://help.getupnote.com/resources/release-notes/mac-windows-and-linux-apps), 9.22.9, Oct 26; [iOS](https://apps.apple.com/us/app/upnote-notes-diary-journal/id1389634515), 9.22.11, Oct 23 |
+| Notion | [Releases](https://www.notion.com/releases), Dec 16; [developer changelog](https://developers.notion.com/page/changelog), Dec 15 |
+| Evernote | [What's new](https://evernote.com/whats-new), Dec 23; Mac 11.48.3, Dec 24 |
+
 ### December 22, 2026
+The entries below record what was known on December 22. Dear has since shipped Quick Capture, App Intents, the Mac MCP server, export, and skills over MCP; see the current feature matrix.
+
 | Change | Source date | Dear today | Call |
 |---|---|---|---|
 | Capture without opening the app: Obsidian Quick Capture on the Lock Screen, Control Center and Shortcuts with Apple Intelligence titles; Craft rewritten iOS share sheet and Mac Quick Entry with attachments; NotePlan Mac share extension, Mac widgets and a Safari clipper | Dec 2 to 21 | No share extension, widgets, App Intents or quick capture | Match. Every Apple-native competitor now has this; it is item 1 of Later in the roadmap and should move up. |
@@ -123,9 +165,9 @@ Each entry is a material change seen in a competitor's changelog, what it means 
 | App | Price |
 |---|---|
 | Apple Notes | Free |
-| Obsidian | Free app; Sync $4/mo yearly; Commercial $50/yr |
+| Obsidian | Free app, including for work ([Commercial license optional](https://obsidian.md/blog/) since May 2025); Sync $4/mo yearly |
 | Bear Pro | $3.99/mo or $39.99/yr (earlier subscribers keep $2.99 / $29.99) |
-| Craft | Plus $4.80/mo yearly; AI metered |
+| Craft | Plus $8/mo or $6/mo billed yearly; AI metered |
 | Notion | AI needs Business, about $20 per member per month |
 | Evernote | $99 to $249.99/yr |
 | UpNote | $39.99 lifetime |
