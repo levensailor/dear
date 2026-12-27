@@ -20,6 +20,7 @@ struct ThemedRoot<Content: View>: View {
             .preferredColorScheme(settings.themeID == AppSettings.systemThemeID ? nil : (t.isDark ? .dark : .light))
             .tint(t.accentColor)
             .buttonBorderShape(.roundedRectangle(radius: settings.chromeStyle == .te ? 2 : flat ? 7 : 12))
+            .fontWeight(settings.chromeStyle == .te ? .light : nil)
             .background {
                 if flat {
                     Color(hex: settings.bloodPalette(scheme).bar)

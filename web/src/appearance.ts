@@ -157,6 +157,7 @@ export function cacheAppearance(value: Appearance) {
 }
 
 function liquidTheme(appearance: Appearance, dark: boolean): Theme {
+  if (appearance.themeID === 'system' && chromeStyle(appearance) === 'te') return dark ? teDark : teLight;
   return [...themes, ...appearance.customThemes].find(theme => theme.id === appearance.themeID) ?? themes[dark ? 1 : 0];
 }
 
@@ -171,6 +172,7 @@ export function resolveBlood(appearance: Appearance, dark: boolean): BloodPalett
 
 export function resolveFlat(appearance: Appearance, dark: boolean): BloodPalette {
   const theme = liquidTheme(appearance, dark);
+  if (chromeStyle(appearance) === 'te' && appearance.themeID === 'system') return theme.isDark ? teDark : teLight;
   const base = chromeStyle(appearance) === 'te' ? (theme.isDark ? teDark : teLight) : (theme.isDark ? bloodDark : bloodLight);
   return followTheme(base, theme);
 }

@@ -5650,13 +5650,37 @@ body:has(.shell[data-reduce-transparency="true"][data-chrome="liquid"]) {
   .blood-status { display: none; }
 }
 
-/* Teenage Engineering: warm white or true black, hairline edges, light type, orange only as the accent. */
-body:has(.shell[data-chrome="te"][data-scheme="light"][data-translucent="false"]) { background: #f5f5f5; }
-body:has(.shell[data-chrome="te"][data-scheme="dark"][data-translucent="false"]) { background: #000000; }
+/* Teenage Engineering: warm white or true black, hairline edges, light type, lowercase chrome, orange only as the accent. */
+body:has(.shell[data-chrome="te"][data-translucent="false"]) { background: var(--dear-background); }
 
 .shell[data-chrome="te"] {
+  font-family: "Helvetica Neue", Helvetica, Inter, sans-serif;
   font-weight: 300;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.004em;
+  line-height: 1.18;
+}
+
+.shell[data-chrome="te"] .sidebar,
+.shell[data-chrome="te"] .topbar,
+.shell[data-chrome="te"] .blood-status,
+.shell[data-chrome="te"] .appearance-panel {
+  text-transform: lowercase;
+  font-weight: 300;
+}
+
+.shell[data-chrome="te"] .brand strong,
+.shell[data-chrome="te"] .sign-in-mark h1 {
+  text-transform: uppercase;
+  font-weight: 900;
+}
+
+.shell[data-chrome="te"] .sidebar,
+.shell[data-chrome="te"] .list,
+.shell[data-chrome="te"] main,
+.shell[data-chrome="te"] .topbar,
+.shell[data-chrome="te"] .blood-status {
+  box-shadow: none;
+  background-image: none;
 }
 
 .shell[data-chrome="te"] button,

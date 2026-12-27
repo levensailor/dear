@@ -631,10 +631,11 @@ struct ContentView: View {
             Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
             TextField(semantic.isEnabled && semanticMode ? "Search by meaning" : searchPrompt, text: $search)
                 .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(size: 13, weight: settings.chromeStyle == .te ? .light : .medium))
             Spacer(minLength: 8)
             Text(detailSelection.first.flatMap { store.note($0)?.title } ?? (sidebar ?? .all).title)
-                .font(.system(size: 13.5, weight: .semibold))
+                .font(.system(size: 13.5, weight: settings.chromeStyle == .te ? .light : .semibold))
+                .textCase(settings.chromeStyle == .te ? .lowercase : nil)
                 .foregroundStyle(theme.textColor)
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -657,7 +658,8 @@ struct ContentView: View {
             Spacer()
             Text(store.syncStatus)
         }
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.system(size: 11.5, weight: settings.chromeStyle == .te ? .light : .medium))
+        .textCase(settings.chromeStyle == .te ? .lowercase : nil)
         .foregroundStyle(theme.secondaryColor)
         .padding(.horizontal, 12)
         .frame(height: 42)
@@ -1279,7 +1281,8 @@ struct SidebarView: View {
                 }
             }
         }
-        .font(.system(size: 13, weight: .medium))
+        .font(.system(size: 13, weight: settings.chromeStyle == .te ? .light : .medium))
+        .textCase(settings.chromeStyle == .te ? .lowercase : nil)
         #if os(macOS)
         .listStyle(.plain)
         #endif

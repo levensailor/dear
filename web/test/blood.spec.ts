@@ -51,4 +51,10 @@ test('Look switches Blood on and Liquid Glass back without changing the glass sh
   await expect(page.locator('.blood-status')).toBeVisible();
   await page.getByLabel('Design System', { exact: true }).selectOption('liquid');
   await expect(shell).toHaveAttribute('data-chrome', 'liquid');
+
+  await page.getByLabel('Theme', { exact: true }).selectOption('system');
+  await page.getByLabel('Design System', { exact: true }).selectOption('te');
+  await expect(shell).toHaveAttribute('data-chrome', 'te');
+  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-background').trim().toLowerCase())).toBe('#f5f5f5');
+  await expect(page.locator('.sidebar')).toHaveCSS('text-transform', 'lowercase');
 });

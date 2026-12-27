@@ -120,11 +120,13 @@ private struct DearSectionBackground: ViewModifier {
 
 struct PlateHeader: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     var title: String
 
     var body: some View {
         Text(title)
-            .font(.system(size: 11, weight: .semibold))
+            .font(.system(size: 11, weight: chrome == .te ? .light : .semibold))
+            .textCase(chrome == .te ? .lowercase : nil)
             .foregroundStyle(theme.secondaryColor)
             .padding(.top, 10)
             .padding(.bottom, 2)
