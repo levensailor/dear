@@ -2,7 +2,7 @@ namespace dear
 
 priv fn library() -> hero.scene.Harness<Model, Msg> {
  let h = hero.scene.Harness.open<Model, Msg>(create(true), 1200.0, 800.0, true)
- h.redraw()
+ hero.scene.Harness.redraw<Model, Msg>(mut h)
  move h
 }
 
@@ -18,12 +18,12 @@ test "new notes reject an empty name and keep the same id after a rename" {
  let h = library()
  h.model.panel = .Create
  h.model.name = "   "
- h.redraw()
+ hero.scene.Harness.redraw<Model, Msg>(mut h)
  assert h.click("root/create/place/panel/save/action")
  assert h.settle(240)
  assert !h.model.error.is_empty() && h.model.notes.len() == 9
  h.model.name = "Field Journal"
- h.redraw()
+ hero.scene.Harness.redraw<Model, Msg>(mut h)
  assert h.click("root/create/place/panel/save/action")
  assert h.settle(240)
  assert h.model.notes.len() == 10
