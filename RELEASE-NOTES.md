@@ -1,5 +1,3 @@
-Liquid Glass opacity now fades every layer, including the wallpaper behind the window.
-Lowering opacity lets the computer background show through, the same way Blood does.
-Menu only still keeps the open note solid while the canvas and menus fade.
-Full app also fades the note along with the glass and panes.
-Reduce Transparency still keeps the wallpaper and every section solid.
+Added tests for failed saves, expired sessions, and recovery after sync interruptions.
+Added tests for importing, exporting, searching, and deleting notes, including large libraries and accessibility.
+Added tests for syncing bill service settings and retrieving account statements from Gmail.
