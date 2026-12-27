@@ -254,7 +254,7 @@ priv fn commit(mut s: Model) {
 priv fn open_note(mut s: Model, id: str) {
  commit(mut s)
  if find_note(s.notes.clone(), id.clone()) is .Some(note) {
-  s.current = id
+  s.current = id.clone()
   s.title = title_of(note)
   s.editor = hero.TextAreaState.new(note.body.clone())
  }
