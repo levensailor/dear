@@ -335,7 +335,41 @@ enum RenderedEditing {
         selectImage(frame);
         doc.focus();
       });
+      // Return keeps the line break, the way the Markdown source does. A blank line starts a new paragraph.
+      const lineIsEmpty = (range, paragraph) => {
+        let node = range.startContainer, offset = range.startOffset;
+        if (node.nodeType === Node.TEXT_NODE) {
+          const text = node.data.replace(/\u00a0/g, ' ');
+          if (text.slice(0, offset).trim() || text.slice(offset).trim()) return false;
+          node = node.previousSibling;
+        } else node = node.childNodes[offset - 1] || null;
+        while (node && node !== paragraph) {
+          if (node.nodeType === 1 && node.localName === 'br') return true;
+          if (node.nodeType === 1 && node.matches('img, .canvas-image, input')) return false;
+          if ((node.textContent || '').replace(/\u00a0/g, ' ').trim()) return false;
+          node = node.previousSibling;
+        }
+        return true;
+      };
       doc.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.isComposing) {
+          const selection = getSelection();
+          if (selection.rangeCount && doc.contains(selection.anchorNode)) {
+            const start = selection.anchorNode.nodeType === 1 ? selection.anchorNode : selection.anchorNode.parentElement;
+            if (start && !start.closest('li, pre, table, h1, h2, h3, h4, h5, h6')) {
+              const paragraph = start.closest('p');
+              if (paragraph || start === doc || doc.contains(start)) {
+                event.preventDefault();
+                const range = selection.getRangeAt(0);
+                if (!range.collapsed) range.deleteContents();
+                const block = paragraph || doc;
+                document.execCommand(lineIsEmpty(selection.getRangeAt(0), block) && block !== doc ? 'insertParagraph' : 'insertLineBreak');
+                commit();
+                return;
+              }
+            }
+          }
+        }
         if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.altKey || event.metaKey || event.ctrlKey) return;
         const selected = doc.querySelector(imageSelector + '.is-selected');
         if (selected) { event.preventDefault(); removeImage(selected); return; }
