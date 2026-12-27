@@ -31,7 +31,6 @@ priv enum Msg {
  Dismiss { key: str }
 }
 
-@derive(Clone)
 priv struct Note {
  id: str
  path: str

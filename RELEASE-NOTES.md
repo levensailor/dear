@@ -1,4 +1,4 @@
-The Blood desktop library now type-checks against BloodHeroUI view and command types.
+The Blood desktop library clones notes without a redundant Clone derive.
 Notes open as rendered Markdown, and Show Markdown switches to the source.
 New notes ask for a name, and a rename keeps the same note.
 Move to Trash asks first, and Restore brings the note back.
