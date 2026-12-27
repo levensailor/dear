@@ -31,6 +31,7 @@ priv enum Msg {
  Dismiss { key: str }
 }
 
+@derive(Clone)
 priv struct Note {
  id: str
  path: str
@@ -147,7 +148,7 @@ priv fn tags_of(body: str) -> Vec<str> {
    let token = word.trim()
    if token.starts_with("#") && token.len() > 1 && !token.starts_with("# ") {
     let tag = "${token[1..token.len()]}"
-    if !tags.contains(tag) { tags.push(tag) }
+    if !tags.contains(tag) { tags.push(tag.clone()) }
    }
   }
  }
@@ -197,7 +198,7 @@ priv fn collect_tags(notes: Vec<Note>) -> Vec<str> {
  for note in notes {
   if is_trashed(note.path) { continue }
   for tag in tags_of(note.body) {
-   if !tags.contains(tag) { tags.push(tag) }
+   if !tags.contains(tag) { tags.push(tag.clone()) }
   }
  }
  move tags
@@ -205,7 +206,7 @@ priv fn collect_tags(notes: Vec<Note>) -> Vec<str> {
 
 priv fn find_note(notes: Vec<Note>, id: str) -> Option<Note> {
  for note in notes {
-  if note.id == id { return .Some(note) }
+  if note.id == id { return .Some(note.clone()) }
  }
  .None
 }
@@ -287,7 +288,7 @@ priv fn create(dark: bool) -> Model {
  move s
 }
 
-priv fn sidebar(s: Model, mut v: ui.View) {
+priv fn sidebar(s: Model, mut v: ui.View<Msg>) {
  let t = s.theme
  let narrow = v.width() < 860.0
  let spec = hero.Button { variant: .Ghost, full_width: true, radius: .Lg, icon_only: narrow }
@@ -322,7 +323,7 @@ priv fn sidebar(s: Model, mut v: ui.View) {
  }
 }
 
-priv fn library_pane(s: Model, mut v: ui.View) {
+priv fn library_pane(s: Model, mut v: ui.View<Msg>) {
  let t = s.theme
  let title = if s.place == .Trash { "Trash" } else if s.place == .Pinned { "Pinned" } else if s.place == .Todo { "Todo" } else if !s.folder.is_empty() { s.folder.clone() } else if !s.tag.is_empty() { "#${s.tag}" } else { "All Notes" }
  hero.surface(mut v, "library", t, .Secondary, ui.Box { w: .Fixed(280.0), h: .Fill, gap: 10.0, pad: ui.Insets.all(12.0) }) { mut v =>
@@ -343,7 +344,7 @@ priv fn library_pane(s: Model, mut v: ui.View) {
  }
 }
 
-priv fn render_body(s: Model, mut v: ui.View) {
+priv fn render_body(s: Model, mut v: ui.View<Msg>) {
  let t = s.theme
  let lines = "${s.editor.value()}".lines()
  let start = skip_front_matter(lines)
@@ -393,7 +394,7 @@ priv fn render_body(s: Model, mut v: ui.View) {
  }
 }
 
-priv fn editor_pane(s: Model, mut v: ui.View) {
+priv fn editor_pane(s: Model, mut v: ui.View<Msg>) {
  let t = s.theme
  v.col("editor", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
   if s.current.is_empty() {
@@ -439,7 +440,7 @@ priv fn editor_pane(s: Model, mut v: ui.View) {
  }
 }
 
-priv fn layers(s: Model, mut v: ui.View) {
+priv fn layers(s: Model, mut v: ui.View<Msg>) {
  let t = s.theme
  match s.panel {
   .Create => {
@@ -465,7 +466,7 @@ priv fn layers(s: Model, mut v: ui.View) {
  hero.toast_region(mut v, "notices", s.notices.view_of(), t) { name => .Dismiss(name.clone()) }
 }
 
-priv fn close(mut s: Model, mut cmds: ui.Cmds) {
+priv fn close(mut s: Model, mut cmds: ui.Cmds<Msg>) {
  s.panel = .None
  s.layer.dismiss(mut cmds)
  if s.commands.overlay.open { let _ = s.commands.apply(.Close, mut cmds) }
@@ -473,7 +474,7 @@ priv fn close(mut s: Model, mut cmds: ui.Cmds) {
  s.error.clear()
 }
 
-priv fn add_note(mut s: Model, mut cmds: ui.Cmds) {
+priv fn add_note(mut s: Model, mut cmds: ui.Cmds<Msg>) {
  let name = s.name.trim()
  if name.is_empty() || name.len() > 80 {
   s.error = "Use a name between 1 and 80 bytes."
@@ -494,7 +495,7 @@ priv fn add_note(mut s: Model, mut cmds: ui.Cmds) {
  s.notices.push(hero.Toast { key: "created", title: "Note created", detail: "${name} is ready to write." })
 }
 
-priv fn trash_current(mut s: Model, mut cmds: ui.Cmds) {
+priv fn trash_current(mut s: Model, mut cmds: ui.Cmds<Msg>) {
  commit(mut s)
  if note_index(s.notes, s.current.clone()) is .Some(i) {
   let stem = file_stem(s.notes[i].path)
@@ -547,7 +548,7 @@ priv fn toggle_theme(mut s: Model) {
  s.theme = hero.theme.Theme.skin(if s.theme.is_dark() { .Light } else { .Dark }, .BloodRed)
 }
 
-priv fn paint(s: Model, mut v: ui.View) {
+priv fn paint(s: Model, mut v: ui.View<Msg>) {
  let t = s.theme
  v.stack("root", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(hero.ink(t.background)) }) }) { mut v =>
   v.row("layout", ui.Box { h: .Fill }) { mut v =>
@@ -567,7 +568,7 @@ priv fn paint(s: Model, mut v: ui.View) {
  }
 }
 
-priv fn update(mut s: Model, msg: Msg, mut cmds: ui.Cmds) {
+priv fn update(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
  match msg {
   .Place(place) => {
    commit(mut s)
@@ -682,9 +683,9 @@ priv fn update(mut s: Model, msg: Msg, mut cmds: ui.Cmds) {
  }
 }
 
-impl ui.App for Model {
- fn draw(s: Model, mut v: ui.View) { paint(s, mut v) }
- fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds) { update(mut s, msg, mut cmds) }
+impl ui.App<Msg> for Model {
+ fn draw(s: Model, mut v: ui.View<Msg>) { paint(s, mut v) }
+ fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) { update(mut s, msg, mut cmds) }
 }
 
 /// Open the Dear notes library.
