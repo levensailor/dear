@@ -1,4 +1,3 @@
-Design System now includes Cisco, Duolingo, PlayStation, and Brutalism.
-Bento, Hugging Face, Miro, and Nike are Design System choices too.
-System uses each design system's own colors, type, and spacing.
-A theme you pick still colors the app under every design system.
+The new design guide describes how Dear’s ten alternatives to Liquid Glass should look and respond.
+It includes checks for readable code, visible keyboard focus, and consistent theme choices across Mac, iPhone, and web.
+This documentation update leaves the app’s appearance and editor settings unchanged.

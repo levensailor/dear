@@ -1,0 +1,33 @@
+{
+  "$description": "Proposal: Cisco, System light. The primary action is independent of the blue signal.",
+  "raw": {
+    "$type": "color",
+    "signalBlue": { "$value": { "colorSpace": "srgb", "components": [0.0157, 0.6235, 0.851], "hex": "#049fd9" } },
+    "indigo": { "$value": { "colorSpace": "srgb", "components": [0, 0.3137, 0.451], "hex": "#005073" } },
+    "deepIndigo": { "$value": { "colorSpace": "srgb", "components": [0, 0.2118, 0.302], "hex": "#00364d" } },
+    "white": { "$value": { "colorSpace": "srgb", "components": [1, 1, 1], "hex": "#ffffff" } }
+  },
+  "signal": {
+    "accent": { "$type": "color", "$value": "{raw.signalBlue}" }
+  },
+  "action": {
+    "$type": "color",
+    "fill": { "$value": "{raw.indigo}" },
+    "onFill": { "$value": "{raw.white}" },
+    "pressed": { "$value": "{raw.deepIndigo}" },
+    "onPressed": { "$value": "{raw.white}" }
+  },
+  "button": {
+    "primary": {
+      "$type": "color",
+      "rest": {
+        "fill": { "$value": "{action.fill}" },
+        "label": { "$value": "{action.onFill}" }
+      },
+      "pressed": {
+        "fill": { "$value": "{action.pressed}" },
+        "label": { "$value": "{action.onPressed}" }
+      }
+    }
+  }
+}
