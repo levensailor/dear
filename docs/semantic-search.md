@@ -35,7 +35,7 @@ Each cached entry stores `(noteId, contentHash, modelId, vector)`:
 
 1. **Content hash**: A deterministic FNV-1a hash of the note's normalized text (title + stripped markdown body, with front matter and inline base64 images removed). When a note is edited, its hash changes and the entry is re-embedded.
 2. **Model version**: If `modelId` changes, stale entries are discarded and recomputed.
-3. **Exclusions**: Notes in `_Trash/` and notes kept out of All Notes (Songs, Lightr, Inspiration, House, Kanban boards, and Mind Map boards) are skipped, and any existing vectors for them are purged on reconcile.
+3. **Exclusions**: Notes in `_Trash/`, notes in Songs, Lightr, Inspiration, and House, and Kanban and Mind Map boards are skipped, and any existing vectors for them are purged on reconcile. On the web, displayed search results are also limited to the notes allowed by the current view, which leaves integration notes out of general views.
 
 ## Similarity Thresholds
 

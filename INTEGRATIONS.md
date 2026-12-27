@@ -1,3 +1,5 @@
+The current integrations and the platforms that support them are listed in [shared/integrations.json](shared/integrations.json) and described in the [README](README.md). This file keeps the original Accounts request and the notes on retiring Chrome Bookmarks.
+
 # Accounts
 
 Add an integration called Accounts. 

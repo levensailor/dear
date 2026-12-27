@@ -6,13 +6,24 @@ Private database encryption is CloudKit's encryption at rest. The public databas
 
 CloudKit system fields exist on every record: `recordName`, `recordChangeTag`, creation and modification dates, and the change tag used for conflicts. They are not repeated below.
 
-Index words mean the CloudKit dashboard flags: queryable, sortable, and searchable. This repo does not declare indexes. The flags below are what the clients already query, or what the suggested fields need.
+Index words mean the CloudKit dashboard flags: queryable, sortable, and searchable. `cloudkit/Schema.ckdb` declares indexes with `QUERYABLE`, `SORTABLE`, and `SEARCHABLE`; the flags below are what the clients already query, or what the suggested fields need.
+
+## Deploying schema changes
+
+1. Declare every new record type, field, index, and grant in `cloudkit/Schema.ckdb`.
+2. Validate and import that file into Development with `cktool`, as described in the [Apple cktool skill](.agents/skills/apple-cktool/SKILL.md).
+3. Review the diff and deploy to Production in CloudKit Console with **Deploy Schema Changes**. Release builds and `my.dearnotes.app` use Production, where record types are not created on the fly.
+4. Record the exported Production schema in `cloudkit/Schema.production.ckdb`.
+
+`cloudkit/verify-schema.ts` exports the Development schema and compares it byte for byte with `cloudkit/Schema.ckdb`. It uses the packages in `cloudkit/package.json` and needs `CKTOOL_MGMT_TOKEN`, `CLOUDKIT_TEAM_ID`, and `CLOUDKIT_CONTAINER_ID`. It does not import anything or touch Production.
+
+CloudKit JS `saveRecords` resolves with `hasErrors` and `errors`, and Swift `modifyRecords(saving:deleting:)` reports per-record failures in `saveResults`, without necessarily throwing. Check those results before treating a save as successful. When the Rank-Off record types were missing from the schema, the clients ignored the refused saves and shared links to records that did not exist (LEVE-433).
 
 ## Zones
 
 | Zone | Database | Sync |
 |---|---|---|
-| `Notes` | Private | `CKSyncEngine` in `Dear/Model/CloudSync.swift`. Web uses `fetchRecordZoneChanges` with `desiredRecordTypes: ['Note']`. |
+| `Notes` | Private | `CKSyncEngine` in `Dear/Model/CloudSync.swift`. Web uses `fetchRecordZoneChanges` with the `noteRecordTypes` in `web/src/cloudSchema.ts`: `Note`, `Attachment`, `ExternalLink`, `KanbanCard`, `Statement`, `MindMapNode`, and `MindMapConnection`. |
 | Default | Private | Direct fetch and save by record name. Appearance, tokens, clipboard, and the bill bridge. |
 | Default | Public | `DearShare`, `DearTopTenChallenge`, `DearTopTenResponse`. |
 
@@ -43,6 +54,9 @@ Written by `CloudSync.makeRecord` and `saveNote` in `web/src/cloud.ts`. A cold w
 | Account | Front matter: `provider`, `account`, `signin`, `autopay`, `bill`, `bill_history` (`YYYY-MM:amount` pairs). |
 | House | Front matter: `room`, `every`, `unit`, `done`. |
 | Bookmark, lyric, dev project | Markdown in that integration's folder. |
+| Top 10 | A `# Topic` heading followed by lines `1.` to `10.`. |
+| Calendar meeting | Markdown in the Meetings folder, followed by `<!-- dear-calendar key="<event id>@<start time>" -->`, which identifies one occurrence of an event. |
+| Recipes | Markdown recipe notes, plus a hidden `_recipes.md` in each Recipes folder that maps Paprika ids to notes and content hashes. |
 
 ### Attachment
 
@@ -59,15 +73,18 @@ A missing Production `Attachment` type is remembered for 15 minutes and uploads 
 
 ### DearAppearance
 
-Private default zone. One string field, `payload`, holds JSON. Five record names share this type.
+Private default zone. One string field, `payload`, holds JSON. Six record names share this type.
 
 | Record name | JSON | Cap |
 |---|---|---|
-| `Dear-Appearance-v1` | `themeID`, `customThemes`, `fontName`, `fontSize`, `lineSpacing`, `folderIcons`, `integrationFolders`, `userFolders` | 64,000 UTF-16 units |
-| `Dear-Host-Tokens-v1` | `github` and `gitlab` slots of `{ token, modified }` | 16,000 UTF-16 units |
+| `Dear-Appearance-v1` | `themeID`, `customThemes`, `fontName`, `fontSize`, `lineSpacing`, `folderIcons`, `integrationFolders`, `userFolders`, `chromeStyle`, `sectionOpacity`, `opacityScope` | 64,000 UTF-16 units |
+| `Dear-Host-Tokens-v1` | `github` and optional `readwise` slots of `{ token, modified }`, and `gitlab`, an object of those slots keyed by origin | 16,000 UTF-16 units |
+| `Dear-Raindrop-Token-v1` | `{ token, modified }`. An empty `token` with a `modified` time revokes the token on other devices. Kept separate so an older app rewriting `Dear-Host-Tokens-v1` cannot drop it. | 4,000 UTF-16 units |
 | `Dear-Repo-Selection-v1` | `{ folders: { <integration folder>: { host, origin, ownership?, includeForks?, includeArchived?, autoInclude?, repos } } }`. Each option is `{ value, modified }` and each repository ID maps to `{ on, modified }`. The later `modified` wins; a tie keeps the iCloud copy. A missing option uses the default, and a missing repository follows `autoInclude`. | 500,000 UTF-16 units, 30 folders, 5,000 repositories per folder |
 | `Dear-Clipboard-v1` | `{ items: [{ id, text, at, image? }], removed, cleared }` for the last 40 copies. `image` is a data URL. | About 700 KB |
 | `Dear-Bill-Bridge-v1` | `url`, `token`, and `enabled` slots of `{ value, modified }` | The bridge read token. The Gmail refresh token stays on the bill service. |
+
+In `Dear-Appearance-v1`, `chromeStyle` is `liquid` or `blood`, `sectionOpacity` is 20 to 100 in steps of 5, and `opacityScope` is `full` or `menus`. Older records without these fields load as Liquid Glass, 100%, and Full app. `themeID` keeps the Liquid Glass theme while Blood is selected.
 
 No indexes. Clients fetch each record by name.
 
@@ -117,15 +134,16 @@ Public default zone. Record name is a random UUID. Created only by `/api/topten/
 
 Grants: `DearShareService` READ, CREATE, and WRITE; `_creator` WRITE. No `_icloud` or `_world` READ or CREATE: a signed-in friend must not be able to query other friends' lists by `challenge` or forge a response. Owners read responses through `GET /api/topten/owner` with their owner key, and friends through `GET /api/topten/results` with their viewer key; both check the record server-side. `web/test/test_topten_api.py` fails if either grant comes back.
 
-Both types must be in the Production schema before Rank-Off links work: release builds and `my.dearnotes.app` use Production, where CloudKit does not create record types on the fly. `web/test/test_topten_api.py` fails if `Schema.ckdb` stops declaring a field or index the API sends.
+Both types must be in the Production schema before Rank-Off links work: release builds and `my.dearnotes.app` use Production, where CloudKit does not create record types on the fly. They are included in `cloudkit/Schema.production.ckdb`, recorded after the December 25, 2026 deploy. `web/test/test_topten_api.py` fails if `Schema.ckdb` stops declaring a field or index the API sends.
 
 ## Stored on the device only
 
 | Data | Where | Why it matters |
 |---|---|---|
-| `ExternalLink` | `integrations.json` on the device | Which note is which GitHub, GitLab, or Dev item. Other devices cannot see it, so a repository note can be created twice. |
+| Local integration links | `integrations.json` on the device | The device's copy of which note is which GitHub, GitLab, Dev, or Readwise item. These links also sync as `ExternalLink` records, described below. |
 | Integration `known` and `selected` | Same file | The working copy of which repos are chosen. `Dear-Repo-Selection-v1` is the copy the iPhone and web read. Unchoosing a repo trashes the note. |
-| Dev and Bookmarks folder grant | Security-scoped bookmark | The grant cannot move to another Mac. |
+| Dev folder grant | Security-scoped bookmark | The grant cannot move to another Mac. |
+| WordPress application password | Keychain, `dear.wordpress.<configID>` | Stays on the Mac that publishes to WordPress. |
 | Keychain copy of tokens | Keychain | The private CloudKit payload is the copy other clients read. |
 | `sync-state.json` | Application Support | Sync cursor, record system fields, and body hashes. |
 
@@ -141,7 +159,7 @@ Keep every current field. Old records omit the new ones. Readers derive the old 
 |---|---|---|---|
 | `title` | String | First heading, or the file name. | Searchable, queryable |
 | `folder` | String | Parent path. Empty at the library root. | Queryable |
-| `kind` | String | `note`, `skill`, `repo`, `kanban`, `mindmap`, `account`, `house`, `topten`, `gift`, `bookmark`, `readwise`, `song`, `lightr`, `inspiration`, `prompt`, `dev` | Queryable. Wish List items say `gift` (their folder is still `Gifts`), Raindrop bookmarks say `bookmark`, and Recipes say `note`. Records saved before Lyrics was retired may still say `lyrics`. |
+| `kind` | String | `note`, `skill`, `repo`, `kanban`, `mindmap`, `account`, `house`, `topten`, `gift`, `bookmark`, `readwise`, `song`, `lightr`, `inspiration`, `prompt`, `dev` | Queryable. Wish List items say `gift` (their folder is still `Gifts`), Raindrop bookmarks say `bookmark`, and Recipes and Calendar meeting notes say `note`. Records saved before Lyrics was retired may still say `lyrics`. |
 | `tags` | List of String | Hashtags outside code. | Queryable |
 | `trashed` | Int64 | `1` when `path` is under `_Trash/`. | Queryable |
 | `snippet` | String | The short line already shown in the list. | |
@@ -176,7 +194,7 @@ Zone `Notes`. Record name is `link-` plus the note UUID. The note already uses t
 |---|---|---|
 | `note` | Reference to `Note` | Queryable |
 | `integration` | String | Queryable |
-| `kind` | String | Queryable. `github`, `gitlab`, `dev` |
+| `kind` | String | Queryable. `github`, `gitlab`, `dev`, `readwise` |
 | `externalID` | String | Queryable |
 | `target` | String | |
 | `fullName` | String | Queryable. `owner/name` |
@@ -219,7 +237,7 @@ The card record is the only copy of a card. A move writes `lane` and `rank` on t
 
 The board note keeps the lanes: `{"deleted":[{id,rev}],"lanes":[{id,name,rank,rev}],"v":2}` with sorted keys, so every client writes the same bytes. A note from an older client, with cards inside it, is moved to card records by the first client that reads it; a record with a higher `rev` is kept and a tombstone keeps a deleted card deleted. `shared/kanban-fixtures.json` holds the keys, note text, and merges every client must reproduce.
 
-`rank`, `trashed`, and `modified` are in the Development schema. Until they are deployed to Production, a card save there is refused; the Mac and iPhone keep the change in `kanban-cards.json` and the web keeps it in the tab, and both retry every 15 minutes.
+`rank`, `trashed`, and `modified` are in `cloudkit/Schema.ckdb` and the Production snapshot `cloudkit/Schema.production.ckdb`. In an environment where they are missing, a card save is refused; the Mac and iPhone keep the change in `kanban-cards.json` and the web keeps it in the tab, and both retry every 15 minutes.
 
 ### MindMapNode
 
@@ -241,7 +259,28 @@ Zone `Notes`. Record name is the node id.
 
 The map name is the root and lives in the note heading, not in a record. A save sends only the field groups that changed (placement, title, collapsed, color, trashed, position) on top of the change tag, where position is `offsetX`, `offsetY`, and `floating` together, and a stale tag merges those groups into the server copy, as cards do. A new node in its automatic slot leaves the position fields out, and a record without them loads in automatic layout, so maps saved before these fields existed open unchanged. The three position fields must be deployed to Production before moving a node or adding a main node saves there. A new map writes the starter branches from `shared/mindmap-starter.json` with ids every client derives from the map id, so two devices seeding the same map write the same records. Removing a map moves its note to the Trash; deleting it for good deletes its nodes. `shared/mindmap-fixtures.json` holds the ids, note text, and tidy-tree layout every client must reproduce.
 
-`MindMapNode` must be deployed to Production before node saves work there. Until then the Mac and iPhone keep changes in `mindmap-nodes.json`, the web keeps them in the tab, and both retry every 15 minutes; the web also reads notes without the type so the rest of the library still loads.
+`MindMapNode` must be deployed to Production before node saves work there. Until then the Mac and iPhone keep changes in `mindmap-nodes.json`, the web keeps them in the tab, and both retry every 15 minutes; the web also reads notes without the type so the rest of the library still loads. `MindMapNode`, including its position fields, and `MindMapConnection` are included in `cloudkit/Schema.production.ckdb`.
+
+### MindMapConnection
+
+Zone `Notes`. Record name is the connection id. Each record is a cross connection between two nodes that are not parent and child.
+
+| Field | Type | Index |
+|---|---|---|
+| `board` | Reference to the map `Note` | Queryable |
+| `fromNode` | String, the starting node id, or `root` for the map name | Queryable |
+| `toNode` | String, the ending node id, or `root` for the map name | Queryable |
+| `title` | String | |
+| `curveX`, `curveY` | Double. Offset of the line's midpoint from the straight path, in points. Zero is a straight line. | |
+| `startMarker`, `endMarker` | String. `none`, `arrow`, or `dot`. New connections start with `none` and end with `arrow`. | |
+| `lineWidth` | Int64, 1 to 6; default 2 | |
+| `dashed` | Int64, 1 when dashed. New connections are dashed. | |
+| `color` | String. Empty for the theme accent, `text` for the theme text color, or `#RRGGBB`. | |
+| `trashed` | Int64, 0 or the removal time in ms | Queryable |
+| `modified` | Timestamp of the last change | |
+| `rev` | Int64 | |
+
+A stale change tag merges the unsent field groups (ends, title, curve, style, trashed) into the server copy. Deleting a node trashes the connections that touch it in the same undo step. Connections trashed for more than 30 days expire. If the record type is missing from Production, the Mac and iPhone keep connections on the device and retry every 15 minutes, and the web keeps them in the tab.
 
 ### Statement
 
@@ -284,7 +323,7 @@ Private default zone. Record name `Dear-Appearance-fields-v1`. The payload recor
 
 ### HostToken
 
-Private default zone. Record name is `github` or `gitlab:<origin>`.
+Private default zone. Record name is `github`, `readwise`, or `gitlab:<origin>`. Readwise is stored with the host `readwise.io` and an empty origin.
 
 | Field | Type | Index |
 |---|---|---|
@@ -350,6 +389,10 @@ Private default zone. Record name `Dear-Bill-Bridge-fields-v1`. The payload reco
 | `MindMapNode` | `parent` | Queryable |
 | `MindMapNode` | `rank` | Sortable |
 | `MindMapNode` | `trashed` | Queryable |
+| `MindMapConnection` | `board` | Queryable |
+| `MindMapConnection` | `fromNode` | Queryable |
+| `MindMapConnection` | `toNode` | Queryable |
+| `MindMapConnection` | `trashed` | Queryable |
 | `Statement` | `account` | Queryable |
 | `Statement` | `period` | Queryable, sortable |
 | `Folder` | `name` | Queryable |
@@ -361,6 +404,9 @@ Private default zone. Record name `Dear-Bill-Bridge-fields-v1`. The payload reco
 | `ClipboardItem` | `at` | Sortable |
 | `ClipboardItem` | `removed` | Queryable |
 | `DearShare` | `expires` | Queryable, sortable |
+| `DearTopTenChallenge` | `expires` | Queryable, sortable |
+| `DearTopTenResponse` | `challenge` | Queryable |
+| `DearTopTenResponse` | `created` | Sortable |
 
 ## Leave as they are
 

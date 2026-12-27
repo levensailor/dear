@@ -2,11 +2,20 @@
 
 ## 2026-12-26
 
+### Added
+
 - Section opacity on Mac, iPhone, and web: Settings and the web Appearance panel have an opacity percentage from 20% to 100% in steps of 5, plus Full app or Menu only. Full app fades every section background; Menu only fades the sidebar and note list and leaves the editor solid. Text and controls stay fully opaque. The choice syncs in the appearance record, older records load as 100% and Full app, and Reduce Transparency keeps every section solid.
 - Mem-to-Dear migration page at dearnotes.app/switch-from-mem (LEVE-374): export steps for Mem’s Markdown ZIP before the January 15, 2027 shutdown, import steps for Mac, iPhone, and web, and Data Encrypted At Rest positioning. `/migrate/mem` redirects there. Dear imports the Markdown ZIP, not a JSON dump.
 - Blood look on Mac, iPhone, and web: Settings has a Look control for Liquid Glass or Blood. Liquid Glass stays the default. Blood uses the FullBleed palettes, compact toolbar, flat panels, hairlines, and a status band, and keeps the saved Liquid Glass theme so switching back restores it.
 
+### Fixed
+
+- Liquid Glass now fades with the opacity setting on Mac, iPhone, and web, including the wallpaper behind the window, so the desktop can show through. Menu only keeps the open note solid, and Reduce Transparency keeps every layer solid.
+- The Blood look's pane resize handles align with the section boundaries.
+
 ## 2026-12-25
+
+### Added
 
 - Top 10 "This or that" pairwise builder on Mac, iPhone, and web (LEVE-411): each Top 10 tile can drag slots to reorder, which stays the default, and offers optional **This or that** to place a new item with binary insertion (about 4 comparisons for 10 slots) or **Re-rank this list** as a merge-sort pass (10 items need at most 25 choices). Skip, undo, and "too close to call" keep the current position; a re-rank can stop early and keep the order so far. Mac and web use left and right arrows to choose and Esc to leave. Empty starter lists can be filled this way. Ranking stays on the device and uses the existing Top 10 note format. Swift and TypeScript share `shared/topten-pairwise-fixtures.json`.
 - Top 10 Social group lists on Mac, iPhone, and web (12:30 EST, LEVE-410): the new **Group list** button on every Top 10 tile publishes a `DearTopTenChallenge` with `mode` `group`, and friends add their own 3–10 picks through `my.dearnotes.app/?topten=<token>` with no account. After submitting, everyone sees a consensus Top 10 by Borda count (#1 is worth 10 points; ties break by how many lists include the item, then alphabetically), the most controversial pick (largest rank variance), who's closest to the group and the outlier (by `RBO_ext` against the consensus), and a share text with no item names. The owner's list counts once it has 3 or more items, and a group list can start with none. The privacy rules, 20-response cap, 7-day expiry, and revoke match Rank-Off. `/api/topten/*` now returns `mode`, and Swift and TypeScript share the new `groupConsensus` fixtures. No CloudKit schema change.
@@ -14,6 +23,23 @@
 - Calendar integration on the Mac and iPhone (LEVE-256): shows today's and tomorrow's Apple Calendar events (iCloud, Google, Exchange, and Outlook accounts on the device). Clicking an event opens or creates its meeting note in the Meetings folder with date, time, location, video link, attendees, and agenda; each recurring instance gets its own note, keyed by a hidden `dear-calendar` marker. Any Prompts note can be the meeting note template, and denied access shows a prompt that opens System Settings.
 - Mind Map on the Mac, iPhone, and web: a plain click or tap on empty canvas clears the selection, after saving any title being edited. Clicking a node, its fold control, or its plus still works as before, panning and dragging keep the selection, and with nothing selected Delete, Backspace, and other node shortcuts do nothing while the arrow keys start again from the center.
 - Top 10 Social — Rank-Off & Taste Match on Mac, iPhone, and web (LEVE-407): start a Rank-Off (`guess_mine` or `rank_yours`) from any Top 10 tile with at least 3 filled slots, publishing a `DearTopTenChallenge` record to CloudKit's public database and sharing `https://my.dearnotes.app/?topten=<token>`. Friends play in the web app with no account (display name, drag and keyboard reorder, server-side validation and scoring via `web/api/topten.py`, reveal with spoiler-free emoji grid, Taste Match card using RBO_ext p=0.9 with shared top 3 / biggest gap / hot take, and Open Graph preview cards showing the topic only). Owners view per-friend scores, grids, Taste Match, and can revoke live links; expired challenges and responses are swept daily. Swift and TypeScript scoring share `shared/topten-social-fixtures.json`.
+
+### Changed
+
+- Skills and other integration notes now appear only within their integrations on Mac, iPhone, and web. They no longer appear in All Notes, Pinned, Untagged, Todo, tag views, Quick Open, or Spotlight, including Readwise highlights (LEVE-440).
+
+### Removed
+
+- The Rank-Off mode in which friends guessed the owner's ranking was removed. Friends now submit their own ranking in every Rank-Off (LEVE-434).
+
+### Fixed
+
+- New Rank-Off links open correctly. If Dear cannot save a Rank-Off to iCloud, it shows an error and does not share a link. Links created before this fix still do not open; create a new Rank-Off to share the list (LEVE-433).
+
+### Security
+
+- Rank-Off responses are visible only to the owner and to friends who have submitted to that Rank-Off. Other signed-in users can no longer read or create responses directly in iCloud (LEVE-409).
+- Expired Rank-Off results are no longer available to friends, reading shared lists is rate-limited, and control characters are removed from submitted names and items (LEVE-408).
 
 ## 2026-12-24
 

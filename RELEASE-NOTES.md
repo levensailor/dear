@@ -1,5 +1,4 @@
-Liquid Glass opacity now fades every layer, including the wallpaper behind the window.
-Lowering opacity lets the computer background show through, the same way Blood does.
-Menu only still keeps the open note solid while the canvas and menus fade.
-Full app also fades the note along with the glass and panes.
-Reduce Transparency still keeps the wallpaper and every section solid.
+The documentation now covers Calendar meeting notes, the Blood look, and opacity settings.
+Top 10 sharing instructions and web configuration now include the latest options.
+CloudKit documentation describes Mind Map connections and the current synced settings.
+The changelog, roadmap, and feature comparison reflect recently shipped changes.

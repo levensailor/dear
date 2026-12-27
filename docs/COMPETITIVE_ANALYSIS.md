@@ -29,18 +29,18 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | Graph view | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Live-styled markdown | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
 | Tables | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ✓ |
-| Math (LaTeX) | ✗ | ✓ | ◐ | ✓ | ✓ | ✗ | ◐ | ✓ | ✗ | ✓ | ✗ |
-| Mermaid diagrams | ✗ | ✓ | ✗ | ✓ | ✓ | ◐ | ✗ | ✗ | ✗ | ✓ | ✗ |
+| Math (LaTeX) | ✓ | ✓ | ◐ | ✓ | ✓ | ✗ | ◐ | ✓ | ✗ | ✓ | ✗ |
+| Mermaid diagrams | ✓ | ✓ | ✗ | ✓ | ✓ | ◐ | ✗ | ✗ | ✗ | ✓ | ✗ |
 | Code highlighting by language | ◐ | ✓ | ✗ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
 | Attachments, images, PDF | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ✓ | ✓ | ✓ |
 | OCR in images | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ◐ | ✗ | ✗ | ✗ | ✓ |
 | Handwriting, Pencil | ✗ | ◐ | ✓ | ◐ | ◐ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ |
-| Audio and transcripts | ✗ | ✗ | ✓ | ◐ | ✗ | ◐ | ◐ | ✗ | ✗ | ✓ | ✓ |
+| Audio and transcripts | ◐ | ✗ | ✓ | ◐ | ✗ | ◐ | ◐ | ✗ | ✗ | ✓ | ✓ |
 | Web clipper | ✗ | ✓ | ◐ | ✓ | ◐ | ✓ | ◐ | ✗ | ✓ | ✓ | ✓ |
 | Templates | ◐ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ |
 | Daily notes | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ◐ | ✗ | ✗ | ◐ | ✗ |
 | Tasks with due dates, reminders | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ | ✓ | ✓ |
-| Calendar | ✗ | ✗ | ✗ | ◐ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✓ |
+| Calendar | ◐ | ✗ | ✗ | ◐ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Databases, properties | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ |
 | Kanban, canvas, whiteboard | ✓ | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ |
 | Version history | ✓ | ✗ | ✗ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ |
@@ -51,12 +51,12 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | Plugins, API | ◐ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✗ | ✗ | ✓ | ◐ |
 | MCP server, CLI | ◐ | ✓ | ✗ | ◐ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ |
 | Built-in AI | ◐ | ◐ | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ | ✓ |
-| Semantic search | ✗ | ✗ | ◐ | ✗ | ◐ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
+| Semantic search | ✓ | ✗ | ◐ | ✗ | ◐ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ |
 | Shortcuts, App Intents | ✓ | ✓ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ | ◐ | ◐ |
 | Widgets | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ✓ | ✓ |
 | Share extension | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Quick capture, menu bar | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ◐ | ◐ | ✓ |
-| Spotlight | ✗ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ |
+| Spotlight | ◐ | ✓ | ✓ | ◐ | ✓ | ◐ | ✓ | ✓ | ◐ | ✗ | ◐ |
 | Export (PDF, HTML, DOCX, MD) | ◐ | ✓ | ◐ | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ✓ | ◐ |
 | Import from other apps | ◐ | ✓ | ◐ | ✓ | ✓ | ✓ | ◐ | ◐ | ✓ | ✓ | ◐ |
 | Multiple windows, tabs | ✗ | ◐ | ◐ | ✓ | ✓ | ◐ | ✓ | ✓ | ◐ | ✓ | ✓ |
@@ -65,7 +65,7 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 | Themes | ✓ | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ◐ | ✓ | ✗ | ✗ |
 | Web app | ✓ | ✓ | ✓ | ✗ | ✓ | ✓ | ◐ | ✗ | ✗ | ✓ | ✓ |
 
-Dear notes: wiki links with backlinks, aligned tables, version history, Kanban boards and the web app are shipped; pictures and files can be pasted or dropped into a note; Prompts with `{{variables}}` are the closest thing to templates; share links are one-time `DearShare` links, not publishing; the Todo list has no dates; integrations (GitHub, GitLab, Dev, Songs) are the closest thing to an API; AI is on-device (Vault, and Apple Vision naming Inspiration bubbles); import covers Bear backups and markdown folders. Export (Markdown, HTML, PDF) and full YAML frontmatter are in review and not on `main` yet.
+Dear notes (updated December 27, 2026): wiki links with backlinks, aligned tables, version history, Kanban boards, the web app, YAML frontmatter, and export to Markdown, HTML and PDF are shipped; pictures and files can be pasted or dropped into a note; Prompts with `{{variables}}` are the closest thing to templates and can be used for Calendar meeting notes; share links are one-time `DearShare` links, and the Mac can publish draft posts to WordPress; the Todo list has no dates; the Mac has a local MCP server and the Mac and iPhone support `dear://v1` links; the Mac and iPhone transcribe voice notes on the device and delete the audio; Calendar shows today's and tomorrow's events on the Mac and iPhone; Spotlight indexes note titles and folders; import covers Bear backups, Obsidian, Notion, Evernote, Apple Notes, and Markdown files.
 
 ## Table stakes
 Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in brackets.
@@ -88,7 +88,7 @@ Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in bracket
 | 11 | Web clipper | 7.5 | missing |
 | 11 | Publishing, share links | 7.5 | partial (one-time links) |
 
-Just below: version history (shipped), word count (shipped) and Spotlight (missing) (7); built-in AI (partial), MCP server (shipped on the Mac, no CLI), web app (shipped), themes and tasks with due dates (6.5).
+Just below: version history (shipped), word count (shipped) and Spotlight (titles and folders) (7); built-in AI (partial), MCP server (shipped on the Mac, no CLI), web app (shipped), themes and tasks with due dates (6.5).
 
 The 2025-2026 trend: Bear, NotePlan, Craft, Drafts and Notion shipped MCP servers or CLIs; Bear, NotePlan, Drafts and Apple Notes added Siri AI and App Intents for iOS 27; Craft and Drafts adopted Apple's on-device models; Bear, Craft and Obsidian added Mermaid; Obsidian, Craft and NotePlan added kanban. In the fourth quarter of 2026 the trend moved from "has an MCP server" to "MCP and CLI built into the app" (Drafts 56, NotePlan 3.22) with cheaper partial edits (Craft MCP v3), and from "has a share extension" to capture that never opens the app (Obsidian Lock Screen and Control Center capture, Craft Quick Entry, NotePlan Mac share extension and widgets).
 
@@ -96,6 +96,9 @@ The 2025-2026 trend: Bear, NotePlan, Craft, Drafts and Notion shipped MCP server
 Each entry is a material change seen in a competitor's changelog, what it means for Dear, and the call: ignore, monitor, match, differentiate, integrate or investigate.
 
 ### December 22, 2026
+
+The "Dear today" column below records Dear's state on December 22, 2026. Since then Dear has shipped Quick Capture, a Lock Screen widget, App Intents, a built-in Mac MCP server, MCP access to skills, and Markdown, HTML and PDF export; see [CHANGELOG.md](../CHANGELOG.md).
+
 | Change | Source date | Dear today | Call |
 |---|---|---|---|
 | Capture without opening the app: Obsidian Quick Capture on the Lock Screen, Control Center and Shortcuts with Apple Intelligence titles; Craft rewritten iOS share sheet and Mac Quick Entry with attachments; NotePlan Mac share extension, Mac widgets and a Safari clipper | Dec 2 to 21 | No share extension, widgets, App Intents or quick capture | Match. Every Apple-native competitor now has this; it is item 1 of Later in the roadmap and should move up. |
@@ -137,10 +140,10 @@ Subscription fatigue is loud but anecdotal; no rigorous survey for notes apps wa
 - **Notes tied to code.** GitHub and GitLab repositories and local `~/dev` folders become notes with launch buttons. Only niche Git-sync apps (NotesHub, GitJournal, Notebranch) come close, and none do this.
 - **Self-cleaning library.** Empty-note cleanup and archiving of notes not read in a set time. The "note graveyard" is a common complaint; no mainstream app automates it. It must stay reversible, since some users reject deletion.
 - **Plain files with native polish and free sync.** Markdown files on disk, synced through the user's iCloud with no account and no subscription for sync.
-- **Two-way sync with a band's setlist app.** A niche extra, not a headline.
+- **Songs.** A lyrics editor and setlist with an iPhone preview, page breaks, cues and chords. A niche extra, not a headline.
 
 ## Openings worth taking
-- **Secret-aware agent access.** MCP access to notes is now table stakes (Bear, Obsidian CLI, Notion, Craft, NotePlan, Drafts), so Dear needs it, but an MCP server that redacts Vault-detected secrets before an agent reads a note answers "should I let an AI read my notes?". No one was found doing this.
+- **Secret-aware agent access.** MCP access to notes is now table stakes (Bear, Obsidian CLI, Notion, Craft, NotePlan, Drafts), and Dear's built-in Mac MCP server redacts Vault-detected secrets before an agent reads a note, which answers "should I let an AI read my notes?".
 - **Version history over plain files.** Bear's second most requested feature.
 - **On-device AI over notes.** Shipping examples are thin. Apple's 2026 terms give Small Business Program apps its Private Cloud Compute model at no API cost; whether that applies to a Mac app sold outside the App Store is unverified.
 - **Siri app skills.** App Intents for the new Siri reach users in spring 2027; shipping early is a short window.
