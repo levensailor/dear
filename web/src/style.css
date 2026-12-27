@@ -59,6 +59,37 @@ body:has(.shell[data-scheme="dark"]) {
     radial-gradient(640px 480px at 18% 86%, #6d28d9 0%, transparent 46%),
     linear-gradient(145deg, #241c45 0%, #1e3a8a 46%, #7c2d12 100%);
 }
+
+/* Liquid Glass paints the wallpaper as its own layer so opacity can fade every layer. */
+html:has(.shell[data-chrome="liquid"]),
+body:has(.shell[data-chrome="liquid"]),
+body:has(.shell[data-chrome="liquid"][data-scheme="dark"]) {
+  background: transparent;
+}
+
+.shell[data-chrome="liquid"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: var(--canvas-opacity, 1);
+  background:
+    radial-gradient(980px 720px at 12% 8%, #ffb067 0%, transparent 58%),
+    radial-gradient(860px 640px at 88% 12%, #6d86ff 0%, transparent 52%),
+    radial-gradient(760px 560px at 78% 88%, #ff7b52 0%, transparent 50%),
+    radial-gradient(640px 480px at 18% 86%, #c9a6ff 0%, transparent 46%),
+    linear-gradient(145deg, #ff8d42 0%, #6a78f0 46%, #ff6a45 100%);
+}
+
+.shell[data-chrome="liquid"][data-scheme="dark"]::before {
+  background:
+    radial-gradient(980px 720px at 12% 8%, #312e81 0%, transparent 58%),
+    radial-gradient(860px 640px at 88% 12%, #1d4ed8 0%, transparent 52%),
+    radial-gradient(760px 560px at 78% 88%, #9a3412 0%, transparent 50%),
+    radial-gradient(640px 480px at 18% 86%, #6d28d9 0%, transparent 46%),
+    linear-gradient(145deg, #241c45 0%, #1e3a8a 46%, #7c2d12 100%);
+}
 button, input, textarea, select { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 
@@ -3901,7 +3932,10 @@ textarea::placeholder { color: var(--subtle); }
 
 @media (prefers-reduced-transparency: reduce) {
   body,
-  body:has(.shell[data-scheme="dark"]) {
+  body:has(.shell[data-scheme="dark"]),
+  html:has(.shell[data-chrome="liquid"]),
+  body:has(.shell[data-chrome="liquid"]),
+  body:has(.shell[data-chrome="liquid"][data-scheme="dark"]) {
     background: var(--dear-background);
   }
 
@@ -3909,6 +3943,10 @@ textarea::placeholder { color: var(--subtle); }
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+  }
+
+  .shell[data-chrome="liquid"]::before {
+    opacity: 1;
   }
 
   .sidebar,
@@ -5549,6 +5587,7 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false
   .shell {
     --menu-opacity: 1;
     --editor-opacity: 1;
+    --canvas-opacity: 1;
   }
 
   .sidebar,
@@ -5573,9 +5612,15 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false
   }
 }
 
+html:has(.shell[data-reduce-transparency="true"][data-chrome="liquid"]),
+body:has(.shell[data-reduce-transparency="true"][data-chrome="liquid"]) {
+  background: var(--dear-background);
+}
+
 .shell[data-reduce-transparency="true"] {
   --menu-opacity: 1;
   --editor-opacity: 1;
+  --canvas-opacity: 1;
 }
 
 .shell[data-reduce-transparency="true"] .sidebar,

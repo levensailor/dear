@@ -1,10 +1,14 @@
 import SwiftUI
 
 /// Warm wallpaper behind the frosted window. The panes sit on top of it.
+/// Opacity fades this canvas with the other layers so the computer background can show through.
 struct LiquidBackdrop: View {
     var dark: Bool
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
+        let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency)
         ZStack {
             LinearGradient(
                 colors: dark
@@ -18,6 +22,7 @@ struct LiquidBackdrop: View {
             RadialGradient(colors: [Color(hex: dark ? "9A3412" : "FF7B52").opacity(0.85), .clear], center: .bottomTrailing, startRadius: 10, endRadius: 480)
             RadialGradient(colors: [Color(hex: dark ? "6D28D9" : "C9A6FF").opacity(0.75), .clear], center: .bottomLeading, startRadius: 10, endRadius: 420)
         }
+        .opacity(factor)
         .accessibilityHidden(true)
     }
 }

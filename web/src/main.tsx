@@ -1607,6 +1607,7 @@ function App() {
     '--pane-list': `${listWidth}px`,
     '--menu-opacity': reduceTransparency ? '1' : `${sectionOpacity(appearance) / 100}`,
     '--editor-opacity': reduceTransparency || opacityScope(appearance) === 'menus' ? '1' : `${sectionOpacity(appearance) / 100}`,
+    '--canvas-opacity': reduceTransparency ? '1' : `${sectionOpacity(appearance) / 100}`,
     colorScheme: theme.isDark ? 'dark' : 'light',
   } as CSSProperties;
   const changeAppearance = (value: Appearance) => {

@@ -4,6 +4,10 @@ async function setRange(page: import('@playwright/test').Page, label: string, va
   await page.getByLabel(label, { exact: true }).fill(value);
 }
 
+async function canvasOpacity(page: import('@playwright/test').Page) {
+  return page.locator('.shell').evaluate(node => Number(getComputedStyle(node, '::before').opacity));
+}
+
 async function backgroundAlpha(page: import('@playwright/test').Page, selector: string) {
   return page.locator(selector).evaluate(node => {
     const bg = getComputedStyle(node).backgroundColor;
@@ -32,6 +36,8 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--editor-opacity').trim())).toBe('0.4');
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(liquidSidebar - 0.2);
   expect(await backgroundAlpha(page, 'main')).toBeLessThan(liquidMain - 0.2);
+  expect(await canvasOpacity(page)).toBeCloseTo(0.4, 2);
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
 
   await page.getByLabel('Opacity scope', { exact: true }).selectOption('menus');
   await expect(shell).toHaveAttribute('data-opacity-scope', 'menus');
@@ -40,6 +46,7 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
   expect(await backgroundAlpha(page, '.list')).toBeLessThan(1);
   expect(await backgroundAlpha(page, 'main')).toBeGreaterThan(0.8);
+  expect(await canvasOpacity(page)).toBeCloseTo(0.4, 2);
 
   await page.getByLabel('Look', { exact: true }).selectOption('blood');
   await expect(shell).toHaveAttribute('data-chrome', 'blood');
@@ -76,4 +83,5 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--editor-opacity').trim())).toBe('1');
   expect(await backgroundAlpha(page, '.sidebar')).toBe(1);
   expect(await backgroundAlpha(page, 'main')).toBe(1);
+  expect(await canvasOpacity(page)).toBeCloseTo(1, 2);
 });
