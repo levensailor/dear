@@ -23,7 +23,7 @@ struct ThemedRoot<Content: View>: View {
             .background {
                 if blood {
                     Color(hex: settings.bloodPalette(scheme).bar)
-                        .opacity(SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .editor, reduceTransparency: reduceTransparency))
+                        .opacity(SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency))
                         .ignoresSafeArea()
                 }
                 else { LiquidBackdrop(dark: t.isDark).ignoresSafeArea() }

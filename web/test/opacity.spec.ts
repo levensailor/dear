@@ -36,6 +36,25 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--editor-opacity').trim())).toBe('1');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--menu-opacity').trim())).toBe('0.4');
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, '.list')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, 'main')).toBeGreaterThan(0.8);
+
+  await page.getByLabel('Look', { exact: true }).selectOption('blood');
+  await expect(shell).toHaveAttribute('data-chrome', 'blood');
+  await expect(shell).toHaveAttribute('data-translucent', 'true');
+  expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, '.list')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, '.topbar')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, '.blood-status')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, 'main')).toBe(1);
+
+  await page.getByLabel('Opacity scope', { exact: true }).selectOption('full');
+  await expect(shell).toHaveAttribute('data-opacity-scope', 'full');
+  expect(await backgroundAlpha(page, 'main')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
+
+  await page.getByLabel('Look', { exact: true }).selectOption('liquid');
+  await page.getByLabel('Opacity scope', { exact: true }).selectOption('menus');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // Playwright's emulateMedia types omit reducedTransparency; Chromium honors it over CDP.

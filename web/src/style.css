@@ -5425,14 +5425,14 @@ textarea::placeholder { color: var(--subtle); }
 .topten-status-badge { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
 
 /* Blood look. Liquid Glass stays the unscoped default above. */
-body:has(.shell[data-chrome="blood"][data-scheme="light"]) { background: #fbfafb; }
-body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21; }
+body:has(.shell[data-chrome="blood"][data-scheme="light"][data-translucent="false"]) { background: #fbfafb; }
+body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false"]) { background: #1c1b21; }
 
 .shell[data-chrome="blood"] {
   gap: 0;
   padding: 0;
   grid-template-rows: minmax(0, 1fr) 42px;
-  background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
+  background: transparent;
   color: var(--blood-ink, var(--dear-text));
 }
 
@@ -5453,7 +5453,7 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
 
 .shell[data-chrome="blood"] .topbar {
   min-height: 55px;
-  background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
+  background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--menu-opacity, 1) * 100%), transparent);
   border-bottom: 1px solid var(--blood-line, var(--line));
 }
 
@@ -5539,7 +5539,7 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"]) { background: #1c1b21;
   height: 42px;
   padding: 0 12px;
   border-top: 1px solid var(--blood-line, var(--line));
-  background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--editor-opacity, 1) * 100%), transparent);
+  background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--menu-opacity, 1) * 100%), transparent);
   color: var(--blood-muted, var(--dear-secondary));
   font-size: 11.5px;
   font-weight: 500;

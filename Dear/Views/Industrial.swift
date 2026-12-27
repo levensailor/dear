@@ -61,7 +61,7 @@ private struct BloodWindow: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
-        let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .editor, reduceTransparency: reduceTransparency)
+        let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency)
         content.background(Color(hex: palette.bar).opacity(factor))
     }
 }

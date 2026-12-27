@@ -29,6 +29,7 @@ final class SectionOpacityTests: XCTestCase {
 
     func testMenuOnlyKeepsTheEditorSolidAndReduceTransparencyForcesSolid() {
         XCTAssertEqual(SectionOpacity.factor(percent: 40, scope: .full, pane: .editor, reduceTransparency: false), 0.4)
+        XCTAssertEqual(SectionOpacity.factor(percent: 40, scope: .full, pane: .sidebar, reduceTransparency: false), 0.4)
         XCTAssertEqual(SectionOpacity.factor(percent: 40, scope: .menus, pane: .sidebar, reduceTransparency: false), 0.4)
         XCTAssertEqual(SectionOpacity.factor(percent: 40, scope: .menus, pane: .list, reduceTransparency: false), 0.4)
         XCTAssertEqual(SectionOpacity.factor(percent: 40, scope: .menus, pane: .editor, reduceTransparency: false), 1)

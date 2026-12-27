@@ -3356,7 +3356,7 @@ function App() {
     localStorage.setItem('dear.paneWidths', JSON.stringify(widths));
   };
 
-  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} data-chrome={look} data-opacity-scope={opacityScope(appearance)} data-reduce-transparency={reduceTransparency ? 'true' : 'false'} style={style}>
+  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} data-chrome={look} data-opacity-scope={opacityScope(appearance)} data-reduce-transparency={reduceTransparency ? 'true' : 'false'} data-translucent={!reduceTransparency && sectionOpacity(appearance) < 100 ? 'true' : 'false'} style={style}>
     <aside className="sidebar" inert={showGate}>
       <div className="brand">
         <div className="brand-mark">

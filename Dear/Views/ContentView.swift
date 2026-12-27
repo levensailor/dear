@@ -649,7 +649,7 @@ struct ContentView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 55)
-        .dearSectionBackground(theme.backgroundColor, pane: .editor)
+        .dearSectionBackground(theme.backgroundColor, pane: .sidebar)
         .overlay(alignment: .bottom) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
     }
 
@@ -666,7 +666,7 @@ struct ContentView: View {
         .foregroundStyle(theme.secondaryColor)
         .padding(.horizontal, 12)
         .frame(height: 42)
-        .dearSectionBackground(theme.sidebarColor, pane: .editor)
+        .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
         .overlay(alignment: .top) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
         #if os(iOS)
         .opacity(sizeClass == .compact ? 0 : 1)
@@ -1274,7 +1274,6 @@ struct SidebarView: View {
         .listStyle(.plain)
         #endif
         .scrollContentBackground(.hidden)
-        .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
             Text("Dear")
@@ -1306,6 +1305,7 @@ struct SidebarView: View {
             }
             .padding(10)
         }
+        .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
         .alert("New Folder", isPresented: $askNewFolder) {
             TextField("Name", text: $newFolderName)
             Button("Create") { makeFolder() }

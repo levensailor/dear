@@ -19,6 +19,7 @@ enum SectionOpacity {
     }
 
     /// 0...1 fill, forced to 1 when Reduce Transparency is on.
+    /// Menu only keeps the content pane solid and fades the menu, submenu, and window chrome.
     static func factor(percent: Double, scope: OpacityScope, pane: SectionPane, reduceTransparency: Bool) -> Double {
         if reduceTransparency { return 1 }
         guard isValid(percent) else { return 1 }
