@@ -691,6 +691,6 @@ impl ui.App<Msg> for Model {
 pub fn main() -> u8 {
  provide { ui.WindowHost } {
   let model = create(true)
-  ui.app.run("Dear", 1200.0, 800.0, move model, paint, move update)
+  ui.app.run("Dear", 1200.0, 800.0, move model, paint, handle)
  }
 }
