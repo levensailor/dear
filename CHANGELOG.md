@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-27
+
+- Blood desktop Dear: a native notes library in `blood/` built with Blood 0.0.23 and BloodHeroUI. The window keeps the DEAR wordmark, All Notes, Pinned, Todo, Trash, folders, and tags, opens notes as rendered Markdown with Show Markdown as the alternate, and uses the demo library plus a Welcome to Dear note. New notes ask for a name, a rename keeps the same note id, and Move to Trash asks first.
+
 ## 2026-12-26
 
 - Section opacity on Mac, iPhone, and web: Settings and the web Appearance panel have an opacity percentage from 20% to 100% in steps of 5, plus Full app or Menu only. Full app fades every section background; Menu only fades the sidebar and note list and leaves the editor solid. Text and controls stay fully opaque. The choice syncs in the appearance record, older records load as 100% and Full app, and Reduce Transparency keeps every section solid.

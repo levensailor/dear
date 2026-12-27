@@ -1,0 +1,59 @@
+namespace dear
+
+priv fn library() -> hero.scene.Harness<Model, Msg> {
+ let h = hero.scene.Harness.open<Model, Msg>(create(true), 1200.0, 800.0, true)
+ h.redraw()
+ move h
+}
+
+test "the library opens on the welcome note and lists every seeded note" {
+ let h = library()
+ assert h.model.notes.len() == 9
+ assert h.model.current == "welcome"
+ assert h.model.title == "Welcome to Dear"
+ assert h.speak("root/layout/menu/identity/wordmark").contains("DEAR")
+}
+
+test "new notes reject an empty name and keep the same id after a rename" {
+ let h = library()
+ h.model.panel = .Create
+ h.model.name = "   "
+ h.redraw()
+ assert h.click("root/create/place/panel/save/action")
+ assert h.settle(240)
+ assert !h.model.error.is_empty() && h.model.notes.len() == 9
+ h.model.name = "Field Journal"
+ h.redraw()
+ assert h.click("root/create/place/panel/save/action")
+ assert h.settle(240)
+ assert h.model.notes.len() == 10
+ assert h.model.current == "n1"
+ assert h.model.title == "Field Journal"
+ h.model.notes[9].body = rewrite_title(h.model.notes[9].body.clone(), "River Journal")
+ assert h.model.notes[9].id == "n1"
+ assert title_of(h.model.notes[9]) == "River Journal"
+}
+
+test "trashing a note hides it from All Notes and Restore brings it back" {
+ let h = library()
+ open_note(mut h.model, "garden")
+ h.model.notes[2].path = "_Trash/Garden Plan.md"
+ h.model.notes[2].pinned = false
+ h.model.place = .All
+ refresh(mut h.model)
+ assert is_trashed(h.model.notes[2].path)
+ assert h.model.notes_view.total() == 8
+ h.model.place = .Trash
+ refresh(mut h.model)
+ assert h.model.notes_view.total() == 1
+ open_note(mut h.model, "garden")
+ restore_current(mut h.model)
+ assert !is_trashed(h.model.notes[2].path)
+}
+
+test "search keeps original note keys while the query hides other rows" {
+ let h = library()
+ h.model.notes_view.search("ramen")
+ assert h.model.notes_view.len() == 1
+ assert h.model.notes_view.item(0) is .Some(item) && item.key == "ramen"
+}

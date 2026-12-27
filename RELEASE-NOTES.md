@@ -1,4 +1,8 @@
+Dear now has a Blood desktop notes library built with BloodHeroUI.
+The window keeps the DEAR wordmark, folders, tags, pins, todo, and Trash.
+Notes open as rendered Markdown, and Show Markdown switches to the source.
+New notes ask for a name, and a rename keeps the same note.
+Move to Trash asks first, and Restore brings the note back.
 Removed unused code left over from the previous Rank-Off implementation.
-Removed an unused type definition from the web note export code.
-Removed an unused import from the account statement service tests.
+Removed an unused type definition from the web note export code and an unused import from the account statement service tests.
 This maintenance update preserves the existing behavior of notes and integrations.
