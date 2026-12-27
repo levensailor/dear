@@ -1,4 +1,5 @@
-Menu only now fades the menu, the item list, and the window chrome.
-The open note or integration stays solid while Menu only is on.
-Full app fades the note, the integration screen, and the Dear headline.
-Blood no longer hides those fades behind a matching solid backdrop.
+Agent memory now records Liquid Glass as the default look and Blood as the alternate.
+Menu only opacity fades the menu and list, and Full app also fades the open content.
+A new library still gets one Welcome note, and extra copies go to the Trash.
+House tiles keep Reset, the countdown, and close on the top row.
+Accounts tiles show the newest Gmail payment as Last payment.
