@@ -35,7 +35,7 @@ jobs:
           .blood-toolchain/blood --version
       - name: Check, lint, test, and build Dear
         env:
-          BLOOD_DB: ${{ runner.temp }}/blood-store
+          BLOOD_DB: ${{ runner.temp }}/blood-store-${{ github.run_id }}
         run: |
           set -euo pipefail
           export PATH="${GITHUB_WORKSPACE}/.blood-toolchain:${PATH}"
