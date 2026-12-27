@@ -309,6 +309,7 @@ final class AppSettings {
 
     func resolved(_ scheme: ColorScheme) -> Theme {
         if chromeStyle == .blood { return BloodTheme.theme(dark: bloodDark(scheme)) }
+        if chromeStyle == .te { return bloodPalette(scheme).theme }
         if themeID == Self.systemThemeID { return scheme == .dark ? .dearDark : .dearLight }
         return allThemes.first { $0.id == themeID } ?? .dearLight
     }
@@ -319,7 +320,8 @@ final class AppSettings {
     }
 
     func bloodPalette(_ scheme: ColorScheme) -> BloodPalette {
-        BloodTheme.palette(dark: bloodDark(scheme))
+        if chromeStyle == .te { return bloodDark(scheme) ? BloodTheme.teDark : BloodTheme.teLight }
+        return BloodTheme.palette(dark: bloodDark(scheme))
     }
 
     func duplicate(_ theme: Theme) {

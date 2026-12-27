@@ -12,16 +12,16 @@ struct ThemedRoot<Content: View>: View {
 
     var body: some View {
         let t = settings.resolved(scheme)
-        let blood = settings.chromeStyle == .blood
+        let flat = settings.chromeStyle.flat
         content
             .environment(\.dearTheme, t)
             .environment(\.dearChrome, settings.chromeStyle)
             .environment(\.bloodPalette, settings.bloodPalette(scheme))
             .preferredColorScheme(settings.themeID == AppSettings.systemThemeID ? nil : (t.isDark ? .dark : .light))
             .tint(t.accentColor)
-            .buttonBorderShape(.roundedRectangle(radius: blood ? 7 : 12))
+            .buttonBorderShape(.roundedRectangle(radius: settings.chromeStyle == .te ? 2 : flat ? 7 : 12))
             .background {
-                if blood {
+                if flat {
                     Color(hex: settings.bloodPalette(scheme).bar)
                         .opacity(SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency))
                         .ignoresSafeArea()

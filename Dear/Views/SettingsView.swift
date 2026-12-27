@@ -29,14 +29,13 @@ struct SettingsView: View {
     var body: some View {
         @Bindable var settings = settings
         Form {
-            Section("Look") {
-                Picker("Look", selection: $settings.chromeStyle) {
+            Section("Design System") {
+                Picker("Design System", selection: $settings.chromeStyle) {
                     ForEach(ChromeStyle.allCases) { style in
                         Text(style.title).tag(style)
                     }
                 }
-                .pickerStyle(.segmented)
-                .accessibilityLabel("Look")
+                .accessibilityLabel("Design System")
                 HStack {
                     Text("Opacity")
                     Slider(value: $settings.sectionOpacity, in: SectionOpacity.minimum...SectionOpacity.maximum, step: SectionOpacity.step)
@@ -60,9 +59,11 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if settings.chromeStyle == .blood {
+            if settings.chromeStyle.flat {
                 Section("Theme") {
-                    Text("Blood Light and Blood Dark follow System, or the light or dark side of the last Liquid Glass theme.")
+                    Text(settings.chromeStyle == .te
+                         ? "Teenage Engineering Light and Dark follow System, or the light or dark side of the last Liquid Glass theme."
+                         : "Blood Light and Blood Dark follow System, or the light or dark side of the last Liquid Glass theme.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
@@ -178,8 +179,8 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .scrollContentBackground(chrome == .blood ? .hidden : .automatic)
-        .background(chrome == .blood ? Color(hex: palette.paper) : Color.clear)
+        .scrollContentBackground(chrome.flat ? .hidden : .automatic)
+        .background(chrome.flat ? Color(hex: palette.paper) : Color.clear)
         .onAppear {
             bridgeURL = Statements.url
             bridgeToken = Statements.token

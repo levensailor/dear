@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { chromeStyle, colors, fonts, opacityScope, sectionOpacity, sectionOpacityMax, sectionOpacityMin, sectionOpacityStep, themes, type Appearance, type Theme } from './appearance.ts';
+import { chromeStyle, colors, flatChrome, fonts, opacityScope, sectionOpacity, sectionOpacityMax, sectionOpacityMin, sectionOpacityStep, themes, type Appearance, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { sortDirections, type SortDirection } from './integrationSort.ts';
 import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
@@ -64,10 +64,11 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
       </div>
       <div className="appearance-fields">
         <label>
-          <span>Look</span>
-          <select aria-label="Look" value={chromeStyle(value)} onChange={event => update({ chromeStyle: event.target.value === 'blood' ? 'blood' : 'liquid' })}>
+          <span>Design System</span>
+          <select aria-label="Design System" value={chromeStyle(value)} onChange={event => update({ chromeStyle: event.target.value === 'blood' || event.target.value === 'te' ? event.target.value : 'liquid' })}>
             <option value="liquid">Liquid Glass</option>
             <option value="blood">Blood</option>
+            <option value="te">Teenage Engineering</option>
           </select>
         </label>
         <label className="range-field">
@@ -85,8 +86,8 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
           </select>
         </label>
         {reduceTransparency && <p className="semantic-meta">Reduce Transparency is on, so every section stays solid.</p>}
-        {chromeStyle(value) === 'blood'
-          ? <p className="semantic-meta">Blood Light and Blood Dark follow System, or the light or dark side of the last Liquid Glass theme.</p>
+        {flatChrome(value)
+          ? <p className="semantic-meta">{chromeStyle(value) === 'te' ? 'Teenage Engineering Light and Dark follow System, or the light or dark side of the last Liquid Glass theme.' : 'Blood Light and Blood Dark follow System, or the light or dark side of the last Liquid Glass theme.'}</p>
           : <label>
           <span>Theme</span>
           <select aria-label="Theme" value={value.themeID} onChange={event => update({ themeID: event.target.value })}>
@@ -134,13 +135,13 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
           </div>
         </div>}
       </div>
-      {chromeStyle(value) !== 'blood' && <div className="appearance-actions">
+      {!flatChrome(value) && <div className="appearance-actions">
         <button type="button" className="btn-subtle" disabled={value.customThemes.length >= 100} onClick={() => {
           const copy = { ...theme, id: `custom-${crypto.randomUUID()}`, name: `${theme.name.slice(0, 95)} Copy`, isCustom: true };
           update({ themeID: copy.id, customThemes: [...value.customThemes, copy] });
         }}>Duplicate theme</button>
       </div>}
-      {chromeStyle(value) !== 'blood' && theme.isCustom && <div className="custom-colors">
+      {!flatChrome(value) && theme.isCustom && <div className="custom-colors">
         <label><span>Name</span><input maxLength={100} defaultValue={theme.name} key={`${theme.id}:${theme.name}`} onBlur={event => { if (event.target.value.trim()) customize({ name: event.target.value.trim() }); }} /></label>
         <label className="checkbox-field"><span>Dark theme</span><input type="checkbox" checked={theme.isDark} onChange={event => customize({ isDark: event.target.checked })} /></label>
         <div className="color-grid">

@@ -170,7 +170,7 @@ private struct PaperCard: ViewModifier {
     var dark: Bool
 
     func body(content: Content) -> some View {
-        if chrome == .blood {
+        if chrome.flat {
             content.bloodCard()
         } else {
             let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -186,7 +186,7 @@ private struct PaperPlate: ViewModifier {
     @Environment(\.dearChrome) private var chrome
 
     func body(content: Content) -> some View {
-        if chrome == .blood {
+        if chrome.flat {
             content.bloodPlate()
         } else {
             let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)

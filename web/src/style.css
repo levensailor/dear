@@ -5463,10 +5463,10 @@ textarea::placeholder { color: var(--subtle); }
 .topten-status-badge { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
 
 /* Blood look. Liquid Glass stays the unscoped default above. */
-body:has(.shell[data-chrome="blood"][data-scheme="light"][data-translucent="false"]) { background: #fbfafb; }
-body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false"]) { background: #1c1b21; }
+body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="light"][data-translucent="false"]) { background: #fbfafb; }
+body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"][data-translucent="false"]) { background: #1c1b21; }
 
-.shell[data-chrome="blood"] {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) {
   gap: 0;
   padding: 0;
   grid-template-rows: minmax(0, 1fr) 42px;
@@ -5474,9 +5474,9 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false
   color: var(--blood-ink, var(--dear-text));
 }
 
-.shell[data-chrome="blood"] .sidebar,
-.shell[data-chrome="blood"] .list,
-.shell[data-chrome="blood"] main {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .sidebar,
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .list,
+.shell:is([data-chrome="blood"], [data-chrome="te"]) main {
   border-radius: 0;
   border: 0;
   border-right: 1px solid var(--blood-line, var(--line));
@@ -5484,68 +5484,68 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false
   background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--menu-opacity, 1) * 100%), transparent);
 }
 
-.shell[data-chrome="blood"] main {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) main {
   background: color-mix(in srgb, var(--blood-paper, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
   border-right: 0;
 }
 
-.shell[data-chrome="blood"] .topbar {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .topbar {
   min-height: 55px;
   background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--menu-opacity, 1) * 100%), transparent);
   border-bottom: 1px solid var(--blood-line, var(--line));
 }
 
-.shell[data-chrome="blood"] button,
-.shell[data-chrome="blood"] select {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) button,
+.shell:is([data-chrome="blood"], [data-chrome="te"]) select {
   border-radius: 7px;
   min-height: 28px;
   background: var(--blood-panel, var(--dear-sidebar));
   border-color: var(--blood-line, var(--line));
 }
 
-.shell[data-chrome="blood"] .search {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .search {
   border-radius: 7px;
   background: var(--blood-editor, var(--dear-background));
   border-color: var(--blood-line, var(--line));
 }
 
-.shell[data-chrome="blood"] .nav,
-.shell[data-chrome="blood"] .note-row {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .nav,
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .note-row {
   min-height: 31px;
   border-radius: 6px;
 }
 
-.shell[data-chrome="blood"] .nav[aria-pressed=true],
-.shell[data-chrome="blood"] button.note-row[aria-current=true],
-.shell[data-chrome="blood"] button.note-row[aria-selected="true"],
-.shell[data-chrome="blood"] button.note-row[aria-current=true]:hover,
-.shell[data-chrome="blood"] button.note-row[aria-selected="true"]:hover {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .nav[aria-pressed=true],
+.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-current=true],
+.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-selected="true"],
+.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-current=true]:hover,
+.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-selected="true"]:hover {
   background: color-mix(in srgb, var(--blood-accent, var(--accent)) 14%, transparent);
   border-color: transparent;
   color: var(--blood-ink, var(--dear-text));
 }
 
-.shell[data-chrome="blood"][data-scheme="dark"] .nav[aria-pressed=true],
-.shell[data-chrome="blood"][data-scheme="dark"] button.note-row[aria-current=true],
-.shell[data-chrome="blood"][data-scheme="dark"] button.note-row[aria-selected="true"] {
+.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"] .nav[aria-pressed=true],
+.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"] button.note-row[aria-current=true],
+.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"] button.note-row[aria-selected="true"] {
   background: color-mix(in srgb, var(--blood-accent, var(--accent)) 5%, transparent);
 }
 
-.shell[data-chrome="blood"] .pane-sash {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash {
   top: 0;
   bottom: 42px;
   width: 10px;
 }
 
-.shell[data-chrome="blood"] .pane-sash[aria-label="Resize sidebar"] {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash[aria-label="Resize sidebar"] {
   left: calc(var(--pane-sidebar, 14.25rem) - 5px);
 }
 
-.shell[data-chrome="blood"] .pane-sash[aria-label="Resize note list"] {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash[aria-label="Resize note list"] {
   left: calc(var(--pane-sidebar, 14.25rem) + var(--pane-list, 18.5rem) - 5px);
 }
 
-.shell[data-chrome="blood"] .pane-sash::after {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash::after {
   top: 0;
   bottom: 0;
   left: 4.5px;
@@ -5553,15 +5553,15 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false
   background: var(--blood-line, var(--line));
 }
 
-.shell[data-chrome="blood"] .appearance-popover {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .appearance-popover {
   background: var(--blood-paper, var(--dear-background));
   border: 1px solid var(--blood-line, var(--line));
   border-radius: 11px;
   box-shadow: none;
 }
 
-.shell[data-chrome="blood"] .appearance-fields,
-.shell[data-chrome="blood"] .statement-block {
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .appearance-fields,
+.shell:is([data-chrome="blood"], [data-chrome="te"]) .statement-block {
   background: var(--blood-panel, var(--dear-sidebar));
   border: 1px solid var(--blood-line, var(--line));
   border-radius: 11px;
@@ -5596,18 +5596,18 @@ body:has(.shell[data-chrome="blood"][data-scheme="dark"][data-translucent="false
     background: var(--surface-canvas);
   }
 
-  .shell[data-chrome="blood"] {
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) {
     background: var(--blood-bar, var(--dear-background));
   }
 
-  .shell[data-chrome="blood"] .sidebar,
-  .shell[data-chrome="blood"] .list,
-  .shell[data-chrome="blood"] .blood-status,
-  .shell[data-chrome="blood"] .topbar {
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) .sidebar,
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) .list,
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) .blood-status,
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) .topbar {
     background: var(--blood-panel, var(--dear-sidebar));
   }
 
-  .shell[data-chrome="blood"] main {
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) main {
     background: var(--blood-paper, var(--dear-background));
   }
 }
@@ -5645,7 +5645,34 @@ body:has(.shell[data-reduce-transparency="true"][data-chrome="liquid"]) {
 }
 
 @media (max-width: 720px) {
-  .shell[data-chrome="blood"] { grid-template-rows: minmax(0, 1fr); }
-  .shell[data-chrome="blood"] .pane-sash { bottom: 0; }
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) { grid-template-rows: minmax(0, 1fr); }
+  .shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash { bottom: 0; }
   .blood-status { display: none; }
+}
+
+/* Teenage Engineering: warm white or true black, hairline edges, light type, orange only as the accent. */
+body:has(.shell[data-chrome="te"][data-scheme="light"][data-translucent="false"]) { background: #f5f5f5; }
+body:has(.shell[data-chrome="te"][data-scheme="dark"][data-translucent="false"]) { background: #000000; }
+
+.shell[data-chrome="te"] {
+  font-weight: 300;
+  letter-spacing: -0.01em;
+}
+
+.shell[data-chrome="te"] button,
+.shell[data-chrome="te"] select,
+.shell[data-chrome="te"] .search,
+.shell[data-chrome="te"] .nav,
+.shell[data-chrome="te"] .note-row,
+.shell[data-chrome="te"] .appearance-popover,
+.shell[data-chrome="te"] .appearance-fields {
+  border-radius: 1.5px;
+  box-shadow: none;
+}
+
+.shell[data-chrome="te"] .nav[aria-pressed=true],
+.shell[data-chrome="te"] button.note-row[aria-current=true],
+.shell[data-chrome="te"] button.note-row[aria-selected="true"] {
+  background: transparent;
+  box-shadow: inset 2px 0 0 var(--blood-accent, #f05a24);
 }

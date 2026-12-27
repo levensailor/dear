@@ -463,7 +463,7 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var columns: some View {
-        if settings.chromeStyle == .blood {
+        if settings.chromeStyle.flat {
             bloodColumns
         } else {
             liquidColumns
