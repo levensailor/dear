@@ -13,6 +13,20 @@ enum ChromeStyle: String, Codable, CaseIterable, Identifiable {
     /// Blood and Teenage Engineering use the flat window. Liquid Glass stays the default.
     var flat: Bool { self != .liquid }
 
+    /// Font, size, and spacing written into Settings when this design system is chosen.
+    var editorPreset: (fontName: String, fontSize: Double, lineSpacing: Double) {
+        switch self {
+        case .liquid:
+            #if os(macOS)
+            ("System", 16, 5)
+            #else
+            ("System", 17, 5)
+            #endif
+        case .blood: ("System", 16, 5)
+        case .te: ("Helvetica Neue", 16, 3)
+        }
+    }
+
     static func parse(_ raw: String?) -> ChromeStyle {
         ChromeStyle(rawValue: raw ?? "") ?? .liquid
     }
@@ -48,6 +62,36 @@ struct BloodPalette: Codable, Hashable {
     var quote: String
     var link: String
     var tag: String
+
+    /// Chrome stays on this design system's structure, and the selected theme supplies the colors.
+    func following(_ theme: Theme) -> BloodPalette {
+        var next = self
+        next.id = theme.id
+        next.name = theme.name
+        next.isDark = theme.isDark
+        next.bar = theme.sidebar
+        next.panel = theme.sidebar
+        next.editor = theme.background
+        next.paper = theme.background
+        next.ink = theme.text
+        next.muted = theme.secondary
+        next.line = theme.secondary
+        next.hover = theme.sidebar
+        next.selected = theme.accent
+        next.accent = theme.accent
+        next.button = theme.accent
+        next.code = theme.codeBackground
+        next.background = theme.background
+        next.sidebar = theme.sidebar
+        next.text = theme.text
+        next.secondary = theme.secondary
+        next.heading = theme.heading
+        next.codeBackground = theme.codeBackground
+        next.quote = theme.quote
+        next.link = theme.link
+        next.tag = theme.tag
+        return next
+    }
 
     var theme: Theme {
         Theme(id: id, name: name, isDark: isDark, background: background, sidebar: sidebar, text: text,

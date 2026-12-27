@@ -59,15 +59,6 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            if settings.chromeStyle.flat {
-                Section("Theme") {
-                    Text(settings.chromeStyle == .te
-                         ? "Teenage Engineering Light and Dark follow System, or the light or dark side of the last Liquid Glass theme."
-                         : "Blood Light and Blood Dark follow System, or the light or dark side of the last Liquid Glass theme.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } else {
             Section("Theme") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], spacing: 10) {
                     swatch(id: AppSettings.systemThemeID, name: "System", bg: .dearLight, fg: .dearDark)
@@ -80,7 +71,6 @@ struct SettingsView: View {
                         Button("Duplicate “\(c.name)” to customize") { settings.duplicate(c) }
                     }
                 }
-            }
             }
             Section("Editor") {
                 Picker("Font", selection: $settings.fontName) {

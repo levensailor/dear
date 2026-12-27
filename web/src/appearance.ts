@@ -60,6 +60,20 @@ export function flatChrome(appearance: Appearance): boolean {
   return chromeStyle(appearance) !== 'liquid';
 }
 
+export function designSystemPreset(style: ChromeStyle): Pick<Appearance, 'fontName' | 'fontSize' | 'lineSpacing'> {
+  if (style === 'te') return { fontName: 'Helvetica Neue', fontSize: 16, lineSpacing: 3 };
+  return { fontName: 'System', fontSize: 16, lineSpacing: 5 };
+}
+
+function followTheme(base: BloodPalette, theme: Theme): BloodPalette {
+  return {
+    ...base, ...theme,
+    bar: theme.sidebar, panel: theme.sidebar, editor: theme.background, paper: theme.background,
+    ink: theme.text, muted: theme.secondary, line: theme.secondary, hover: theme.sidebar,
+    selected: theme.accent, button: theme.accent, code: theme.codeBackground,
+  };
+}
+
 export function sectionOpacity(appearance: Appearance): number {
   return appearance.sectionOpacity ?? 100;
 }
@@ -156,11 +170,11 @@ export function resolveBlood(appearance: Appearance, dark: boolean): BloodPalett
 }
 
 export function resolveFlat(appearance: Appearance, dark: boolean): BloodPalette {
-  if (chromeStyle(appearance) === 'te') return bloodDarkSide(appearance, dark) ? teDark : teLight;
-  return resolveBlood(appearance, dark);
+  const theme = liquidTheme(appearance, dark);
+  const base = chromeStyle(appearance) === 'te' ? (theme.isDark ? teDark : teLight) : (theme.isDark ? bloodDark : bloodLight);
+  return followTheme(base, theme);
 }
 
 export function resolveTheme(appearance: Appearance, dark: boolean): Theme {
-  if (flatChrome(appearance)) return resolveFlat(appearance, dark);
   return liquidTheme(appearance, dark);
 }

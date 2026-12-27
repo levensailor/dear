@@ -135,7 +135,12 @@ final class AppSettings {
     nonisolated static let fontChoices = ["System", "Serif", "Mono", "Avenir Next", "Helvetica Neue", "Georgia", "Palatino", "Menlo"]
 
     var themeID: String { didSet { persist() } }
-    var chromeStyle: ChromeStyle { didSet { persist() } }
+    var chromeStyle: ChromeStyle {
+        didSet {
+            if !applyingRemote, chromeStyle != oldValue { applyEditorPreset() }
+            persist()
+        }
+    }
     var sectionOpacity: Double { didSet { persist() } }
     var opacityScope: OpacityScope { didSet { persist() } }
     var customThemes: [Theme] { didSet { persist() } }
@@ -308,10 +313,15 @@ final class AppSettings {
     var allThemes: [Theme] { Theme.builtIn + customThemes }
 
     func resolved(_ scheme: ColorScheme) -> Theme {
-        if chromeStyle == .blood { return BloodTheme.theme(dark: bloodDark(scheme)) }
-        if chromeStyle == .te { return bloodPalette(scheme).theme }
         if themeID == Self.systemThemeID { return scheme == .dark ? .dearDark : .dearLight }
         return allThemes.first { $0.id == themeID } ?? .dearLight
+    }
+
+    private func applyEditorPreset() {
+        let preset = chromeStyle.editorPreset
+        fontName = preset.fontName
+        fontSize = preset.fontSize
+        lineSpacing = preset.lineSpacing
     }
 
     func bloodDark(_ scheme: ColorScheme) -> Bool {
@@ -320,8 +330,11 @@ final class AppSettings {
     }
 
     func bloodPalette(_ scheme: ColorScheme) -> BloodPalette {
-        if chromeStyle == .te { return bloodDark(scheme) ? BloodTheme.teDark : BloodTheme.teLight }
-        return BloodTheme.palette(dark: bloodDark(scheme))
+        let theme = resolved(scheme)
+        let base = chromeStyle == .te
+            ? (theme.isDark ? BloodTheme.teDark : BloodTheme.teLight)
+            : BloodTheme.palette(dark: theme.isDark)
+        return chromeStyle.flat ? base.following(theme) : base
     }
 
     func duplicate(_ theme: Theme) {

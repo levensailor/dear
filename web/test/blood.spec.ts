@@ -12,9 +12,11 @@ test('Look switches Blood on and Liquid Glass back without changing the glass sh
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
   await page.getByLabel('Design System', { exact: true }).selectOption('blood');
   await expect(shell).toHaveAttribute('data-chrome', 'blood');
-  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-accent').trim().toLowerCase())).toBe('#c22546');
+  await expect(page.getByLabel('Theme', { exact: true })).toBeVisible();
+  await page.getByLabel('Theme', { exact: true }).selectOption('nord');
+  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-accent').trim().toLowerCase())).toBe('#88c0d0');
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('System');
   await expect(page.locator('.blood-status')).toBeVisible();
-  await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
   await expect(page.locator('.sidebar')).toHaveCSS('border-radius', '0px');
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
 
@@ -43,7 +45,9 @@ test('Look switches Blood on and Liquid Glass back without changing the glass sh
 
   await page.getByLabel('Design System', { exact: true }).selectOption('te');
   await expect(shell).toHaveAttribute('data-chrome', 'te');
-  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-background').trim().toLowerCase())).toBe('#f5f5f5');
+  await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('nord');
+  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-accent').trim().toLowerCase())).toBe('#88c0d0');
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Helvetica Neue');
   await expect(page.locator('.blood-status')).toBeVisible();
   await page.getByLabel('Design System', { exact: true }).selectOption('liquid');
   await expect(shell).toHaveAttribute('data-chrome', 'liquid');
