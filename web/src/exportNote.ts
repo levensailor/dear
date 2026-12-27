@@ -3,11 +3,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+type MarkdownNode = { type: string; value?: string; children?: MarkdownNode[] };
+
 /** Single newlines stay line breaks, as the Mac and iPhone renderers already do. */
-export const remarkHardBreaks = () => (tree: { type?: string; children?: { type: string; value?: string; children?: unknown[] }[] }) => {
-  const walk = (node: { type?: string; children?: { type: string; value?: string; children?: unknown[] }[] }) => {
+export const remarkHardBreaks = () => (tree: MarkdownNode) => {
+  const walk = (node: MarkdownNode) => {
     if (!node.children) return;
-    const next: { type: string; value?: string; children?: unknown[] }[] = [];
+    const next: MarkdownNode[] = [];
     for (const child of node.children) {
       if (child.type === 'text' && child.value?.includes('\n') && node.type === 'paragraph') {
         child.value.split('\n').forEach((part, index) => {
