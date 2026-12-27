@@ -314,7 +314,7 @@ final class AppSettings {
 
     func resolved(_ scheme: ColorScheme) -> Theme {
         if themeID == Self.systemThemeID {
-            if chromeStyle == .te { return (scheme == .dark ? BloodTheme.teDark : BloodTheme.teLight).theme }
+            if let palette = chromeStyle.systemPalette(dark: scheme == .dark) { return palette.theme }
             return scheme == .dark ? .dearDark : .dearLight
         }
         return allThemes.first { $0.id == themeID } ?? .dearLight
@@ -334,12 +334,10 @@ final class AppSettings {
 
     func bloodPalette(_ scheme: ColorScheme) -> BloodPalette {
         let theme = resolved(scheme)
-        if chromeStyle == .te, themeID == Self.systemThemeID {
-            return theme.isDark ? BloodTheme.teDark : BloodTheme.teLight
+        if themeID == Self.systemThemeID, let palette = chromeStyle.systemPalette(dark: theme.isDark) {
+            return palette
         }
-        let base = chromeStyle == .te
-            ? (theme.isDark ? BloodTheme.teDark : BloodTheme.teLight)
-            : BloodTheme.palette(dark: theme.isDark)
+        let base = chromeStyle.systemPalette(dark: theme.isDark) ?? BloodTheme.palette(dark: theme.isDark)
         return chromeStyle.flat ? base.following(theme) : base
     }
 

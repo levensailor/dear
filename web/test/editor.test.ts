@@ -82,6 +82,13 @@ test('missing chrome style stays Liquid Glass and every design system keeps the 
   assert.equal(resolveTheme({ ...te, themeID: 'system' }, true).id, 'te-dark');
   assert.equal(resolveTheme({ ...te, themeID: 'system' }, false).background.toLowerCase(), '#f5f5f5');
   assert.equal(resolveTheme({ ...te, themeID: 'system' }, true).background.toLowerCase(), '#000000');
+  for (const style of ['cisco', 'duolingo', 'playstation', 'brutalism', 'bento', 'huggingface', 'miro', 'nike'] as const) {
+    const parsed = parseAppearance(JSON.stringify({ ...missing, chromeStyle: style }));
+    assert.equal(parsed.chromeStyle, style);
+    assert.equal(resolveTheme(parsed, false).id, 'nord');
+    assert.equal(resolveTheme({ ...parsed, themeID: 'system' }, false).id, `${style}-light`);
+    assert.equal(resolveTheme({ ...parsed, themeID: 'system' }, true).id, `${style}-dark`);
+  }
 });
 
 test('missing opacity loads as 100% Full app and values outside 20–100 step 5 are rejected', () => {

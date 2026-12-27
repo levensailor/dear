@@ -5463,10 +5463,9 @@ textarea::placeholder { color: var(--subtle); }
 .topten-status-badge { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
 
 /* Blood look. Liquid Glass stays the unscoped default above. */
-body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="light"][data-translucent="false"]) { background: #fbfafb; }
-body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"][data-translucent="false"]) { background: #1c1b21; }
+body:has(.shell:not([data-chrome="liquid"])[data-translucent="false"]) { background: var(--dear-background); }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) {
+.shell:not([data-chrome="liquid"]) {
   gap: 0;
   padding: 0;
   grid-template-rows: minmax(0, 1fr) 42px;
@@ -5474,9 +5473,9 @@ body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"
   color: var(--blood-ink, var(--dear-text));
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .sidebar,
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .list,
-.shell:is([data-chrome="blood"], [data-chrome="te"]) main {
+.shell:not([data-chrome="liquid"]) .sidebar,
+.shell:not([data-chrome="liquid"]) .list,
+.shell:not([data-chrome="liquid"]) main {
   border-radius: 0;
   border: 0;
   border-right: 1px solid var(--blood-line, var(--line));
@@ -5484,68 +5483,68 @@ body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"
   background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--menu-opacity, 1) * 100%), transparent);
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) main {
+.shell:not([data-chrome="liquid"]) main {
   background: color-mix(in srgb, var(--blood-paper, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
   border-right: 0;
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .topbar {
+.shell:not([data-chrome="liquid"]) .topbar {
   min-height: 55px;
   background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--menu-opacity, 1) * 100%), transparent);
   border-bottom: 1px solid var(--blood-line, var(--line));
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) button,
-.shell:is([data-chrome="blood"], [data-chrome="te"]) select {
+.shell:not([data-chrome="liquid"]) button,
+.shell:not([data-chrome="liquid"]) select {
   border-radius: 7px;
   min-height: 28px;
   background: var(--blood-panel, var(--dear-sidebar));
   border-color: var(--blood-line, var(--line));
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .search {
+.shell:not([data-chrome="liquid"]) .search {
   border-radius: 7px;
   background: var(--blood-editor, var(--dear-background));
   border-color: var(--blood-line, var(--line));
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .nav,
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .note-row {
+.shell:not([data-chrome="liquid"]) .nav,
+.shell:not([data-chrome="liquid"]) .note-row {
   min-height: 31px;
   border-radius: 6px;
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .nav[aria-pressed=true],
-.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-current=true],
-.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-selected="true"],
-.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-current=true]:hover,
-.shell:is([data-chrome="blood"], [data-chrome="te"]) button.note-row[aria-selected="true"]:hover {
+.shell:not([data-chrome="liquid"]) .nav[aria-pressed=true],
+.shell:not([data-chrome="liquid"]) button.note-row[aria-current=true],
+.shell:not([data-chrome="liquid"]) button.note-row[aria-selected="true"],
+.shell:not([data-chrome="liquid"]) button.note-row[aria-current=true]:hover,
+.shell:not([data-chrome="liquid"]) button.note-row[aria-selected="true"]:hover {
   background: color-mix(in srgb, var(--blood-accent, var(--accent)) 14%, transparent);
   border-color: transparent;
   color: var(--blood-ink, var(--dear-text));
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"] .nav[aria-pressed=true],
-.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"] button.note-row[aria-current=true],
-.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"] button.note-row[aria-selected="true"] {
+.shell:not([data-chrome="liquid"])[data-scheme="dark"] .nav[aria-pressed=true],
+.shell:not([data-chrome="liquid"])[data-scheme="dark"] button.note-row[aria-current=true],
+.shell:not([data-chrome="liquid"])[data-scheme="dark"] button.note-row[aria-selected="true"] {
   background: color-mix(in srgb, var(--blood-accent, var(--accent)) 5%, transparent);
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash {
+.shell:not([data-chrome="liquid"]) .pane-sash {
   top: 0;
   bottom: 42px;
   width: 10px;
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash[aria-label="Resize sidebar"] {
+.shell:not([data-chrome="liquid"]) .pane-sash[aria-label="Resize sidebar"] {
   left: calc(var(--pane-sidebar, 14.25rem) - 5px);
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash[aria-label="Resize note list"] {
+.shell:not([data-chrome="liquid"]) .pane-sash[aria-label="Resize note list"] {
   left: calc(var(--pane-sidebar, 14.25rem) + var(--pane-list, 18.5rem) - 5px);
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash::after {
+.shell:not([data-chrome="liquid"]) .pane-sash::after {
   top: 0;
   bottom: 0;
   left: 4.5px;
@@ -5553,15 +5552,15 @@ body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"
   background: var(--blood-line, var(--line));
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .appearance-popover {
+.shell:not([data-chrome="liquid"]) .appearance-popover {
   background: var(--blood-paper, var(--dear-background));
   border: 1px solid var(--blood-line, var(--line));
   border-radius: 11px;
   box-shadow: none;
 }
 
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .appearance-fields,
-.shell:is([data-chrome="blood"], [data-chrome="te"]) .statement-block {
+.shell:not([data-chrome="liquid"]) .appearance-fields,
+.shell:not([data-chrome="liquid"]) .statement-block {
   background: var(--blood-panel, var(--dear-sidebar));
   border: 1px solid var(--blood-line, var(--line));
   border-radius: 11px;
@@ -5596,18 +5595,18 @@ body:has(.shell:is([data-chrome="blood"], [data-chrome="te"])[data-scheme="dark"
     background: var(--surface-canvas);
   }
 
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) {
+  .shell:not([data-chrome="liquid"]) {
     background: var(--blood-bar, var(--dear-background));
   }
 
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) .sidebar,
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) .list,
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) .blood-status,
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) .topbar {
+  .shell:not([data-chrome="liquid"]) .sidebar,
+  .shell:not([data-chrome="liquid"]) .list,
+  .shell:not([data-chrome="liquid"]) .blood-status,
+  .shell:not([data-chrome="liquid"]) .topbar {
     background: var(--blood-panel, var(--dear-sidebar));
   }
 
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) main {
+  .shell:not([data-chrome="liquid"]) main {
     background: var(--blood-paper, var(--dear-background));
   }
 }
@@ -5645,8 +5644,8 @@ body:has(.shell[data-reduce-transparency="true"][data-chrome="liquid"]) {
 }
 
 @media (max-width: 720px) {
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) { grid-template-rows: minmax(0, 1fr); }
-  .shell:is([data-chrome="blood"], [data-chrome="te"]) .pane-sash { bottom: 0; }
+  .shell:not([data-chrome="liquid"]) { grid-template-rows: minmax(0, 1fr); }
+  .shell:not([data-chrome="liquid"]) .pane-sash { bottom: 0; }
   .blood-status { display: none; }
 }
 
@@ -5700,3 +5699,67 @@ body:has(.shell[data-chrome="te"][data-translucent="false"]) { background: var(-
   background: transparent;
   box-shadow: inset 2px 0 0 var(--blood-accent, #f05a24);
 }
+
+/* Cisco: navy canvas, Cisco Blue signal, pill controls. */
+.shell[data-chrome="cisco"] button,
+.shell[data-chrome="cisco"] select,
+.shell[data-chrome="cisco"] .search { border-radius: 999px; }
+
+/* Duolingo: owl green, thick borders, chunky press shadow. */
+.shell[data-chrome="duolingo"] button,
+.shell[data-chrome="duolingo"] .note-row,
+.shell[data-chrome="duolingo"] .nav {
+  border: 2px solid var(--blood-line, #e5e5e5);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--blood-line, #e5e5e5);
+  font-weight: 800;
+}
+
+/* PlayStation: quiet light type and pill buttons. */
+.shell[data-chrome="playstation"] { font-weight: 300; }
+.shell[data-chrome="playstation"] button,
+.shell[data-chrome="playstation"] select { border-radius: 999px; }
+
+/* Brutalism: square corners and hard rules. */
+.shell[data-chrome="brutalism"] button,
+.shell[data-chrome="brutalism"] select,
+.shell[data-chrome="brutalism"] .search,
+.shell[data-chrome="brutalism"] .nav,
+.shell[data-chrome="brutalism"] .note-row,
+.shell[data-chrome="brutalism"] .appearance-popover {
+  border-radius: 0;
+  border: 2px solid var(--blood-line, #111827);
+  box-shadow: none;
+}
+
+/* Bento: warm tiles with generous corners. */
+.shell[data-chrome="bento"] .sidebar,
+.shell[data-chrome="bento"] .list,
+.shell[data-chrome="bento"] main {
+  border-radius: 24px;
+  margin: 8px;
+  border: 0;
+}
+.shell[data-chrome="bento"] { gap: 8px; padding: 8px; }
+
+/* Hugging Face: mono chrome, crisp 6px corners, yellow accent. */
+.shell[data-chrome="huggingface"] { font-family: Menlo, ui-monospace, monospace; }
+.shell[data-chrome="huggingface"] button,
+.shell[data-chrome="huggingface"] select,
+.shell[data-chrome="huggingface"] .search,
+.shell[data-chrome="huggingface"] .nav,
+.shell[data-chrome="huggingface"] .note-row { border-radius: 6px; }
+
+/* Miro: white canvas, blue actions, soft 12px corners. */
+.shell[data-chrome="miro"] button,
+.shell[data-chrome="miro"] select,
+.shell[data-chrome="miro"] .search,
+.shell[data-chrome="miro"] .nav,
+.shell[data-chrome="miro"] .note-row { border-radius: 12px; box-shadow: 0 0 0 1px var(--blood-line, #e0e2e8); }
+
+/* Nike: monochrome, uppercase chrome, pill controls. */
+.shell[data-chrome="nike"] .sidebar,
+.shell[data-chrome="nike"] .topbar,
+.shell[data-chrome="nike"] .blood-status { text-transform: uppercase; letter-spacing: 0.04em; }
+.shell[data-chrome="nike"] button,
+.shell[data-chrome="nike"] select { border-radius: 30px; }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { chromeStyle, colors, designSystemPreset, fonts, opacityScope, sectionOpacity, sectionOpacityMax, sectionOpacityMin, sectionOpacityStep, themes, type Appearance, type Theme } from './appearance.ts';
+import { chromeStyle, chromeStyles, chromeTitles, colors, designSystemPreset, fonts, opacityScope, sectionOpacity, sectionOpacityMax, sectionOpacityMin, sectionOpacityStep, themes, type Appearance, type ChromeStyle, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { sortDirections, type SortDirection } from './integrationSort.ts';
 import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
@@ -66,12 +66,10 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
         <label>
           <span>Design System</span>
           <select aria-label="Design System" value={chromeStyle(value)} onChange={event => {
-            const next = event.target.value === 'blood' || event.target.value === 'te' ? event.target.value : 'liquid';
+            const next = (chromeStyles as readonly string[]).includes(event.target.value) ? event.target.value as ChromeStyle : 'liquid';
             update({ chromeStyle: next, ...designSystemPreset(next) });
           }}>
-            <option value="liquid">Liquid Glass</option>
-            <option value="blood">Blood</option>
-            <option value="te">Teenage Engineering</option>
+            {chromeStyles.map(style => <option value={style} key={style}>{chromeTitles[style]}</option>)}
           </select>
         </label>
         <label className="range-field">

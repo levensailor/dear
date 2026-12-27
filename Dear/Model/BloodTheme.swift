@@ -1,16 +1,24 @@
 import Foundation
 
 enum ChromeStyle: String, Codable, CaseIterable, Identifiable {
-    case liquid, blood, te
+    case liquid, blood, te, cisco, duolingo, playstation, brutalism, bento, huggingface, miro, nike
     var id: String { rawValue }
     var title: String {
         switch self {
         case .liquid: "Liquid Glass"
         case .blood: "Blood"
         case .te: "Teenage Engineering"
+        case .cisco: "Cisco"
+        case .duolingo: "Duolingo"
+        case .playstation: "PlayStation"
+        case .brutalism: "Brutalism"
+        case .bento: "Bento"
+        case .huggingface: "Hugging Face"
+        case .miro: "Miro"
+        case .nike: "Nike"
         }
     }
-    /// Blood and Teenage Engineering use the flat window. Liquid Glass stays the default.
+    /// Every design system except Liquid Glass uses the flat window.
     var flat: Bool { self != .liquid }
 
     /// Font, size, and spacing written into Settings when this design system is chosen.
@@ -24,6 +32,29 @@ enum ChromeStyle: String, Codable, CaseIterable, Identifiable {
             #endif
         case .blood: ("System", 16, 5)
         case .te: ("Helvetica Neue", 16, 3)
+        case .cisco: ("Helvetica Neue", 16, 9)
+        case .duolingo: ("Helvetica Neue", 15, 8)
+        case .playstation: ("Helvetica Neue", 18, 9)
+        case .brutalism, .bento: ("System", 16, 5)
+        case .huggingface: ("Menlo", 15, 8)
+        case .miro: ("System", 16, 8)
+        case .nike: ("Helvetica Neue", 16, 12)
+        }
+    }
+
+    /// System theme for this design system. Blood and Liquid Glass keep their existing System palettes.
+    func systemPalette(dark: Bool) -> BloodPalette? {
+        switch self {
+        case .te: dark ? BloodTheme.teDark : BloodTheme.teLight
+        case .cisco: dark ? DesignSystemTheme.ciscoDark : DesignSystemTheme.ciscoLight
+        case .duolingo: dark ? DesignSystemTheme.duolingoDark : DesignSystemTheme.duolingoLight
+        case .playstation: dark ? DesignSystemTheme.playstationDark : DesignSystemTheme.playstationLight
+        case .brutalism: dark ? DesignSystemTheme.brutalismDark : DesignSystemTheme.brutalismLight
+        case .bento: dark ? DesignSystemTheme.bentoDark : DesignSystemTheme.bentoLight
+        case .huggingface: dark ? DesignSystemTheme.huggingfaceDark : DesignSystemTheme.huggingfaceLight
+        case .miro: dark ? DesignSystemTheme.miroDark : DesignSystemTheme.miroLight
+        case .nike: dark ? DesignSystemTheme.nikeDark : DesignSystemTheme.nikeLight
+        case .liquid, .blood: nil
         }
     }
 
@@ -159,5 +190,35 @@ enum BloodTheme {
         violet: "#c6a0ff", blue: "#88bcff", green: "#7ddac0", gold: "#ffbe85", code: "#19181f",
         background: "#222128", sidebar: "#19181e", text: "#eeeaf1", secondary: "#aaa6b5", heading: "#eeeaf1",
         codeBackground: "#19181f", quote: "#aaa6b5", link: "#88bcff", tag: "#c6a0ff")
+}
+
+/// Palettes from the Design-Systems specs. System uses these; a chosen theme still supplies the colors.
+enum DesignSystemTheme {
+    static let ciscoLight = make("cisco-light", "Cisco Light", false, canvas: "#e8ebf1", panel: "#ffffff", text: "#0f1720", muted: "#58585b", accent: "#049fd9", line: "#9e9ea2")
+    static let ciscoDark = make("cisco-dark", "Cisco Dark", true, canvas: "#0f1720", panel: "#1b2530", text: "#e8ebf1", muted: "#9e9ea2", accent: "#049fd9", line: "#58585b")
+    static let duolingoLight = make("duolingo-light", "Duolingo Light", false, canvas: "#ffffff", panel: "#f7f7f7", text: "#3c3c3c", muted: "#777777", accent: "#58cc02", line: "#e5e5e5")
+    static let duolingoDark = make("duolingo-dark", "Duolingo Dark", true, canvas: "#1b1b1b", panel: "#262626", text: "#f7f7f7", muted: "#afafaf", accent: "#58cc02", line: "#3c3c3c")
+    static let playstationLight = make("playstation-light", "PlayStation Light", false, canvas: "#ffffff", panel: "#f5f7fa", text: "#1f1f1f", muted: "#6b6b6b", accent: "#0070cc", line: "#f3f3f3")
+    static let playstationDark = make("playstation-dark", "PlayStation Dark", true, canvas: "#000000", panel: "#121314", text: "#ffffff", muted: "#cccccc", accent: "#0070cc", line: "#1f1f1f")
+    static let brutalismLight = make("brutalism-light", "Brutalism Light", false, canvas: "#ffffff", panel: "#ffffff", text: "#111827", muted: "#111827", accent: "#dd614c", line: "#111827")
+    static let brutalismDark = make("brutalism-dark", "Brutalism Dark", true, canvas: "#111827", panel: "#111827", text: "#ffffff", muted: "#daa144", accent: "#dd614c", line: "#ffffff")
+    static let bentoLight = make("bento-light", "Bento Light", false, canvas: "#fff5e6", panel: "#fad4c0", text: "#111827", muted: "#80a1c1", accent: "#80a1c1", line: "#fad4c0")
+    static let bentoDark = make("bento-dark", "Bento Dark", true, canvas: "#1c1917", panel: "#292524", text: "#fff5e6", muted: "#80a1c1", accent: "#fad4c0", line: "#44403c")
+    static let huggingfaceLight = make("huggingface-light", "Hugging Face Light", false, canvas: "#fafafa", panel: "#ffffff", text: "#0d1117", muted: "#6b7280", accent: "#ffd21e", line: "#e5e7eb")
+    static let huggingfaceDark = make("huggingface-dark", "Hugging Face Dark", true, canvas: "#0d1117", panel: "#161b22", text: "#f9fafb", muted: "#6b7280", accent: "#ffd21e", line: "#30363d")
+    static let miroLight = make("miro-light", "Miro Light", false, canvas: "#ffffff", panel: "#ffffff", text: "#1c1c1e", muted: "#555a6a", accent: "#5b76fe", line: "#c7cad5")
+    static let miroDark = make("miro-dark", "Miro Dark", true, canvas: "#1c1c1e", panel: "#2a2a2e", text: "#ffffff", muted: "#a5a8b5", accent: "#5b76fe", line: "#555a6a")
+    static let nikeLight = make("nike-light", "Nike Light", false, canvas: "#ffffff", panel: "#f5f5f5", text: "#111111", muted: "#707072", accent: "#111111", line: "#cacacb")
+    static let nikeDark = make("nike-dark", "Nike Dark", true, canvas: "#111111", panel: "#1f1f21", text: "#ffffff", muted: "#9e9ea0", accent: "#ffffff", line: "#39393b")
+
+    private static func make(_ id: String, _ name: String, _ dark: Bool, canvas: String, panel: String, text: String, muted: String, accent: String, line: String) -> BloodPalette {
+        BloodPalette(
+            id: id, name: name, isDark: dark,
+            bar: canvas, panel: panel, editor: canvas, paper: canvas, ink: text, muted: muted,
+            line: line, hover: panel, selected: accent, accent: accent, button: accent, buttonText: dark ? canvas : "#ffffff",
+            violet: accent, blue: accent, green: "#16a34a", gold: "#d97706", code: panel,
+            background: canvas, sidebar: panel, text: text, secondary: muted, heading: text,
+            codeBackground: panel, quote: muted, link: accent, tag: accent)
+    }
 }
 

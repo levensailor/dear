@@ -4,6 +4,7 @@
 
 ### Added
 
+- Design System also offers Cisco, Duolingo, PlayStation, Brutalism, Bento, Hugging Face, Miro, and Nike. System uses each one's palette, and a chosen theme still supplies the colors.
 - Teenage Engineering follows its design system: warm white or true black on System, thin Helvetica Neue, lowercase chrome, hairline edges, and no shadows. Other themes stay selectable.
 - Themes stay selectable with Liquid Glass, Blood, and Teenage Engineering. Choosing a design system presets its font, size, and spacing in Settings.
 - Teenage Engineering is a Design System on Mac, iPhone, and web. Settings calls the control Design System. The look uses warm white or true black, hairline edges, and an orange accent, and keeps the saved Liquid Glass theme so switching back restores it.

@@ -6,7 +6,11 @@ export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', '
 export const chromeKeys = ['bar', 'panel', 'editor', 'paper', 'ink', 'muted', 'line', 'hover', 'selected', 'button', 'buttonText', 'violet', 'blue', 'green', 'gold', 'code'] as const;
 export type Theme = Record<typeof colors[number], string> & { id: string; name: string; isDark: boolean; isCustom: boolean };
 export type BloodPalette = Theme & Record<typeof chromeKeys[number], string>;
-export const chromeStyles = ['liquid', 'blood', 'te'] as const;
+export const chromeStyles = ['liquid', 'blood', 'te', 'cisco', 'duolingo', 'playstation', 'brutalism', 'bento', 'huggingface', 'miro', 'nike'] as const;
+export const chromeTitles: Record<ChromeStyle, string> = {
+  liquid: 'Liquid Glass', blood: 'Blood', te: 'Teenage Engineering', cisco: 'Cisco', duolingo: 'Duolingo',
+  playstation: 'PlayStation', brutalism: 'Brutalism', bento: 'Bento', huggingface: 'Hugging Face', miro: 'Miro', nike: 'Nike',
+};
 export type ChromeStyle = typeof chromeStyles[number];
 export const opacityScopes = ['full', 'menus'] as const;
 export type OpacityScope = typeof opacityScopes[number];
@@ -52,8 +56,26 @@ const te = (id: string, name: string, isDark: boolean, hex: string): BloodPalett
 export const teLight = te('te-light', 'Teenage Engineering Light', false, 'F5F5F5 F5F5F5 0F0E12 7F7F7F F05A24 0F0E12 4D4D4D E5E5E5 7F7F7F 0F0E12 F05A24');
 export const teDark = te('te-dark', 'Teenage Engineering Dark', true, '000000 0F0E12 F5F5F5 B2B2B2 F05A24 F5F5F5 B2B2B2 0F0E12 B2B2B2 F5F5F5 F05A24');
 
+const systemPalette = (id: string, name: string, dark: boolean, canvas: string, panel: string, text: string, muted: string, accent: string, line: string): BloodPalette => ({
+  ...builtIn(id, name, dark, `${canvas} ${panel} ${text} ${muted} ${accent} ${text} ${accent} ${panel} ${muted} ${accent} ${accent}`),
+  bar: `#${canvas}`, panel: `#${panel}`, editor: `#${canvas}`, paper: `#${canvas}`, ink: `#${text}`, muted: `#${muted}`,
+  line: `#${line}`, hover: `#${panel}`, selected: `#${accent}`, button: `#${accent}`, buttonText: dark ? `#${canvas}` : '#ffffff',
+  violet: `#${accent}`, blue: `#${accent}`, green: '#16a34a', gold: '#d97706', code: `#${panel}`,
+});
+const systemPalettes: Partial<Record<ChromeStyle, { light: BloodPalette; dark: BloodPalette }>> = {
+  te: { light: teLight, dark: teDark },
+  cisco: { light: systemPalette('cisco-light', 'Cisco Light', false, 'E8EBF1', 'FFFFFF', '0F1720', '58585B', '049FD9', '9E9EA2'), dark: systemPalette('cisco-dark', 'Cisco Dark', true, '0F1720', '1B2530', 'E8EBF1', '9E9EA2', '049FD9', '58585B') },
+  duolingo: { light: systemPalette('duolingo-light', 'Duolingo Light', false, 'FFFFFF', 'F7F7F7', '3C3C3C', '777777', '58CC02', 'E5E5E5'), dark: systemPalette('duolingo-dark', 'Duolingo Dark', true, '1B1B1B', '262626', 'F7F7F7', 'AFAFAF', '58CC02', '3C3C3C') },
+  playstation: { light: systemPalette('playstation-light', 'PlayStation Light', false, 'FFFFFF', 'F5F7FA', '1F1F1F', '6B6B6B', '0070CC', 'F3F3F3'), dark: systemPalette('playstation-dark', 'PlayStation Dark', true, '000000', '121314', 'FFFFFF', 'CCCCCC', '0070CC', '1F1F1F') },
+  brutalism: { light: systemPalette('brutalism-light', 'Brutalism Light', false, 'FFFFFF', 'FFFFFF', '111827', '111827', 'DD614C', '111827'), dark: systemPalette('brutalism-dark', 'Brutalism Dark', true, '111827', '111827', 'FFFFFF', 'DAA144', 'DD614C', 'FFFFFF') },
+  bento: { light: systemPalette('bento-light', 'Bento Light', false, 'FFF5E6', 'FAD4C0', '111827', '80A1C1', '80A1C1', 'FAD4C0'), dark: systemPalette('bento-dark', 'Bento Dark', true, '1C1917', '292524', 'FFF5E6', '80A1C1', 'FAD4C0', '44403C') },
+  huggingface: { light: systemPalette('huggingface-light', 'Hugging Face Light', false, 'FAFAFA', 'FFFFFF', '0D1117', '6B7280', 'FFD21E', 'E5E7EB'), dark: systemPalette('huggingface-dark', 'Hugging Face Dark', true, '0D1117', '161B22', 'F9FAFB', '6B7280', 'FFD21E', '30363D') },
+  miro: { light: systemPalette('miro-light', 'Miro Light', false, 'FFFFFF', 'FFFFFF', '1C1C1E', '555A6A', '5B76FE', 'C7CAD5'), dark: systemPalette('miro-dark', 'Miro Dark', true, '1C1C1E', '2A2A2E', 'FFFFFF', 'A5A8B5', '5B76FE', '555A6A') },
+  nike: { light: systemPalette('nike-light', 'Nike Light', false, 'FFFFFF', 'F5F5F5', '111111', '707072', '111111', 'CACACB'), dark: systemPalette('nike-dark', 'Nike Dark', true, '111111', '1F1F21', 'FFFFFF', '9E9EA0', 'FFFFFF', '39393B') },
+};
+
 export function chromeStyle(appearance: Appearance): ChromeStyle {
-  return appearance.chromeStyle === 'blood' || appearance.chromeStyle === 'te' ? appearance.chromeStyle : 'liquid';
+  return chromeStyles.includes(appearance.chromeStyle as ChromeStyle) ? appearance.chromeStyle as ChromeStyle : 'liquid';
 }
 
 export function flatChrome(appearance: Appearance): boolean {
@@ -62,6 +84,12 @@ export function flatChrome(appearance: Appearance): boolean {
 
 export function designSystemPreset(style: ChromeStyle): Pick<Appearance, 'fontName' | 'fontSize' | 'lineSpacing'> {
   if (style === 'te') return { fontName: 'Helvetica Neue', fontSize: 16, lineSpacing: 3 };
+  if (style === 'cisco') return { fontName: 'Helvetica Neue', fontSize: 16, lineSpacing: 9 };
+  if (style === 'duolingo') return { fontName: 'Helvetica Neue', fontSize: 15, lineSpacing: 8 };
+  if (style === 'playstation') return { fontName: 'Helvetica Neue', fontSize: 18, lineSpacing: 9 };
+  if (style === 'huggingface') return { fontName: 'Menlo', fontSize: 15, lineSpacing: 8 };
+  if (style === 'miro') return { fontName: 'System', fontSize: 16, lineSpacing: 8 };
+  if (style === 'nike') return { fontName: 'Helvetica Neue', fontSize: 16, lineSpacing: 12 };
   return { fontName: 'System', fontSize: 16, lineSpacing: 5 };
 }
 
@@ -157,7 +185,8 @@ export function cacheAppearance(value: Appearance) {
 }
 
 function liquidTheme(appearance: Appearance, dark: boolean): Theme {
-  if (appearance.themeID === 'system' && chromeStyle(appearance) === 'te') return dark ? teDark : teLight;
+  const palette = appearance.themeID === 'system' ? systemPalettes[chromeStyle(appearance)] : undefined;
+  if (palette) return dark ? palette.dark : palette.light;
   return [...themes, ...appearance.customThemes].find(theme => theme.id === appearance.themeID) ?? themes[dark ? 1 : 0];
 }
 
@@ -172,8 +201,9 @@ export function resolveBlood(appearance: Appearance, dark: boolean): BloodPalett
 
 export function resolveFlat(appearance: Appearance, dark: boolean): BloodPalette {
   const theme = liquidTheme(appearance, dark);
-  if (chromeStyle(appearance) === 'te' && appearance.themeID === 'system') return theme.isDark ? teDark : teLight;
-  const base = chromeStyle(appearance) === 'te' ? (theme.isDark ? teDark : teLight) : (theme.isDark ? bloodDark : bloodLight);
+  const palette = systemPalettes[chromeStyle(appearance)];
+  if (palette && appearance.themeID === 'system') return theme.isDark ? palette.dark : palette.light;
+  const base = palette ? (theme.isDark ? palette.dark : palette.light) : (theme.isDark ? bloodDark : bloodLight);
   return followTheme(base, theme);
 }
 
