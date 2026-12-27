@@ -20,6 +20,7 @@ After that push, check GitHub Actions for the commit with `gh`. If a job this ch
 - Keep the brutalist wordmark: bold DEAR, a deer of the same height to its right, and "Data Encrypted At Rest" across the full sidebar. The web app does not use the Mac window chrome.
 - A note title shows once in the header, and a repeated heading under that title stays hidden on macOS, iOS, and web. You can name a note when creating it and rename it later. A rename keeps the same note id, and iPhone and the web add a cloud note only when that note is not already on the device. Deleting text stays on that note, and trashing a note removes it without creating another.
 - Choosing an integration in the Marketplace goes straight to that integration's own setup, never back to the general integration list to pick it again.
+- When changing appearance, treat the app as three discrete sections: the menu on the far left (All Notes, Integrations, Folders, Tags), the submenu in the middle (conditionally visible; notes and other item lists), and the content on the right.
 
 ## Learned Workspace Facts
 
