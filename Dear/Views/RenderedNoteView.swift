@@ -22,7 +22,7 @@ struct RenderedNoteView: UIViewRepresentable {
         config.websiteDataStore = .nonPersistent()
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = c
-        view.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
+        view.dearClearPageBackground()
         c.assets.files = files
         c.load(view, html: RenderedPage.readOnlyHTML(text: text, style: style))
         return view
@@ -32,7 +32,7 @@ struct RenderedNoteView: UIViewRepresentable {
         let c = context.coordinator
         c.parent = self
         if files != c.assets.files { c.assets.files = files }
-        view.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
+        view.dearClearPageBackground()
         let html = RenderedPage.readOnlyHTML(text: text, style: style)
         if html != c.html { c.load(view, html: html) }
     }

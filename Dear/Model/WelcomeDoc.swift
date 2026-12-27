@@ -99,7 +99,7 @@ struct WelcomeGuide: View {
         <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
         <style>
-        html, body { margin: 0; background: \(css(theme.background, "#F4F4F0")); color: \(css(theme.text, "#111111")); }
+        html, body { margin: 0; background: transparent; color: \(css(theme.text, "#111111")); }
         body { padding: 8px 22px 48px; font: 17px/1.45 -apple-system, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
         h1, h2, h3 { color: \(css(theme.heading, "#111111")); line-height: 1.15; }
         body > :first-child { margin-top: 0; }
@@ -142,7 +142,7 @@ private struct WelcomeWeb: NSViewRepresentable {
     }
 
     func updateNSView(_ view: WKWebView, context: Context) {
-        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.dearClearPageBackground()
         guard context.coordinator.html != html else { return }
         context.coordinator.html = html
         view.loadHTMLString(html, baseURL: nil)
@@ -153,7 +153,7 @@ private struct WelcomeWeb: NSViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = coordinator
-        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.dearClearPageBackground()
         return view
     }
 }
@@ -169,15 +169,14 @@ private struct WelcomeWeb: UIViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
-        view.underPageBackgroundColor = PlatformColor(hex: background)
-        view.isOpaque = true
+        view.dearClearPageBackground()
         context.coordinator.html = html
         view.loadHTMLString(html, baseURL: nil)
         return view
     }
 
     func updateUIView(_ view: WKWebView, context: Context) {
-        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.dearClearPageBackground()
         guard context.coordinator.html != html else { return }
         context.coordinator.html = html
         view.loadHTMLString(html, baseURL: nil)

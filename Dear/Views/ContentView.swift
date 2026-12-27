@@ -481,6 +481,7 @@ struct ContentView: View {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings, showAddIntegration: showAddIntegration)
                 .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                 .frame(maxHeight: .infinity)
+                .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
                 .paperCard(dark: theme.isDark)
             if !boardOpen {
                 VStack(spacing: 0) {
@@ -1507,6 +1508,7 @@ struct NoteListView: View {
     @Environment(IntegrationStore.self) private var integrations
     @Environment(AppSettings.self) private var settings
     @Environment(\.dearTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let item: SidebarItem
     var title: String? = nil
     /// Set when listing an integration's folder, which has its own sort.
@@ -1690,8 +1692,9 @@ struct NoteListView: View {
     /// Covers the system gray used when the editor, not the list, is focused. A selected row stays the accent.
     @ViewBuilder private func rowPlate(_ selected: Bool) -> some View {
         if selected {
+            let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .list, reduceTransparency: reduceTransparency)
             ZStack {
-                theme.backgroundColor
+                theme.backgroundColor.opacity(factor)
                 theme.accentColor.opacity(0.18)
             }
         } else {

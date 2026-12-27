@@ -1,6 +1,23 @@
 import Foundation
 import UniformTypeIdentifiers
 import WebKit
+#if canImport(UIKit)
+import UIKit
+#endif
+
+extension WKWebView {
+    /// Lets the pane fill show through the note so Appearance opacity can fade the page.
+    func dearClearPageBackground() {
+        #if os(macOS)
+        setValue(false, forKey: "drawsBackground")
+        #else
+        isOpaque = false
+        backgroundColor = .clear
+        scrollView.backgroundColor = .clear
+        #endif
+        underPageBackgroundColor = .clear
+    }
+}
 
 /// Serves `dear-asset:///<name>` from the note's attachments.
 final class AssetSchemeHandler: NSObject, WKURLSchemeHandler {
@@ -81,7 +98,7 @@ enum RenderedPage {
           --tag: \(color(t.tag, "#7A5AA6"));
           \(RichRender.themeVariables)
         }
-        html { background: var(--bg); }
+        html, body { background: transparent; }
         body { margin: 0; padding: 28px 37px 64px; color: var(--text); font-family: \(fontFamily(style.fontName));
                font-size: \(Int(style.fontSize))px; line-height: calc(1.3em + \(Int(style.lineSpacing))px); -webkit-font-smoothing: antialiased; }
         article { position: relative; max-width: 46em; min-height: calc(100vh - 92px); overflow-wrap: break-word; outline: none; caret-color: var(--accent); }

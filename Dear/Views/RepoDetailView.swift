@@ -267,7 +267,7 @@ struct RepoDetailView: View {
         <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: data:; style-src 'unsafe-inline'">
         <style>
-        html, body { margin: 0; background: \(css(theme.background, "#F4F4F0")); color: \(css(theme.text, "#111111")); }
+        html, body { margin: 0; background: transparent; color: \(css(theme.text, "#111111")); }
         body { padding: 4px 20px 40px; font-family: \(family); font-size: \(size)px; line-height: calc(1.35em + \(spacing)px); -webkit-font-smoothing: antialiased; }
         h1, h2, h3, h4, h5, h6 { color: \(css(theme.heading, "#111111")); line-height: 1.15; letter-spacing: -0.03em; margin: 1.1em 0 .45em; }
         body > :first-child { margin-top: 0; }
@@ -648,7 +648,7 @@ private struct RepoWebView: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.onNavigate = onNavigate
-        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.dearClearPageBackground()
         guard context.coordinator.html != html else { return }
         context.coordinator.html = html
         view.loadHTMLString(html, baseURL: nil)
@@ -659,7 +659,7 @@ private struct RepoWebView: NSViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = coordinator
-        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.dearClearPageBackground()
         return view
     }
 }
@@ -678,7 +678,7 @@ private struct RepoWebView: UIViewRepresentable {
             return config
         }())
         view.navigationDelegate = context.coordinator
-        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.dearClearPageBackground()
         context.coordinator.html = html
         context.coordinator.onNavigate = onNavigate
         view.loadHTMLString(html, baseURL: nil)
@@ -687,7 +687,7 @@ private struct RepoWebView: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.onNavigate = onNavigate
-        view.underPageBackgroundColor = PlatformColor(hex: background)
+        view.dearClearPageBackground()
         guard context.coordinator.html != html else { return }
         context.coordinator.html = html
         view.loadHTMLString(html, baseURL: nil)

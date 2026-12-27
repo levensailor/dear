@@ -24,12 +24,14 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect(page.getByLabel('Opacity', { exact: true })).toHaveValue('100');
   await expect(page.getByLabel('Opacity scope', { exact: true })).toHaveValue('full');
 
+  const liquidSidebar = await backgroundAlpha(page, '.sidebar');
+  const liquidMain = await backgroundAlpha(page, 'main');
   await setRange(page, 'Opacity', '40');
   await expect(page.locator('.opacity-value')).toHaveText('40%');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--menu-opacity').trim())).toBe('0.4');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--editor-opacity').trim())).toBe('0.4');
-  expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
-  expect(await backgroundAlpha(page, 'main')).toBeLessThan(1);
+  expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(liquidSidebar - 0.2);
+  expect(await backgroundAlpha(page, 'main')).toBeLessThan(liquidMain - 0.2);
 
   await page.getByLabel('Opacity scope', { exact: true }).selectOption('menus');
   await expect(shell).toHaveAttribute('data-opacity-scope', 'menus');
@@ -54,6 +56,9 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(1);
 
   await page.getByLabel('Look', { exact: true }).selectOption('liquid');
+  await expect(shell).toHaveAttribute('data-chrome', 'liquid');
+  expect(await backgroundAlpha(page, '.sidebar')).toBeLessThan(liquidSidebar - 0.2);
+  expect(await backgroundAlpha(page, 'main')).toBeLessThan(liquidMain - 0.2);
   await page.getByLabel('Opacity scope', { exact: true }).selectOption('menus');
 
   await page.emulateMedia({ reducedMotion: 'reduce' });

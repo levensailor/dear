@@ -24,13 +24,8 @@ struct LiquidBackdrop: View {
 
 extension View {
     /// Frosted window over the wallpaper. Glass is the window chrome, not the note text.
-    @ViewBuilder func glassWindow() -> some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        if #available(macOS 26, iOS 26, *) {
-            glassEffect(.regular, in: shape)
-        } else {
-            background(.regularMaterial, in: shape)
-        }
+    func glassWindow() -> some View {
+        modifier(GlassWindow())
     }
 
     /// A paper pane inside the glass window: rounded, lightly lifted, readable.
@@ -135,6 +130,33 @@ extension View {
     /// Rounded paper card. The shadow stays on the plate so it does not reprint the title.
     func paperPlate() -> some View {
         modifier(PaperPlate())
+    }
+}
+
+/// Liquid Glass chrome. Opacity fades the glass with the menu, including Menu only.
+private struct GlassWindow: ViewModifier {
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency)
+        content
+            .background { glass(shape: shape, factor: factor) }
+            .clipShape(shape)
+    }
+
+    @ViewBuilder private func glass(shape: RoundedRectangle, factor: Double) -> some View {
+        if reduceTransparency {
+            shape.fill(theme.backgroundColor)
+        } else if #available(macOS 26, iOS 26, *) {
+            shape
+                .fill(theme.backgroundColor.opacity(0.22 * factor))
+                .glassEffect(.regular.tint(theme.backgroundColor.opacity(0.28 * factor)), in: shape)
+        } else {
+            shape.fill(.regularMaterial).opacity(factor)
+        }
     }
 }
 

@@ -34,7 +34,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         wv.onPasteImage = { [weak c] in c?.acceptGeneralPasteboard() ?? false }
         wv.onSendMenu = { [weak c] in c?.sendMenuItem() }
         wv.navigationDelegate = c
-        wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
+        wv.dearClearPageBackground()
         c.webView = wv
         c.assets.files = files
         controller.renderedEditor = c
@@ -54,7 +54,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
             return
         }
         if style != previous.style {
-            wv.underPageBackgroundColor = PlatformColor(hex: style.theme.background)
+            wv.dearClearPageBackground()
             c.run("document.querySelector('style').textContent = css", arguments: ["css": RenderedPage.css(style)])
         }
         if filesChanged {
