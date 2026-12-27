@@ -374,3 +374,49 @@ def test_log_file_rotates_at_one_megabyte(tmp_path):
     assert handlers and handlers[0].maxBytes == 1_000_000 and handlers[0].backupCount == 3
     share.log.info("checked")
     assert "test_log_file_rotates_at_one_megabyte:" in (tmp_path / share.LOG_FILE).read_text()
+
+
+@pytest.mark.parametrize("status,body", [
+    (200, None),
+    (200, []),
+    (200, {}),
+    (200, {"records": {}}),
+    (200, {"records": [None]}),
+    (200, {"records": [{"recordName": TOKEN, "fields": []}]}),
+    (200, {"records": [{"recordName": TOKEN, "fields": {"expires": "tomorrow"}}]}),
+    (200, {"records": [{"recordName": []}]}),
+    (200, {"records": [], "continuationMarker": 1}),
+    (200, {"serverErrorCode": "THROTTLED"}),
+    (429, []),
+])
+def test_malformed_cloudkit_response_is_unavailable(monkeypatch, configured, status, body):
+    calls = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request.url.path)
+        if body is None:
+            return httpx.Response(status, text="bad gateway")
+        return httpx.Response(status, json=body)
+
+    with httpx.Client(base_url=share.CLOUDKIT_HOST, transport=httpx.MockTransport(handler)) as upstream:
+        monkeypatch.setattr(share, "database_factory", lambda settings: share.PublicDatabase(settings, upstream))
+        client = TestClient(share.app)
+        opened = client.post("/api/share/open", json={"token": TOKEN})
+        assert opened.status_code == 503
+        assert opened.json() == {"state": "unavailable"}
+        swept = client.get("/api/share/sweep", headers={"Authorization": "Bearer cron-secret-value"})
+        assert swept.status_code == 502
+        assert swept.json() == {"state": "error", "found": 0, "deleted": 0}
+    assert all(not path.endswith("records/modify") for path in calls)
+
+
+def test_cloudkit_http_error_preserves_its_code(configured):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, json={"serverErrorCode": "THROTTLED"})
+
+    with httpx.Client(base_url=share.CLOUDKIT_HOST, transport=httpx.MockTransport(handler)) as upstream:
+        database = share.PublicDatabase(share.Settings.from_env(), upstream)
+        with pytest.raises(share.CloudKitError) as error:
+            database.lookup(TOKEN)
+    assert error.value.code == "THROTTLED"
+    assert error.value.status == 429
