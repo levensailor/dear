@@ -15,3 +15,5 @@ __pycache__/
 .pytest_cache/
 .venv/
 *.log
+/blood/dear-app
+/blood/.blood/
