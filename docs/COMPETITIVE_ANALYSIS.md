@@ -67,7 +67,7 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 
 Dear notes: wiki links with backlinks, aligned tables, YAML frontmatter, version history, Kanban boards, Mind Map, and the web app are shipped. Rendered notes show LaTeX math and Mermaid diagrams, and code blocks have language highlighting. Pictures and files can be pasted or dropped into a note. Quick Capture on the iPhone Lock Screen, Control Center and Action button, and Control-Cmd-N on the Mac, work with App Intents; Quick Capture on Mac and iPhone also records voice, transcribes it on the device and deletes the audio. Spotlight indexes note titles and folders only. The dedicated share extension is still planned.
 
-The built-in Mac MCP server reads notes, serves skills and allows opt-in partial edits; it hides Vault-detected secrets and rejects stale edits. Dear has no CLI, and the MCP server does not return attachment contents. Semantic search, related notes and duplicate hints are opt-in and run on each device; the web editor also has offline grammar checking. The Calendar integration on Mac and iPhone creates meeting notes titled after calendar events. Prompts with `{{variables}}` are the closest thing to templates. Share links are one-time `DearShare` links; WordPress on the Mac publishes draft posts. Export covers Markdown, HTML and PDF, without DOCX. Import covers Bear backups, Markdown folders and ZIP files, Obsidian, Notion, Evernote ENEX and Apple Notes (Markdown and HTML). Raindrop and Readwise save bookmarks and highlights; Dear has no dedicated web clipper since the Chrome Bookmarks extension was retired.
+The built-in Mac MCP server reads notes, serves skills and allows opt-in partial edits; it hides Vault-detected secrets and rejects stale edits. Dear has no CLI, and the MCP server does not return attachment contents. Semantic search, related notes and duplicate hints are opt-in and run on each device; the web editor also has offline grammar checking. The Calendar integration on Mac and iPhone shows today's and tomorrow's events and creates meeting notes titled after calendar events. Prompts with `{{variables}}` are the closest thing to templates and can be used for Calendar meeting notes. The Todo list has no dates. Mac and iPhone support `dear://v1` links. Share links are one-time `DearShare` links; WordPress on the Mac publishes draft posts. Export covers Markdown, HTML and PDF, without DOCX. Import covers Bear backups, Markdown folders and ZIP files, Obsidian, Notion, Evernote ENEX and Apple Notes (Markdown and HTML). Raindrop and Readwise save bookmarks and highlights; Dear has no dedicated web clipper since the Chrome Bookmarks extension was retired.
 
 ## Table stakes
 Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in brackets.
@@ -136,7 +136,7 @@ Positioning: keep "the notes app for people who build things." Obsidian's survey
 | Evernote | [What's new](https://evernote.com/whats-new), Dec 23; Mac 11.48.3, Dec 24 |
 
 ### December 22, 2026
-The entries below record what was known on December 22. Dear has since shipped Quick Capture, App Intents, the Mac MCP server, export, and skills over MCP; see the current feature matrix.
+The entries below record what was known on December 22. Dear has since shipped Quick Capture, a Lock Screen widget, App Intents, the Mac MCP server, Markdown, HTML and PDF export, and skills over MCP; see the current feature matrix and [CHANGELOG.md](../CHANGELOG.md).
 
 | Change | Source date | Dear today | Call |
 |---|---|---|---|

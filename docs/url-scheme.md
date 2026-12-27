@@ -55,8 +55,8 @@ Dear writes `~/Library/Application Support/Dear/index.json` (the real Applicatio
 ```
 
 - Each entry has only `id`, `title`, `folder`, `kind`, and `updatedAt`. Note text is never written.
-- Notes in the Trash are left out. Created, renamed, moved, and trashed notes show up after the next write.
-- `kind` is the CloudKit kind: `note`, `kanban`, `song`, `house`, `account`, `prompt`, `lightr`, `inspiration`, `skill`, `bookmark`, `repo` (GitHub and GitLab), or `dev`. A launcher can list Kanban boards from the `kanban` entries.
+- Notes in the Trash and Wish List notes are left out. Other integration notes are included, with their kind, so launchers can find them. Created, renamed, moved, and trashed notes show up after the next write.
+- `kind` is the CloudKit kind: `note`, `kanban`, `mindmap`, `song`, `house`, `account`, `topten`, `prompt`, `lightr`, `inspiration`, `skill`, `bookmark`, `readwise`, `repo` (GitHub and GitLab), or `dev`. A launcher can list Kanban boards from the `kanban` entries.
 - Entries are sorted newest first. Open one with `dear://v1/open?id=<id>`.
 - The sandboxed app reaches the folder through the existing `home-relative-path` exception in `Dear-macOS.entitlements`. If macOS won't let Dear create the folder, Settings > Links says so and offers Allow Application Support.
 

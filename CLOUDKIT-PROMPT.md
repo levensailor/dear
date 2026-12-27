@@ -14,7 +14,7 @@ A new record type that Production has not deployed yet must fail softly, the way
 
 Private records stay in the private database. `DearShare` stays in the public database. Do not put a token, a bill credential, or a security-scoped bookmark in a note or in `DearShare`. Do not log those values.
 
-The web zone fetch currently requests `desiredRecordTypes: ['Note']`. Include each new type that lives in the `Notes` zone, or those records will never arrive. The native applier must handle the same types. Ignore a type the client does not know.
+The web zone fetch requests the types listed in `noteRecordTypes` in `web/src/cloudSchema.ts`. Add each new type that lives in the `Notes` zone to that list, or those records will never arrive. The native applier must handle the same types. Ignore a type the client does not know.
 
 Indexes are created in the CloudKit dashboard. If a query fails because an index is missing, skip that query and continue with the zone fetch. Do not blank the library.
 
