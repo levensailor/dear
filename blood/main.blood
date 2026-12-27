@@ -1,0 +1,696 @@
+/// Dear notes library drawn with BloodHeroUI.
+namespace dear
+
+@derive(Copy, Eq)
+priv enum Place { All, Pinned, Todo, Trash }
+
+@derive(Copy, Eq)
+priv enum Panel { None, Create, Commands, Trash }
+
+priv enum Msg {
+ Place { place: Place }
+ Folder { name: str }
+ Tag { name: str }
+ Search { query: str }
+ List { event: hero.ListEvent }
+ Write { change: ui.FieldChange }
+ Title { value: str }
+ ToggleSource
+ TogglePin
+ AskTrash { trigger: ui.Id }
+ ConfirmTrash
+ Restore
+ Close
+ New { trigger: ui.Id }
+ Name { value: str }
+ Create
+ ToggleMode
+ OpenCommands { trigger: ui.Id }
+ Commands { event: hero.PickerEvent }
+ ToggleTodo { index: u64 }
+ Dismiss { key: str }
+}
+
+priv struct Note {
+ id: str
+ path: str
+ body: str
+ pinned: bool = false
+}
+
+priv struct Model {
+ theme: hero.theme.Theme
+ notes: Vec<Note>
+ notes_view: hero.Collection
+ folders: Vec<str>
+ tags: Vec<str>
+ place: Place = .All
+ folder: str = ""
+ tag: str = ""
+ current: str = ""
+ title: str = ""
+ editor: hero.TextAreaState
+ source: bool = false
+ panel: Panel = .None
+ layer: hero.OverlayState = hero.OverlayState {}
+ commands: hero.PickerState
+ name: str = ""
+ error: str = ""
+ notices: Vec<hero.Toast> = []
+ next_id: u64 = 1
+}
+
+priv fn welcome_body() -> str {
+ "# Welcome to Dear\n\nDear is a notes app. Each note is Markdown.\n\nPick All Notes, a folder, or a tag. Write in the editor, or leave Render Markdown on and read the page.\n\n- [ ] Create a note with New note\n- [ ] Pin a note you want at the top\n\n#dear"
+}
+
+priv fn seed() -> Vec<Note> {
+ [
+  Note { id: "welcome", path: "Welcome to Dear.md", body: welcome_body(), pinned: true },
+  Note { id: "field", path: "Personal/Field Notes.md", body: "# Field Notes\n\nAn evening walk, the river after rain, and a few things worth keeping.\n\n## Before the next walk\n\n- [x] Clean the binoculars\n- [ ] Mark the footbridge on the map\n- [ ] Bring a pencil\n\nSee [[Reading List]] for the book about river birds.\n\n#outside/walks", pinned: true },
+  Note { id: "garden", path: "Projects/Garden Plan.md", body: "# Garden Plan\n\nRaised beds along the south fence, planted in two waves.\n\n## Spring\n\n- [x] Order seed potatoes\n- [x] Turn the compost\n- [ ] Build the second bed\n- [ ] Plant peas and lettuce\n\n## Summer\n\n> Plant the basil next to the tomatoes.\n\n#projects/garden" },
+  Note { id: "review-week", path: "Work/Weekly Review.md", body: "# Weekly Review\n\n## Shipped\n\n- Share links that open once\n- The new home page\n\n## Next week\n\n- [ ] Draft the iPhone App Store listing\n- [ ] Review the integration marketplace copy\n\nDesk ideas for the new office are in [[Studio]].\n\n#work/reviews" },
+  Note { id: "reading", path: "Personal/Reading List.md", body: "# Reading List\n\n- *The Living Mountain*, Nan Shepherd\n- *The Peregrine*, J. A. Baker\n\n#books" },
+  Note { id: "ramen", path: "Recipes/Weeknight Ramen.md", body: "# Weeknight Ramen\n\nTwenty minutes, one pot, and whatever greens are in the fridge.\n\n1. Simmer stock with ginger, garlic, and a splash of soy.\n2. Soft-boil the eggs for six and a half minutes.\n3. Cook the noodles in the stock, then add the greens.\n\n**Topping ideas:** scallions, chili crisp, toasted sesame.\n\n#recipes #weeknight" },
+  Note { id: "project", path: "Projects/Studio.md", body: "# Studio\n\nIdeas for making the workspace a little quieter.\n\n#projects" },
+  Note { id: "review-skill", path: "Skills/Review.md", body: "# Review\n\nDescribe what this skill accomplishes, when an agent should use it, and which tasks should trigger it." },
+  Note { id: "guide-skill", path: "Skills/Field Guide.md", body: "# Field Guide\n\nDescribe what this skill accomplishes, when an agent should use it, and which tasks should trigger it." }
+ ]
+}
+
+priv fn is_trashed(path: str) -> bool { path.starts_with("_Trash/") }
+
+priv fn folder_of(path: str) -> str {
+ let parts = path.split("/")
+ if parts.len() < 2 { return "" }
+ if parts[0] == "_Trash" { return "" }
+ parts[0].clone()
+}
+
+priv fn file_stem(path: str) -> str {
+ let parts = path.split("/")
+ let last = parts[parts.len() - 1]
+ if last.ends_with(".md") { "${last[0..last.len() - 3]}" } else { last.clone() }
+}
+
+priv fn skip_front_matter(lines: Vec<str>) -> u64 {
+ if lines.len() == 0 || lines[0].trim() != "---" { return 0 }
+ for i in 1..lines.len() {
+  if lines[i].trim() == "---" { return i + 1 }
+ }
+ 0
+}
+
+priv fn title_of(note: Note) -> str {
+ let lines = note.body.lines()
+ let start = skip_front_matter(lines)
+ for i in start..lines.len() {
+  let line = lines[i].trim()
+  if line.is_empty() { continue }
+  if line.starts_with("# ") { return "${line[2..line.len()]}".trim() }
+  return line.clone()
+ }
+ let stem = file_stem(note.path)
+ if stem.is_empty() { "Untitled" } else { stem }
+}
+
+priv fn snippet_of(note: Note) -> str {
+ let lines = note.body.lines()
+ let start = skip_front_matter(lines)
+ let seen_title = false
+ let out = ""
+ for i in start..lines.len() {
+  let line = lines[i].trim()
+  if line.is_empty() { continue }
+  if !seen_title {
+   seen_title = true
+   continue
+  }
+  if line.starts_with("#") { continue }
+  if !out.is_empty() { out = "$out $line" } else { out = line.clone() }
+  if out.len() >= 80 { break }
+ }
+ out
+}
+
+priv fn has_open_todo(body: str) -> bool {
+ for line in body.lines() {
+  if line.trim().starts_with("- [ ]") { return true }
+ }
+ false
+}
+
+priv fn tags_of(body: str) -> Vec<str> {
+ let tags: Vec<str> = []
+ for line in body.lines() {
+  for word in line.split(" ") {
+   let token = word.trim()
+   if token.starts_with("#") && token.len() > 1 && !token.starts_with("# ") {
+    let tag = "${token[1..token.len()]}"
+    if !tags.contains(tag) { tags.push(tag) }
+   }
+  }
+ }
+ move tags
+}
+
+priv fn has_tag(note: Note, tag: str) -> bool {
+ tags_of(note.body).contains(tag)
+}
+
+priv fn matches(s: Model, note: Note) -> bool {
+ if s.place == .Trash { return is_trashed(note.path) }
+ if is_trashed(note.path) { return false }
+ if s.place == .Pinned && !note.pinned { return false }
+ if s.place == .Todo && !has_open_todo(note.body) { return false }
+ if !s.folder.is_empty() && folder_of(note.path) != s.folder { return false }
+ if !s.tag.is_empty() && !has_tag(note, s.tag) { return false }
+ true
+}
+
+priv fn item_of(note: Note) -> hero.Item {
+ let mark = if note.pinned { "Pinned" } else { folder_of(note.path) }
+ hero.Item { key: note.id.clone(), label: title_of(note), detail: snippet_of(note), hint: mark, icon: .Some(if note.pinned { .Pin } else { .FileText }) }
+}
+
+priv fn visible_items(s: Model) -> Vec<hero.Item> {
+ let items: Vec<hero.Item> = []
+ for note in s.notes {
+  if matches(s, note) { items.push(item_of(note)) }
+ }
+ move items
+}
+
+priv fn collect_folders(notes: Vec<Note>) -> Vec<str> {
+ let folders: Vec<str> = []
+ for note in notes {
+  if is_trashed(note.path) { continue }
+  let folder = folder_of(note.path)
+  if folder.is_empty() { continue }
+  if !folders.contains(folder) { folders.push(folder) }
+ }
+ move folders
+}
+
+priv fn collect_tags(notes: Vec<Note>) -> Vec<str> {
+ let tags: Vec<str> = []
+ for note in notes {
+  if is_trashed(note.path) { continue }
+  for tag in tags_of(note.body) {
+   if !tags.contains(tag) { tags.push(tag) }
+  }
+ }
+ move tags
+}
+
+priv fn find_note(notes: Vec<Note>, id: str) -> Option<Note> {
+ for note in notes {
+  if note.id == id { return .Some(note) }
+ }
+ .None
+}
+
+priv fn note_index(notes: Vec<Note>, id: str) -> Option<u64> {
+ for i in 0..notes.len() {
+  if notes[i].id == id { return .Some(i) }
+ }
+ .None
+}
+
+priv fn refresh(mut s: Model) {
+ s.folders = collect_folders(s.notes.clone())
+ s.tags = collect_tags(s.notes.clone())
+ let query = "${s.notes_view.query()}"
+ s.notes_view.replace(visible_items(s))
+ s.notes_view.search(query)
+}
+
+priv fn rewrite_title(body: str, title: str) -> str {
+ let lines = body.lines()
+ let start = skip_front_matter(lines)
+ let out = ""
+ let replaced = false
+ for i in 0..lines.len() {
+  if i > 0 { out.push("\n") }
+  if !replaced && i >= start && lines[i].trim().starts_with("# ") {
+   out.push("# $title")
+   replaced = true
+  } else {
+   out.push(lines[i])
+  }
+ }
+ if !replaced { "# $title\n$body" } else { out }
+}
+
+priv fn commit(mut s: Model) {
+ if s.current.is_empty() { return }
+ if note_index(s.notes, s.current.clone()) is .Some(i) {
+  s.notes[i].body = "${s.editor.value()}"
+  let title = s.title.trim()
+  if !title.is_empty() { s.notes[i].body = rewrite_title(s.notes[i].body.clone(), title) }
+ }
+}
+
+priv fn open_note(mut s: Model, id: str) {
+ commit(mut s)
+ if find_note(s.notes.clone(), id.clone()) is .Some(note) {
+  s.current = id
+  s.title = title_of(note)
+  s.editor = hero.TextAreaState.new(note.body.clone())
+ }
+}
+
+priv fn command_items() -> Vec<hero.Item> {
+ [
+  hero.Item { key: "new", label: "New note", icon: .Some(.Plus), hint: "⌘N" },
+  hero.Item { key: "all", label: "All Notes", icon: .Some(.Files) },
+  hero.Item { key: "pinned", label: "Pinned", icon: .Some(.Pin) },
+  hero.Item { key: "todo", label: "Todo", icon: .Some(.SquareCheck) },
+  hero.Item { key: "trash", label: "Trash", icon: .Some(.Trash) },
+  hero.Item { key: "source", label: "Show Markdown", icon: .Some(.Code) },
+  hero.Item { key: "mode", label: "Switch appearance", icon: .Some(.SunMoon) }
+ ]
+}
+
+priv fn create(dark: bool) -> Model {
+ let s = Model {
+  theme: hero.theme.Theme.skin(if dark { .Dark } else { .Light }, .BloodRed)
+  notes: seed()
+  notes_view: hero.Collection.new([], .Single)
+  folders: []
+  tags: []
+  editor: hero.TextAreaState.new("")
+  commands: hero.PickerState.new(command_items())
+ }
+ refresh(mut s)
+ if s.notes_view.item(0) is .Some(item) { open_note(mut s, item.key.clone()) }
+ move s
+}
+
+priv fn sidebar(s: Model, mut v: ui.View) {
+ let t = s.theme
+ let narrow = v.width() < 860.0
+ let spec = hero.Button { variant: .Ghost, full_width: true, radius: .Lg, icon_only: narrow }
+ let width: f32 = if narrow { 66.0 } else { 220.0 }
+ hero.surface(mut v, "menu", t, .Default, ui.Box { w: .Fixed(width), h: .Fill, gap: 6.0, pad: ui.Insets { top: 16.0, left: 12.0, right: 12.0, bottom: 12.0 } }) { mut v =>
+  v.row("identity", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+   hero.hero_icon(mut v, "mark", .BookOpen, 22.0, t.accent, "Dear")
+   if !narrow { hero.heading(mut v, "wordmark", "DEAR", t, .H3) }
+  }
+  if !narrow { hero.description(mut v, "rest", "Data Encrypted At Rest", t) }
+  v.spacer("top", .Hug, .Fixed(8.0))
+  hero.button(mut v, "all", "All Notes", t, hero.Button { variant: if s.place == .All && s.folder.is_empty() && s.tag.is_empty() { .Secondary } else { .Ghost }, icon: .Some(.Files), ..spec }, .Place(.All))
+  hero.button(mut v, "pinned", "Pinned", t, hero.Button { variant: if s.place == .Pinned { .Secondary } else { .Ghost }, icon: .Some(.Pin), ..spec }, .Place(.Pinned))
+  hero.button(mut v, "todo", "Todo", t, hero.Button { variant: if s.place == .Todo { .Secondary } else { .Ghost }, icon: .Some(.SquareCheck), ..spec }, .Place(.Todo))
+  hero.button(mut v, "trash", "Trash", t, hero.Button { variant: if s.place == .Trash { .Secondary } else { .Ghost }, icon: .Some(.Trash), ..spec }, .Place(.Trash))
+  if !narrow {
+   hero.separator(mut v, "folders-line", .Horizontal, t)
+   hero.label(mut v, "folders", "Folders", false, t)
+   for i in 0..s.folders.len() {
+    let name = s.folders[i].clone()
+    hero.button(mut v, "folder${i}", name.clone(), t, hero.Button { variant: if s.folder == name { .Secondary } else { .Ghost }, icon: .Some(.Folder), full_width: true, radius: .Lg }, .Folder(name))
+   }
+   hero.separator(mut v, "tags-line", .Horizontal, t)
+   hero.label(mut v, "tags", "Tags", false, t)
+   for i in 0..s.tags.len() {
+    let name = s.tags[i].clone()
+    hero.button(mut v, "tag${i}", "#${name}", t, hero.Button { variant: if s.tag == name { .Secondary } else { .Ghost }, icon: .Some(.Hash), full_width: true, radius: .Lg }, .Tag(name))
+   }
+  }
+  v.spacer("space", .Fill, .Fill)
+  hero.button(mut v, "appearance", if t.is_dark() { "Light mode" } else { "Dark mode" }, t, hero.Button { icon: .Some(.SunMoon), ..spec }, .ToggleMode)
+ }
+}
+
+priv fn library_pane(s: Model, mut v: ui.View) {
+ let t = s.theme
+ let title = if s.place == .Trash { "Trash" } else if s.place == .Pinned { "Pinned" } else if s.place == .Todo { "Todo" } else if !s.folder.is_empty() { s.folder.clone() } else if !s.tag.is_empty() { "#${s.tag}" } else { "All Notes" }
+ hero.surface(mut v, "library", t, .Secondary, ui.Box { w: .Fixed(280.0), h: .Fill, gap: 10.0, pad: ui.Insets.all(12.0) }) { mut v =>
+  v.row("head", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+   hero.heading(mut v, "title", title, t, .H4)
+   v.spacer("space", .Fill, .Hug)
+   hero.chip(mut v, "count", "${s.notes_view.len()}", t, hero.Chip { size: .Sm })
+  }
+  hero.search_field(mut v, "filter", "Search notes", s.notes_view.query(), t, hero.Input {}) { move query => .Search(move query) }
+  if s.notes_view.len() == 0 {
+   hero.empty_state(mut v, "empty", t, hero.EmptyState { title: "No notes", description: "Create a note to fill this list.", icon: .Some(.Inbox) }) { mut v =>
+    let parent = v.scope_id()
+    hero.button(mut v, "new", "New note", t, hero.Button { icon: .Some(.Plus) }, .New(parent.child("new").child("action")))
+   }
+  } else {
+   hero.list_box(mut v, "notes", s.notes_view, t, hero.ListBox { row_height: 52.0, rows: 12, checkmarks: false }) { e => .List(e) }
+  }
+ }
+}
+
+priv fn render_body(s: Model, mut v: ui.View) {
+ let t = s.theme
+ let lines = "${s.editor.value()}".lines()
+ let start = skip_front_matter(lines)
+ let title = s.title.trim()
+ let todo_i: u64 = 0
+ let in_fence = false
+ v.scroll("page", ui.Box { h: .Fill, gap: 8.0, pad: ui.Insets { top: 4.0, left: 4.0, right: 8.0, bottom: 16.0 } }) { mut v =>
+  for i in start..lines.len() {
+   let line = lines[i]
+   let trimmed = line.trim()
+   if trimmed.starts_with("```") {
+    in_fence = !in_fence
+    continue
+   }
+   if in_fence {
+    hero.code(mut v, "code${i}", line, t)
+    continue
+   }
+   if trimmed.is_empty() { continue }
+   if trimmed.starts_with("# ") {
+    let heading = "${trimmed[2..trimmed.len()]}".trim()
+    if heading == title { continue }
+    hero.heading(mut v, "h${i}", heading, t, .H2)
+    continue
+   }
+   if trimmed.starts_with("## ") {
+    hero.heading(mut v, "h${i}", "${trimmed[3..trimmed.len()]}".trim(), t, .H3)
+    continue
+   }
+   if trimmed.starts_with("### ") {
+    hero.heading(mut v, "h${i}", "${trimmed[4..trimmed.len()]}".trim(), t, .H4)
+    continue
+   }
+   if trimmed.starts_with("- [ ]") || trimmed.starts_with("- [x]") || trimmed.starts_with("- [X]") {
+    let done = !trimmed.starts_with("- [ ]")
+    let label = if trimmed.len() > 6 { "${trimmed[6..trimmed.len()]}".trim() } else { trimmed.clone() }
+    hero.checkbox(mut v, "todo${todo_i}", label, done, t, hero.Choice {}, .ToggleTodo(todo_i))
+    todo_i += 1
+    continue
+   }
+   if trimmed.starts_with("> ") {
+    hero.text(mut v, "quote${i}", "${trimmed[2..trimmed.len()]}", t, hero.Text { muted: true, width: .Fill })
+    continue
+   }
+   hero.text(mut v, "p${i}", line, t, hero.Text { width: .Fill })
+  }
+ }
+}
+
+priv fn editor_pane(s: Model, mut v: ui.View) {
+ let t = s.theme
+ v.col("editor", ui.Box { w: .Fill, h: .Fill, gap: 12.0, pad: ui.Insets.all(16.0) }) { mut v =>
+  if s.current.is_empty() {
+   hero.empty_state(mut v, "pick", t, hero.EmptyState { title: "No note open", description: "Choose a note, or create one.", icon: .Some(.FileText) }) { mut v =>
+    let parent = v.scope_id()
+    hero.button(mut v, "new", "New note", t, hero.Button { icon: .Some(.Plus) }, .New(parent.child("new").child("action")))
+   }
+  } else {
+   v.row("toolbar", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+    hero.toolbar(mut v, "note", "Note commands", t) { mut v =>
+     let pinned = if find_note(s.notes.clone(), s.current.clone()) is .Some(note) { note.pinned } else { false }
+     hero.button(mut v, "pin", if pinned { "Unpin" } else { "Pin" }, t, hero.Button { variant: .Outline, icon: .Some(.Pin), size: .Sm }, .TogglePin)
+     hero.toggle_button(mut v, "source", if s.source { "Render Markdown" } else { "Show Markdown" }, s.source, t, hero.Button { size: .Sm, icon: .Some(if s.source { .Eye } else { .Code }) }, .ToggleSource)
+     let parent = v.scope_id()
+     if s.place == .Trash {
+      hero.button(mut v, "restore", "Restore", t, hero.Button { variant: .Secondary, size: .Sm }, .Restore)
+     } else {
+      hero.button(mut v, "trash", "Move to Trash", t, hero.Button { variant: .Outline, color: .Danger, icon: .Some(.Trash), size: .Sm }, .AskTrash(parent.child("trash").child("action")))
+     }
+    }
+    v.spacer("space", .Fill, .Hug)
+    let parent = v.scope_id()
+    hero.button(mut v, "commands", "Commands", t, hero.Button { variant: .Outline, icon: .Some(.Command), size: .Sm }, .OpenCommands(parent.child("commands").child("action")))
+    hero.button(mut v, "new", "New note", t, hero.Button { icon: .Some(.Plus), size: .Sm }, .New(parent.child("new").child("action")))
+   }
+   hero.input(mut v, "title", "Note title", s.title, t, hero.Input {}) { move value => .Title(move value) }
+   if find_note(s.notes.clone(), s.current.clone()) is .Some(note) {
+    v.row("meta", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+     if !folder_of(note.path).is_empty() { hero.chip(mut v, "folder", folder_of(note.path), t, hero.Chip { icon: .Some(.Folder), size: .Sm }) }
+     let tags = tags_of(note.body)
+     for i in 0..tags.len() {
+      hero.chip(mut v, "tag${i}", "#${tags[i]}", t, hero.Chip { icon: .Some(.Hash), size: .Sm })
+     }
+    }
+   }
+   hero.separator(mut v, "line", .Horizontal, t)
+   if s.source {
+    hero.text_area(mut v, "body", "Markdown", s.editor, 420.0, t, hero.Input {}) { move change => .Write(move change) }
+   } else {
+    render_body(s, mut v)
+   }
+  }
+ }
+}
+
+priv fn layers(s: Model, mut v: ui.View) {
+ let t = s.theme
+ match s.panel {
+  .Create => {
+   hero.modal(mut v, "create", "New note", t, hero.Panel {}, .Close) { mut v =>
+    hero.field(mut v, "name", "Name", true, t) { mut v =>
+     hero.input(mut v, "note", "Note name", s.name, t, hero.Input { secondary: true, invalid: !s.error.is_empty() }) { move value => .Name(move value) }
+     hero.field_error(mut v, "error", s.error, t)
+    }
+    hero.card_footer(mut v) { mut v =>
+     v.spacer("space", .Fill, .Hug)
+     hero.button(mut v, "cancel", "Cancel", t, hero.Button { variant: .Tertiary }, .Close)
+     hero.button(mut v, "save", "Create", t, hero.Button {}, .Create)
+    }
+   }
+  }
+  .Trash => {
+   let alert = hero.AlertDialog { title: "Move this note to the Trash?", detail: "The note leaves All Notes. Restore it from Trash.", confirm: "Move to Trash" }
+   hero.alert_dialog(mut v, "trash", t, alert, .Close, .ConfirmTrash)
+  }
+  .Commands => hero.command_palette(mut v, "commands", s.commands, t, hero.Picker { width: 440.0 }) { move event => .Commands(move event) }
+  .None => ()
+ }
+ hero.toast_region(mut v, "notices", s.notices.view_of(), t) { name => .Dismiss(name.clone()) }
+}
+
+priv fn close(mut s: Model, mut cmds: ui.Cmds) {
+ s.panel = .None
+ s.layer.dismiss(mut cmds)
+ if s.commands.overlay.open { let _ = s.commands.apply(.Close, mut cmds) }
+ s.name.clear()
+ s.error.clear()
+}
+
+priv fn add_note(mut s: Model, mut cmds: ui.Cmds) {
+ let name = s.name.trim()
+ if name.is_empty() || name.len() > 80 {
+  s.error = "Use a name between 1 and 80 bytes."
+  return
+ }
+ commit(mut s)
+ let id = "n${s.next_id}"
+ s.next_id += 1
+ let path = if s.folder.is_empty() { "Inbox/${name}.md" } else { "${s.folder}/${name}.md" }
+ s.notes.push(Note { id: id.clone(), path, body: "# ${name}\n" })
+ s.place = .All
+ s.tag = ""
+ refresh(mut s)
+ close(mut s, mut cmds)
+ open_note(mut s, id)
+ s.source = true
+ s.notices.clear()
+ s.notices.push(hero.Toast { key: "created", title: "Note created", detail: "${name} is ready to write." })
+}
+
+priv fn trash_current(mut s: Model, mut cmds: ui.Cmds) {
+ commit(mut s)
+ if note_index(s.notes, s.current.clone()) is .Some(i) {
+  let stem = file_stem(s.notes[i].path)
+  s.notes[i].path = "_Trash/${stem}.md"
+  s.notes[i].pinned = false
+ }
+ s.current = ""
+ s.title = ""
+ s.editor = hero.TextAreaState.new("")
+ refresh(mut s)
+ close(mut s, mut cmds)
+ s.notices.clear()
+ s.notices.push(hero.Toast { key: "trashed", title: "Moved to Trash", detail: "Restore the note from Trash." })
+}
+
+priv fn restore_current(mut s: Model) {
+ if note_index(s.notes, s.current.clone()) is .Some(i) {
+  let stem = file_stem(s.notes[i].path)
+  s.notes[i].path = "${stem}.md"
+ }
+ refresh(mut s)
+}
+
+priv fn toggle_todo(mut s: Model, index: u64) {
+ let lines = "${s.editor.value()}".lines()
+ let seen: u64 = 0
+ let out = ""
+ for i in 0..lines.len() {
+  if i > 0 { out.push("\n") }
+  let line = lines[i]
+  let trimmed = line.trim()
+  if trimmed.starts_with("- [ ]") || trimmed.starts_with("- [x]") || trimmed.starts_with("- [X]") {
+   if seen == index {
+    if trimmed.starts_with("- [ ]") { out.push(line.replace("[ ]", "[x]")) }
+    else { out.push(line.replace("[x]", "[ ]").replace("[X]", "[ ]")) }
+   } else {
+    out.push(line)
+   }
+   seen += 1
+  } else {
+   out.push(line)
+  }
+ }
+ s.editor = hero.TextAreaState.new(out)
+ commit(mut s)
+ refresh(mut s)
+}
+
+priv fn toggle_theme(mut s: Model) {
+ s.theme = hero.theme.Theme.skin(if s.theme.is_dark() { .Light } else { .Dark }, .BloodRed)
+}
+
+priv fn paint(s: Model, mut v: ui.View) {
+ let t = s.theme
+ v.stack("root", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(hero.ink(t.background)) }) }) { mut v =>
+  v.row("layout", ui.Box { h: .Fill }) { mut v =>
+   sidebar(s, mut v)
+   library_pane(s, mut v)
+   editor_pane(s, mut v)
+  }
+  layers(s, mut v)
+  if s.panel == .None {
+   let owner = ui.key("root").child("layout").child("editor").child("toolbar")
+   for i in 0..2 {
+    let mods = ui.Mods { cmd: i == 0, ctrl: i == 1 }
+    v.key(.Char(107), mods, .OpenCommands(owner.child("commands").child("action")))
+    v.key(.Char(110), mods, .New(owner.child("new").child("action")))
+   }
+  }
+ }
+}
+
+priv fn update(mut s: Model, msg: Msg, mut cmds: ui.Cmds) {
+ match msg {
+  .Place(place) => {
+   commit(mut s)
+   s.place = place
+   s.folder = ""
+   s.tag = ""
+   refresh(mut s)
+  }
+  .Folder(name) => {
+   commit(mut s)
+   s.place = .All
+   s.folder = name.clone()
+   s.tag = ""
+   refresh(mut s)
+  }
+  .Tag(name) => {
+   commit(mut s)
+   s.place = .All
+   s.folder = ""
+   s.tag = name.clone()
+   refresh(mut s)
+  }
+  .Search(query) => s.notes_view.search(query)
+  .List(event) => {
+   let _ = s.notes_view.apply(event, mut cmds)
+   if event is .Pick(index) {
+    if s.notes_view.item(index) is .Some(item) { open_note(mut s, item.key.clone()) }
+   }
+  }
+  .Write(change) => {
+   let _ = s.editor.apply(change)
+   commit(mut s)
+   refresh(mut s)
+  }
+  .Title(value) => {
+   s.title = value.clone()
+   commit(mut s)
+   refresh(mut s)
+  }
+  .ToggleSource => {
+   commit(mut s)
+   s.source = !s.source
+  }
+  .TogglePin => {
+   if note_index(s.notes, s.current.clone()) is .Some(i) {
+    s.notes[i].pinned = !s.notes[i].pinned
+    refresh(mut s)
+   }
+  }
+  .AskTrash(trigger) => {
+   s.panel = .Trash
+   s.layer.show(trigger, ui.Id.none(), mut cmds)
+  }
+  .ConfirmTrash => trash_current(mut s, mut cmds)
+  .Restore => restore_current(mut s)
+  .Close => close(mut s, mut cmds)
+  .New(trigger) => {
+   s.panel = .Create
+   s.layer.show(trigger, ui.Id.none(), mut cmds)
+  }
+  .Name(value) => {
+   s.name = value.clone()
+   s.error.clear()
+  }
+  .Create => add_note(mut s, mut cmds)
+  .ToggleMode => toggle_theme(mut s)
+  .OpenCommands(trigger) => {
+   s.panel = .Commands
+   let query = hero.command_query_id(ui.key("root").child("commands"))
+   s.commands.overlay.show(trigger, query, mut cmds)
+  }
+  .Commands(event) => {
+   let choice = s.commands.apply(event, mut cmds)
+   if !s.commands.overlay.open { s.panel = .None }
+   if choice is .Some(i) {
+    match i {
+     0 => {
+      s.panel = .Create
+      s.layer.show(s.commands.overlay.trigger, ui.Id.none(), mut cmds)
+     }
+     1 => {
+      s.place = .All
+      s.folder = ""
+      s.tag = ""
+      refresh(mut s)
+     }
+     2 => {
+      s.place = .Pinned
+      s.folder = ""
+      s.tag = ""
+      refresh(mut s)
+     }
+     3 => {
+      s.place = .Todo
+      s.folder = ""
+      s.tag = ""
+      refresh(mut s)
+     }
+     4 => {
+      s.place = .Trash
+      s.folder = ""
+      s.tag = ""
+      refresh(mut s)
+     }
+     5 => s.source = !s.source
+     _ => toggle_theme(mut s)
+    }
+   }
+  }
+  .ToggleTodo(index) => toggle_todo(mut s, index)
+  .Dismiss(key) => s.notices.retain { notice => notice.key != key }
+ }
+}
+
+impl ui.App for Model {
+ fn draw(s: Model, mut v: ui.View) { paint(s, mut v) }
+ fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds) { update(mut s, msg, mut cmds) }
+}
+
+/// Open the Dear notes library.
+pub fn main() -> u8 {
+ provide { ui.WindowHost } {
+  let model = create(true)
+  ui.app.run("Dear", 1200.0, 800.0, move model, paint, update)
+ }
+}

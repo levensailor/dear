@@ -1,0 +1,47 @@
+name: Blood checks
+
+on:
+  push:
+    branches: [main]
+    paths: ["blood/**", ".github/workflows/blood.yml"]
+  pull_request:
+    paths: ["blood/**", ".github/workflows/blood.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blood:
+    runs-on: macos-15
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: blood
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.23
+        working-directory: ${{ runner.temp }}
+        run: |
+          set -euo pipefail
+          archive="blood-0.0.23-macos-arm64.tar.gz"
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.23/${archive}" -o "${archive}"
+          curl -fsSL "https://github.com/anomalyco/blood/releases/download/v0.0.23/SHA256SUMS.txt" -o SHA256SUMS.txt
+          grep "  ${archive}$" SHA256SUMS.txt > archive.sha256
+          shasum -a 256 -c archive.sha256
+          mkdir -p blood-toolchain
+          tar -xzf "${archive}" -C blood-toolchain
+          test -x blood-toolchain/blood
+          echo "${{ runner.temp }}/blood-toolchain" >> "$GITHUB_PATH"
+      - name: Check, lint, test, and build Dear
+        env:
+          BLOOD_DB: ${{ runner.temp }}/blood-store
+        run: |
+          set -euo pipefail
+          blood --version
+          blood pkg lock
+          blood load .
+          blood check
+          blood lint
+          blood test --guard
+          blood build dear.main -o dear-app

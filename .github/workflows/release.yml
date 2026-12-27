@@ -12,6 +12,8 @@ on:
       - "docs/**"
       - "*.md"
       - ".cursor/**"
+      - "blood/**"
+      - ".github/workflows/blood.yml"
   workflow_dispatch:
 permissions:
   contents: write
