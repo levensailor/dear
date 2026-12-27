@@ -17,3 +17,4 @@ __pycache__/
 *.log
 /blood/dear-app
 /blood/.blood/
+/.blood-toolchain/
