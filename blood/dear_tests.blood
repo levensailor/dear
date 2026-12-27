@@ -19,12 +19,12 @@ test "new notes reject an empty name and keep the same id after a rename" {
  h.model.panel = .Create
  h.model.name = "   "
  hero.scene.Harness.redraw<Model, Msg>(mut h)
- assert h.click("root/create/place/panel/save/action")
+ assert h.click("root/create/place/panel/footer/save/action")
  assert h.settle(240)
  assert !h.model.error.is_empty() && h.model.notes.len() == 9
  h.model.name = "Field Journal"
  hero.scene.Harness.redraw<Model, Msg>(mut h)
- assert h.click("root/create/place/panel/save/action")
+ assert h.click("root/create/place/panel/footer/save/action")
  assert h.settle(240)
  assert h.model.notes.len() == 10
  assert h.model.current == "n1"
@@ -55,5 +55,6 @@ test "search keeps original note keys while the query hides other rows" {
  let h = library()
  h.model.notes_view.search("ramen")
  assert h.model.notes_view.len() == 1
- assert h.model.notes_view.item(0) is .Some(item) && item.key == "ramen"
+ assert h.model.notes_view.source(0) is .Some(index)
+ assert h.model.notes_view.item(index) is .Some(item) && item.key == "ramen"
 }
