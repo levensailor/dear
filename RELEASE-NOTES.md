@@ -1,4 +1,4 @@
-The Blood design reference now points to Dear's implementation of the Blood look.
-The release instructions list the changes that do not trigger a new Mac build.
-The user documentation includes Calendar meeting notes and the latest opacity settings.
-The changelog records recently added features and fixes.
+The documentation now explains Calendar meeting notes, the Blood look, and opacity settings.
+CloudKit documentation describes the current synced records and how to deploy schema changes.
+Top 10 documentation explains what happens when daily cleanup cannot delete every response.
+The changelog groups recent features, changes, fixes, and security updates.

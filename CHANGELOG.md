@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-27
+
+### Added
+
+- Blood desktop Dear: a native notes library in `blood/` built with Blood 0.0.23 and BloodHeroUI. The window keeps the DEAR wordmark, All Notes, Pinned, Todo, Trash, folders, and tags, opens notes as rendered Markdown with Show Markdown as the alternate, and uses the demo library plus a Welcome to Dear note. New notes ask for a name, a rename keeps the same note id, and Move to Trash asks first.
+
+### Fixed
+
+- Shared notes and Top 10 lists report a temporary service problem when iCloud returns an unexpected response, and Top 10 shows results only after confirming that a response was saved (LEVE-508).
+- If some responses to an expired Top 10 list cannot be deleted, the daily cleanup keeps that list and tries again the next day (LEVE-508).
+- Gmail scans report a handled error when an email cannot be read (LEVE-508).
+
 ## 2026-12-26
 
 ### Added

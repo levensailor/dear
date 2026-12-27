@@ -78,6 +78,23 @@ Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflow
 
 Docs: [CloudKit schema](CLOUDKIT.md), [bill bridge](dear_mcp_bridge/README.md), [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md), [contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md). Icon source: `tools/deer-icon.png`, render with `tools/render-icons.swift`.
 
+## Dear in Blood
+
+`blood/` is a desktop Dear notes library written in Blood 0.0.23 with [BloodHeroUI](https://porabuild.com/bloodheroui/llms.txt). It uses that page's `package.blood` Git pins (`v0.1.4`) and `hero.*` controls. The window shows the DEAR wordmark, All Notes, Pinned, Todo, Trash, folders, and tags. Notes open as rendered Markdown; Show Markdown is the source editor. The library starts from the Welcome note and `shared/demo-library/` titles. New note asks for a name, a rename keeps the note id, and Move to Trash asks first. Notes stay in the open window.
+
+Install Blood 0.0.23, then from `blood/`:
+
+```
+blood pkg lock
+blood load .
+blood check
+blood lint
+blood test --guard
+blood run
+```
+
+Blood checks on GitHub Actions installs the same compiler for pushes to `main` and pull requests that touch `blood/` or its workflow. It runs the same preparation, check, lint, and test commands, then builds the app with `blood build dear.main -o dear-app`.
+
 ## Dear Web (my.dearnotes.app)
 
 The web app is the Vite project in `web/`, deployed by the Vercel project `dear` (root directory `web`, production branch `main`) at https://my.dearnotes.app. Run `npm ci`, `npm test`, and `npm run dev` from `web/`; `npm run test:browser` runs the Playwright tests. With no CloudKit configuration the site offers the sample library from `shared/demo-library/`.
@@ -104,7 +121,7 @@ Top 10 tiles on Mac, iPhone, and web can publish a `DearTopTenChallenge` record 
 - `GET /api/topten/results?t=<token>&r=<responseId>` with header `X-Dear-Viewer-Key: <viewerKey>`: returns the owner's list and all submitted friends' lists only for a response of that Rank-Off presented with its own viewer key (403 `unauthorized` otherwise), and returns 410 if the Rank-Off was revoked or expired.
 - `GET /api/topten/owner?t=<token>` with header `X-Dear-Owner-Key: <ownerKey>`: the owner's Rank Offs history. Returns `{"state":"ready","responses":[{id, displayName, order, score, created}]}` only when the key's SHA-256 matches the challenge's `ownerKeyHash` (403 `unauthorized` otherwise), including after the Rank-Off is revoked or expires, until the daily sweep deletes it. The owner key is made on the publishing device and kept in its local history; friends cannot read `DearTopTenResponse` from CloudKit at all.
 - `GET /api/topten/og?t=<token>` & `GET /api/topten/page?topten=<token>`: serves a 1200×630 PNG Open Graph card and HTML meta tags showing only the list topic (never item names).
-- `GET /api/topten/sweep`: daily cron at 09:29 UTC, requiring `Authorization: Bearer <CRON_SECRET>`, deleting expired `DearTopTenChallenge` records and their `DearTopTenResponse` records.
+- `GET /api/topten/sweep`: daily cron at 09:29 UTC, requiring `Authorization: Bearer <CRON_SECRET>`, deleting expired `DearTopTenChallenge` records and their `DearTopTenResponse` records. It deletes responses first. If any responses remain, it keeps their challenge for the next daily run and returns HTTP 502 with `state` set to `error`.
 
 Each function instance allows 20 submissions and 60 reads (challenge, results, and owner combined) per minute per IP, returning 429 above that. A link that already has its maximum of 20 responses returns 410 `full` to new visitors. The function uses the same `CLOUDKIT_*` and `CRON_SECRET` settings as the share endpoint. Two optional variables apply only to this function: `DEAR_APP_ORIGIN` sets the origin of preview image links (default `https://my.dearnotes.app`), and `DEAR_TOPTEN_LOG_DIR` sets the folder for its rotating log (default `/tmp`). From `web/`, `python -m pytest -q test/test_topten_api.py` runs its tests, as Web checks does.
 

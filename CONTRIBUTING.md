@@ -19,6 +19,7 @@ Use one branch per change, named for what it does, such as `feature/kanban-due-d
 - The Mac and iPhone app is SwiftUI, generated with XcodeGen from `project.yml` (`xcodegen generate`).
 - The web app is `web/` (`npm ci`, `npm test`, `npm run test:browser`).
 - The marketing site and marketplace are `site/` (`npm ci`, `npm run check`, `npm run build`, `npm run test:browser`).
+- The Blood desktop notes library is `blood/`. Install Blood 0.0.23, then run `blood pkg lock`, `blood load .`, `blood check`, `blood lint`, `blood test --guard`, and `blood run`.
 - Shared data the clients read, such as `shared/integrations.json` and `shared/welcome.md`, keeps the Mac, iPhone, and web in step. Change behavior on all three unless the change is meant for one client.
 - A new general note view or search surface must leave out integration notes with `NotePaths.isIntegrationOwned` (Swift) or `isIntegrationOwned` (web). Use these shared rules rather than a separate folder list, and add cases to `integrationOwned` in `shared/note-fixtures.json` when the rule changes.
 - A change to CloudKit records needs the matching declaration in `cloudkit/Schema.ckdb`; see [Deploying schema changes](CLOUDKIT.md#deploying-schema-changes).
