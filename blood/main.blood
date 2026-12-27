@@ -567,7 +567,7 @@ priv fn paint(s: Model, mut v: ui.View<Msg>) {
  }
 }
 
-priv fn handle(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+priv fn handle(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
  match msg {
   .Place(place) => {
    commit(mut s)
@@ -684,7 +684,7 @@ priv fn handle(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
 
 impl ui.App<Msg> for Model {
  fn draw(s: Model, mut v: ui.View<Msg>) { paint(s, mut v) }
- fn on(mut s: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) { handle(mut s, msg, mut cmds) }
+ fn on(mut s: Model, move msg: Msg, mut cmds: ui.Cmds<Msg>) { handle(mut s, move msg, mut cmds) }
 }
 
 /// Open the Dear notes library.
