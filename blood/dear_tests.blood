@@ -55,6 +55,7 @@ test "search keeps original note keys while the query hides other rows" {
  let h = library()
  h.model.notes_view.search("ramen")
  assert h.model.notes_view.len() == 1
- assert h.model.notes_view.source(0) is .Some(index)
+ let .Some(index) = h.model.notes_view.source(0) else { assert false
+  return }
  assert h.model.notes_view.item(index) is .Some(item) && item.key == "ramen"
 }
