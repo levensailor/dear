@@ -78,6 +78,23 @@ Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflow
 
 Docs: [CloudKit schema](CLOUDKIT.md), [bill bridge](dear_mcp_bridge/README.md), [competitive analysis](docs/COMPETITIVE_ANALYSIS.md), [roadmap](docs/ROADMAP.md), [contributing](CONTRIBUTING.md), [changelog](CHANGELOG.md). Icon source: `tools/deer-icon.png`, render with `tools/render-icons.swift`.
 
+## Dear in Blood
+
+`blood/` is a desktop Dear notes library written in Blood 0.0.23 with [BloodHeroUI](https://porabuild.com/bloodheroui/llms.txt). It uses that page's `package.blood` Git pins (`v0.1.4`) and `hero.*` controls. The window shows the DEAR wordmark, All Notes, Pinned, Todo, Trash, folders, and tags. Notes open as rendered Markdown; Show Markdown is the source editor. The library starts from the Welcome note and `shared/demo-library/` titles. New note asks for a name, a rename keeps the note id, and Move to Trash asks first. Notes stay in the open window.
+
+Install Blood 0.0.23, then from `blood/`:
+
+```
+blood pkg lock
+blood load .
+blood check
+blood lint
+blood test --guard
+blood run
+```
+
+Blood checks on GitHub Actions installs the same compiler and runs that sequence on every push that touches `blood/`.
+
 ## Dear Web (my.dearnotes.app)
 
 The web app is the Vite project in `web/`, deployed by the Vercel project `dear` (root directory `web`, production branch `main`) at https://my.dearnotes.app. Run `npm ci`, `npm test`, and `npm run dev` from `web/`; `npm run test:browser` runs the Playwright tests. With no CloudKit configuration the site offers the sample library from `shared/demo-library/`.

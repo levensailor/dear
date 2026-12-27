@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-27
+
+- Blood desktop Dear: a native notes library in `blood/` built with Blood 0.0.23 and BloodHeroUI. The window keeps the DEAR wordmark, All Notes, Pinned, Todo, Trash, folders, and tags, opens notes as rendered Markdown with Show Markdown as the alternate, and uses the demo library plus a Welcome to Dear note. New notes ask for a name, a rename keeps the same note id, and Move to Trash asks first.
+
 ## 2026-12-26
 
 ### Added
