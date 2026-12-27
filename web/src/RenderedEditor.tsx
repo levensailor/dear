@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { canonicalLanguage, codeLanguages, detectCodeLanguage, highlightToHTML, isCodeHighlightEnabled, isLikelyCode, languageDisplayName, wrapInFence } from './code.ts';
-import { noteURL } from './exportNote.ts';
+import { noteURL, remarkHardBreaks } from './exportNote.ts';
 import type { Format } from './format.ts';
 import { frontMatterProperties, frontMatterStrip, splitFrontMatter, underHeading } from './frontMatter.ts';
 import { splitTitleHeading } from './library.ts';
@@ -23,7 +23,7 @@ const annotate = () => (tree: Root) => {
 const safeLink = (href = '') => /^(https?:|mailto:)/i.test(href);
 
 export function renderHTML(markdown: string): string {
-  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm, remarkDearMath]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
+  return renderToStaticMarkup(<Markdown remarkPlugins={[remarkGfm, remarkDearMath, remarkHardBreaks]} rehypePlugins={[annotate]} skipHtml urlTransform={noteURL} components={{
     // A pasted picture stays in the note. Other pictures stay chips so the page never fetches a remote image.
     img: ({ alt, src, title }) => {
       const box = parseLayout(title);
@@ -320,6 +320,38 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     };
     const stopCanvas = trackCanvasImages(root, commit);
     const stopImages = trackImageEditing(root, commit);
+    const lineIsEmpty = (range: Range, paragraph: Node) => {
+      let node: Node | null = range.startContainer;
+      let offset = range.startOffset;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = (node.textContent ?? '').replace(/\u00a0/g, ' ');
+        if (text.slice(0, offset).trim() || text.slice(offset).trim()) return false;
+        node = node.previousSibling;
+      } else node = node.childNodes[offset - 1] ?? null;
+      while (node && node !== paragraph) {
+        if (node.nodeType === 1 && (node as Element).localName === 'br') return true;
+        if (node.nodeType === 1 && (node as Element).matches('img, .canvas-image, input')) return false;
+        if ((node.textContent ?? '').replace(/\u00a0/g, ' ').trim()) return false;
+        node = node.previousSibling;
+      }
+      return true;
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
+      const selection = getSelection();
+      if (!selection?.rangeCount || !root.contains(selection.anchorNode)) return;
+      const start = selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode?.parentElement;
+      if (!start || start.closest('li, pre, table, h1, h2, h3, h4, h5, h6')) return;
+      const paragraph = start.closest('p');
+      if (!paragraph && start !== root && !root.contains(start)) return;
+      event.preventDefault();
+      const range = selection.getRangeAt(0);
+      if (!range.collapsed) range.deleteContents();
+      const block = paragraph ?? root;
+      document.execCommand(lineIsEmpty(selection.getRangeAt(0), block) && paragraph ? 'insertParagraph' : 'insertLineBreak');
+      commit();
+    };
+    root.addEventListener('keydown', onKey);
     root.addEventListener('input', onInput);
     root.addEventListener('compositionstart', onStart);
     root.addEventListener('compositionend', onEnd);
@@ -331,6 +363,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     return () => {
       stopCanvas();
       stopImages();
+      root.removeEventListener('keydown', onKey);
       root.removeEventListener('input', onInput);
       root.removeEventListener('compositionstart', onStart);
       root.removeEventListener('compositionend', onEnd);

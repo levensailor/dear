@@ -53,6 +53,24 @@ test('shift-click selects several notes and deletes them', async ({ page }) => {
   await expect(page.locator('.note-row')).toHaveCount(0);
 });
 
+test('Return in a rendered note keeps a single line break', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/?sample=1');
+  const toggle = page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ });
+  if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click();
+  const rendered = page.getByRole('textbox', { name: 'Rendered note' });
+  await rendered.getByText('An evening walk, the river after rain, and a few things worth keeping.').click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
+  await page.keyboard.type('alpha');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('beta');
+  await expect(rendered.locator('p', { hasText: 'alpha' }).locator('br')).toHaveCount(1);
+  await page.getByRole('button', { name: 'Show Markdown' }).click();
+  const source = await page.getByRole('textbox', { name: 'Markdown source' }).inputValue();
+  expect(source).toContain('alpha\nbeta');
+  expect(source).not.toContain('alpha\n\nbeta');
+});
+
 test('sample workspace supports mobile navigation, Markdown, and search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());

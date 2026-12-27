@@ -1,5 +1,3 @@
-Blood harness tests now check the Create button and keep a renamed note id.
-Notes open as rendered Markdown, and Show Markdown switches to the source.
-New notes ask for a name, and a rename keeps the same note.
-Move to Trash asks first, and Restore brings the note back.
-Blood checks compile, lint, test, and build that library on the Mac runner.
+Return in a rendered note starts a new line, the same way the Markdown source does.
+A blank line still starts a new paragraph.
+Notes that already have a blank line between each line keep that spacing until those blank lines are removed.
