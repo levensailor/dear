@@ -40,7 +40,7 @@ enum NotePaths {
     /// A note an integration owns. All Notes, Pinned, Untagged, Todo, tags, Quick Open, and Spotlight leave these out;
     /// each one shows only on its integration's page. The web mirrors this in `isIntegrationOwned`.
     static func isIntegrationOwned(_ note: Note, owned: Set<String>) -> Bool {
-        isIntegrationFolder(note.folder, owned: owned) || Kanban.looksLikeBoard(note.body) || MindMap.looksLikeMap(note.body)
+        note.holdsBoard || isIntegrationFolder(note.folder, owned: owned)
     }
 
     /// A folder the user typed. Slashes become dashes. Integration names are refused.

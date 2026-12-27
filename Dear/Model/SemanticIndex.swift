@@ -53,6 +53,7 @@ public final class SemanticIndexEngine {
     private static let excludedTopFolders: Set<String> = ["_Trash", "Songs", "Lightr", "Inspiration", "House"]
     private static let excludedKinds: Set<String> = ["song", "lightr", "inspiration", "house", "kanban", "mindmap"]
     private static let maxTextChars = 2000
+    private static let progressStep = 100
 
     public private(set) var entries: [String: SemanticEntry] = [:]
 
@@ -132,11 +133,13 @@ public final class SemanticIndexEngine {
         return dot / (sqrt(na) * sqrt(nb))
     }
 
+    /// `progress` gets the entries so far after every `progressStep` new ones, so a long first pass can already be searched.
     @discardableResult
     public func reconcile(
         notes: [SemanticNoteInput],
         modelID: String = SemanticIndexEngine.modelID,
-        embed: (String) async -> [Float]?
+        embed: (String) async -> [Float]?,
+        progress: (([String: SemanticEntry]) async -> Void)? = nil
     ) async -> (indexed: Int, removed: Int) {
         let eligible = notes.filter { Self.isEligible(path: $0.path, body: $0.body, kind: $0.kind) }
         let keepIDs = Set(eligible.map(\.id))
@@ -156,6 +159,7 @@ public final class SemanticIndexEngine {
             if let raw = await embed(text), !raw.isEmpty {
                 entries[note.id] = SemanticEntry(id: note.id, hash: hash, model: modelID, vector: Self.normalize(raw))
                 indexed += 1
+                if indexed % Self.progressStep == 0 { await progress?(entries) }
             }
         }
         return (indexed, removed)
@@ -168,17 +172,24 @@ public final class SemanticIndexEngine {
         limit: Int = 50
     ) -> [SemanticMatch] {
         let q = Self.normalize(queryVector)
-        var results: [SemanticMatch] = []
+        var scored: [(note: SemanticNoteInput, score: Float)] = []
         for note in notes {
-            guard Self.isEligible(path: note.path, body: note.body, kind: note.kind),
-                  let entry = entries[note.id] else { continue }
+            guard let entry = entries[note.id] else { continue }
             let score = Self.cosineSimilarity(q, entry.vector)
-            if score >= threshold {
-                results.append(SemanticMatch(id: note.id, score: score))
-            }
+            if score >= threshold { scored.append((note, score)) }
         }
-        results.sort { $0.score > $1.score }
-        return Array(results.prefix(limit))
+        return Self.best(scored, limit: limit)
+    }
+
+    /// The top matches that are still eligible. Checking a note cleans its whole text, so only notes that would show are checked.
+    private static func best(_ scored: [(note: SemanticNoteInput, score: Float)], limit: Int) -> [SemanticMatch] {
+        var matches: [SemanticMatch] = []
+        for (note, score) in scored.sorted(by: { $0.score > $1.score }) {
+            if matches.count == limit { break }
+            guard isEligible(path: note.path, body: note.body, kind: note.kind) else { continue }
+            matches.append(SemanticMatch(id: note.id, score: score))
+        }
+        return matches
     }
 
     public func relatedNotes(
@@ -188,19 +199,13 @@ public final class SemanticIndexEngine {
         threshold: Float = SemanticIndexEngine.relatedThreshold
     ) -> [SemanticMatch] {
         guard let source = entries[noteID] else { return [] }
-        var results: [SemanticMatch] = []
+        var scored: [(note: SemanticNoteInput, score: Float)] = []
         for note in notes {
-            guard note.id != noteID,
-                  Self.isEligible(path: note.path, body: note.body, kind: note.kind),
-                  let entry = entries[note.id],
-                  entry.model == source.model else { continue }
+            guard note.id != noteID, let entry = entries[note.id], entry.model == source.model else { continue }
             let score = Self.cosineSimilarity(source.vector, entry.vector)
-            if score >= threshold {
-                results.append(SemanticMatch(id: note.id, score: score))
-            }
+            if score >= threshold { scored.append((note, score)) }
         }
-        results.sort { $0.score > $1.score }
-        return Array(results.prefix(limit))
+        return Self.best(scored, limit: limit)
     }
 
     public func duplicateHints(
@@ -227,15 +232,25 @@ public final class SemanticIndexEngine {
     }
 
     public func load(from url: URL) {
+        if let saved = Self.entries(at: url) { entries = saved }
+    }
+
+    /// The index saved at `url`, or nil when there is none.
+    public static func entries(at url: URL) -> [String: SemanticEntry]? {
         guard let data = try? Data(contentsOf: url),
-              let list = try? JSONDecoder().decode([SemanticEntry].self, from: data) else { return }
-        entries = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
+              let list = try? JSONDecoder().decode([SemanticEntry].self, from: data) else { return nil }
+        return Dictionary(list.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    public func replace(with saved: [String: SemanticEntry]) {
+        entries = saved
     }
 }
 
-/// On-device Apple NaturalLanguage contextual embedder (zero third-party dependencies).
-public final class NaturalLanguageEmbedder {
-    private var embedding: NLContextualEmbedding?
+/// On-device Apple NaturalLanguage contextual embedder (zero third-party dependencies). It works on any thread, one text at a time.
+public final class NaturalLanguageEmbedder: @unchecked Sendable {
+    private let embedding: NLContextualEmbedding?
+    private let lock = NSLock()
 
     public init() {
         self.embedding = NLContextualEmbedding(language: .english)
@@ -254,6 +269,8 @@ public final class NaturalLanguageEmbedder {
 
     public func embed(_ text: String) -> [Float]? {
         guard let embedding, embedding.hasAvailableAssets else { return nil }
+        lock.lock()
+        defer { lock.unlock() }
         do {
             let result = try embedding.embeddingResult(for: text, language: .english)
             let dim = embedding.dimension
@@ -294,23 +311,58 @@ public final class SemanticSearchStore {
     public private(set) var statusMessage = ""
     public private(set) var version = 0
 
+    /// Duplicates of one note, and the notes related to it.
+    public struct Nearby: Equatable, Sendable {
+        public var duplicates: [SemanticMatch] = []
+        public var related: [SemanticMatch] = []
+    }
+
     private let engine = SemanticIndexEngine()
     private let embedder = NaturalLanguageEmbedder()
     private let cacheURL: URL
+    /// The index for queries. They read this copy in the background, and never the engine, which may be indexing.
+    @ObservationIgnored private var index: [String: SemanticEntry] = [:]
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var pass: Task<Void, Never>?
 
     public init() {
         self.isEnabled = UserDefaults.standard.bool(forKey: Self.enabledKey)
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
             ?? FileManager.default.temporaryDirectory
         self.cacheURL = caches.appendingPathComponent("DearSemantic/semantic-index.json")
-        self.engine.load(from: cacheURL)
-        self.indexedCount = self.engine.count
     }
 
+    /// Reads the saved index the first time something needs it, off the main thread, so launch never waits for it.
+    private func loadIndex() async {
+        if loading == nil {
+            let url = cacheURL
+            loading = Task { [weak self] in
+                let saved = await Task.detached(priority: .utility) { SemanticIndexEngine.entries(at: url) }.value
+                guard let self, !Task.isCancelled, let saved else { return }
+                self.engine.replace(with: saved)
+                self.index = saved
+                self.indexedCount = saved.count
+            }
+        }
+        await loading?.value
+    }
+
+    /// One pass at a time. A request made during a pass runs after it.
     public func reconcile(notes: [SemanticNoteInput]) async {
+        let previous = pass
+        let next = Task { [weak self] in
+            await previous?.value
+            await self?.indexPass(notes)
+        }
+        pass = next
+        await next.value
+    }
+
+    private func indexPass(_ notes: [SemanticNoteInput]) async {
         guard isEnabled else { return }
         isIndexing = true
         statusMessage = "Preparing on-device model…"
+        await loadIndex()
         let ready = await embedder.ensureAssets()
         guard ready else {
             isIndexing = false
@@ -318,13 +370,16 @@ public final class SemanticSearchStore {
             return
         }
         statusMessage = "Indexing on this device…"
-        let (indexed, removed) = await engine.reconcile(notes: notes) { [embedder] text in
-            embedder.embed(text)
-        }
+        // `@Sendable` keeps the model off the main thread. A plain closure would run on the main actor, where it is written.
+        let embed = { @Sendable [embedder] (text: String) -> [Float]? in embedder.embed(text) }
+        let (indexed, removed) = await engine.reconcile(notes: notes, embed: embed, progress: { [weak self] partial in self?.index = partial })
+        let updated = engine.entries
+        index = updated
         if indexed > 0 || removed > 0 {
-            try? engine.save(to: cacheURL)
+            let url = cacheURL
+            await Task.detached(priority: .utility) { _ = try? SemanticIndexEngine(entries: updated).save(to: url) }.value
         }
-        indexedCount = engine.count
+        indexedCount = updated.count
         version += 1
         isIndexing = false
         statusMessage = "\(indexedCount) \(indexedCount == 1 ? "note" : "notes") indexed locally"
@@ -332,22 +387,31 @@ public final class SemanticSearchStore {
 
     public func search(query: String, notes: [SemanticNoteInput]) async -> [SemanticMatch] {
         guard isEnabled, !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return [] }
-        guard await embedder.ensureAssets(), let vec = embedder.embed(query) else { return [] }
-        return engine.search(queryVector: vec, notes: notes)
+        await loadIndex()
+        guard await embedder.ensureAssets() else { return [] }
+        let entries = index, model = embedder
+        return await Task.detached(priority: .userInitiated) { () -> [SemanticMatch] in
+            guard let vector = model.embed(query) else { return [] }
+            return SemanticIndexEngine(entries: entries).search(queryVector: vector, notes: notes)
+        }.value
     }
 
-    public func relatedNotes(for noteID: String, in notes: [SemanticNoteInput]) -> [SemanticMatch] {
-        guard isEnabled else { return [] }
-        return engine.relatedNotes(for: noteID, in: notes)
-    }
-
-    public func duplicateHints(for noteID: String, in notes: [SemanticNoteInput]) -> [SemanticMatch] {
-        guard isEnabled else { return [] }
-        return engine.duplicateHints(for: noteID, in: notes)
+    /// Duplicates and related notes for one note, worked out in the background.
+    public func nearby(_ noteID: String, notes: [SemanticNoteInput]) async -> Nearby {
+        guard isEnabled else { return Nearby() }
+        await loadIndex()
+        let entries = index
+        return await Task.detached(priority: .userInitiated) { () -> Nearby in
+            let engine = SemanticIndexEngine(entries: entries)
+            return Nearby(duplicates: engine.duplicateHints(for: noteID, in: notes), related: engine.relatedNotes(for: noteID, in: notes))
+        }.value
     }
 
     public func clearIndex() {
+        loading?.cancel()
+        loading = Task {}
         engine.clear()
+        index = [:]
         try? FileManager.default.removeItem(at: cacheURL)
         indexedCount = 0
         version += 1

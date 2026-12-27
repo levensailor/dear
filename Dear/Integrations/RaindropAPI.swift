@@ -20,7 +20,7 @@ extension Raindrop {
     typealias Transport = @Sendable (URLRequest) async throws -> Response
 
     static let urlSession: Transport = { request in
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await APISession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw APIError(message: "Unexpected reply from Raindrop.") }
         var headers: [String: String] = [:]
         for (key, value) in http.allHeaderFields {

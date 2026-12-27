@@ -237,7 +237,6 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     var username = ""
     /// Calendar: optional Prompts note used as the meeting note template.
     var calendarTemplateID: UUID?
-    var lastSync: Date?
     var lastError: String?
 
     /// The name shown in the sidebar. A wish list saved before the rename still reads Wish List; its folder stays Gifts.
@@ -252,7 +251,7 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
     // Settings saved by older versions lack the newer fields; fill in defaults instead of failing.
     enum CodingKeys: String, CodingKey {
         case id, kind, name, folder, host, account, includeForks, includeArchived, ownership, autoInclude, known, selected
-        case sort, ascending, bookmark, path, site, username, calendarTemplateID, lastSync, lastError
+        case sort, ascending, bookmark, path, site, username, calendarTemplateID, lastError
     }
 
     init(from decoder: Decoder) throws {
@@ -276,7 +275,6 @@ struct IntegrationConfig: Codable, Identifiable, Hashable {
         site = try c.decodeIfPresent(String.self, forKey: .site) ?? ""
         username = try c.decodeIfPresent(String.self, forKey: .username) ?? ""
         calendarTemplateID = try c.decodeIfPresent(UUID.self, forKey: .calendarTemplateID)
-        lastSync = try c.decodeIfPresent(Date.self, forKey: .lastSync)
         lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
     }
 }
@@ -462,18 +460,34 @@ final class IntegrationStore {
         }
     }
 
+    /// Serial queue: writes land in order, so an older copy never replaces a newer one.
+    private static let io = DispatchQueue(label: "com.levensailor.dear.integrations", qos: .utility)
+
     private func save() {
         guard !saveScheduled else { return }
         saveScheduled = true
         Task { @MainActor [weak self] in
-            guard let self else { return }
-            self.saveScheduled = false
-            let p = Persisted(configs: self.configs, links: Dictionary(uniqueKeysWithValues: self.links.map { ($0.key.uuidString, $0.value) }), posts: self.posts)
-            if let d = try? JSONEncoder().encode(p) {
-                try? d.write(to: Self.fileURL, options: .atomic)
-                NoteStore.protect(Self.fileURL)
-            }
+            guard let self, self.saveScheduled else { return }   // flush may have written already
+            self.write()
         }
+    }
+
+    /// The file holds a link for every repository, so it is encoded and written off the main thread.
+    private func write() {
+        saveScheduled = false
+        let p = Persisted(configs: configs, links: Dictionary(uniqueKeysWithValues: links.map { ($0.key.uuidString, $0.value) }), posts: posts)
+        let url = Self.fileURL
+        Self.io.async {
+            guard let d = try? JSONEncoder().encode(p) else { return }
+            try? d.write(to: url, options: .atomic)
+            NoteStore.protect(url)
+        }
+    }
+
+    /// Waits for unsaved changes to reach the disk, for when the app goes inactive or quits.
+    func flush() {
+        if saveScheduled { write() }
+        Self.io.sync {}
     }
 
     // MARK: Queries
@@ -619,6 +633,7 @@ final class IntegrationStore {
             .map { MindMap.topFolder($0.folder) }
             .filter { !$0.isEmpty }
         let maps: [MindMap.MergeMap] = notes.notes.compactMap { note in
+            guard note.holdsBoard else { return nil }
             let body = notes.currentBody(note.id)
             guard notes.mindmap.isMap(note, body: body), let doc = MindMap.parse(body) else { return nil }
             return MindMap.MergeMap(
@@ -706,16 +721,18 @@ final class IntegrationStore {
         save()
     }
 
-    private static func syncNotes(_ notes: NoteStore) -> [Raindrop.SyncNote] {
-        notes.notes.map {
+    private static func syncNotes(_ notes: NoteStore, keeping wanted: (Note) -> Bool = { _ in true }) -> [Raindrop.SyncNote] {
+        notes.notes.filter(wanted).map {
             Raindrop.SyncNote(id: $0.id, path: $0.path, body: notes.currentBody($0.id),
                               modified: $0.modified.timeIntervalSince1970 * 1000, trashed: $0.isTrashed, editing: notes.isEditing($0.id))
         }
     }
 
+    /// The window asks after every save, so only the old Bookmarks folder is read.
     var legacyBookmarkCount: Int {
         guard let notes else { return 0 }
-        return BookmarkMigration.legacyNotes(from: Self.syncNotes(notes)).count
+        let old = Self.syncNotes(notes, keeping: { $0.folder == "Bookmarks" || $0.folder.hasPrefix("Bookmarks/") })
+        return BookmarkMigration.legacyNotes(from: old).count
     }
 
     var showRetiredBookmarksNotice: Bool {
@@ -1028,7 +1045,7 @@ final class IntegrationStore {
                     items[id] = fetched
                     if let c = config(id) { reconcileQuietly(fetched, c, notes) }
                 case .skills:
-                    try SkillsSync.reconcile(config: c, notes: notes, integrations: self)
+                    try await SkillsSync.reconcile(config: c, notes: notes, integrations: self)
                 case .readwise:
                     try await Readwise.sync(config: c, notes: notes, integrations: self)
                 case .accounts, .calendar, .house, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .recipes, .vault, .wordpress:
@@ -1036,7 +1053,8 @@ final class IntegrationStore {
                 case .raindrop:
                     try await RaindropSync.run(config: c, notes: notes, integrations: self)
                 }
-                update(id) { $0.lastSync = Date(); $0.lastError = nil }
+                // Nothing changes after a sync that went well, so it does not rewrite the file or redraw the sidebar.
+                update(id) { $0.lastError = nil }
                 askedSkillsAccess.remove(id)
             } catch {
                 update(id) { $0.lastError = error.localizedDescription }

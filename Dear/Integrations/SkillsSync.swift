@@ -39,7 +39,7 @@ enum SkillsSync {
     }
 
     /// A folder name already on disk. Hyphens stay, so `oauth-expert` is not renamed to `oauth_expert`.
-    static func folderName(_ raw: String) -> String {
+    nonisolated static func folderName(_ raw: String) -> String {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty || trimmed == "." || trimmed == ".." || trimmed.contains("/") || trimmed.contains("\\") { return "" }
         if trimmed.contains(where: \.isWhitespace) { return slug(trimmed) }
@@ -67,7 +67,7 @@ enum SkillsSync {
     }
 
     /// "research and analysis" becomes the folder `research_and_analysis`.
-    static func slug(_ name: String) -> String {
+    nonisolated static func slug(_ name: String) -> String {
         let cleaned = name.lowercased().map { ch -> Character in
             ch.isLetter || ch.isNumber ? ch : "_"
         }
@@ -222,7 +222,7 @@ enum SkillsSync {
         return (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) != nil
     }
 
-    private static func directories(in root: URL) throws -> [URL] {
+    nonisolated private static func directories(in root: URL) throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]).filter {
             (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         }
@@ -233,26 +233,38 @@ enum SkillsSync {
         return NSHomeDirectory()
     }
 
-    static func reconcile(config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) throws {
-        let handle = try open(config)
-        defer { handle.stop() }
-        let root = handle.root
-        let fm = FileManager.default
-        try fm.createDirectory(at: root, withIntermediateDirectories: true)
-        let dirs = try directories(in: root)
-        var onDisk: [String: String] = [:]
-        var onDiskModified: [String: Date] = [:]
-        for dir in dirs {
-            guard (try? dir.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
+    /// One skill's SKILL.md as it is on disk.
+    private struct Installed: Sendable {
+        var text: String
+        var modified: Date
+    }
+
+    /// Every SKILL.md under `root`, by skill name. This runs twice a minute, so it stays off the main thread.
+    nonisolated private static func installed(in root: URL) throws -> [String: Installed] {
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var found: [String: Installed] = [:]
+        for dir in try directories(in: root) {
             let name = folderName(dir.lastPathComponent)
             guard !name.isEmpty else { continue }
             let file = dir.appendingPathComponent("SKILL.md")
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            onDisk[name] = text
-            onDiskModified[name] = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            found[name] = Installed(text: text, modified: modified)
         }
+        return found
+    }
+
+    static func reconcile(config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) async throws {
+        let handle = try open(config)
+        defer { handle.stop() }
+        let root = handle.root
+        let fm = FileManager.default
+        let onDisk = try await Task.detached(priority: .utility) { try SkillsSync.installed(in: root) }.value
+        // Skills may have been removed from Integrations while the files were being read.
+        guard integrations.config(config.id) != nil else { return }
         let linked = integrations.links.filter { $0.value.integration == config.id }
-        for (name, text) in onDisk {
+        for (name, skill) in onDisk {
+            let text = skill.text
             let body = adopting(directory: name, text: text)
             let id = linked.first(where: { $0.value.externalID == name })?.key ?? notes.notes.first { note in
                 guard note.folder == config.folder, !note.isTrashed else { return false }
@@ -264,7 +276,7 @@ enum SkillsSync {
             if let id {
                 // The file wins only when it changed after the note. Otherwise a logo just set on the note is
                 // replaced by the previous SKILL.md, which still has the default icon.
-                let fileIsNewer = (onDiskModified[name] ?? .distantPast).timeIntervalSince(notes.note(id)?.modified ?? .distantPast) > 1
+                let fileIsNewer = skill.modified.timeIntervalSince(notes.note(id)?.modified ?? .distantPast) > 1
                 if fileIsNewer && notes.currentBody(id) != body && !notes.isEditing(id) { notes.replaceBody(id, with: body) }
                 if integrations.links[id]?.externalID != name {
                     integrations.setLink(id, ExternalLink(integration: config.id, externalID: name, target: root.appendingPathComponent(name).path))
@@ -284,7 +296,7 @@ enum SkillsSync {
             let dir = root.appendingPathComponent(name, isDirectory: true)
             try fm.createDirectory(at: dir, withIntermediateDirectories: true)
             let file = dir.appendingPathComponent("SKILL.md")
-            if onDisk[name] != body {
+            if onDisk[name]?.text != body {
                 try body.write(to: file, atomically: true, encoding: .utf8)
                 if body != text && !notes.isEditing(note.id) { notes.replaceBody(note.id, with: body) }
             }
@@ -317,7 +329,7 @@ enum SkillsSync {
         try? FileManager.default.removeItem(at: dir)
     }
     #else
-    static func reconcile(config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) throws {}
+    static func reconcile(config: IntegrationConfig, notes: NoteStore, integrations: IntegrationStore) async throws {}
     static func remove(_ name: String) {}
     #endif
 }

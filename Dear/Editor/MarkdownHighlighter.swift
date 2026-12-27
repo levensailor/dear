@@ -105,9 +105,11 @@ enum MarkdownHighlighter {
         let ns = str as NSString
         let full = NSRange(location: 0, length: ns.length)
         let frontEnd = FrontMatter.headLength(ns)
+        // Finding the code blocks reads every line of the note, so it happens once per pass, and only when there is a fence.
+        let blocks = fenceLines(in: ns) == 0 ? [] : CodeBlocks.parse(str)
         var target: NSRange = range.map { r in
             let clamped = NSRange(location: min(r.location, ns.length), length: min(r.length, ns.length - min(r.location, ns.length)))
-            return expandToCodeBlocks(str, expandToTables(ns, ns.lineRange(for: clamped)))
+            return expandToCodeBlocks(blocks, expandToTables(ns, ns.lineRange(for: clamped)))
         } ?? full
         if target.location < frontEnd { target = NSUnionRange(target, NSRange(location: 0, length: frontEnd)) }
         guard target.length > 0 || target.location == 0 else { return }
@@ -242,16 +244,16 @@ enum MarkdownHighlighter {
         }
         alignTables(in: target, storage: storage, str: str, ns: ns, dim: dim)
         if CodeTokenizer.isEnabled {
-            highlightCodeBlocks(in: target, storage: storage, str: str, theme: t, mono: mono)
+            highlightCodeBlocks(blocks, in: target, storage: storage, theme: t, mono: mono)
         }
         storage.endEditing()
     }
 
     /// Expands an edit range to include any enclosing fenced code block so syntax tokens stay consistent.
-    private static func expandToCodeBlocks(_ str: String, _ range: NSRange) -> NSRange {
+    private static func expandToCodeBlocks(_ blocks: [FencedCodeBlock], _ range: NSRange) -> NSRange {
         guard range.length > 0 else { return range }
         var out = range
-        for block in CodeBlocks.parse(str) {
+        for block in blocks {
             if NSIntersectionRange(block.blockRange, out).length > 0 {
                 out = NSUnionRange(out, block.blockRange)
             }
@@ -259,8 +261,7 @@ enum MarkdownHighlighter {
         return out
     }
 
-    private static func highlightCodeBlocks(in target: NSRange, storage: NSTextStorage, str: String, theme: Theme, mono: PlatformFont) {
-        let blocks = CodeBlocks.parse(str)
+    private static func highlightCodeBlocks(_ blocks: [FencedCodeBlock], in target: NSRange, storage: NSTextStorage, theme: Theme, mono: PlatformFont) {
         guard !blocks.isEmpty else { return }
         let palette = CodeThemePalette.roleHexColors(for: CodeThemePalette.ThemeColors(
             isDark: theme.isDark,

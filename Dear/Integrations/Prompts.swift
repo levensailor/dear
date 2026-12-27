@@ -14,17 +14,30 @@ struct PromptsBoard: View {
     @State private var loaded: UUID?
     @State private var loadedBody = ""
     @State private var copied = false
+    @State private var memo = NoteMemo<Row>()
+
+    /// One line of the prompt list: its title and how many variables it has.
+    private struct Row: Identifiable {
+        let id: UUID
+        let title: String
+        let count: Int
+    }
 
     /// Three columns once the editor keeps 240 points, as the web does above its 1100-pixel breakpoint.
     private static let wideWidth: CGFloat = 220 + 240 + 320 + 2 * 14 + 2 * 16
 
-    /// By title, as the web lists them.
-    private var notes: [Note] {
-        store.ordered
-            .filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
-            .map { note in (note: note, title: promptTitle(note)) }
-            .sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
-            .map(\.note)
+    /// By title, as the web lists them. Each prompt is read once per version of its note, because every letter typed in the
+    /// template redraws the board.
+    private var prompts: [Row] {
+        let inFolder = store.ordered.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+        let read = inFolder.map { note -> Row in
+            let body = store.currentBody(note.id)
+            return memo.value(for: note, body: body) {
+                let prompt = PromptTemplate.read(title: note.title, body: body)
+                return Row(id: note.id, title: prompt.title, count: PromptTemplate.variables(prompt.template).count)
+            }
+        }
+        return read.sorted { $0.title.localizedCompare($1.title) == .orderedAscending }
     }
 
     private var names: [String] { PromptTemplate.variables(template) }
@@ -34,10 +47,11 @@ struct PromptsBoard: View {
     private var muted: Color { theme.textColor.opacity(0.72) }
 
     var body: some View {
+        let all = prompts
         GeometryReader { geo in
             if geo.size.width >= Self.wideWidth {
                 HStack(alignment: .top, spacing: 14) {
-                    panel(fill: true) { list(scrolls: true) }.frame(width: 220)
+                    panel(fill: true) { list(all, scrolls: true) }.frame(width: 220)
                     panel(fill: true) { editor(templateHeight: nil) }
                     panel(fill: true) { ScrollView { fillIn }.scrollIndicators(.never) }.frame(width: 320)
                 }
@@ -45,7 +59,7 @@ struct PromptsBoard: View {
             } else {
                 ScrollView {
                     VStack(spacing: 14) {
-                        panel(fill: false) { list(scrolls: false) }
+                        panel(fill: false) { list(all, scrolls: false) }
                         panel(fill: false) { editor(templateHeight: 220) }
                         panel(fill: false) { fillIn }
                     }
@@ -61,7 +75,7 @@ struct PromptsBoard: View {
             guard body != loadedBody else { return }
             loadSelected()
         }
-        .onChange(of: notes.map(\.id)) { _, ids in
+        .onChange(of: all.map(\.id)) { _, ids in
             if selected == nil || !ids.contains(selected!) { selected = ids.first }
         }
     }
@@ -77,33 +91,32 @@ struct PromptsBoard: View {
 
     // MARK: Prompt list
 
-    @ViewBuilder private func list(scrolls: Bool) -> some View {
+    @ViewBuilder private func list(_ prompts: [Row], scrolls: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("PROMPTS").font(.system(size: 12, weight: .heavy)).tracking(0.96)
                 Spacer()
                 Button("New prompt", action: create).buttonStyle(PromptsButtonStyle())
             }
-            if notes.isEmpty {
+            if prompts.isEmpty {
                 Text(verbatim: "No prompts yet. Create one and write {{name}} where a value goes.")
                     .font(.system(size: 13))
                     .foregroundStyle(muted)
                     .padding(.top, 8)
             } else if scrolls {
-                ScrollView { rows }.scrollIndicators(.never)
+                ScrollView { rows(prompts) }.scrollIndicators(.never)
             } else {
-                rows
+                rows(prompts)
             }
         }
     }
 
-    private var rows: some View {
+    private func rows(_ prompts: [Row]) -> some View {
         VStack(spacing: 8) {
-            ForEach(notes, id: \.id) { note in
-                let prompt = PromptTemplate.read(title: note.title, body: store.currentBody(note.id))
-                let count = PromptTemplate.variables(prompt.template).count
+            ForEach(prompts) { prompt in
+                let count = prompt.count
                 let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-                Button { selected = note.id } label: {
+                Button { selected = prompt.id } label: {
                     HStack(spacing: 8) {
                         Text(verbatim: prompt.title)
                             .font(.system(size: 14, weight: .semibold))
@@ -122,7 +135,7 @@ struct PromptsBoard: View {
                     .padding(.horizontal, 12)
                     .frame(maxWidth: .infinity, minHeight: 30)
                     .background(theme.backgroundColor.opacity(0.72), in: shape)
-                    .overlay(shape.strokeBorder(selected == note.id ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected == note.id ? 2 : 1))
+                    .overlay(shape.strokeBorder(selected == prompt.id ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected == prompt.id ? 2 : 1))
                     .contentShape(shape)
                 }
                 .buttonStyle(.plain)
@@ -274,17 +287,13 @@ struct PromptsBoard: View {
 
     // MARK: Actions
 
-    private func promptTitle(_ note: Note) -> String {
-        PromptTemplate.read(title: note.title, body: store.currentBody(note.id)).title
-    }
-
     private func value(for name: String) -> Binding<String> {
         Binding(get: { values[name] ?? "" }, set: { values[name] = $0 })
     }
 
     /// Values stay while the same prompt reloads after a save or sync, and clear when another prompt opens.
     private func loadSelected() {
-        let id = selected ?? notes.first?.id
+        let id = selected ?? prompts.first?.id
         selected = id
         guard let id, let note = store.note(id) else { return }
         let body = store.currentBody(id)

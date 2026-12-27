@@ -26,7 +26,8 @@ Because vectors are strictly device-local and never synced across devices, each 
 - **In-memory index**: A library of several thousand notes requires only a few megabytes of `Float32` vectors (e.g. 2,000 notes × 512 dims × 4 bytes ≈ 4 MB). Brute-force cosine similarity over normalized vectors runs in under 1 ms, so a plain in-memory index is preferred over `sqlite-vec`.
 - **Local persistence**:
   - **Web**: Persisted in a local IndexedDB database (`dear-semantic-index`), separate from CloudKit sync.
-  - **macOS & iOS**: Persisted in `semantic-index.json` inside the app's local Caches directory with `URLResourceValues.isExcludedFromBackup = true`.
+  - **macOS & iOS**: Persisted in `semantic-index.json` inside the app's local Caches directory with `URLResourceValues.isExcludedFromBackup = true`. The file is read in the background the first time semantic search needs it, never at launch.
+- **Background queries on macOS & iOS**: Search, related notes, and duplicate hints compare vectors off the main thread, against a copy of the index, so they never wait for an indexing pass. A note's text is checked against the exclusions below only when its score would show it.
 - **No exfiltration**: Neither note text nor computed embeddings are ever transmitted over the network by the semantic search subsystem.
 
 ## Invalidation and Filtering

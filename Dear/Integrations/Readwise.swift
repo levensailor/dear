@@ -58,7 +58,7 @@ enum Readwise {
     static func checkToken(_ token: String) async throws {
         guard !token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw IntegrationError("Paste a token first.") }
         let response: URLResponse
-        do { (_, response) = try await URLSession.shared.data(for: request(URL(string: "\(ReadwiseModel.api)/auth/")!, token: token)) }
+        do { (_, response) = try await APISession.shared.data(for: request(URL(string: "\(ReadwiseModel.api)/auth/")!, token: token)) }
         catch { throw IntegrationError("Readwise did not respond.") }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         if status == 204 { return }
@@ -72,7 +72,7 @@ enum Readwise {
         while true {
             let data: Data
             let response: URLResponse
-            do { (data, response) = try await URLSession.shared.data(for: request(ReadwiseModel.exportURL(query), token: token)) }
+            do { (data, response) = try await APISession.shared.data(for: request(ReadwiseModel.exportURL(query), token: token)) }
             catch { throw IntegrationError("Readwise did not respond.") }
             let http = response as? HTTPURLResponse
             let status = http?.statusCode ?? 0
