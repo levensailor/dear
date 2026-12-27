@@ -81,7 +81,7 @@ test('Appearance opacity fades menus or the full app and stays solid under Reduc
   await expect(shell).toHaveAttribute('data-reduce-transparency', 'true');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--menu-opacity').trim())).toBe('1');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--editor-opacity').trim())).toBe('1');
-  expect(await backgroundAlpha(page, '.sidebar')).toBe(1);
-  expect(await backgroundAlpha(page, 'main')).toBe(1);
-  expect(await canvasOpacity(page)).toBeCloseTo(1, 2);
+  await expect.poll(() => backgroundAlpha(page, '.sidebar')).toBe(1);
+  await expect.poll(() => backgroundAlpha(page, 'main')).toBe(1);
+  await expect.poll(() => canvasOpacity(page)).toBeCloseTo(1, 2);
 });
