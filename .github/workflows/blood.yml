@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   blood:
-    runs-on: macos-15
+    runs-on: [self-hosted, macOS, ARM64, dear-mac]
     timeout-minutes: 25
     defaults:
       run:
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Blood 0.0.23
-        working-directory: ${{ runner.temp }}
+        working-directory: ${{ env.RUNNER_TEMP }}
         run: |
           set -euo pipefail
           archive="blood-0.0.23-macos-arm64.tar.gz"
@@ -38,6 +38,8 @@ jobs:
           BLOOD_DB: ${{ runner.temp }}/blood-store
         run: |
           set -euo pipefail
+          export PATH="${RUNNER_TEMP}/blood-toolchain:${PATH}"
+          command -v blood
           blood --version
           blood pkg lock
           blood load .
