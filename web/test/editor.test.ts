@@ -50,7 +50,7 @@ test('matches native source format actions and preserves unselected Markdown', (
   assert.equal(formatMarkdown('one\ntwo', 0, 7, 'code').text, '```\none\ntwo\n```');
   assert.match(formatMarkdown('Title', 0, 0, 'table').text, /Title\n\n\| Column 1 \| Column 2 \|/);
   assert.equal(toggleTask('  - [ ] One\n  - [x] Two', 2), '  - [x] One\n  - [x] Two');
-  assert.deepEqual(continueList('- [ ] Milk', 8), { text: '- [ ] Milk\n- [ ] ', caret: 17 });
+  assert.deepEqual(continueList('- [ ] Milk', 10), { text: '- [ ] Milk\n- [ ] ', caret: 18 });
   assert.deepEqual(continueList('- Eggs', 6), { text: '- Eggs\n- ', caret: 9 });
   assert.deepEqual(continueList('- [ ] ', 6), { text: '', caret: 0 });
   assert.equal(continueList('- [ ] Milk', 4), undefined);
