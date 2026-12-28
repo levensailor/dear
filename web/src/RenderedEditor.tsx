@@ -372,7 +372,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
           const rest = document.createElement(list.localName);
           let next: Element | null = following;
           while (next) {
-            const sibling = next.nextElementSibling;
+            const sibling: Element | null = next.nextElementSibling;
             rest.append(next);
             next = sibling;
           }
