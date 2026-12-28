@@ -336,12 +336,96 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       }
       return true;
     };
+    const taskInput = (item: HTMLElement) =>
+      item.querySelector<HTMLInputElement>(':scope > input[type=checkbox], :scope > p:first-child > input[type=checkbox]');
+    const itemIsEmpty = (item: HTMLElement) => {
+      const copy = item.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('input[type=checkbox], ul, ol').forEach(node => node.remove());
+      return !(copy.textContent ?? '').replace(/\u00a0/g, ' ').trim();
+    };
+    const placeCaret = (item: HTMLElement) => {
+      const selection = getSelection()!;
+      const box = taskInput(item);
+      const range = document.createRange();
+      const after = box?.nextSibling;
+      if (after?.nodeType === Node.TEXT_NODE) range.setStart(after, after.textContent?.startsWith(' ') ? 1 : 0);
+      else if (box) range.setStartAfter(box);
+      else range.setStart(item, 0);
+      range.collapse(true);
+      selection.removeAllRanges();
+      selection.addRange(range);
+    };
+    const continueItem = (item: HTMLElement) => {
+      const selection = getSelection()!;
+      const range = selection.getRangeAt(0);
+      if (!range.collapsed) range.deleteContents();
+      const list = item.parentElement;
+      if (!list) return;
+      if (itemIsEmpty(item) && !item.querySelector(':scope > ul, :scope > ol')) {
+        const paragraph = document.createElement('p');
+        paragraph.append(document.createElement('br'));
+        const following = item.nextElementSibling;
+        item.remove();
+        if (!list.children.length) list.replaceWith(paragraph);
+        else if (!following) list.after(paragraph);
+        else {
+          const rest = document.createElement(list.localName);
+          let next: Element | null = following;
+          while (next) {
+            const sibling = next.nextElementSibling;
+            rest.append(next);
+            next = sibling;
+          }
+          list.after(paragraph);
+          paragraph.after(rest);
+        }
+        const caret = document.createRange();
+        caret.setStart(paragraph, 0);
+        caret.collapse(true);
+        selection.removeAllRanges();
+        selection.addRange(caret);
+        return;
+      }
+      const box = taskInput(item);
+      const afterBox = document.createRange();
+      if (box) afterBox.setStartAfter(box);
+      if (box && range.compareBoundaryPoints(Range.START_TO_START, afterBox) < 0) {
+        const after = box.nextSibling;
+        if (after?.nodeType === Node.TEXT_NODE) range.setStart(after, after.textContent?.startsWith(' ') ? 1 : 0);
+        else range.setStartAfter(box);
+        range.collapse(true);
+      }
+      const next = document.createElement('li');
+      const tail = document.createRange();
+      tail.setStart(range.startContainer, range.startOffset);
+      tail.setEnd(item, item.childNodes.length);
+      next.append(tail.extractContents());
+      next.querySelectorAll('input[type=checkbox]').forEach(node => node.remove());
+      if (box) {
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.setAttribute('aria-label', 'Task');
+        next.insertBefore(document.createTextNode(' '), next.firstChild);
+        next.insertBefore(input, next.firstChild);
+      } else if (!(next.textContent ?? '').replace(/\u00a0/g, ' ').trim() && !next.querySelector('ul, ol, br')) {
+        next.append(document.createElement('br'));
+      }
+      item.after(next);
+      placeCaret(next);
+    };
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
       const selection = getSelection();
       if (!selection?.rangeCount || !root.contains(selection.anchorNode)) return;
       const start = selection.anchorNode instanceof Element ? selection.anchorNode : selection.anchorNode?.parentElement;
-      if (!start || start.closest('li, pre, table, h1, h2, h3, h4, h5, h6')) return;
+      const item = start?.closest('li');
+      if (item && root.contains(item)) {
+        event.preventDefault();
+        continueItem(item);
+        commit();
+        return;
+      }
+      if (!start || start.closest('pre, table, h1, h2, h3, h4, h5, h6')) return;
       const paragraph = start.closest('p');
       if (!paragraph && start !== root && !root.contains(start)) return;
       event.preventDefault();

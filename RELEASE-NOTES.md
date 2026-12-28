@@ -1,3 +1,3 @@
-This update fixes a build issue in the redesigned toolbar.
-Change design systems in Settings without losing the editor adjustments you made for each one.
-Accent color replaces the old theme picker and works across all design systems.
+Pressing Return after a checklist item now starts another checklist item.
+A bullet continues as a bullet, and a checkbox continues as a checkbox.
+An empty list item still ends the list when you press Return.
