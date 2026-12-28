@@ -1,3 +1,4 @@
-This update fixes a build issue in the redesigned toolbar.
-Change design systems in Settings without losing the editor adjustments you made for each one.
-Accent color replaces the old theme picker and works across all design systems.
+The documentation now lists all eleven design systems and their default editor settings.
+The user guide explains how Return creates line breaks and paragraphs in rendered notes.
+The changelog describes the recent appearance changes and fixes for Mac, iPhone, and web.
+Developer documentation now covers additional configuration settings and testing steps.

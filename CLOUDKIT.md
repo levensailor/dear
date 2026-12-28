@@ -84,7 +84,7 @@ Private default zone. One string field, `payload`, holds JSON. Six record names 
 | `Dear-Clipboard-v1` | `{ items: [{ id, text, at, image? }], removed, cleared }` for the last 40 copies. `image` is a data URL. | About 700 KB |
 | `Dear-Bill-Bridge-v1` | `url`, `token`, and `enabled` slots of `{ value, modified }` | The bridge read token. The Gmail refresh token stays on the bill service. |
 
-In `Dear-Appearance-v1`, `chromeStyle` is a [design system ID](web/src/appearance.ts), `sectionOpacity` is 20 to 100 in steps of 5, and `opacityScope` is `full` or `menus`. Older records without these fields load as Liquid Glass, 100%, and Full app. `accentColor` is optional `#RRGGBB`; absence restores profile colors. The active system uses top-level `fontName`, `fontSize`, and `lineSpacing`. Optional `typographyBySystem` maps inactive IDs to objects with those three fields. A local switch saves the outgoing values and restores the incoming ones, or its preset. A remote load applies the complete snapshot without switching logic. Named palettes no longer resolve: `themeID` writes `system` and historical `customThemes` pass through for backward compatibility. No new record fields are needed. Older clients that rewrite the payload may drop the new settings.
+In `Dear-Appearance-v1`, `chromeStyle` is a [design system ID](docs/design-systems/README.md#stored-ids-and-editor-presets), `sectionOpacity` is 20 to 100 in steps of 5, and `opacityScope` is `full` or `menus`. Older records without these fields load as Liquid Glass, 100%, and Full app. `accentColor` is optional `#RRGGBB`; absence restores profile colors. The active system uses top-level `fontName`, `fontSize`, and `lineSpacing`. Optional `typographyBySystem` maps inactive IDs to objects with those three fields. A local switch saves the outgoing values and restores the incoming ones, or its preset. A remote load applies the complete snapshot without switching logic. Named palettes no longer resolve: `themeID` writes `system` and historical `customThemes` pass through for backward compatibility. No new record fields are needed. Older clients that rewrite the payload may drop the new settings.
 
 No indexes. Clients fetch each record by name.
 
@@ -147,6 +147,9 @@ Both types must be in the Production schema before Rank-Off links work: release 
 | Keychain copy of tokens | Keychain | The private CloudKit payload is the copy other clients read. |
 | `sync-state.json` | Application Support | Record system fields and body hashes, plus the sync cursor at that moment. It is written again only when a record changes. |
 | `engine-sync-state.json` | Application Support | Sync cursor. Every fetch changes it, so it has a small file of its own. On launch the file written last supplies the cursor. When `sync-state.json` cannot be read, Dear ignores this one and fetches everything again. |
+| Integration API responses | Memory, through `Dear/Integrations/APISession.swift` | Mac and iPhone keep these responses in an 8 MB memory cache instead of the shared on-disk cache. |
+
+Clipboard sync on Mac and iPhone records a local revision before merging in the background. If the user copies or removes an item during that merge, Dear discards the merge result and syncs again, so the newer change is kept (`Dear/Integrations/Clipboard.swift`). Clipboard and appearance records are saved to iCloud only when their contents change.
 
 `ExternalLink` today: `integration`, `externalID`, `target`, `baseHash`, `created`, `updated`, `hidden`, `fullName`, `detail`, `language`, `stars`, `forks`, `visibility`, `homepage`, `namespace`, `role`, `issues`, `mergeRequests`, `pipeline`.
 
@@ -309,15 +312,15 @@ Private default zone. Record name is the folder name.
 
 ### Appearance
 
-Private default zone. Record name `Dear-Appearance-fields-v1`. The payload record keeps the name `Dear-Appearance-v1`. Replaces the appearance payload once every client reads fields.
+Private default zone. Record name `Dear-Appearance-fields-v1`. The payload record keeps the name `Dear-Appearance-v1`. Mac and iPhone mirror some appearance values here when they change. The [DearAppearance](#dearappearance) payload remains the record that stores the design system, accent color, and per-system editor settings, so keep it when migrating these records.
 
 | Field | Type | Index |
 |---|---|---|
-| `themeID` | String | |
+| `themeID` | String | Current clients write `system`. |
 | `fontName` | String | |
 | `fontSize` | Double | |
 | `lineSpacing` | Double | |
-| `customThemes` | String | JSON list of themes. |
+| `customThemes` | String | JSON list of historical themes, retained for older clients. |
 | `folderIcons` | String | JSON object until `Folder` records exist. |
 
 `integrationFolders` and `userFolders` move to `Folder`.

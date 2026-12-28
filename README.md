@@ -21,6 +21,7 @@ By Jeff Levensailor. Published by Levensailor, LLC. Contact: support@dearnotes.a
 
 - **Notes are plain `.md` files** stored locally, and **synced through CloudKit** (a private database in the user's own iCloud account). iCloud Drive does not need to be on, and users configure nothing.
 - Live markdown styling, `#nested/tags`, real folders, pins, trash, todo list, search.
+- In a rendered note on the Mac, iPhone, and web, Return inserts a single line break. Press Return again on the empty line to start a new paragraph. Rendered notes and HTML exports keep single line breaks.
 - Rendered notes draw `$...$` and `$$...$$` math with KaTeX and ```` ```mermaid ```` blocks as theme-colored diagrams, from one bundled renderer on the Mac, iPhone, and web that makes no network requests.
 - **Search by meaning** (off by default): Settings > Semantic Search on the Mac and iPhone, or the Appearance panel on the web, adds meaning-based search, related notes, and duplicate hints under the editor. Embeddings are computed and cached on each device and never synced; see [docs/semantic-search.md](docs/semantic-search.md).
 - **Grammar check** (web): an opt-in, offline Harper check in source mode, run in a background worker. It skips code, front matter, and Skills, and is turned on or off in the Appearance panel.
@@ -71,7 +72,7 @@ Releases build on a self-hosted runner (label `dear-mac`); see `.github/workflow
 `site/` is an Astro 7 and Tailwind v4 site built from the [AstroWind](https://github.com/arthelokyo/astrowind) template (MIT, see `site/LICENSE.md`). It is deployed by the Vercel project `dear-site` (root directory `site`, production branch `main`) on `dearnotes.app`, `www.dearnotes.app` (redirects to the apex), and `marketplace.dearnotes.app`.
 
 - Every product name, address, and legal value lives under `dear:` in `site/src/config.yaml`.
-- The marketplace page is built from `shared/integrations.json`, the integration summaries in `web/src/welcome.ts`, and `shared/folder-icons.json`. `site/middleware.ts` serves it at the root of `marketplace.dearnotes.app`.
+- The marketplace page is built from `shared/integrations.json`, the integration summaries in `web/src/welcome.ts`, and `shared/folder-icons.json`. `site/middleware.ts` serves it at the root of `marketplace.dearnotes.app`. The optional `MARKETPLACE_HOST` variable on the `dear-site` Vercel project changes that hostname; it defaults to `marketplace.dearnotes.app`.
 - `site/vercel.json` redirects old app links on the apex to my.dearnotes.app and sets the security headers. The site sets no cookies and loads no third-party scripts.
 - From `site/`: `npm ci`, `npm run dev`, `npm run check`, `npm run build`, and `npm run test:browser`. Site checks runs on pushes to `main` and pull requests that touch `site/`, `shared/`, or `web/src/welcome.ts`.
 - `scripts/screenshots.sh [mac] [iphone] [web]` rebuilds the screenshots in `site/src/assets/screenshots/` from `shared/demo-library/`. It builds Debug apps under a separate bundle id and points them at the demo library with the DEBUG-only `DEAR_DEMO_LIBRARY` variable, so your own library is never opened. The Mac capture needs Screen Recording permission for the terminal that runs it.
@@ -93,7 +94,7 @@ blood test --guard
 blood run
 ```
 
-Blood checks on GitHub Actions installs the same compiler for pushes to `main` and pull requests that touch `blood/` or its workflow. It runs the same preparation, check, lint, and test commands, then builds the app with `blood build dear.main -o dear-app`.
+Blood checks on GitHub Actions installs the same compiler into the ignored `.blood-toolchain/` directory at the repository root, for pushes to `main` and pull requests that touch `blood/` or its workflow. Each run uses a fresh compiler store, set with `BLOOD_DB`. It runs the same preparation, check, lint, and test commands, then builds the app with `blood build dear.main -o dear-app`. See [the workflow](.github/workflows/blood.yml).
 
 ## Dear Web (my.dearnotes.app)
 
@@ -105,14 +106,14 @@ The web app is the Vite project in `web/`, deployed by the Vercel project `dear`
 
 ### Share endpoint
 
-`web/api/share.py` is a FastAPI function on the same project. `POST /api/share/open` reads a `DearShare` record from the public database with a CloudKit server-to-server key, deletes it, and only then returns it, so a link opens once. `GET /api/share/sweep` runs daily from the Vercel cron in `web/vercel.json` and deletes links past their 7-day expiry. Logs go to the console and a 1 MB rotating file (3 copies) in `/tmp`, with Eastern timestamps, function names, and line numbers; they never contain tokens or note text.
+`web/api/share.py` is a FastAPI function on the same project. `POST /api/share/open` reads a `DearShare` record from the public database with a CloudKit server-to-server key, deletes it, and only then returns it, so a link opens once. `GET /api/share/sweep` runs daily from the Vercel cron in `web/vercel.json` and deletes links past their 7-day expiry. Logs go to the console and a 1 MB rotating file (3 copies) in `/tmp`, or in the folder set by `DEAR_SHARE_LOG_DIR`, with Eastern timestamps, function names, and line numbers; they never contain tokens or note text.
 
 1. Create a key pair: `openssl ecparam -name prime256v1 -genkey -noout -out eckey.pem`, then `openssl ec -in eckey.pem -pubout`. Add the public key under Tokens & Keys > Server-to-Server Keys in each CloudKit environment. Keep `eckey.pem` out of the repository.
 2. Set these on the Vercel project, Production with the Production key and Preview with the Development key: `CLOUDKIT_CONTAINER`, `CLOUDKIT_ENVIRONMENT`, `CLOUDKIT_KEY_ID`, `CLOUDKIT_PRIVATE_KEY` (Sensitive), and, in Production, `CRON_SECRET` (Sensitive). See `web/.env.example`.
 3. `DearShare` grants no READ to `_world`, so shares cannot be listed. The `DearShareService` security role reads and writes them: assign it, in CloudKit Console, to the user record the key acts as (the `users/caller` record name for the key) in Development and Production.
 4. `pytest web/test/test_share_api.py` runs the endpoint tests; Web checks runs them on every push.
 
-The same function serves `POST /api/inspiration/describe`, which names an image pasted onto the web Inspiration globe. CloudKit web auth tokens are single-use, so the signed-in browser first creates a two-minute `DearShare` ticket (note `inspiration-describe`) that only an iCloud user can create; the endpoint deletes it, sends the image through Vercel AI Gateway to `INSPIRATION_MODEL` (default `google/gemini-2.5-flash`) with zero data retention required, and returns a 3 to 15 character title. It authenticates to the Gateway with the deployment's `x-vercel-oidc-token` header, or `AI_GATEWAY_API_KEY` when set. The Mac and iPhone name images on the device with Vision and Apple Intelligence instead.
+The same function serves `POST /api/inspiration/describe`, which names an image pasted onto the web Inspiration globe. CloudKit web auth tokens are single-use, so the signed-in browser first creates a two-minute `DearShare` ticket (note `inspiration-describe`) that only an iCloud user can create; the endpoint deletes it, sends the image through Vercel AI Gateway to `INSPIRATION_MODEL` (default `google/gemini-2.5-flash`) with zero data retention required, and returns a 3 to 15 character title. It authenticates to the Gateway with `AI_GATEWAY_API_KEY` when set, otherwise with the deployment's `x-vercel-oidc-token` header or the `VERCEL_OIDC_TOKEN` environment variable. The Mac and iPhone name images on the device with Vision and Apple Intelligence instead.
 
 ### Top 10 Social (Rank-Off & Taste Match)
 Top 10 tiles on Mac, iPhone, and web can publish a `DearTopTenChallenge` record to CloudKit's public database and share `https://my.dearnotes.app/?topten=<token>`, and include a **Rank Offs** button per topic for current and past Rank Offs and responses. Friends play in the browser with no iCloud account through `web/api/topten.py`:

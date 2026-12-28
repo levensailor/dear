@@ -13,6 +13,24 @@ The system determines the light and dark palettes, how panes relate, what looks 
 - Switching is immediate. Save the outgoing editor values, then restore the incoming values or use its preset on first selection. Reset editor defaults affects only the active system.
 - Restore [synced preferences](../../CLOUDKIT.md#dearappearance) as a snapshot rather than replaying a picker action. Switching appearance must not submit edits, change the selected note, or discard drafts.
 
+## Stored IDs and editor presets
+
+The saved `chromeStyle` values and first-use editor presets below come from `editorPreset` in Swift and `designSystemPreset` on the web. Font size is from 11 to 28, and line spacing is from 0 to 14.
+
+| Design system | `chromeStyle` | Font | Size | Line spacing |
+|---|---|---|---|---|
+| Liquid Glass | `liquid` | System | 16 on Mac and web, 17 on iPhone | 5 |
+| Blood | `blood` | System | 16 | 5 |
+| Teenage Engineering | `te` | Helvetica Neue | 16 | 3 |
+| Cisco | `cisco` | Helvetica Neue | 16 | 9 |
+| Duolingo | `duolingo` | Helvetica Neue | 15 | 8 |
+| PlayStation | `playstation` | Helvetica Neue | 18 | 9 |
+| Brutalism | `brutalism` | System | 16 | 5 |
+| Bento | `bento` | System | 16 | 5 |
+| Hugging Face | `huggingface` | Menlo | 15 | 8 |
+| Miro | `miro` | System | 16 | 8 |
+| Nike | `nike` | Helvetica Neue | 16 | 12 |
+
 ## Resolution order
 
 1. Normalize the persisted `chromeStyle` using [Swift](../../Dear/Model/BloodTheme.swift) or [web](../../web/src/appearance.ts). Missing or unknown values use `liquid`. Keep the existing Liquid Glass path intact.
@@ -72,7 +90,7 @@ Resolve the base variant first. Add persistent selection or completion, then tra
 | SwiftUI | Resolve once through [ThemedRoot](../../Dear/DearApp.swift). Pass roles to sidebar, list, toolbar, plate, form and board styles. Preserve system sheets, keyboard commands, VoiceOver and iPhone back navigation. |
 | Web | [App shell](../../web/src/main.tsx) exposes the resolved roles as inherited CSS properties. Scope component variants to roles. Use native semantics, `:focus-visible`, pointer-aware hover and keyboard equivalents. |
 | Markdown | [RenderedPage](../../Dear/Views/RenderedPage.swift) and [web editor](../../web/src/RenderedEditor.tsx) consume identical document roles, including separate code ink and fill. Apply presentation without rewriting Markdown, selection or undo history. |
-| Inspiration | [Shared globe](../../shared/inspiration/inspiration.html) currently accepts background, text and accent. Define additional local presentation roles for controls, selection, focus and overlays with those three as fallbacks. Keep the bundled web copy identical. Never persist presentation into board data. |
+| Inspiration | [Shared globe](../../shared/inspiration/inspiration.html) receives the selected profile, light or dark mode, background, sidebar, text, accent and link colors. Mac and iPhone also send button and button-text colors. The shared stylesheet uses these values for each profile's controls, selection and focus. Changing appearance updates the existing stage and preserves the camera and open inspector. Keep the bundled web copy in `web/public/inspiration/` identical. Never persist presentation into board data. |
 
 Follow [SectionOpacity](../../Dear/Model/SectionOpacity.swift). **Menu only** affects menu, submenu and associated chrome fills. **Full app** also affects the editor or integration background and headline treatment. Do not fade the entire view hierarchy or multiply opacity on nested fills. Reduce Transparency forces opaque surfaces for every profile without losing the saved scope or amount. Respect increased contrast and forced colors, including when shadows disappear.
 
