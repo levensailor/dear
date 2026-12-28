@@ -1398,23 +1398,26 @@ struct SidebarView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(alignment: .center, spacing: 8) {
                     Text("DEAR")
-                        .font(.system(size: 36, weight: .black))
-                        .tracking(-1.8)
+                        .font(.system(size: 43, weight: .black))
+                        .tracking(-2.2)
                         .foregroundStyle(theme.textColor)
                     Image("DeerWordmark")
                         .resizable()
                         .scaledToFit()
-                        .frame(height: 30)
+                        .frame(height: 39)
                         .accessibilityHidden(true)
                 }
-                Text("Data Encrypted At Rest")
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .tracking(1.1)
-                    .textCase(.uppercase)
-                    .foregroundStyle(theme.secondaryColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.65)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 0) {
+                    let tagline = Array("DATA ENCRYPTED AT REST")
+                    ForEach(Array(tagline.enumerated()), id: \.offset) { index, character in
+                        Text(String(character))
+                        if index < tagline.count - 1 { Spacer(minLength: 0) }
+                    }
+                }
+                .font(.system(size: 13, weight: .bold, design: .monospaced))
+                .foregroundStyle(theme.secondaryColor)
+                .frame(maxWidth: .infinity)
+                .accessibilityHidden(true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
