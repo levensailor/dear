@@ -1,5 +1,6 @@
 import { byRank, clean, rankBetween, ranks, validRank } from '../kanban/model.ts';
 import starter from '../../../shared/mindmap-starter.json' with { type: 'json' };
+import { uuidV5 } from '../uuid.ts';
 
 /**
  * A mind map is one board note that holds its name, plus one MindMapNode record per node. The Mac and iPhone mirror
@@ -52,33 +53,14 @@ export const palette = ['#E8590C', '#1C7ED6', '#2F9E44', '#AE3EC9', '#F08C00', '
 
 // MARK: Board note
 
-function uuidBytes(id: string): Uint8Array {
-  const hex = id.replace(/-/g, '');
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  return bytes;
-}
-
-async function nameID(name: string): Promise<string> {
-  const encoded = new TextEncoder().encode(name);
-  const payload = new Uint8Array(16 + encoded.length);
-  payload.set(uuidBytes(mapNamespace));
-  payload.set(encoded, 16);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', payload));
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = [...digest.slice(0, 16)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`.toUpperCase();
-}
-
 /** The same CloudKit note id on every client for one map folder. */
 export function mapNoteID(folder: string): Promise<string> {
-  return nameID(`mindmap\0${folder.trim().toLowerCase()}`);
+  return uuidV5(mapNamespace, `mindmap\0${folder.trim().toLowerCase()}`);
 }
 
 /** A starter node's id, fixed per map, so two clients seeding the same map write the same records. */
 export function starterNodeID(board: string, key: string): Promise<string> {
-  return nameID(`mindmap-node\0${board.toUpperCase()}\0${key}`);
+  return uuidV5(mapNamespace, `mindmap-node\0${board.toUpperCase()}\0${key}`);
 }
 
 export function freshDoc(name: string): MapDoc {

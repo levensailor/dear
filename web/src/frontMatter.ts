@@ -65,6 +65,15 @@ export function frontMatterProperties(head: string): FrontMatterProperty[] {
   return out;
 }
 
+/** Read a single-line field from integration metadata, ignoring folded and block values. */
+export function frontField(body: string, key: string): string | undefined {
+  const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  const line = block?.[1].match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'));
+  const value = line?.[1].trim().replace(/^['"]|['"]$/g, '');
+  if (!value || value === '>' || value === '|') return undefined;
+  return value;
+}
+
 export const frontMatterText = (value: FrontMatterValue) => Array.isArray(value) ? value.join(', ') : value;
 
 /** The `title` key, on one line, or ''. */

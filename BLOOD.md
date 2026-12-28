@@ -2,7 +2,7 @@
 
 This document describes the native FullBleed interface as implemented, then extracts the rules other apps can adopt. The marketing site is out of scope.
 
-> This is the design reference for Dear's optional Blood look. The source links below refer to files in the original FullBleed project, and most of those files are not included in this repository. The separate `blood/` desktop notes library is a different project. Dear's implementation is in [Dear/Model/BloodTheme.swift](Dear/Model/BloodTheme.swift), [web/src/appearance.ts](web/src/appearance.ts), and the shared palettes in [shared/blood-themes.json](shared/blood-themes.json). Liquid Glass remains Dear's default look.
+> This is the design reference for Dear's optional Blood design system. Dear's Blood system follows the device's light and dark mode; the theme builder and fixed themes described here belong to FullBleed. See the [current Blood profile](docs/design-systems/profiles.md#blood--blood) for Dear. The source links below refer to files in the original FullBleed project, and most of those files are not included in this repository. The separate `blood/` desktop notes library is a different project. Dear's implementation is in [Dear/Model/BloodTheme.swift](Dear/Model/BloodTheme.swift), [web/src/appearance.ts](web/src/appearance.ts), and the shared palettes in [shared/blood-themes.json](shared/blood-themes.json). Liquid Glass remains Dear's default look.
 
 Use it as a product standard: copy the transferable rules, keep Markdown-only behavior in the adoption checklist, and treat the cited source files as the implementation of record.
 

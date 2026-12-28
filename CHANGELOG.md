@@ -10,15 +10,24 @@
 
 ### Added
 
-- 18:56 EST — Design systems replace named themes on Mac, iPhone, and web, with instant switching, an independent accent color, remembered editor settings per system, and distinct controls, selection, and integration surfaces.
-- Design System also offers Cisco, Duolingo, PlayStation, Brutalism, Bento, Hugging Face, Miro, and Nike. System uses each one's palette, and a chosen theme still supplies the colors.
-- Teenage Engineering follows its design system: warm white or true black on System, thin Helvetica Neue, lowercase chrome, hairline edges, and no shadows. Other themes stay selectable.
-- Themes stay selectable with Liquid Glass, Blood, and Teenage Engineering. Choosing a design system presets its font, size, and spacing in Settings.
-- Teenage Engineering is a Design System on Mac, iPhone, and web. Settings calls the control Design System. The look uses warm white or true black, hairline edges, and an orange accent, and keeps the saved Liquid Glass theme so switching back restores it.
+- 18:56 EST — Nine design systems join Liquid Glass and Blood on Mac, iPhone, and web: Teenage Engineering, Cisco, Duolingo, PlayStation, Brutalism, Bento, Hugging Face, Miro, and Nike. Each design system remembers its own font, size, and line spacing, and **Reset editor defaults** restores the current system's defaults.
+- 18:56 EST — An accent color that stays the same when you switch design systems and syncs through iCloud. Reset it to use each system's own accent.
 - Blood desktop Dear: a native notes library in `blood/` built with Blood 0.0.23 and BloodHeroUI. The window keeps the DEAR wordmark, All Notes, Pinned, Todo, Trash, folders, and tags, opens notes as rendered Markdown with Show Markdown as the alternate, and uses the demo library plus a Welcome to Dear note. New notes ask for a name, a rename keeps the same note id, and Move to Trash asks first.
+
+### Changed
+
+- Design systems switch immediately on Mac, iPhone, and web. Each one follows the device's light and dark mode and has its own controls, selection styles, and integration surfaces, including the Inspiration globe.
+- Mac and iPhone write less to disk and do more work in the background, including clipboard syncing and semantic search. Integration API responses are cached in memory only.
+
+### Removed
+
+- The named theme picker and the custom palette editor on Mac, iPhone, and web. Saved historical palettes are retained for older app versions, but current versions no longer apply them.
 
 ### Fixed
 
+- Return in a rendered note on Mac, iPhone, and web now inserts a single line break instead of adding a blank line. A blank line still starts a new paragraph, and the web displays and exports single line breaks as the Mac and iPhone do.
+- Mac and iPhone keep items copied while clipboard history is syncing.
+- Mac and iPhone reuse the saved semantic search index after launch instead of indexing every note again.
 - Shared notes and Top 10 lists report a temporary service problem when iCloud returns an unexpected response, and Top 10 shows results only after confirming that a response was saved (LEVE-508).
 - If some responses to an expired Top 10 list cannot be deleted, the daily cleanup keeps that list and tries again the next day (LEVE-508).
 - Gmail scans report a handled error when an email cannot be read (LEVE-508).
