@@ -1,4 +1,5 @@
 import rawChores from '../../shared/house-chores.json' with { type: 'json' };
+import { frontField } from './frontMatter.ts';
 
 /**
  * Starter chores. Cleaning and yard cadences follow ordinary upkeep.
@@ -130,13 +131,7 @@ export function houseEvery(every: number, unit: HouseUnit): string {
   return `Every ${every} ${unit}s`;
 }
 
-export function frontField(body: string, key: string): string | undefined {
-  const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  const line = block?.[1].match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'));
-  const value = line?.[1].trim().replace(/^['"]|['"]$/g, '');
-  if (!value || value === '>' || value === '|') return undefined;
-  return value;
-}
+export { frontField };
 
 export function validDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
