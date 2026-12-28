@@ -1421,7 +1421,6 @@ struct SidebarView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
-            .padding(.top, 28)
             .padding(.bottom, 10)
             .accessibilityElement(children: .combine)
             .accessibilityLabel("DEAR, Data Encrypted At Rest")

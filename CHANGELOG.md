@@ -4,6 +4,7 @@
 
 ### Added
 
+- 13:48 EST — The Mac sidebar places DEAR at the top of the column.
 - 13:31 EST — The Mac sidebar shows a larger DEAR and deer, and the tagline stretches across the column.
 - 13:03 EST — Dear reopens the last note, and the Mac sidebar matches the web wordmark with search above the note list.
 - 12:50 EST — The Mac sidebar shows the DEAR wordmark, and Import Notes is in the File menu.
