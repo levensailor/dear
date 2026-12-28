@@ -724,3 +724,25 @@ def test_sweep_keeps_challenge_when_response_query_reports_an_error(monkeypatch)
     assert result.status_code == 502
     assert result.json() == {"state": "error", "found": 1, "deleted": 0}
     assert modified == []
+
+
+def test_response_queries_do_not_hide_cloudkit_errors():
+    import pytest
+
+    key = ec.generate_private_key(ec.SECP256R1())
+    pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()
+    settings = topten.Settings(container="iCloud.com.example.dear", environment="production", key_id="kid", private_key_pem=pem)
+    for code in ("THROTTLED", "ACCESS_DENIED", "NOT_FOUND"):
+        def handler(request: httpx.Request, code=code) -> httpx.Response:
+            return httpx.Response(200, json={"records": [{"recordName": RESP_1, "serverErrorCode": code}]})
+
+        with httpx.Client(base_url=topten.CLOUDKIT_HOST, transport=httpx.MockTransport(handler)) as client:
+            db = topten.PublicDatabase(settings, client=client)
+            if code == "NOT_FOUND":
+                assert db.count_responses(TOKEN) == 0
+                assert db.list_responses(TOKEN) == []
+            else:
+                for query in (db.count_responses, db.list_responses):
+                    with pytest.raises(topten.CloudKitError) as error:
+                        query(TOKEN)
+                    assert error.value.code == code

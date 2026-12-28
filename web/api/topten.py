@@ -221,6 +221,10 @@ class PublicDatabase:
             "desiredKeys": ["challenge"],
         }
         data = self.post("records/query", payload)
+        for r in data.get("records") or []:
+            code = r.get("serverErrorCode")
+            if code and code != "NOT_FOUND":
+                raise CloudKitError(code)
         records = [r for r in (data.get("records") or []) if r.get("recordName") and not r.get("serverErrorCode")]
         return len(records)
 
@@ -303,7 +307,10 @@ class PublicDatabase:
         data = self.post("records/query", payload)
         items: list[dict[str, Any]] = []
         for rec in data.get("records") or []:
-            if not rec.get("recordName") or rec.get("serverErrorCode"):
+            code = rec.get("serverErrorCode")
+            if code and code != "NOT_FOUND":
+                raise CloudKitError(code)
+            if not rec.get("recordName") or code:
                 continue
             order = field(rec, "order")
             if not isinstance(order, list) or not order:
