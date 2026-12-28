@@ -1,3 +1,3 @@
-This update fixes a build issue in the redesigned toolbar.
-Change design systems in Settings without losing the editor adjustments you made for each one.
-Accent color replaces the old theme picker and works across all design systems.
+The web app now uses one shared implementation to generate identifiers for synced integration notes.
+Repository, Kanban, Mind Map, and Raindrop notes keep their existing identifiers across devices.
+Removing duplicate code makes future maintenance of these integrations simpler.
