@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { addsOnWeb, clearAddRequest, integrationCatalog, takeAddRequest } from '../src/integrations.ts';
+import { addsOnWeb, allowsMultiple, clearAddRequest, integrationCatalog, takeAddRequest, unavailableHere } from '../src/integrations.ts';
 import { homeBubbles, integrationSummaries } from '../src/welcome.ts';
 
 const shared = JSON.parse(readFileSync(new URL('../../shared/integrations.json', import.meta.url), 'utf8')) as { integrations: typeof integrationCatalog };
@@ -16,6 +16,10 @@ test('the marketplace lists the same integrations on the web, Mac, and iPhone', 
     assert.ok(homeBubbles.some(bubble => bubble.id === entry.id), `web add dialog for ${entry.id}`);
   }
   assert.deepEqual(integrationCatalog.filter(addsOnWeb).map(entry => entry.id), ['kanban', 'mindmap', 'house', 'gifts', 'accounts', 'topten', 'github', 'gitlab', 'readwise', 'songs', 'lightr', 'inspiration', 'prompts', 'recipes', 'raindrop']);
+  assert.equal(allowsMultiple('kanban'), true);
+  assert.equal(allowsMultiple('songs'), false);
+  assert.equal(unavailableHere(integrationCatalog.find(entry => entry.id === 'vault')!), 'Add it on the Mac or iPhone.');
+  assert.equal(unavailableHere(integrationCatalog.find(entry => entry.id === 'dev')!), 'Add it in the Mac app.');
 });
 
 test('an add request from the marketplace survives the sign-in and is cleared once used', () => {
