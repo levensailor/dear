@@ -317,7 +317,7 @@ export function contrastRatio(fg: string, bg: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-function adjustForContrast(fg: string, bg: string, isDark: boolean, minRatio = 4.5): string {
+export function adjustForContrast(fg: string, bg: string, isDark: boolean, minRatio = 4.5): string {
   if (contrastRatio(fg, bg) >= minRatio) return fg;
   let [r, g, b] = hexToRgb(fg);
   const target = isDark ? 255 : 0;

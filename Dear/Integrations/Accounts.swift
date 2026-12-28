@@ -300,7 +300,7 @@ private struct AccountTile: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(note.title)
                 .font(.system(size: 28, weight: .black))
-                .textCase(.uppercase)
+                .textCase(nil)
                 .tracking(-0.4)
                 .foregroundStyle(theme.textColor)
                 .lineLimit(2)
@@ -331,7 +331,7 @@ private struct AccountTile: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Button("Paid", action: onPaid)
                         .font(.system(size: 12, weight: .semibold))
-                        .buttonStyle(.bordered)
+                        .designSecondaryButton()
                         .controlSize(.small)
                         .accessibilityLabel("Mark \(note.title) paid")
                     if schedule != nil {
@@ -368,11 +368,7 @@ private struct AccountTile: View {
                     let label = House.label(days: days, unit: House.Unit(rawValue: schedule.unit.rawValue) ?? .month)
                     Text(House.badge(days: days))
                         .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                        .foregroundStyle(due ? theme.backgroundColor : theme.textColor)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(due ? theme.accentColor : theme.backgroundColor.opacity(0.8)))
-                        .overlay(Capsule().stroke(due ? theme.accentColor : theme.textColor.opacity(0.15), lineWidth: 1))
+                        .designBadge(due: due)
                         .accessibilityLabel("\(note.title) bill \(label.lowercased())")
                 }
                 if let paid {
@@ -427,7 +423,7 @@ private struct AccountTile: View {
             label(name)
             Text(value.isEmpty ? "—" : value)
                 .font(.system(size: 17, weight: accent ? .bold : .regular))
-                .foregroundStyle(accent ? theme.accentColor : theme.textColor)
+                .foregroundStyle(accent ? theme.accentInk : theme.textColor)
                 .lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -522,7 +518,7 @@ private struct BillSparkline: View {
                     path.move(to: run[0])
                     for point in run.dropFirst() { path.addLine(to: point) }
                 }
-                context.stroke(path, with: .color(theme.accentColor), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+                context.stroke(path, with: .color(theme.accentInk), style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
                 run = []
             }
             for (index, value) in values.enumerated() {

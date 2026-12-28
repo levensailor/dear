@@ -104,6 +104,8 @@ enum Inspiration {
 struct InspirationBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.bloodPalette) private var palette
+    @Environment(\.dearChrome) private var chrome
     @State private var relay = InspirationRelay()
     let folder: String
 
@@ -116,7 +118,7 @@ struct InspirationBoard: View {
     }
 
     var body: some View {
-        InspirationWeb(json: Inspiration.boardJSON(note?.body ?? Inspiration.emptyBody), theme: theme, relay: relay) { json in
+        InspirationWeb(json: Inspiration.boardJSON(note?.body ?? Inspiration.emptyBody), theme: theme, palette: palette, relay: relay) { json in
             guard let note else { return }
             let next = Inspiration.body(json: json)
             if next != note.body { store.replaceBody(note.id, with: next) }
@@ -131,8 +133,10 @@ struct InspirationBoard: View {
                 }
             }
             .labelStyle(.iconOnly)
-            .buttonBorderShape(.capsule)
-            .tint(theme.accentColor)
+            .buttonBorderShape(chrome.flat ? .roundedRectangle(radius: chrome.geometry.action) : .capsule)
+            .buttonStyle(.bordered)
+            .tint(theme.accentInk)
+            .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: chrome.flat ? chrome.geometry.action : 100))
             .padding(12)
         }
         #endif
@@ -163,6 +167,7 @@ private final class InspirationRelay {
 private struct InspirationWeb: NSViewRepresentable {
     var json: String
     var theme: Theme
+    var palette: BloodPalette
     var relay: InspirationRelay
     var onSave: (String) -> Void
 
@@ -177,7 +182,7 @@ private struct InspirationWeb: NSViewRepresentable {
 
     func updateNSView(_ view: WKWebView, context: Context) {
         context.coordinator.onSave = onSave
-        context.coordinator.apply(theme, in: view)
+        context.coordinator.apply(theme, palette: palette, in: view)
         context.coordinator.show(json, in: view)
     }
 
@@ -189,6 +194,7 @@ private struct InspirationWeb: NSViewRepresentable {
 private struct InspirationWeb: UIViewRepresentable {
     var json: String
     var theme: Theme
+    var palette: BloodPalette
     var relay: InspirationRelay
     var onSave: (String) -> Void
 
@@ -203,7 +209,7 @@ private struct InspirationWeb: UIViewRepresentable {
 
     func updateUIView(_ view: WKWebView, context: Context) {
         context.coordinator.onSave = onSave
-        context.coordinator.apply(theme, in: view)
+        context.coordinator.apply(theme, palette: palette, in: view)
         context.coordinator.show(json, in: view)
     }
 
@@ -221,7 +227,7 @@ private final class InspirationBridge: NSObject, WKScriptMessageHandler, WKNavig
     private var loaded = false
     private var pending = ""
     private var shown = ""
-    private var theme: Theme?
+    private var appearance: (Theme, BloodPalette)?
     private var themed = ""
     #if os(macOS)
     private var pasteMonitor: Any?
@@ -265,11 +271,16 @@ private final class InspirationBridge: NSObject, WKScriptMessageHandler, WKNavig
         view.evaluateJavaScript(script, completionHandler: nil)
     }
 
-    /// Gives the page the theme's page, text, and accent colors; the globe and its card follow them.
-    func apply(_ theme: Theme, in view: WKWebView) {
-        self.theme = theme
+    /// Keep the raw globe signal separate from the readable foreground on the inspector.
+    func apply(_ theme: Theme, palette: BloodPalette, in view: WKWebView) {
+        appearance = (theme, palette)
         let css = { (hex: String) in hex.hasPrefix("#") ? hex : "#" + hex }
-        let colors: [String: Any] = ["background": css(theme.background), "text": css(theme.text), "accent": css(theme.accent), "dark": theme.isDark]
+        let colors: [String: Any] = [
+            "id": theme.id, "dark": theme.isDark, "background": css(theme.background),
+            "sidebar": css(theme.sidebar), "text": css(theme.text),
+            "accent": css(theme.accent), "link": css(theme.link),
+            "button": css(palette.button), "buttonText": css(palette.buttonText),
+        ]
         guard loaded, let data = try? JSONSerialization.data(withJSONObject: colors, options: [.sortedKeys]),
               let json = String(data: data, encoding: .utf8), json != themed else { return }
         themed = json
@@ -280,7 +291,7 @@ private final class InspirationBridge: NSObject, WKScriptMessageHandler, WKNavig
         loaded = true
         shown = ""
         themed = ""
-        if let theme { apply(theme, in: webView) }
+        if let (theme, palette) = appearance { apply(theme, palette: palette, in: webView) }
         show(pending, in: webView)
     }
 

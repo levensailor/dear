@@ -1,5 +1,6 @@
 import { isValidFolderIconID } from './folderIcons.ts';
 import { folderName, isReservedFolder } from './library.ts';
+import { adjustForContrast, contrastRatio } from './code.ts';
 import bloodPalettes from '../../shared/blood-themes.json' with { type: 'json' };
 
 export const colors = ['background', 'sidebar', 'text', 'secondary', 'accent', 'heading', 'code', 'codeBackground', 'quote', 'link', 'tag'] as const;
@@ -17,7 +18,13 @@ export type OpacityScope = typeof opacityScopes[number];
 export const sectionOpacityMin = 20;
 export const sectionOpacityMax = 100;
 export const sectionOpacityStep = 5;
-export type Appearance = { themeID: string; customThemes: Theme[]; fontName: string; fontSize: number; lineSpacing: number; folderIcons?: Record<string, string>; integrationFolders?: string[]; userFolders?: string[]; chromeStyle?: ChromeStyle; sectionOpacity?: number; opacityScope?: OpacityScope };
+type Typography = { fontName: string; fontSize: number; lineSpacing: number };
+export type Appearance = Typography & {
+  themeID: string; customThemes: Theme[]; // Retained only for older clients.
+  accentColor?: string; typographyBySystem?: Partial<Record<ChromeStyle, Typography>>;
+  folderIcons?: Record<string, string>; integrationFolders?: string[]; userFolders?: string[];
+  chromeStyle?: ChromeStyle; sectionOpacity?: number; opacityScope?: OpacityScope;
+};
 export const appearanceID = 'Dear-Appearance-v1';
 export const appearanceType = 'DearAppearance';
 export const fonts = ['System', 'Serif', 'Mono', 'Avenir Next', 'Helvetica Neue', 'Georgia', 'Palatino', 'Menlo'];
@@ -28,16 +35,9 @@ const builtIn = (id: string, name: string, isDark: boolean, hex: string) => ({ i
 }) as Theme;
 
 // Match the palettes in Dear/Model/Theme.swift, in the order of `colors` above.
-export const themes = [
+const liquid = [
   builtIn('dear-light', 'Dear Light', false, 'FBFAF7 F4F1EB 2A2826 7A746C 5B6CFF 2A2826 7C4DFF F3EEF8 6E675F 3D5BD9 7A5EA7'),
   builtIn('dear-dark', 'Dear Dark', true, '1C1A24 16141E F4F0EA A39C94 9AA6FF F4F0EA D4B4FF 2A2636 C8C0B6 A8B6FF E2B6F0'),
-  builtIn('paper', 'Paper', false, 'FFFFFF F4F4F5 1C1C1E 8E8E93 007AFF 000000 C7254E F2F2F4 6C6C70 007AFF AF52DE'),
-  builtIn('solarized-light', 'Solarized Light', false, 'FDF6E3 EEE8D5 586E75 93A1A1 CB4B16 B58900 2AA198 EEE8D5 839496 268BD2 6C71C4'),
-  builtIn('solarized-dark', 'Solarized Dark', true, '002B36 00212B 93A1A1 586E75 CB4B16 B58900 2AA198 073642 839496 268BD2 6C71C4'),
-  builtIn('dracula', 'Dracula', true, '282A36 21222C F8F8F2 6272A4 FF79C6 BD93F9 50FA7B 343746 8B9BC9 8BE9FD FFB86C'),
-  builtIn('nord', 'Nord', true, '2E3440 272C36 D8DEE9 7B88A1 88C0D0 81A1C1 A3BE8C 3B4252 9AA5BB 88C0D0 B48EAD'),
-  builtIn('forest', 'Forest', true, '1B241E 151C17 DCE5DA 7F917F 8FBF6A B5D98F E0C27A 243028 9BAE9A 7FC4B0 D49A6A'),
-  builtIn('midnight', 'Midnight', true, '0D1117 090C10 C9D1D9 6E7681 58A6FF 79C0FF FFA657 161B22 8B949E 58A6FF D2A8FF'),
 ];
 
 const asBlood = (value: typeof bloodPalettes.light): BloodPalette => ({ ...value, isCustom: false });
@@ -63,6 +63,7 @@ const systemPalette = (id: string, name: string, dark: boolean, canvas: string, 
   violet: `#${accent}`, blue: `#${accent}`, green: '#16a34a', gold: '#d97706', code: `#${panel}`,
 });
 const systemPalettes: Partial<Record<ChromeStyle, { light: BloodPalette; dark: BloodPalette }>> = {
+  blood: { light: bloodLight, dark: bloodDark },
   te: { light: teLight, dark: teDark },
   cisco: { light: systemPalette('cisco-light', 'Cisco Light', false, 'E8EBF1', 'FFFFFF', '0F1720', '58585B', '049FD9', '9E9EA2'), dark: systemPalette('cisco-dark', 'Cisco Dark', true, '0F1720', '1B2530', 'E8EBF1', '9E9EA2', '049FD9', '58585B') },
   duolingo: { light: systemPalette('duolingo-light', 'Duolingo Light', false, 'FFFFFF', 'F7F7F7', '3C3C3C', '777777', '58CC02', 'E5E5E5'), dark: systemPalette('duolingo-dark', 'Duolingo Dark', true, '1B1B1B', '262626', 'F7F7F7', 'AFAFAF', '58CC02', '3C3C3C') },
@@ -93,13 +94,20 @@ export function designSystemPreset(style: ChromeStyle): Pick<Appearance, 'fontNa
   return { fontName: 'System', fontSize: 16, lineSpacing: 5 };
 }
 
-function followTheme(base: BloodPalette, theme: Theme): BloodPalette {
-  return {
-    ...base, ...theme,
-    bar: theme.sidebar, panel: theme.sidebar, editor: theme.background, paper: theme.background,
-    ink: theme.text, muted: theme.secondary, line: theme.secondary, hover: theme.sidebar,
-    selected: theme.accent, button: theme.accent, code: theme.codeBackground,
-  };
+// Keep the active values at the top level so old records and remote edits work unchanged.
+export function switchDesignSystem(value: Appearance, next: ChromeStyle): Appearance {
+  const current = chromeStyle(value);
+  if (current === next) return value;
+  const { fontName, fontSize, lineSpacing } = value;
+  const saved = { ...value.typographyBySystem, [current]: { fontName, fontSize, lineSpacing } };
+  const typography = saved[next] ?? designSystemPreset(next);
+  delete saved[next];
+  return { ...value, ...typography, chromeStyle: next, typographyBySystem: saved };
+}
+
+function validTypography(value: Typography) {
+  return value && fonts.includes(value.fontName) && Number.isFinite(value.fontSize) && value.fontSize >= 11 && value.fontSize <= 28 &&
+    Number.isFinite(value.lineSpacing) && value.lineSpacing >= 0 && value.lineSpacing <= 14;
 }
 
 export function sectionOpacity(appearance: Appearance): number {
@@ -121,17 +129,27 @@ export function isValidOpacityScope(value: unknown): value is OpacityScope {
 export function parseAppearance(payload: string): Appearance {
   if (payload.length > 64_000) throw new Error('Oversized appearance');
   const value = JSON.parse(payload) as Appearance;
-  if (!value || !Array.isArray(value.customThemes) || value.customThemes.length > 100 ||
-    !fonts.includes(value.fontName) || !Number.isFinite(value.fontSize) || value.fontSize < 11 || value.fontSize > 28 ||
-    !Number.isFinite(value.lineSpacing) || value.lineSpacing < 0 || value.lineSpacing > 14) throw new Error('Invalid appearance');
-  const ids = new Set(['system', ...themes.map(t => t.id)]);
+  if (!validTypography(value)) throw new Error('Invalid appearance');
+  if (value.accentColor !== undefined && (typeof value.accentColor !== 'string' || !/^#[\da-f]{6}$/i.test(value.accentColor))) throw new Error('Invalid accent color');
+  const saved = value.typographyBySystem;
+  if (saved !== undefined) {
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) throw new Error('Invalid typography');
+    for (const [system, type] of Object.entries(saved)) {
+      if (!chromeStyles.includes(system as ChromeStyle) || !validTypography(type)) throw new Error('Invalid typography');
+      const { fontName, fontSize, lineSpacing } = type;
+      saved[system as ChromeStyle] = { fontName, fontSize, lineSpacing };
+    }
+  }
+  value.themeID = 'system';
+  value.customThemes ??= [];
+  if (!Array.isArray(value.customThemes) || value.customThemes.length > 100) throw new Error('Invalid legacy palettes');
+  const ids = new Set<string>();
   for (const theme of value.customThemes) {
     if (!theme || typeof theme.id !== 'string' || !/^custom-[\w-]{1,64}$/.test(theme.id) || ids.has(theme.id) ||
       typeof theme.name !== 'string' || theme.name.length > 100 || !theme.name.trim() || typeof theme.isDark !== 'boolean' || theme.isCustom !== true ||
       colors.some(key => typeof theme[key] !== 'string' || !/^#[\da-f]{6}$/i.test(theme[key]))) throw new Error('Invalid custom theme');
     ids.add(theme.id);
   }
-  if (!ids.has(value.themeID)) throw new Error('Unknown theme');
   const opacity = value.sectionOpacity === undefined ? 100 : value.sectionOpacity;
   if (!isValidSectionOpacity(opacity)) throw new Error('Invalid section opacity');
   const scope = value.opacityScope === undefined ? 'full' : value.opacityScope;
@@ -171,42 +189,53 @@ export function parseAppearance(payload: string): Appearance {
   return parsed;
 }
 
-const appearanceCache = 'dear.appearance';
+const appearanceCache = (sample: boolean) => sample ? 'dear.sample.appearance' : 'dear.appearance';
 
-export function readCachedAppearance(): Appearance | undefined {
+export function readCachedAppearance(sample = false): Appearance | undefined {
   try {
-    const raw = localStorage.getItem(appearanceCache);
+    const raw = localStorage.getItem(appearanceCache(sample));
     return raw ? parseAppearance(raw) : undefined;
   } catch { return undefined; }
 }
 
-export function cacheAppearance(value: Appearance) {
-  try { localStorage.setItem(appearanceCache, JSON.stringify(value)); } catch { /* private mode */ }
+export function cacheAppearance(value: Appearance, sample = false) {
+  try { localStorage.setItem(appearanceCache(sample), JSON.stringify(value)); } catch { /* private mode */ }
 }
 
-function liquidTheme(appearance: Appearance, dark: boolean): Theme {
-  const palette = appearance.themeID === 'system' ? systemPalettes[chromeStyle(appearance)] : undefined;
-  if (palette) return dark ? palette.dark : palette.light;
-  return [...themes, ...appearance.customThemes].find(theme => theme.id === appearance.themeID) ?? themes[dark ? 1 : 0];
+export function onColor(fill: string): string {
+  return contrastRatio('#000000', fill) > contrastRatio('#ffffff', fill) ? '#000000' : '#ffffff';
 }
 
-export function bloodDarkSide(appearance: Appearance, dark: boolean): boolean {
-  if (appearance.themeID === 'system') return dark;
-  return liquidTheme(appearance, dark).isDark;
+function blend(foreground: string, background: string, amount: number): string {
+  return '#' + [1, 3, 5].map(i => {
+    const fg = parseInt(foreground.slice(i, i + 2), 16);
+    const bg = parseInt(background.slice(i, i + 2), 16);
+    return Math.round(bg + (fg - bg) * amount).toString(16).padStart(2, '0');
+  }).join('');
 }
 
-export function resolveBlood(appearance: Appearance, dark: boolean): BloodPalette {
-  return bloodDarkSide(appearance, dark) ? bloodDark : bloodLight;
+function readable(base: Theme, accent?: string): Theme {
+  const ink = (color: string, surface = base.background) => adjustForContrast(color, surface, base.isDark);
+  return {
+    ...base, accent: accent ?? base.accent,
+    secondary: ink(ink(base.secondary), base.sidebar), quote: ink(base.quote),
+    code: ink(base.code, base.codeBackground), link: ink(accent ?? base.link), tag: ink(accent ?? base.tag),
+  };
 }
 
 export function resolveFlat(appearance: Appearance, dark: boolean): BloodPalette {
-  const theme = liquidTheme(appearance, dark);
-  const palette = systemPalettes[chromeStyle(appearance)];
-  if (palette && appearance.themeID === 'system') return theme.isDark ? palette.dark : palette.light;
-  const base = palette ? (theme.isDark ? palette.dark : palette.light) : (theme.isDark ? bloodDark : bloodLight);
-  return followTheme(base, theme);
+  const style = chromeStyle(appearance);
+  const pair = systemPalettes[style] ?? systemPalettes.blood!;
+  const base = dark ? pair.dark : pair.light;
+  const button = appearance.accentColor ?? (style === 'cisco' ? '#005073' : base.button);
+  // The legacy chrome `code` key is a surface. Never pass it to the document as ink.
+  const doc = readable({ ...base, code: base.violet, link: style === 'nike' ? '#1151FF' : base.link }, appearance.accentColor);
+  const selected = style === 'brutalism' || style === 'nike' ? base.ink
+    : style === 'blood' && !appearance.accentColor ? base.selected : blend(doc.accent, base.panel, dark ? 0.24 : 0.16);
+  return { ...base, ...doc, selected, button, buttonText: onColor(button), muted: doc.secondary,
+    hover: blend(base.ink, base.panel, 0.08), violet: doc.code };
 }
 
 export function resolveTheme(appearance: Appearance, dark: boolean): Theme {
-  return liquidTheme(appearance, dark);
+  return flatChrome(appearance) ? resolveFlat(appearance, dark) : readable(liquid[dark ? 1 : 0], appearance.accentColor);
 }

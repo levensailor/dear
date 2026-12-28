@@ -5,6 +5,7 @@ import SwiftUI
 struct KanbanBoardView: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     @Environment(\.undoManager) private var undoManager
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -94,7 +95,8 @@ struct KanbanBoardView: View {
                         .foregroundStyle(theme.secondaryColor)
                         .frame(width: Self.laneWidth - 52)
                         .frame(maxHeight: .infinity)
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.textColor.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [5])))
+                        .overlay(RoundedRectangle(cornerRadius: chrome.flat ? chrome.boardRadius : 12, style: .continuous)
+                            .strokeBorder(theme.textColor.opacity(0.25), style: StrokeStyle(lineWidth: chrome.ruleWidth, dash: [5])))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -127,9 +129,10 @@ struct KanbanBoardView: View {
                         .foregroundStyle(current == lane.id ? theme.textColor : theme.secondaryColor)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .overlay(Capsule().strokeBorder(current == lane.id ? theme.textColor : theme.textColor.opacity(0.15), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: chrome.flat ? chrome.geometry.row : 100)
+                            .strokeBorder(current == lane.id ? theme.textColor : theme.textColor.opacity(0.15), lineWidth: 1))
                         .buttonStyle(.plain)
-                        .accessibilityAddTraits(current == lane.id ? .isSelected : [])
+                        .designTab(active: current == lane.id)
                 }
             }
             .padding(.horizontal, Self.gap)
@@ -159,8 +162,8 @@ struct KanbanBoardView: View {
             .foregroundStyle(theme.backgroundColor)
             .padding(.vertical, 8)
             .padding(.horizontal, 14)
-            .background(theme.textColor, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+            .background(theme.textColor, in: RoundedRectangle(cornerRadius: chrome.flat ? chrome.geometry.field : 10, style: .continuous))
+            .shadow(color: .black.opacity(chrome == .te || chrome == .liquid ? 0.18 : 0), radius: 14, y: 6)
             .padding(.bottom, 18)
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .task(id: undoToken) {
@@ -322,6 +325,7 @@ struct KanbanBoardView: View {
 /// not every lane and card.
 private struct KanbanDragLayer: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     let engine: KanbanDragEngine
     let poof: CGPoint?
 
@@ -332,7 +336,7 @@ private struct KanbanDragLayer: View {
                     .position(x: engine.location.x - item.grab.width + item.origin.width / 2,
                               y: engine.location.y - item.grab.height + item.origin.height / 2)
                 if engine.armed {
-                    Text("Remove")
+                    Label("Remove", systemImage: "trash")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(theme.backgroundColor)
                         .padding(.horizontal, 10)
@@ -340,6 +344,13 @@ private struct KanbanDragLayer: View {
                         .background(theme.textColor, in: Capsule())
                         .position(x: engine.location.x, y: engine.location.y - 30)
                         .accessibilityHidden(true)
+                } else if chrome == .miro && engine.target == nil {
+                    Image(systemName: "nosign")
+                        .foregroundStyle(theme.textColor)
+                        .padding(5)
+                        .background(theme.backgroundColor, in: Circle())
+                        .position(x: engine.location.x, y: engine.location.y - 30)
+                        .accessibilityLabel("Not a drop target")
                 }
             }
             if let poof { KanbanPoof().position(poof) }
@@ -348,16 +359,17 @@ private struct KanbanDragLayer: View {
     }
 
     private func preview(_ item: KanbanDragEngine.Item) -> some View {
-        Text(item.title)
+        let shape = RoundedRectangle(cornerRadius: chrome.flat ? chrome.boardRadius : item.kind == .card ? 8 : 12, style: .continuous)
+        return Text(item.title)
             .font(item.kind == .card ? .subheadline.weight(.semibold) : .headline)
             .foregroundStyle(theme.textColor)
             .lineLimit(item.kind == .card ? 3 : 1)
             .padding(.vertical, 8)
             .padding(.horizontal, 10)
             .frame(width: item.origin.width, alignment: .leading)
-            .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: item.kind == .card ? 8 : 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: item.kind == .card ? 8 : 12, style: .continuous).strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 8)
+            .background(theme.backgroundColor, in: shape)
+            .overlay(shape.strokeBorder(chrome.flat ? theme.accentInk : theme.textColor.opacity(0.12), lineWidth: chrome.ruleWidth))
+            .shadow(color: .black.opacity(chrome == .miro || chrome == .liquid ? 0.2 : 0), radius: 12, y: 8)
             .opacity(engine.armed ? 0.5 : 1)
     }
 }

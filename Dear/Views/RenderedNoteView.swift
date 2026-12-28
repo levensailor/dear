@@ -20,6 +20,7 @@ struct RenderedNoteView: UIViewRepresentable {
         config.setURLSchemeHandler(c.renderFiles, forURLScheme: RichRender.scheme)
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         config.websiteDataStore = .nonPersistent()
+        RenderedPage.installCodeTools(config.userContentController, in: Coordinator.world)
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = c
         view.dearClearPageBackground()
@@ -34,10 +35,11 @@ struct RenderedNoteView: UIViewRepresentable {
         c.parent = self
         if files != c.assets.files { c.assets.files = files }
         view.dearClearPageBackground()
-        // Turning the note into a page is the slow part, so it waits for a change to what the page is made from.
-        guard text != previous.text || style != previous.style else { return }
-        let html = RenderedPage.readOnlyHTML(text: text, style: style)
-        if html != c.html { c.load(view, html: html) }
+        if text != previous.text {
+            c.load(view, html: RenderedPage.readOnlyHTML(text: text, style: style))
+        } else if style != previous.style {
+            RenderedPage.restyle(view, in: Coordinator.world, style: style)
+        }
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate {
@@ -45,17 +47,16 @@ struct RenderedNoteView: UIViewRepresentable {
         var parent: RenderedNoteView
         let assets = AssetSchemeHandler()
         let renderFiles = RenderSchemeHandler()
-        private(set) var html = ""
         private var rich = RichRender.Needs()
         init(_ parent: RenderedNoteView) { self.parent = parent }
 
         func load(_ view: WKWebView, html: String) {
-            self.html = html
             rich = RichRender.needs(html)
             view.loadHTMLString(html, baseURL: nil)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            RenderedPage.restyle(webView, in: Self.world, style: parent.style)
             RichRender.draw(in: webView, world: Self.world, selector: "#doc", needs: rich)
         }
 

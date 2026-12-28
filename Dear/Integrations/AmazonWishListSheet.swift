@@ -42,7 +42,7 @@ struct AmazonWishListSheet: View {
             VStack(spacing: 12) {
                 HStack(spacing: 8) {
                     TextField("https://www.amazon.com/hz/wishlist/ls/…", text: $urlText)
-                        .textFieldStyle(.roundedBorder)
+                        .designField()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -86,7 +86,7 @@ struct AmazonWishListSheet: View {
                             dismiss()
                             onAddManual()
                         }
-                        .buttonStyle(.bordered)
+                        .designSecondaryButton()
                         Spacer()
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

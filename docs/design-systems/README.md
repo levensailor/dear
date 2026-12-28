@@ -1,33 +1,26 @@
 # Dear design systems
 
-**Status: proposed specification, not a description of shipped behavior.** This is the design and review contract for the ten alternatives to Liquid Glass on Mac, iPhone, and web. Liquid Glass remains the default and the unchanged regression reference. The separate `blood/` desktop project is out of scope.
+This is the design and review contract for the ten alternatives to Liquid Glass on Mac, iPhone, and web. Liquid Glass remains the default. The separate `blood/` desktop project is out of scope. The acceptance fixtures are review targets, not a test report.
 
-Start with a task such as selecting a note. [Component rules](components.md) define what the user must be able to do. [System profiles](profiles.md) define how each system communicates it. [Acceptance fixtures](acceptance.md) make the differences testable, including with the same named theme. [Example tokens](example.tokens.json) show the interchange format for one control, not a new runtime dependency.
+Start with a task such as selecting a note. [Component rules](components.md) define what the user must be able to do. [System profiles](profiles.md) define how each system communicates it. [Acceptance fixtures](acceptance.md) make the differences testable, including with the same accent. [Example tokens](example.tokens.json) show the interchange format for one control, not a new runtime dependency.
 
 ## What belongs to a system
 
-The system determines how panes relate, what looks actionable, how selection differs from focus, how controls respond, and where feedback appears. A theme supplies colors. A device supplies input conventions and accessibility preferences. The note belongs to the user.
+The system determines the light and dark palettes, how panes relate, what looks actionable, how selection differs from focus, how controls respond, and where feedback appears. A device supplies color mode, input conventions and accessibility preferences. The note belongs to the user.
 
 - Preserve DEAR, its deer and tagline, original casing of user content, image proportions, Markdown meaning, and existing commands. No third-party logos, mascots, rewards, or product-specific navigation.
 - Preserve the menu, optional submenu, and content roles. If a board spans the last two columns it is **content**, not a menu. A phone may present those roles sequentially. Never add Mac window controls to web.
-- Do not change font, size, line spacing, layout spacing presets, or the existing rules for when editor presets apply. Restoring synced settings must not replay a local picker action.
-- No new preference, schema, API, or note metadata. Resolve presentation locally. Switching appearance must not submit edits, change the selected note, or discard drafts.
-
-## Current gaps to verify before implementation
-
-1. **Code ink:** [web appearance](../../web/src/appearance.ts) uses `code` for both the foreground and a flat panel fill. The later assignment can equal `codeBackground`. [Markdown CSS](../../web/src/style.css) consumes both, so unhighlighted text can disappear even when [syntax spans](../../web/src/code.ts) pass contrast checks. Check inline code, punctuation and unknown languages separately.
-2. **System palette:** [Swift resolution](../../Dear/Model/Theme.swift) and web currently fall back to Dear colors for Blood. Use the existing [Blood pair](../../shared/blood-themes.json) for **System + Blood**. Keep named-theme precedence.
-3. **Structure:** [native columns](../../Dear/Views/ContentView.swift) and [cards](../../Dear/Views/Industrial.swift) share Blood treatments. Web has per-system selectors but some generic button rules affect rows, board controls and menus. Style by role rather than element type.
-4. **Coverage:** [integration setup](../../Dear/Integrations/IntegrationViews.swift), the editor and embedded boards need the same resolved component roles as Settings. A matching sidebar alone is insufficient.
+- Switching is immediate. Save the outgoing editor values, then restore the incoming values or use its preset on first selection. Reset editor defaults affects only the active system.
+- Restore [synced preferences](../../CLOUDKIT.md#dearappearance) as a snapshot rather than replaying a picker action. Switching appearance must not submit edits, change the selected note, or discard drafts.
 
 ## Resolution order
 
 1. Normalize the persisted `chromeStyle` using [Swift](../../Dear/Model/BloodTheme.swift) or [web](../../web/src/appearance.ts). Missing or unknown values use `liquid`. Keep the existing Liquid Glass path intact.
-2. Resolve `themeID`. For `system`, use the current OS light/dark side of the requested profile. A valid named built-in or custom theme uses its own `isDark` and colors, even when the OS differs. If a named theme is unavailable, render the system pair for that profile without overwriting the saved ID.
-3. Resolve semantic colors. Named themes override the corresponding roles below, not shell structure or interaction rules. Derive missing role colors from that theme, not another brand. Keep meaning-specific colors such as pink/green Songs cues, user-assigned card colors, and danger indicators separate from the decorative accent.
+2. Use the OS light/dark side of the selected profile, including the [Blood pair](../../shared/blood-themes.json). Never activate a legacy `themeID` or custom palette.
+3. Resolve the optional global accent override. Reset removes it. Keep meaning-specific colors such as pink/green Songs cues, user-assigned card colors, and danger indicators separate from the decorative accent. Resolve code ink separately from its panel fill.
 4. Resolve component aliases and state layers. Apply accessibility overrides and test contrast on the **final visible surface**. Corrections are local to a role and state, never written into the user's palette.
 
-Example: with Nord selected, switching from Duolingo to Brutalism retains Nord's dark canvas and accent. A raised primary action becomes a flat, square action. The selected note changes from an enclosed row with a marker to an inverse row; keyboard focus remains a separate outline. Returning to System restores the active profile's own palette.
+Example: switching from Duolingo to Brutalism retains a custom blue accent but changes the raised primary action into a flat, square action. The selected note changes from an enclosed row with a marker to an inverse row; keyboard focus remains a separate outline.
 
 ## Token contract
 
@@ -37,7 +30,7 @@ For example, `button.primary.pressed.fill` resolves through `action.pressed`; `b
 
 ### Colors and contrast pairs
 
-| Semantic roles | Named theme source and use | Check against |
+| Semantic roles | Profile source and use | Check against |
 |---|---|---|
 | `surface.canvas`, `surface.paper`, `surface.editor` | `background`; workspace, rendered page, source | Body, heading, link, caret, selected text |
 | `surface.panel`, `surface.bar`, `surface.raised` | `sidebar` for navigation and bars, `background` for menus and sheets | Local ink, icons and control outlines |

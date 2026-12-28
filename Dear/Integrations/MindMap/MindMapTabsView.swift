@@ -5,6 +5,7 @@ import SwiftUI
 struct MindMapTabsView: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let folder: String
 
@@ -124,7 +125,8 @@ struct MindMapTabsView: View {
     }
 
     private func tabView(_ tab: MindMap.Tab, index: Int, tabs: [MindMap.Tab], selected: Bool) -> some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 8, topTrailingRadius: 8)
+        let radius = chrome.geometry.row
+        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
         let fill = selected ? theme.backgroundColor : theme.textColor.opacity(dropTargetID == tab.id ? 0.14 : 0.05)
         return tabContent(tab, selected: selected)
             .padding(.leading, 12)
@@ -132,8 +134,9 @@ struct MindMapTabsView: View {
             .frame(width: Self.tabWidth, height: 30)
             .background(shape.fill(fill))
             .overlay(shape.stroke(theme.textColor.opacity(selected ? 0.16 : 0.08), lineWidth: 1))
+            .designTab(active: selected)
             .overlay(alignment: .leading) {
-                if dropTargetID == tab.id { Rectangle().fill(theme.accentColor).frame(width: 2) }
+                if dropTargetID == tab.id { Rectangle().fill(theme.accentInk).frame(width: 2) }
             }
             #if os(macOS)
             .onHover { hovering in
@@ -218,7 +221,7 @@ struct MindMapTabsView: View {
                 .font(.headline)
                 .foregroundStyle(theme.textColor)
             Button { newTab([]) } label: { Label("New Map", systemImage: "plus") }
-                .buttonStyle(.borderedProminent)
+                .designPrimaryButton()
             if let last = closed.first {
                 Button("Reopen “\(last.doc.name)”") { reopen(last) }
                     .buttonStyle(.borderless)

@@ -139,6 +139,7 @@ struct CalendarPane: View {
     @Environment(NoteStore.self) private var store
     @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
 
     let config: IntegrationConfig
     @Binding var selection: Set<UUID>
@@ -210,7 +211,7 @@ struct CalendarPane: View {
                     }
                 } label: {
                     Image(systemName: "doc.text")
-                        .foregroundStyle(selectedTemplate != nil ? theme.accentColor : theme.secondaryColor)
+                        .foregroundStyle(selectedTemplate != nil ? theme.accentInk : theme.secondaryColor)
                 }
                 #if os(macOS)
                 .menuStyle(.borderlessButton)
@@ -276,7 +277,7 @@ struct CalendarPane: View {
             Spacer()
             Image(systemName: "calendar.badge.exclamationmark")
                 .font(.system(size: 32))
-                .foregroundStyle(theme.accentColor)
+                .foregroundStyle(theme.accentInk)
             Text(title)
                 .font(.headline)
                 .foregroundStyle(theme.textColor)
@@ -292,10 +293,10 @@ struct CalendarPane: View {
                     .multilineTextAlignment(.center)
             }
             Button(buttonTitle, action: action)
-                .buttonStyle(.borderedProminent)
+                .designPrimaryButton()
             if let secondaryTitle, let secondaryAction {
                 Button(secondaryTitle, action: secondaryAction)
-                    .buttonStyle(.bordered)
+                    .designSecondaryButton()
             }
             Spacer()
         }
@@ -321,14 +322,15 @@ struct CalendarPane: View {
                                 HStack {
                                     Text(note.title)
                                         .font(.subheadline)
-                                        .foregroundStyle(selection.contains(note.id) ? .white : theme.textColor)
+                                        .foregroundStyle(rowInk(selection.contains(note.id)))
                                         .lineLimit(1)
                                     Spacer()
                                 }
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
-                                .background(selection.contains(note.id) ? theme.accentColor : Color.clear)
+                                .background(!chrome.flat && selection.contains(note.id) ? theme.accentColor : Color.clear)
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .designRow(selected: selection.contains(note.id))
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
@@ -361,9 +363,16 @@ struct CalendarPane: View {
         }
     }
 
+    private func rowInk(_ selected: Bool, muted: Bool = false) -> Color {
+        if selected && !chrome.flat { return .white }
+        if selected && chrome.inverseRows { return theme.backgroundColor }
+        return muted ? theme.secondaryColor : theme.textColor
+    }
+
     private func eventRow(_ event: CalendarEventItem) -> some View {
         let existingID = existingNoteID(for: event)
         let isSelected = existingID.map(selection.contains) ?? false
+        let muted = rowInk(isSelected, muted: true)
         return Button {
             openOrCreateNote(for: event)
         } label: {
@@ -371,41 +380,42 @@ struct CalendarPane: View {
                 HStack(spacing: 6) {
                     Text(timeLabel(for: event))
                         .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.85) : theme.secondaryColor)
+                        .foregroundStyle(muted)
                     Spacer()
                     if existingID != nil {
                         Image(systemName: "doc.text.fill")
                             .font(.caption2)
-                            .foregroundStyle(isSelected ? .white : theme.accentColor)
+                            .foregroundStyle(isSelected ? rowInk(true) : theme.accentInk)
                     }
                 }
                 Text(event.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isSelected ? .white : theme.textColor)
+                    .foregroundStyle(rowInk(isSelected))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 HStack(spacing: 8) {
                     Text(event.calendarTitle)
                         .font(.caption)
-                        .foregroundStyle(isSelected ? Color.white.opacity(0.8) : theme.secondaryColor)
+                        .foregroundStyle(muted)
                         .lineLimit(1)
                     if event.videoURL != nil {
                         Image(systemName: "video.fill")
                             .font(.caption2)
-                            .foregroundStyle(isSelected ? .white : theme.secondaryColor)
+                            .foregroundStyle(muted)
                     }
                     if !event.attendees.isEmpty {
                         Label("\(event.attendees.count)", systemImage: "person.2")
                             .font(.caption2)
-                            .foregroundStyle(isSelected ? Color.white.opacity(0.85) : theme.secondaryColor)
+                            .foregroundStyle(muted)
                     }
                 }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(isSelected ? theme.accentColor : theme.textColor.opacity(0.04))
+            .background(chrome.flat ? Color.clear : isSelected ? theme.accentColor : theme.textColor.opacity(0.04))
             .clipShape(RoundedRectangle(cornerRadius: 8))
+            .designRow(selected: isSelected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -480,7 +490,7 @@ struct CalendarAuthRow: View {
                     Button(settingsTitle) {
                         CalendarService.openSystemSettings()
                     }
-                    .buttonStyle(.borderedProminent)
+                    .designPrimaryButton()
                     Button("Check Again") {
                         service.refreshAccess()
                         if service.access == .authorized {
@@ -488,7 +498,7 @@ struct CalendarAuthRow: View {
                             verified = "Calendar access granted"
                         }
                     }
-                    .buttonStyle(.bordered)
+                    .designSecondaryButton()
                 }
             }
         }

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type CSSProperties } from 'react';
+import type { Theme } from './appearance.ts';
 import type { ImageHints } from './describe.ts';
 import { boardBody, readBoard, type InspirationBoard } from './inspiration.ts';
 import type { Note } from './library.ts';
@@ -28,7 +29,12 @@ function loadScript(src: string): Promise<void> {
   });
 }
 
-export function InspirationView({ note, onSave, describe }: { note: Note | undefined; onSave: (note: Note, body: string) => void; describe?: DescribeImage }) {
+export function InspirationView({ note, onSave, describe, theme }: {
+  note: Note | undefined;
+  onSave: (note: Note, body: string) => void;
+  describe?: DescribeImage;
+  theme: Theme;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const handle = useRef<GlobeHandle | null>(null);
   const applied = useRef('');
@@ -81,5 +87,15 @@ export function InspirationView({ note, onSave, describe }: { note: Note | undef
     handle.current.load(readBoard(note.body));
   }, [note?.id, note?.body]);
 
-  return <div className="inspiration-board" ref={host} />;
+  // Update the same stage as the native host. Remounting loses the camera and open inspector.
+  const style = {
+    '--dear-background': theme.background,
+    '--dear-sidebar': theme.sidebar,
+    '--dear-text': theme.text,
+    '--dear-accent': theme.accent,
+    '--dear-link': theme.link,
+    colorScheme: theme.isDark ? 'dark' : 'light',
+  } as CSSProperties;
+  return <div className="inspiration-board" ref={host} style={style}
+    data-insp-profile={theme.id.replace(/-(light|dark)$/, '')} />;
 }

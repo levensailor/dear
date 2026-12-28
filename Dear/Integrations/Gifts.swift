@@ -221,11 +221,11 @@ struct GiftsBoard: View {
     private func actions(_ board: Board) -> some View {
         HStack(spacing: 8) {
             Button { listForm = GiftListForm(mode: .new) } label: { Label("New list", systemImage: "plus") }
-                .buttonStyle(.bordered)
+                .designSecondaryButton()
                 .help("Start another list, like Mom or Wedding registry")
             if let amazon = board.list?.amazon, !amazon.isEmpty, let url = URL(string: amazon) {
                 Button { openURL(url) } label: { Label("Open on Amazon", systemImage: "arrow.up.right.square") }
-                    .buttonStyle(.bordered)
+                    .designSecondaryButton()
                     .help("Open the linked Amazon list")
                     .accessibilityLabel(Text(verbatim: "Open \(board.current) on Amazon"))
             }
@@ -255,7 +255,7 @@ struct GiftsBoard: View {
             .accessibilityLabel("List options")
             .help("List options")
             Button(action: openNew) { Label("Add item", systemImage: "plus") }
-                .buttonStyle(.borderedProminent)
+                .designPrimaryButton()
                 .tint(theme.accentColor)
                 .help("Add an item to \(board.current)")
         }
@@ -345,7 +345,7 @@ struct GiftsBoard: View {
         VStack(spacing: 14) {
             Image(systemName: "gift")
                 .font(.system(size: 26, weight: .regular))
-                .foregroundStyle(theme.accentColor)
+                .foregroundStyle(theme.accentInk)
                 .frame(width: 60, height: 60)
                 .background(Circle().fill(theme.accentColor.opacity(0.13)))
                 .accessibilityHidden(true)
@@ -357,7 +357,7 @@ struct GiftsBoard: View {
                 .foregroundStyle(theme.secondaryColor)
                 .multilineTextAlignment(.center)
             HStack(spacing: 10) {
-                Image(systemName: "link").foregroundStyle(theme.accentColor).accessibilityHidden(true)
+                Image(systemName: "link").foregroundStyle(theme.accentInk).accessibilityHidden(true)
                 Text(Self.pasteHint).font(.system(size: 13))
                 Spacer(minLength: 0)
             }
@@ -405,7 +405,7 @@ struct GiftsBoard: View {
             VStack(spacing: 10) {
                 Text("No items match these filters.").foregroundStyle(theme.secondaryColor)
                 Button("Show every item") { filter = nil; showPurchased = true; person = nil }
-                    .buttonStyle(.bordered)
+                    .designSecondaryButton()
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
@@ -720,6 +720,7 @@ private func nextStep(_ fields: Gifts.Fields) -> (state: Gifts.State, label: Str
 
 private struct GiftCard: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     @Environment(\.openURL) private var openURL
     let fields: Gifts.Fields
     let currency: String
@@ -736,7 +737,7 @@ private struct GiftCard: View {
 
     var body: some View {
         let step = nextStep(fields)
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: chrome.flat ? chrome.geometry.tile : 14, style: .continuous)
         return VStack(alignment: .leading, spacing: 0) {
             Button(action: onOpen) {
                 if compact {
@@ -765,7 +766,7 @@ private struct GiftCard: View {
                 Spacer(minLength: 4)
                 if fields.image.isEmpty && !photoBusy { photoMenu }
                 Button(step.label) { onState(step.state) }
-                    .buttonStyle(.bordered)
+                    .designSecondaryButton()
                     .controlSize(.small)
                     .help(step.label)
                     .accessibilityLabel(Text(verbatim: "\(step.label): \(fields.title)"))
@@ -780,9 +781,12 @@ private struct GiftCard: View {
             .padding(.horizontal, compact ? 10 : 12)
             .padding(.bottom, 10)
         }
-        .background(shape.fill(theme.backgroundColor))
+        .background {
+            if chrome.flat { Color.clear.designTile() }
+            else { shape.fill(theme.backgroundColor) }
+        }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(dropping ? theme.accentColor : theme.textColor.opacity(0.12), lineWidth: dropping ? 2 : 1))
+        .overlay(shape.strokeBorder(dropping ? theme.accentInk : theme.textColor.opacity(chrome.flat ? 0 : 0.12), lineWidth: dropping ? 2 : 1))
         .contextMenu {
             Button("Open") { onOpen() }
             ForEach(Gifts.State.allCases.filter { $0 != state }) { other in
@@ -1153,7 +1157,7 @@ private struct GiftSheet: View {
                         Button("Remove photo", role: .destructive) { fields.image = "" }
                     }
                 }
-                .buttonStyle(.bordered)
+                .designSecondaryButton()
                 .controlSize(.small)
                 .disabled(photo == .loading)
             }

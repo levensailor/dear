@@ -189,6 +189,7 @@ extension Songs {
 struct SongsBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     let folder: String
     @State private var selected: UUID?
     @State private var title = ""
@@ -283,8 +284,10 @@ struct SongsBoard: View {
         return content()
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
-            .background(theme.backgroundColor, in: shape)
-            .overlay(shape.strokeBorder(line, lineWidth: 1))
+            .background {
+                if chrome.flat { Color.clear.designTile() }
+                else { shape.fill(theme.backgroundColor).overlay(shape.strokeBorder(line, lineWidth: 1)) }
+            }
     }
 
     // MARK: Song list
@@ -362,7 +365,7 @@ struct SongsBoard: View {
                         .buttonStyle(SongsButtonStyle(tint: .danger))
                 }
                 Spacer()
-                Button("Save lyrics", action: save).buttonStyle(SongsButtonStyle()).disabled(selected == nil)
+                Button("Save lyrics", action: save).buttonStyle(SongsButtonStyle(primary: true)).disabled(selected == nil)
             }
             .padding(.top, 10)
         }
@@ -570,10 +573,22 @@ struct SongsBoard: View {
 private struct SongsButtonStyle: ButtonStyle {
     enum Tint { case plain, pink, green, danger }
     var tint: Tint = .plain
+    var primary = false
+    @Environment(\.dearChrome) private var chrome
     @Environment(\.dearTheme) private var theme
     @Environment(\.isEnabled) private var enabled
 
-    func makeBody(configuration: Configuration) -> some View {
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if chrome.flat && tint == .plain {
+            configuration.label
+                .font(.system(size: 12.3, weight: .semibold))
+                .designButtonFace(primary: primary, pressed: configuration.isPressed)
+        } else {
+            capsule(configuration)
+        }
+    }
+
+    private func capsule(_ configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12.3, weight: .semibold))
             .foregroundStyle(tint == .danger ? Color.white : theme.textColor)

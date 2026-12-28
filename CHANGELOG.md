@@ -4,6 +4,7 @@
 
 ### Added
 
+- 18:56 EST — Design systems replace named themes on Mac, iPhone, and web, with instant switching, an independent accent color, remembered editor settings per system, and distinct controls, selection, and integration surfaces.
 - Design System also offers Cisco, Duolingo, PlayStation, Brutalism, Bento, Hugging Face, Miro, and Nike. System uses each one's palette, and a chosen theme still supplies the colors.
 - Teenage Engineering follows its design system: warm white or true black on System, thin Helvetica Neue, lowercase chrome, hairline edges, and no shadows. Other themes stay selectable.
 - Themes stay selectable with Liquid Glass, Blood, and Teenage Engineering. Choosing a design system presets its font, size, and spacing in Settings.

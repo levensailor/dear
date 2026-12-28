@@ -2,6 +2,8 @@ import SwiftUI
 
 struct KanbanLaneView: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.bloodPalette) private var palette
     let lane: Kanban.Lane
     let cards: [Kanban.Card]
     let lanes: [Kanban.Lane]
@@ -33,6 +35,9 @@ struct KanbanLaneView: View {
     }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: chrome.flat ? chrome.boardRadius : 12, style: .continuous)
+        let border = chrome.flat ? Color(hex: palette.line) : theme.textColor.opacity(0.12)
+        let fill = chrome.flat ? Color(hex: palette.panel) : theme.textColor.opacity(0.04)
         VStack(alignment: .leading, spacing: 8) {
             header
             ScrollView {
@@ -53,7 +58,8 @@ struct KanbanLaneView: View {
                 KanbanGlyph(spec: KanbanGlyphs.plus)
                     .foregroundStyle(theme.secondaryColor)
                     .frame(maxWidth: .infinity, minHeight: 36)
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.textColor.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [4])))
+                    .overlay(RoundedRectangle(cornerRadius: chrome.flat ? chrome.boardRadius : 8, style: .continuous)
+                        .strokeBorder(theme.textColor.opacity(chrome.flat ? 0.4 : 0.25), style: StrokeStyle(lineWidth: chrome.ruleWidth, dash: [4])))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -61,8 +67,8 @@ struct KanbanLaneView: View {
         }
         .padding(10)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(theme.textColor.opacity(insertion != nil && cards.isEmpty ? 0.09 : 0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
+        .background(insertion != nil && cards.isEmpty ? theme.textColor.opacity(0.09) : fill, in: shape)
+        .overlay(shape.strokeBorder(border, lineWidth: chrome.ruleWidth))
         .overlay(alignment: .leading) {
             if laneInsertion { KanbanDropLine(axis: .vertical).offset(x: -9) }
         }
@@ -147,20 +153,36 @@ struct KanbanLaneView: View {
     }
 }
 
-/// A 2pt line with a dot at its start, where a dragged card or lane will land.
+/// Keep insertion feedback in the same layout slot so a different treatment cannot change the drag target.
 struct KanbanDropLine: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     let axis: Axis
 
     var body: some View {
+        let horizontal = axis == .horizontal
+        let framed = [ChromeStyle.cisco, .duolingo, .playstation, .bento, .huggingface].contains(chrome)
+        let ink = chrome == .nike || chrome == .brutalism ? theme.textColor : theme.accentInk
+        let width: CGFloat = chrome == .brutalism ? 5 : chrome == .te ? 2 : 3
         ZStack(alignment: axis == .horizontal ? .leading : .top) {
-            Rectangle().fill(theme.textColor)
-                .frame(width: axis == .horizontal ? nil : 2, height: axis == .horizontal ? 2 : nil)
-            Circle().strokeBorder(theme.textColor, lineWidth: 2).background(Circle().fill(theme.backgroundColor))
-                .frame(width: 8, height: 8)
-                .offset(x: axis == .horizontal ? -4 : -3, y: axis == .horizontal ? 0 : -4)
+            if !chrome.flat {
+                Rectangle().fill(theme.textColor)
+                    .frame(width: horizontal ? nil : 2, height: horizontal ? 2 : nil)
+                Circle().strokeBorder(theme.textColor, lineWidth: 2).background(Circle().fill(theme.backgroundColor))
+                    .frame(width: 8, height: 8)
+                    .offset(x: horizontal ? -4 : -3, y: horizontal ? 0 : -4)
+            } else if framed {
+                let slot = RoundedRectangle(cornerRadius: chrome == .duolingo ? 8 : 2)
+                slot.fill(ink.opacity(chrome == .bento ? 0 : 0.12))
+                    .overlay(slot.strokeBorder(ink, style: StrokeStyle(lineWidth: 2, dash: chrome == .huggingface ? [4, 3] : [])))
+                if chrome == .huggingface {
+                    Rectangle().fill(ink).frame(width: horizontal ? 4 : nil, height: horizontal ? nil : 4)
+                }
+            } else {
+                Rectangle().fill(ink).frame(width: horizontal ? nil : width, height: horizontal ? width : nil)
+            }
         }
-        .frame(maxWidth: axis == .horizontal ? .infinity : 2, maxHeight: axis == .horizontal ? 8 : .infinity)
+        .frame(maxWidth: horizontal ? .infinity : chrome.flat ? 8 : 2, maxHeight: horizontal ? 8 : .infinity)
         .padding(.vertical, axis == .horizontal ? 0 : 4)
         .allowsHitTesting(false)
         .accessibilityHidden(true)

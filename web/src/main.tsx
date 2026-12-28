@@ -3,8 +3,8 @@ import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
-import { themeSyntaxColors } from './code.ts';
-import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, flatChrome, opacityScope, readCachedAppearance, resolveFlat, resolveTheme, sectionOpacity, type Appearance } from './appearance.ts';
+import { adjustForContrast, themeSyntaxColors } from './code.ts';
+import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, flatChrome, onColor, opacityScope, readCachedAppearance, resolveFlat, resolveTheme, sectionOpacity, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { readGrammarEnabled, saveGrammarEnabled } from './grammar.ts';
 import { SourceEditor } from './SourceEditor.tsx';
@@ -605,8 +605,8 @@ function App() {
   const skillEditor = useRef(false);
   const deleteShortcut = useRef(() => {});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [appearance, setAppearance] = useState(() => readCachedAppearance() ?? defaults);
-  const [appearanceStatus, setAppearanceStatus] = useState('Changes stay in this tab.');
+  const [appearance, setAppearance] = useState(() => readCachedAppearance(demo) ?? defaults);
+  const [appearanceStatus, setAppearanceStatus] = useState(demo ? 'Saved in this browser.' : 'Changes stay in this tab.');
   const [dark, setDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches);
   const [reduceTransparency, setReduceTransparency] = useState(() => matchMedia('(prefers-reduced-transparency: reduce)').matches);
   const [page, setPage] = useState<'library' | 'note'>(sampleStart ? 'note' : 'library');
@@ -1594,11 +1594,13 @@ function App() {
   };
   const hasDraft = !!current && Object.hasOwn(drafts, current.id);
   const body = current ? hasDraft ? drafts[current.id] : current.body : '';
-  const theme = resolveTheme(appearance, dark);
   const look = chromeStyle(appearance);
-  const blood = flatChrome(appearance) ? resolveFlat(appearance, dark) : undefined;
+  const blood = useMemo(() => flatChrome(appearance) ? resolveFlat(appearance, dark) : undefined, [appearance, dark]);
+  const theme = useMemo(() => blood ?? resolveTheme(appearance, dark), [blood, appearance, dark]);
   const style = {
     ...Object.fromEntries(colors.map(key => [`--dear-${key}`, theme[key]])),
+    '--dear-accent-ink': adjustForContrast(theme.accent, theme.background, dark),
+    '--dear-on-accent': onColor(theme.accent),
     ...(blood ? Object.fromEntries(chromeKeys.map(key => [`--blood-${key}`, blood[key]])) : {}),
     ...Object.fromEntries(Object.entries(themeSyntaxColors(theme)).map(([role, color]) => [`--dear-tok-${role}`, color])),
     '--editor-font': ({ System: 'system-ui', Serif: 'Georgia, serif', Mono: 'ui-monospace, monospace' } as Record<string, string>)[appearance.fontName] ?? `"${appearance.fontName}", system-ui`,
@@ -1612,6 +1614,7 @@ function App() {
   } as CSSProperties;
   const changeAppearance = (value: Appearance) => {
     setAppearance(value);
+    if (demo) cacheAppearance(value, true);
     if (!connected) return;
     pendingAppearance.current = value;
     setAppearanceStatus('Saving appearance...');
@@ -3519,7 +3522,11 @@ function App() {
           render={(tab, editRoot, doneEditingRoot) => tab.note.partial
             ? <p className="kanban-wait">Loading map…</p>
             : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
-        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} /> : inspiration ? (inspirationNote && !inspirationNote.partial ? <InspirationView note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} /> : <p className="kanban-wait">Loading board…</p>) : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
+        : inspiration ? (inspirationNote && !inspirationNote.partial
+          ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />
+          : <p className="kanban-wait">Loading board…</p>)
+        : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {recipeShown && <button type="button" className="recipe-back" onClick={() => setRecipeOpen('')}>‹ Recipes</button>}
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}

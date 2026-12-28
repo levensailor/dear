@@ -8,7 +8,7 @@ Run **Library, Editor, Settings, Setup and Board** for each of the ten alternati
 
 1. `themeID: system`, OS light. Check the light profile, including `blood-light`.
 2. `themeID: system`, OS dark. Check the dark profile, including `blood-dark`.
-3. `themeID: nord`, OS light, then switch the OS to dark. Expect Nord in both cases: canvas `#2E3440`, sidebar `#272C36`, accent `#88C0D0` before local contrast corrections. Keep the system's component shapes and states.
+3. Set `accentColor` to `#88C0D0`, OS light, then switch the OS to dark. Expect the same accent in both cases before local contrast corrections. The system's canvas and sidebar follow the OS. Repeat with a legacy `themeID: nord` payload: it must not force dark mode.
 
 That is 99 base combinations, each with five journeys. Run the accessibility passes below across the same surfaces. Where an OS owns a control, compare behavior and visual hierarchy rather than demanding identical pixels. Record unsupported OS features explicitly; do not count them as passes.
 
@@ -36,10 +36,10 @@ That is 99 base combinations, each with five journeys. Run the accessibility pas
 
 ## Settings
 
-1. With Nord selected, change Design System. Theme remains independently enabled. Compare the resulting editor values with `editorPreset` in [Swift](../../Dear/Model/BloodTheme.swift) and `designSystemPreset` on [web](../../web/src/appearance.ts). A genuine local switch applies the existing preset once.
-2. Set `Georgia`, size `17`, line spacing `6`. Change theme only, reopen settings, then apply a remote appearance containing another valid system and these explicit overrides. Neither theme nor remote restoration resets the values. Return to Liquid Glass with Nord: no alternative toolbar, status band, or stray CSS treatment remains.
-3. Restore the profile under test. Select System and change the OS appearance while settings stay open. Verify the correct pair, including the separate Blood bar, panel, editor and paper. Confirm both pickers still show their own values.
-4. In a custom copy of a light theme set `code` equal to `codeBackground`, `secondary` equal to `sidebar`, and `accent` to `#FFD21E`. Verify readable local corrections in code, metadata and primary actions. Inspect the saved custom colors: no correction is persisted. A missing style uses Liquid Glass.
+1. Set a custom accent, change Design System and expect immediate updates. There is no Theme picker. Compare the first switch with `editorPreset` in [Swift](../../Dear/Model/BloodTheme.swift) and `designSystemPreset` on [web](../../web/src/appearance.ts).
+2. Set `Georgia`, size `17`, line spacing `6`. Switch systems, set different values and reload. Return and check all three overrides. Repeat after syncing to another device. Reset editor defaults and verify only the active preset changes. Return to Liquid Glass: no alternative toolbar, status band, or stray CSS treatment remains.
+3. Restore the profile under test. Reset the accent and change the OS appearance while settings stay open. Verify the correct pair, including the separate Blood bar, panel, editor and paper. Confirm the accent picker follows the profile.
+4. Set the accent to `#FFD21E`, then white and black. Verify readable local corrections in code, metadata and primary actions. Inspect the saved color: no correction is persisted. A missing style uses Liquid Glass.
 5. Set opacity to 40%. **Menu only:** menu and list fills fade; note, integration and content headline stay solid. **Full app:** content fills and headline treatment also respond. Compare 20% and 100% over light and dark backdrops. Text, controls, focus and icons do not inherit container opacity. Repeat with a board spanning two panes.
 
 ## Setup
@@ -59,16 +59,16 @@ That is 99 base combinations, each with five journeys. Run the accessibility pas
 
 - **House / Top 10:** use a long mixed-case title. Reset and the countdown remain independent; editing a rank does not look like task completion. Test whole-item moves and menu equivalents.
 - **Accounts:** use January `12.50`, missing February and March `0.00`. Show March as latest. Read exact amounts and distinguish missing from zero in accessible history.
-- **Songs:** use two cue colors, a chord and a page break. Check meaning under Nord and increased contrast. Changing theme must not edit lyrics or chord placement.
+- **Songs:** use two cue colors, a chord and a page break. Check meaning with a custom accent and increased contrast. Changing appearance must not edit lyrics or chord placement.
 - **Inspiration / Lightr:** paste a light and dark image, select, manipulate, dismiss and reopen. Verify tool focus, object selection, accessible action names and retained artwork. In the globe compare native embedded and browser control states.
 
 ## Profile checks
 
-Under Nord, hide the picker and compare the same action, selected row and integration card. Fail a treatment distinguishable only by color or typography.
+With the same accent, hide the picker and compare the same action, selected row and integration card. Fail a treatment distinguishable only by color or typography.
 
 | Profile | Required evidence |
 |---|---|
-| Liquid Glass | Matches the pre-change reference, including restored shell, native navigation and saved theme |
+| Liquid Glass | Restored glass shell, native navigation and saved accent |
 | Blood | Ruled toolbar and paper, selected wash and rule, pending dot with state text |
 | Teenage Engineering | Line-icon clusters, inset field, rectangular press inversion, borderless round tiles |
 | Cisco | Grouped commands, selected rail, separate focus halo, labeled failure and Retry |
@@ -88,4 +88,4 @@ Under Nord, hide the picker and compare the same action, selected row and integr
 - With Reduce Motion, remove travel, lift and bounce; preserve immediate state feedback. With Reduce Transparency, all section fills become opaque; disabling it restores 40% and the chosen scope. In forced colors or increased contrast, retain borders, selections, chart distinctions and focus even without shadows.
 - Record `client/build`, `viewport`, `system`, `theme/OS`, `accessibility settings`, `journey/step`, `expected`, `actual`, `contrast pair/ratio`, and `pass/fail/blocked`. Attach the relevant state capture and keyboard or screen-reader observations. Do not use real note content or account data.
 
-**Implementation handoff:** extend the [appearance unit tests](../../web/test/editor.test.ts), [shell tests](../../web/test/blood.spec.ts) and [opacity tests](../../web/test/opacity.spec.ts) alongside equivalent native checks. The current Blood System test expects `dear-light`; replace that expectation only with the corresponding resolver change. A profile cannot pass on a single client or a single screenshot.
+**Automated coverage:** [appearance unit tests](../../web/test/editor.test.ts), [contrast](../../web/test/code.test.ts), [shell tests](../../web/test/blood.spec.ts), [opacity tests](../../web/test/opacity.spec.ts) and [native typography tests](../../DearTests/EditorTypographyTests.swift). A profile cannot pass on a single client or a single screenshot.

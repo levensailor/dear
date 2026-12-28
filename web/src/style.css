@@ -2713,59 +2713,36 @@ main {
   width: 2.8rem;
 }
 
-.appearance-actions {
-  margin-top: 0.85rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--line);
-}
-
-.appearance-actions button { width: 100%; }
-
-.custom-colors {
-  margin-top: 0.8rem;
-  padding-top: 0.8rem;
-  border-top: 1px solid var(--line);
+.appearance-fields .accent-field {
   display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
 }
 
-.custom-colors input:not([type="color"]):not([type="checkbox"]) {
-  flex: 1 1 auto;
+.appearance-fields .accent-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 9.5rem;
   min-width: 0;
-  padding: 0.3rem 0.5rem;
+}
+
+.accent-control input[type="color"] {
+  flex: 1;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 3px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
+  border-radius: var(--field-radius, 10px);
   background: var(--surface-canvas);
-  font-size: 0.82rem;
-}
-
-.color-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0.4rem;
-  margin: 0.25rem 0;
-}
-
-.appearance-popover .color-chip {
-  justify-content: flex-start;
-  gap: 0.45rem;
-  padding: 0.28rem 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-canvas);
-  font-size: 0.74rem;
-  text-transform: capitalize;
-}
-
-.color-chip input[type="color"] {
-  width: 1.25rem;
-  height: 1.25rem;
-  padding: 0;
-  border: 0;
-  background: transparent;
   cursor: pointer;
 }
+.accent-control input::-webkit-color-swatch-wrapper { padding: 0; }
+.accent-control input::-webkit-color-swatch { border: 0; border-radius: max(0px, var(--field-radius, 10px) - 4px); }
+.accent-control input::-moz-color-swatch { border: 0; border-radius: max(0px, var(--field-radius, 10px) - 4px); }
+.accent-control input:hover { border-color: var(--text); }
+.shell .accent-control button { letter-spacing: normal; }
 
 /* Welcome & empty state */
 .welcome {
@@ -3968,13 +3945,6 @@ textarea::placeholder { color: var(--subtle); }
   font-family: var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-}
-
-.color-chip,
-.image-chip,
-.appearance-popover .color-chip,
-.custom-colors input:not([type="color"]):not([type="checkbox"]) {
-  border-radius: 0;
 }
 
 .main-scroll:has(.kanban),
@@ -5462,304 +5432,865 @@ textarea::placeholder { color: var(--subtle); }
 .topten-history-item { border: 1px solid var(--line-strong); border-radius: 12px; padding: 12px; margin-bottom: 10px; }
 .topten-status-badge { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
 
-/* Blood look. Liquid Glass stays the unscoped default above. */
-body:has(.shell:not([data-chrome="liquid"])[data-translucent="false"]) { background: var(--dear-background); }
-
-.shell:not([data-chrome="liquid"]) {
-  gap: 0;
-  padding: 0;
-  grid-template-rows: minmax(0, 1fr) 42px;
-  background: transparent;
-  color: var(--blood-ink, var(--dear-text));
-}
-
-.shell:not([data-chrome="liquid"]) .sidebar,
-.shell:not([data-chrome="liquid"]) .list,
-.shell:not([data-chrome="liquid"]) main {
-  border-radius: 0;
-  border: 0;
-  border-right: 1px solid var(--blood-line, var(--line));
-  box-shadow: none;
-  background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--menu-opacity, 1) * 100%), transparent);
-}
-
-.shell:not([data-chrome="liquid"]) main {
-  background: color-mix(in srgb, var(--blood-paper, var(--dear-background)) calc(var(--editor-opacity, 1) * 100%), transparent);
-  border-right: 0;
-}
-
-.shell:not([data-chrome="liquid"]) .topbar {
-  min-height: 55px;
-  background: color-mix(in srgb, var(--blood-bar, var(--dear-background)) calc(var(--menu-opacity, 1) * 100%), transparent);
-  border-bottom: 1px solid var(--blood-line, var(--line));
-}
-
-.shell:not([data-chrome="liquid"]) button,
-.shell:not([data-chrome="liquid"]) select {
-  border-radius: 7px;
-  min-height: 28px;
-  background: var(--blood-panel, var(--dear-sidebar));
-  border-color: var(--blood-line, var(--line));
-}
-
-.shell:not([data-chrome="liquid"]) .search {
-  border-radius: 7px;
-  background: var(--blood-editor, var(--dear-background));
-  border-color: var(--blood-line, var(--line));
-}
-
-.shell:not([data-chrome="liquid"]) .nav,
-.shell:not([data-chrome="liquid"]) .note-row {
-  min-height: 31px;
-  border-radius: 6px;
-}
-
-.shell:not([data-chrome="liquid"]) .nav[aria-pressed=true],
-.shell:not([data-chrome="liquid"]) button.note-row[aria-current=true],
-.shell:not([data-chrome="liquid"]) button.note-row[aria-selected="true"],
-.shell:not([data-chrome="liquid"]) button.note-row[aria-current=true]:hover,
-.shell:not([data-chrome="liquid"]) button.note-row[aria-selected="true"]:hover {
-  background: color-mix(in srgb, var(--blood-accent, var(--accent)) 14%, transparent);
-  border-color: transparent;
-  color: var(--blood-ink, var(--dear-text));
-}
-
-.shell:not([data-chrome="liquid"])[data-scheme="dark"] .nav[aria-pressed=true],
-.shell:not([data-chrome="liquid"])[data-scheme="dark"] button.note-row[aria-current=true],
-.shell:not([data-chrome="liquid"])[data-scheme="dark"] button.note-row[aria-selected="true"] {
-  background: color-mix(in srgb, var(--blood-accent, var(--accent)) 5%, transparent);
-}
-
-.shell:not([data-chrome="liquid"]) .pane-sash {
-  top: 0;
-  bottom: 42px;
-  width: 10px;
-}
-
-.shell:not([data-chrome="liquid"]) .pane-sash[aria-label="Resize sidebar"] {
-  left: calc(var(--pane-sidebar, 14.25rem) - 5px);
-}
-
-.shell:not([data-chrome="liquid"]) .pane-sash[aria-label="Resize note list"] {
-  left: calc(var(--pane-sidebar, 14.25rem) + var(--pane-list, 18.5rem) - 5px);
-}
-
-.shell:not([data-chrome="liquid"]) .pane-sash::after {
-  top: 0;
-  bottom: 0;
-  left: 4.5px;
-  width: 1px;
-  background: var(--blood-line, var(--line));
-}
-
-.shell:not([data-chrome="liquid"]) .appearance-popover {
-  background: var(--blood-paper, var(--dear-background));
-  border: 1px solid var(--blood-line, var(--line));
-  border-radius: 11px;
-  box-shadow: none;
-}
-
-.shell:not([data-chrome="liquid"]) .appearance-fields,
-.shell:not([data-chrome="liquid"]) .statement-block {
-  background: var(--blood-panel, var(--dear-sidebar));
-  border: 1px solid var(--blood-line, var(--line));
-  border-radius: 11px;
-  padding: 10px;
-}
-
-.blood-status {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  height: 42px;
-  padding: 0 12px;
-  border-top: 1px solid var(--blood-line, var(--line));
-  background: color-mix(in srgb, var(--blood-panel, var(--dear-sidebar)) calc(var(--menu-opacity, 1) * 100%), transparent);
-  color: var(--blood-muted, var(--dear-secondary));
-  font-size: 11.5px;
-  font-weight: 500;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .shell {
-    --menu-opacity: 1;
-    --editor-opacity: 1;
-    --canvas-opacity: 1;
-  }
-
-  .sidebar,
-  .list,
-  main {
-    background: var(--surface-canvas);
-  }
-
-  .shell:not([data-chrome="liquid"]) {
-    background: var(--blood-bar, var(--dear-background));
-  }
-
-  .shell:not([data-chrome="liquid"]) .sidebar,
-  .shell:not([data-chrome="liquid"]) .list,
-  .shell:not([data-chrome="liquid"]) .blood-status,
-  .shell:not([data-chrome="liquid"]) .topbar {
-    background: var(--blood-panel, var(--dear-sidebar));
-  }
-
-  .shell:not([data-chrome="liquid"]) main {
-    background: var(--blood-paper, var(--dear-background));
-  }
-}
-
 html:has(.shell[data-reduce-transparency="true"][data-chrome="liquid"]),
 body:has(.shell[data-reduce-transparency="true"][data-chrome="liquid"]) {
   background: var(--dear-background);
 }
 
 .shell[data-reduce-transparency="true"] {
-  --menu-opacity: 1;
-  --editor-opacity: 1;
-  --canvas-opacity: 1;
+  --menu-opacity: 1 !important;
+  --editor-opacity: 1 !important;
+  --canvas-opacity: 1 !important;
 }
 
-.shell[data-reduce-transparency="true"] .sidebar,
-.shell[data-reduce-transparency="true"] .list,
-.shell[data-reduce-transparency="true"] main {
+.shell[data-reduce-transparency="true"][data-chrome="liquid"] :is(.sidebar, .list, main) {
   background: var(--surface-canvas);
 }
 
-.shell[data-reduce-transparency="true"][data-chrome="blood"] {
-  background: var(--blood-bar, var(--dear-background));
+/* The alternatives share role rules below. Keep their backdrop neutral when the
+   pane fills fade; don't show the Liquid Glass wallpaper through a dark theme. */
+body:has(.shell[data-chrome]:not([data-chrome="liquid"])) { background: #e8e8ea; }
+body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { background: #15161a; }
+
+.shell[data-chrome]:not([data-chrome="liquid"]) {
+  --text: var(--blood-ink);
+  --muted: color-mix(in srgb, var(--blood-muted) 72%, var(--text));
+  --subtle: var(--muted);
+  --accent: var(--dear-accent-ink, var(--text));
+  --line: var(--blood-line);
+  --line-strong: color-mix(in srgb, var(--text) 32%, var(--blood-paper));
+  --boundary: color-mix(in srgb, var(--text) 58%, var(--blood-paper));
+  --danger: color-mix(in srgb, #be242e 76%, var(--text));
+  --surface-canvas: var(--blood-paper);
+  --shadow-popover: none;
+  --action-radius: 5px;
+  --field-radius: 4px;
+  --tool-radius: 4px;
+  --row-radius: 4px;
+  --card-radius: 6px;
+  --dialog-radius: 9px;
+  --stroke: 1px;
+  --divider: 1px solid var(--line);
+  --field-fill: var(--blood-paper);
+  --card-fill: var(--blood-paper);
+  --card-line: var(--line);
+  --selected-ink: var(--text);
+  --selection-marker: inset 3px 0 var(--accent);
+  --focus: var(--accent);
+  --focus-gap: 2px;
+  /* Move the fill away from the resolved black or white label on press. */
+  --press-pole: rgb(from var(--blood-buttonText) calc(255 - r) calc(255 - g) calc(255 - b));
+  --pressed: color-mix(in srgb, var(--blood-button) 85%, var(--press-pole));
+  --pressed-ink: var(--blood-buttonText);
+  --drop-width: 3px;
+  --bar: var(--blood-bar);
+  --bar-ink: var(--muted);
+  --menu-fill: color-mix(in srgb, var(--blood-panel) calc(100% * var(--menu-opacity)), transparent);
+  --content-fill: color-mix(in srgb, var(--blood-paper) calc(100% * var(--editor-opacity)), transparent);
+  --band-fill: color-mix(in srgb, var(--bar) calc(100% * var(--menu-opacity)), transparent);
+
+  /* Shell. One fill per pane, never opacity on a container with live text. */
+  gap: 0;
+  padding: 0;
+  grid-template-rows: minmax(0, 1fr) 42px;
+  color: var(--text);
+  &[data-scheme="dark"] { --danger: color-mix(in srgb, #ff777f 80%, var(--text)); }
+  & > :is(.sidebar, .list, main) {
+    min-width: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  & > :is(.sidebar, .list) { background: var(--menu-fill); border-inline-end: var(--divider); }
+  & > main { background: var(--content-fill); }
+  & .pane-sash { inset-block: 0 42px; width: 10px; }
+  & .pane-sash[aria-label="Resize sidebar"] { left: calc(var(--pane-sidebar) - 5px); }
+  & .pane-sash[aria-label="Resize note list"] { left: calc(var(--pane-sidebar) + var(--pane-list) - 5px); }
+  & .pane-sash:is(:hover, :focus-visible, [data-dragging="true"])::after { background: var(--accent); }
+  & .list-top, & .document-header { border-bottom: var(--divider); }
+  & .topbar {
+    min-height: 3.4rem;
+    background: var(--band-fill);
+    color: var(--bar-ink);
+    border-bottom: var(--divider);
+  }
+  & .blood-status {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 14px;
+    border-top: var(--divider);
+    background: var(--band-fill);
+    color: var(--bar-ink);
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+  & .blood-status span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  & .blood-status span:nth-child(2) { flex: none; }
+  & .sync-status { font-size: 0.78rem; letter-spacing: normal; color: inherit; }
+  & .status-dot { background: var(--dear-accent); border: 1px solid currentColor; }
+  & .sync-status[data-tone="ok"] .status-dot, & .host-token-live::before { background: var(--blood-green); }
+  & .sync-status[data-tone="warn"] .status-dot { border-radius: 1px; rotate: 45deg; background: var(--blood-gold); }
+  & :is(.appearance-trigger, .topbar > .back) { color: var(--bar-ink); }
+  & :is(.doc-path, .note-meta, .skill-tile strong, .repo-doc-name, .host-token label span,
+        .host-token-status, .empty, .skill-name-card h2, .skill-name-card label, .integration-choice,
+        .appearance-trigger, .appearance-popover label, .appearance-head strong, .statement-block strong,
+        .save-pill, .songs h3, .prompts h3) {
+    text-transform: none;
+    letter-spacing: normal;
+  }
+  & :is(.list-heading, .list-actions, .skill-name-actions, .repo-chooser-filter, .account-sync) { flex-wrap: wrap; }
+  & .list-actions { margin-inline-start: auto; }
+  & :is(.nav-heading, .list-heading) { min-width: 0; }
+  & .sidebar nav h2 { font-size: 0.8rem; }
+  & .library-icon { color: var(--muted); }
+
+  /* The document commands can wrap independently of the scrollable format strip. */
+  & article:not(.repo-article) .document-tools { flex-wrap: wrap; }
+  & article:not(.repo-article) .doc-path { flex: 1 1 8rem; max-width: 100%; }
+  & article:not(.repo-article) .doc-actions { flex: 0 1 auto; max-width: 100%; }
+  & article:not(.repo-article) .format-toolbar {
+    flex: 1 1 18rem;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding: 4px;
+  }
+  & .toolbar-sep { background: var(--line-strong); }
+  & .save-pill { font-size: 0.74rem; }
+
+  /* Rows keep the same dimensions and fill on selection, press and hover. */
+  & :is(.nav, .note-row, .dev-row, .songs-row, .prompts-row) {
+    position: relative;
+    border-radius: var(--row-radius);
+    max-width: 100%;
+    background: transparent;
+    color: var(--text);
+    &:hover:where(:enabled, a) { background: var(--surface-hover); }
+    &:active:where(:enabled, a) { background: var(--surface-active); }
+    &:is([aria-pressed="true"], [aria-current="true"], [aria-selected="true"], .selected) {
+      --row-edge: var(--selection-marker);
+      background: var(--blood-selected);
+      color: var(--selected-ink);
+      border: 0;
+      box-shadow: var(--row-edge);
+      & :is(.nav-label, .dev-name) { font-weight: 680; }
+      & :is(strong, .nav-count, .note-excerpt, .note-meta, .dev-date, .dev-folder) { color: inherit; }
+      & .library-icon { color: var(--selected-icon, var(--accent)); }
+      &::after { opacity: 0; }
+    }
+    &[aria-selected="true"]::before {
+      content: "";
+      position: absolute;
+      inset: 0.7rem 0.36rem 0.7rem auto;
+      width: 3px;
+      border-radius: var(--tool-radius);
+      background: currentColor;
+    }
+  }
+  & .nav.drop-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
+  & :is(.songs-row, .prompts-row).selected:not(:focus-visible) { outline: none; }
+
+  /* Commitments, secondary actions and contextual tools are distinct roles.
+     Do not style every button: some are full-card hit areas or canvas objects. */
+  & :is(.btn-subtle, .accent-control button, .skill-name-actions .btn-ghost,
+        .host-token-actions button, .host-token-pill, .account-sync button,
+        .statement-block button, .songs-button, .prompts-button, .lightr-tab-new,
+        .grammar-ignore-btn, .topten-move-btn) {
+    border: var(--stroke) solid var(--boundary);
+    border-radius: var(--action-radius);
+    background: var(--blood-paper);
+    color: var(--text);
+    font-size: 0.82rem;
+    text-transform: none;
+    letter-spacing: normal;
+    &:hover:not(:disabled) { background: var(--surface-control); border-color: var(--text); }
+    &:active:not(:disabled) {
+      background: var(--secondary-pressed, var(--blood-hover));
+      color: var(--secondary-pressed-ink, var(--text));
+    }
+  }
+  & :is(.btn-primary-soft, .host-token-actions button[type="submit"], .house-done,
+        .kanban-done, .prompts-copy, .prompts-button.accent, .grammar-fix-btn) {
+    border: var(--stroke) solid var(--action-line, transparent);
+    border-radius: var(--action-radius);
+    background: var(--blood-button);
+    color: var(--blood-buttonText);
+    font-weight: 680;
+    letter-spacing: normal;
+    box-shadow: var(--action-edge, none);
+    & .ui-icon { color: inherit; }
+    &:hover:not(:disabled) {
+      background: var(--blood-button);
+      color: var(--blood-buttonText);
+      border-color: currentColor;
+      filter: none;
+      & .ui-icon { color: inherit; }
+    }
+    &:active:not(:disabled) {
+      background: var(--pressed);
+      color: var(--pressed-ink);
+      box-shadow: var(--pressed-edge, none);
+    }
+    &:disabled {
+      opacity: 1;
+      color: var(--muted);
+      border-color: var(--line-strong);
+      background: var(--surface-control);
+      box-shadow: none;
+    }
+  }
+  & :is(.btn-ghost, .btn-toggle, .nav-add, .format-btn, .format-toolbar select,
+        .sort-trigger, .appearance-trigger, .repo-more, .kanban-icon, .gifts-icon-button,
+        .semantic-mode-btn, .songs-tool, .lightr-toolbar button, .lightr-snaps button,
+        .lightr-switch button, .topten-rankoff-btn, .folder-icon-grid button) {
+    border-radius: var(--tool-radius);
+    &:active:not(:disabled) {
+      color: var(--secondary-pressed-ink, var(--text));
+      background: var(--secondary-pressed, var(--surface-active));
+      box-shadow: var(--tool-press, none);
+    }
+  }
+  & :is(.nav-add, .folder-icon-grid button, .kanban-card-menu, .repo-more) {
+    min-width: 24px;
+    min-height: 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    &:hover:not(:disabled) { background: var(--surface-hover); }
+  }
+  & :is(.btn-ghost, .format-btn, .btn-toggle, .sort-trigger) { font-size: 0.77rem; }
+  & :is(.btn-toggle, .semantic-mode-btn, .lightr-switch button, .gifts-segments button)[aria-pressed="true"],
+  & .folder-icon-grid button[aria-checked="true"], & .kanban-strip button[aria-current="true"] {
+    color: var(--text);
+    background: var(--surface-accent-soft);
+    border-color: var(--accent);
+    box-shadow: inset 0 -2px var(--accent);
+    & .ui-icon { color: var(--accent); }
+  }
+  & :is(.lightr-tab, .mindmap-tab) { border-radius: var(--tool-radius) var(--tool-radius) 0 0; }
+  & :is(.lightr-tab.selected, .mindmap-tab[data-selected]) {
+    background: var(--surface-accent-soft);
+    box-shadow: inset 0 -3px var(--accent);
+  }
+  & .lightr-tab button { padding: 6px 8px; border: 0; background: transparent; border-radius: 0; }
+  & .lightr-tabs { justify-content: safe flex-end; }
+  & :is(.songs-button, .prompts-button).danger, & :is(.btn-danger, .kanban-menu .kanban-danger, .gifts-menu-danger) {
+    color: var(--danger);
+    border-color: currentColor;
+    background: var(--blood-paper);
+    &:hover:not(:disabled) { background: color-mix(in srgb, var(--danger) 10%, var(--blood-paper)); }
+  }
+
+  /* Settings, forms and popovers. Opaque panels also work over user images. */
+  & :is(.appearance-popover, .skill-name-card, .sort-popover, .repo-menu, .kanban-menu,
+        .image-menu, .grammar-popover, .prompts-clip-menu, .gifts-menu-popover) {
+    color: var(--text);
+    border: var(--stroke) solid var(--line-strong);
+    border-radius: var(--dialog-radius);
+    background: var(--blood-paper);
+    box-shadow: var(--shadow-popover);
+  }
+  & :is(.repo-menu, .kanban-menu, .prompts-clip-menu, .image-menu, .gifts-menu-popover) :is(a, button) {
+    border-radius: var(--tool-radius);
+    justify-content: flex-start;
+    &:hover:not(:disabled) { background: var(--surface-hover); }
+  }
+  & .appearance-popover {
+    width: min(23rem, calc(100vw - 2rem));
+    max-height: min(76dvh, 42rem);
+    overscroll-behavior: contain;
+  }
+  & .appearance-fields > :is(label, .accent-field) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 56%);
+    gap: 0.5rem;
+    align-items: center;
+    overflow-wrap: anywhere;
+    & :is(select, .range-control, .accent-control) { min-width: 0; width: 100%; }
+    & input[type="range"] { min-width: 0; }
+    & input[type="checkbox"] { justify-self: end; }
+  }
+  & .accent-control button { padding-inline: 0.55rem; }
+  & :is(.appearance-popover label, .skill-name-card label, .host-token label span, .host-token-status, .folder-icon-field) {
+    font: 580 0.83rem/1.35 var(--font-ui);
+    overflow-wrap: anywhere;
+  }
+  & :is(.appearance-head strong, .skill-name-card h2) {
+    font-size: 1.35rem;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+  }
+  & .skill-name-dialog { background: rgb(0 0 0 / 38%); backdrop-filter: none; }
+  & .skill-name-card { min-width: 0; max-height: calc(100dvh - 2rem); overflow: auto; }
+  & .skill-name-actions { padding-top: 0.8rem; border-top: var(--divider); }
+  & .integration-choice { justify-content: flex-start; font-size: 0.87rem; }
+  & .host-token-status { margin: 0; }
+  & .host-token-pill { min-width: 0; overflow-wrap: anywhere; }
+  & .repo-chooser-list { padding: 4px; }
+  & .repo-chooser-row { padding: 0.4rem; border-radius: var(--tool-radius); }
+  & .repo-chooser-row:has(input:checked) { background: var(--surface-accent-soft); }
+  & :is(.search, .appearance-fields select, .host-token input, .folder-create input,
+        .statement-block input, .skill-name-card :is(input, textarea, select),
+        .prompts-field input, .lightr-inspector :is(input, select), .lightr-sheet-slots select,
+        .kanban-lane-input, .mindmap-tab-rename):not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"]) {
+    min-width: 0;
+    border: var(--stroke) solid var(--boundary);
+    border-radius: var(--field-radius);
+    background: var(--field-fill);
+    color: var(--text);
+    box-shadow: var(--field-inset, none);
+    letter-spacing: normal;
+    text-transform: none;
+    &:hover:not(:disabled) { border-color: var(--text); }
+    &[aria-invalid="true"], &:user-invalid { border-color: var(--danger); }
+  }
+  & :is(.host-token input, .statement-block input, .lightr-inspector input:not([type])) {
+    padding: 0.45rem 0.55rem;
+    font: inherit;
+  }
+  & :is(.skill-name-card, .appearance-fields, .sort-popover) input:is([type="checkbox"], [type="radio"]) {
+    width: 1.1rem;
+    height: 1.1rem;
+    padding: 0;
+    flex: none;
+    accent-color: var(--accent);
+  }
+  & :is(.skill-name-error, .host-token-status[role="alert"], .statement-block [role="alert"]) {
+    color: var(--danger);
+    border-inline-start: 3px solid currentColor;
+    padding: 0.4rem 0.65rem;
+    background: color-mix(in srgb, var(--danger) 7%, var(--blood-paper));
+  }
+  & :is(.host-token-actions, .skill-name-actions, .doc-actions) a { color: var(--accent); text-decoration: underline; }
+  & :is(.kanban-undo, .code-paste-toast, .mindmap-tab-toast, .import-progress) {
+    border-radius: var(--dialog-radius);
+    box-shadow: var(--toast-shadow, var(--shadow-popover));
+  }
+
+  /* Integration surfaces and status metadata. Preserve media and cue colors. */
+  & :is(.account-tile, .clip-ask, .skill-tile, .repo-card, .gitlab-row, .integration-choice,
+        .home-bubble, .gifts-card, .recipe-card, .topten-pairwise-choice, :where(.songs, .prompts) .panel,
+        .lightr-pane, .lightr-inspector, .lightr-sheet-slots, .kanban-lane, .kanban-card),
+  & .account-grid button.account-add {
+    background: var(--card-fill);
+    border: var(--stroke) solid var(--card-line);
+    border-radius: var(--card-radius);
+    box-shadow: none;
+    transform: none;
+  }
+  & :is(.skill-tile, .repo-card, .gitlab-row, .home-bubble, .integration-choice, .account-tile,
+        .gifts-card, .recipe-card, .kanban-card, .topten-pairwise-choice):hover {
+    border-color: var(--card-hover, var(--boundary));
+    background: color-mix(in srgb, var(--text) 4%, var(--card-fill));
+  }
+  & :is(.repo-card, .gitlab-row, .skill-tile):is([aria-current="true"], [aria-selected="true"]),
+  & :is(.kanban-card.kanban-card-open, .gifts-card.gifts-card-drop) {
+    border-color: var(--accent);
+    background: var(--surface-accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  & :is(.repo-card-main, .gifts-card-open, .account-edit) { border-radius: inherit; }
+  & .recipe-open {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0;
+    border: 0;
+    border-radius: inherit;
+    background: transparent;
+    text-align: left;
+  }
+  & .recipe-trash { padding: 0; background: var(--blood-paper); }
+  & :is(.repo-card-name, .repo-browser-bar a) { color: var(--dear-link); }
+  & :is(.repo-pill, .account-paid, .house-badge, .gifts-state, .kanban-count, .related-chip) {
+    border-radius: var(--chip-radius, var(--tool-radius));
+    font-variant-numeric: tabular-nums;
+  }
+  & :is(.house-badge[data-tone="due"], .house-badge[data-tone="overdue"], .prompts-count) {
+    background: var(--dear-accent);
+    color: var(--dear-on-accent);
+  }
+  & .account-grid button.account-add {
+    background: transparent;
+    border: var(--stroke) dashed var(--boundary);
+    color: var(--muted);
+    &:hover:not(:disabled) { color: var(--accent); border-color: currentColor; background: var(--surface-hover); }
+  }
+  & .topten-slot input { border-radius: var(--tool-radius); }
+  & .kanban-lane { background: var(--kanban-lane-fill); }
+  & :is(.kanban-add, .kanban-lane-add) { border-color: var(--boundary); border-radius: var(--card-radius); }
+  & :is(.kanban-count, .kanban-card-more, .kanban-icon, .kanban-add, .kanban-lane-add, .kanban-status,
+        .kanban-wait, .lightr-meta, .lightr-pane-head span, .mindmap-focus) { color: var(--muted); }
+  & .kanban-editor { min-width: 0; }
+  & .kanban-cards { padding-block: 14px; }
+  & .kanban-editor :is(input, textarea) { padding: 0.35rem; border-radius: var(--field-radius); }
+  & .kanban-card-menu { opacity: 1; }
+  & .kanban-lane-target { background: var(--surface-accent-soft); border-color: var(--accent); }
+  & :is(.kanban-drop-line, .kanban-lane-line) {
+    background: var(--accent);
+    &::before { border-color: var(--accent); }
+  }
+  & .kanban-drop-line { height: var(--drop-width); }
+  & .kanban-lane-line { width: var(--drop-width); }
+  & .kanban-remove { background: var(--blood-paper); border: 2px solid var(--danger); color: var(--danger); }
+  & .kanban-armed :is(.kanban-drop-line, .kanban-lane-line) { display: none; }
+
+  /* Prose keeps the user's editor preset. Punctuation and unknown languages
+     must use the same checked ink as inline code, not the surrounding page. */
+  & .markdown-body {
+    & blockquote { border-inline-start: var(--quote-rule, 3px solid var(--accent)); }
+    & a { text-decoration-color: currentColor; text-underline-offset: 0.16em; }
+    & :is(pre, code) { color: var(--dear-code); border-radius: var(--tool-radius); }
+    & pre { border: var(--stroke) solid var(--line-strong); padding-top: 2.65rem; }
+    & pre code { background: transparent; }
+    & :is(.code-lang-select, .code-copy-btn) {
+      border-radius: var(--tool-radius);
+      padding: 0.22rem 0.5rem;
+      min-height: 1.8rem;
+      background: var(--blood-paper);
+      border-color: var(--boundary);
+      font: 550 0.76rem/1.25 var(--font-mono);
+      &:hover { border-color: var(--text); }
+      &:active { background: var(--surface-active); }
+    }
+    & th { border-bottom: var(--stroke) solid var(--boundary); }
+    & mark { background: color-mix(in srgb, var(--blood-gold) 32%, var(--blood-paper)); color: var(--text); }
+    & mark[aria-current="true"] { text-decoration: underline 2px; text-underline-offset: 2px; }
+    & :is(.canvas-image, .image-chip).is-selected {
+      outline: 2px solid var(--accent);
+      box-shadow: 0 0 0 2px var(--blood-paper);
+    }
+  }
+  & :is(.markdown-body, .editor-surface textarea, .note-title-input)::selection,
+  & .markdown-body ::selection { background: var(--dear-accent); color: var(--dear-on-accent); }
+
+  /* Focus uses an independent outline, leaving selection and press edges intact. */
+  & :is(button, a, summary, select, input:not(.search input, .mindmap-inline-input), .kanban-card,
+        .kanban-editor textarea, .skill-name-card textarea, .prompts textarea, .songs textarea,
+        .house-wheel-scroll):focus-visible,
+  & .search:focus-within {
+    outline: 2px solid var(--focus);
+    outline-offset: var(--focus-gap);
+  }
+  & :is(.recipe-open, .gifts-card-open, .repo-card-main, .mindmap-tab-label, .lightr-tab button,
+        .kanban-menu button, .prompts-clip-menu button, .repo-menu button):focus-visible { outline-offset: -3px; }
+  & :is(.kanban-undo, .code-paste-toast) button:focus-visible { outline-color: currentColor; }
+  & .editor-surface:focus-within { outline: 1px solid var(--focus); outline-offset: 4px; }
+
+  /* Blood: rule-bound paper inside an editor surround, with inset focus. */
+  &[data-chrome="blood"] {
+    --focus-gap: -3px;
+    --row-radius: 2px;
+    --drop-width: 4px;
+    --quote-rule: 2px solid var(--dear-accent);
+    & :is(.appearance-fields, .statement-block) {
+      background: var(--blood-panel);
+      border: var(--divider);
+      border-radius: var(--card-radius);
+      padding: 0.75rem;
+    }
+    & .appearance-fields > :is(label, .accent-field):not(:first-child) { border-top: var(--divider); padding-top: 0.65rem; }
+    & :is(.kanban-lane-head, .repo-browser-bar) { border-bottom: var(--divider); padding-bottom: 0.45rem; }
+    & .kanban-lane { background: var(--blood-panel); }
+    & .kanban-lane-target { border-color: var(--accent); }
+    & .blood-status > span:last-child::before {
+      content: "";
+      display: inline-block;
+      width: 0.55rem;
+      height: 0.55rem;
+      margin-right: 0.45rem;
+      background: var(--dear-accent);
+      border: 1px solid currentColor;
+      border-radius: 50%;
+    }
+    /* Don't stack partly transparent paper on top of a second pane fill. */
+    &:is([data-translucent="false"], [data-opacity-scope="menus"]) main:has(article:not(.repo-article)) {
+      background: var(--blood-editor);
+      & .editor-surface { background: var(--blood-paper); }
+    }
+    & article:not(.repo-article) .editor-surface { padding: 0.85rem; border: var(--divider); }
+  }
+
+  /* Instrument panel: key clusters, recessed inputs, one small signal. */
+  &[data-chrome="te"] {
+    --font-ui: "Helvetica Neue", Helvetica, sans-serif;
+    --action-radius: 2px;
+    --field-radius: 2px;
+    --tool-radius: 2px;
+    --row-radius: 0px;
+    --dialog-radius: 3px;
+    --card-radius: 18px;
+    --card-fill: color-mix(in srgb, var(--text) 6%, var(--blood-paper));
+    --card-line: transparent;
+    --card-hover: transparent;
+    --field-fill: color-mix(in srgb, var(--text) 7%, var(--blood-paper));
+    --field-inset: inset 0 2px color-mix(in srgb, var(--text) 12%, transparent);
+    --selection-marker: inset 2px 0 var(--dear-accent);
+    --focus: var(--text);
+    --toast-shadow: 0 5px 16px rgb(0 0 0 / 14%);
+    --quote-rule: 1px solid var(--text);
+    & :is(.blood-status, .sidebar nav h2, .list-heading, .appearance-trigger, .save-pill) {
+      font-family: var(--font-mono);
+      font-weight: 550;
+    }
+    & .status-dot, & .host-token-live::before { border-radius: 0; }
+    & :is(.list-actions, .doc-actions) { gap: 2px; }
+    & :is(.format-btn, .btn-icon-label, .doc-actions .btn-ghost) {
+      background: var(--surface-control);
+      border-color: var(--line);
+      &:hover:not(:disabled) { border-color: currentColor; }
+    }
+    & .nav[aria-pressed="true"] .library-icon {
+      color: var(--blood-paper);
+      background: var(--text);
+      outline: 2px solid var(--text);
+    }
+    & :is(.kanban-lane, .kanban-card, .kanban-add, .kanban-lane-add) { border-radius: 3px; }
+    & .kanban-card { border-color: var(--line-strong); background: var(--blood-paper); }
+    & .kanban-card-open { border-color: var(--accent); }
+  }
+
+  /* Operational hierarchy: a command group, connection panel and side rail. */
+  &[data-chrome="cisco"] {
+    --action-radius: 6px;
+    --field-radius: 6px;
+    --row-radius: 0 6px 6px 0;
+    --card-radius: 8px;
+    --card-fill: var(--blood-panel);
+    --bar: var(--blood-panel);
+    --selection-marker: inset 4px 0 var(--accent);
+    --focus-gap: 3px;
+    --pressed: color-mix(in srgb, var(--blood-button) 67%, var(--press-pole));
+    --shadow-popover: 0 6px 18px rgb(0 0 0 / 12%);
+    & :is(.doc-actions, .host-tokens, .repo-chooser-show, .repo-chooser-list) {
+      padding: 0.55rem;
+      border: var(--divider);
+      border-radius: var(--card-radius);
+      background: var(--blood-panel);
+    }
+    & .nav[aria-pressed="true"] .library-icon { stroke-width: 2.5; }
+    & .host-token-live::before { border-radius: 50%; }
+    & .payment-table th, & .payment-table td { font-variant-numeric: tabular-nums; }
+    & .markdown-body th { padding-inline-start: 0.5rem; background: var(--blood-panel); }
+  }
+
+  /* Only commitments are raised. A press shortens the edge, not the target. */
+  &[data-chrome="duolingo"] {
+    --action-radius: 14px;
+    --field-radius: 13px;
+    --tool-radius: 10px;
+    --row-radius: 14px;
+    --card-radius: 18px;
+    --chip-radius: 999px;
+    --dialog-radius: 21px;
+    --stroke: 2px;
+    --field-fill: var(--surface-control);
+    --selection-marker: inset 0 0 0 2px var(--accent);
+    --action-edge: 0 3px color-mix(in srgb, var(--blood-button) 65%, black);
+    --pressed-edge: 0 1px color-mix(in srgb, var(--blood-button) 65%, black);
+    --pressed: var(--blood-button);
+    --focus: var(--text);
+    --focus-gap: 3px;
+    & :is(.nav, .note-row strong, .btn-primary-soft, .kanban-done, .integration-choice) { font-weight: 750; }
+    & .library-icon[fill="none"] { stroke-width: 2.35; }
+    & .nav[aria-pressed="true"]::after, & .note-row[aria-current="true"] strong::before {
+      content: "";
+      position: static;
+      display: inline-block;
+      flex: none;
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-inline-end: 0.3rem;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 1;
+    }
+    & .kanban-count { font-weight: 750; }
+    & .house-top { margin-bottom: 0.7rem; }
+  }
+
+  /* PlayStation: dark contextual band, geometric tabs and double focus. */
+  &[data-chrome="playstation"] {
+    --action-radius: 999px;
+    --field-radius: 3px;
+    --row-radius: 7px;
+    --card-radius: 12px;
+    --dialog-radius: 14px;
+    --selection-marker: inset 0 -3px var(--accent);
+    --bar: color-mix(in srgb, var(--blood-bar) 16%, #0e1421);
+    --bar-ink: white;
+    --focus-gap: 3px;
+    --shadow-popover: 0 10px 28px rgb(0 0 0 / 18%);
+    /* The inverted band needs a dark backing even at minimum opacity. */
+    --band-fill: color-mix(in srgb, var(--bar) calc(100% * var(--menu-opacity)), #232d41);
+    & :is(.appearance-trigger, .topbar > .back) {
+      --focus: white;
+      border-radius: 999px;
+      &:hover, &:active, &:focus-visible { color: white; background: rgb(255 255 255 / 16%); }
+    }
+    & :is(.nav, .doc-actions .btn-toggle) { border-radius: 999px; }
+    & .nav[aria-pressed="true"] { --row-edge: inset 0 0 0 1px var(--accent); }
+    & :is(.repo-card, .skill-tile, .gifts-card, .recipe-card):focus-within,
+    & .kanban-card:focus-visible {
+      border-color: var(--accent);
+      box-shadow: 0 5px 12px rgb(0 0 0 / 16%);
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      & :is(.repo-card, .skill-tile, .gifts-card, .recipe-card):has(:focus-visible):not(:active) {
+        translate: 0 -2px;
+      }
+    }
+  }
+  &:is([data-chrome="cisco"], [data-chrome="playstation"]) {
+    & :is(button, a, summary, select, input:not(.search input, .mindmap-inline-input), .kanban-card):focus-visible,
+    & .search:focus-within {
+      box-shadow: var(--row-edge, inset 0 0 transparent), 0 0 0 1px var(--text), 0 0 0 3px var(--blood-paper);
+    }
+  }
+
+  /* Hard inversion leaves the paper untouched. */
+  &[data-chrome="brutalism"] {
+    --action-radius: 0px;
+    --field-radius: 0px;
+    --tool-radius: 0px;
+    --row-radius: 0px;
+    --card-radius: 0px;
+    --dialog-radius: 0px;
+    --stroke: 2px;
+    --line: var(--text);
+    --boundary: var(--text);
+    --line-strong: var(--text);
+    --action-line: var(--text);
+    --divider: 2px solid var(--text);
+    --quote-rule: 5px solid var(--text);
+    --drop-width: 5px;
+    & :is(.sidebar nav h2, .doc-path, .save-pill) { font-weight: 750; }
+    & :is(.sidebar nav h2, .skill-name-card h2, .appearance-head) {
+      border-bottom: var(--divider);
+      padding-bottom: 0.35rem;
+    }
+    & :is(.account-remove, .house-remove, .house-wheel-scroll, .status-dot), & .house-wheel::before { border-radius: 0; }
+    & .markdown-body :is(th, td) { border: var(--divider); padding: 0.5rem; }
+    & .markdown-body a { text-decoration-thickness: 2px; }
+    & .kanban-lane-head { border-bottom: var(--divider); }
+    & .kanban-board { column-gap: 0; }
+    & .kanban-lane + .kanban-lane { border-left: 0; }
+    & .kanban-lane-line.kanban-drop-left { left: 0; }
+    & .kanban-lane-line.kanban-drop-right { right: 0; }
+  }
+  &:is([data-chrome="te"], [data-chrome="brutalism"]) {
+    --pressed: var(--blood-buttonText);
+    --pressed-ink: var(--blood-button);
+    --secondary-pressed: var(--text);
+    --secondary-pressed-ink: var(--blood-paper);
+    & :is(.kanban-drop-line, .kanban-lane-line)::before { border-radius: 0; }
+  }
+  &:is([data-chrome="brutalism"], [data-chrome="nike"]) {
+    --selected-ink: var(--blood-paper);
+    --selected-icon: currentColor;
+    --selection-marker: none;
+    --focus: var(--text);
+    --focus-gap: 3px;
+    & :is(.nav:hover .nav-label, .note-row:hover strong, .dev-row:hover .dev-name,
+          .repo-card-main:hover .repo-card-name, .btn-ghost:hover) {
+      text-decoration: underline;
+      text-underline-offset: 0.18em;
+    }
+    & :is(.kanban-drop-line, .kanban-lane-line)::before { display: none; }
+  }
+
+  /* Insets, not grid gaps, keep the pane handles on their original boundaries. */
+  &[data-chrome="bento"] {
+    --action-radius: 11px;
+    --field-radius: 10px;
+    --tool-radius: 8px;
+    --row-radius: 11px;
+    --card-radius: 16px;
+    --dialog-radius: 20px;
+    --chip-radius: 999px;
+    --field-fill: var(--surface-control);
+    --field-inset: inset 0 2px color-mix(in srgb, var(--text) 9%, transparent);
+    --card-fill: var(--blood-panel);
+    --selection-marker: inset 4px 0 var(--accent);
+    --bar: var(--blood-panel);
+    &[data-translucent="false"] { background: var(--blood-paper); }
+    & > :is(.sidebar, .list, main) {
+      margin: 8px 5px;
+      border-radius: 20px;
+      border: 1px solid var(--line-strong);
+      &:focus-within { border-color: var(--accent); }
+    }
+    & .brand { border-bottom: var(--divider); margin-bottom: 0.5rem; }
+    & :is(.house-top, .kanban-lane-head, .topten-tile h3) {
+      border-bottom: 1px solid var(--line-strong);
+      padding-bottom: 0.55rem;
+    }
+    & .appearance-fields { background: var(--blood-panel); padding: 0.7rem; border-radius: var(--card-radius); }
+    & .device-switch { border-radius: var(--tool-radius); overflow: hidden; }
+  }
+
+  /* Hugging Face: metadata keylines, bookmark marker, code header. */
+  &[data-chrome="huggingface"] {
+    --action-radius: 7px;
+    --field-radius: 6px;
+    --tool-radius: 5px;
+    --row-radius: 5px;
+    --card-radius: 9px;
+    --dialog-radius: 12px;
+    --action-line: var(--boundary);
+    --pressed: var(--blood-button);
+    --pressed-edge: inset 0 0 0 2px currentColor;
+    --selection-marker: inset 0 0 0 1px var(--line-strong);
+    --quote-rule: 4px solid var(--line-strong);
+    & .nav[aria-pressed="true"]::before, & .note-row[aria-current="true"] strong::before {
+      content: "";
+      display: inline-block;
+      width: 0.55rem;
+      height: 0.85rem;
+      background: var(--accent);
+      margin-right: 0.4rem;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 75%, 0 100%);
+    }
+    & .nav[aria-pressed="true"]::before { position: absolute; top: 0; right: 0; }
+    & :is(.repo-pill, .front-matter-tag, .nav-count, .repo-card-stats span, .kanban-count) {
+      padding: 0.08rem 0.35rem;
+      border: 1px solid var(--line-strong);
+      border-radius: var(--tool-radius);
+      background: var(--blood-paper);
+      color: var(--text);
+      font: 550 0.75rem/1.4 var(--font-mono);
+    }
+    & .repo-card-stats { gap: 0.35rem; }
+    & .repo-card-main:hover .repo-card-name { text-decoration: underline; }
+    & .markdown-body pre { padding-top: 3.15rem; }
+    & .code-toolbar {
+      inset: 0 0 auto;
+      justify-content: space-between;
+      padding: 0.35rem 0.55rem;
+      background: var(--blood-panel);
+      border-bottom: var(--divider);
+    }
+  }
+
+  /* Miro keeps the tool backing separate from object and drop frames. */
+  &[data-chrome="miro"] {
+    --action-radius: 8px;
+    --field-radius: 6px;
+    --tool-radius: 6px;
+    --row-radius: 8px;
+    --card-radius: 10px;
+    --dialog-radius: 12px;
+    --selection-marker: inset 0 0 0 2px var(--accent);
+    --tool-press: inset 0 0 0 2px var(--accent);
+    --pressed-edge: inset 0 2px 4px rgb(0 0 0 / 25%);
+    --shadow-popover: 0 4px 12px rgb(0 0 0 / 12%), 0 12px 32px rgb(0 0 0 / 8%);
+    & article:not(.repo-article) .format-toolbar {
+      background: var(--blood-panel);
+      border: 1px solid var(--line-strong);
+      border-radius: var(--card-radius);
+    }
+    & .nav[aria-pressed="true"] .library-icon, & .format-btn:hover:not(:focus-visible) {
+      color: var(--dear-on-accent);
+      background: var(--dear-accent);
+      outline: 2px solid var(--dear-accent);
+      border-radius: 2px;
+    }
+    & :is(.kanban-card-ghost, .kanban-lane-ghost) { border: 2px dashed var(--text); }
+    & :is(.kanban-drop-line, .kanban-lane-line)::before { background: var(--accent); }
+    & .kanban-remove { border-radius: var(--tool-radius); box-shadow: var(--shadow-popover); }
+  }
+
+  /* Nike: pill actions, strong monochrome icons, open rows and media. */
+  &[data-chrome="nike"] {
+    --action-radius: 999px;
+    --field-radius: 4px;
+    --tool-radius: 3px;
+    --row-radius: 0px;
+    --card-radius: 0px;
+    --dialog-radius: 8px;
+    --card-line: transparent;
+    --card-hover: transparent;
+    --pressed: color-mix(in srgb, var(--text) 85%, var(--blood-paper));
+    --pressed-ink: var(--blood-paper);
+    --secondary-pressed: var(--surface-control);
+    --quote-rule: 3px solid var(--text);
+    --drop-width: 4px;
+    & .library-icon { color: var(--text); }
+    & :is(.library-icon, .ui-icon)[fill="none"] { stroke-width: 2.5; }
+    & :is(.nav-label, .note-row strong, .btn-primary-soft) { font-weight: 720; }
+    & :is(.account-tile, .repo-card, .kanban-card, .integration-choice) { border-bottom-color: var(--line-strong); }
+    & :is(.recipe-card, .gifts-card) { border: 0; }
+    & .recipe-title { padding-inline: 0; }
+    & .kanban-lane { background: transparent; border-top: 2px solid var(--text); }
+    & :is(.kanban-drop-line, .kanban-lane-line) { background: var(--text); }
+  }
+
+  /* A framed slot fits in the existing board gap without reflowing a drag. */
+  &:is([data-chrome="cisco"], [data-chrome="duolingo"], [data-chrome="playstation"],
+       [data-chrome="bento"], [data-chrome="huggingface"]) {
+    & :is(.kanban-drop-line, .kanban-lane-line) {
+      border: 2px solid var(--accent);
+      border-radius: var(--card-radius);
+      background: var(--surface-accent-soft);
+      &::before { display: none; }
+    }
+    & .kanban-drop-line { height: 10px; }
+    & .kanban-lane-line { width: 10px; }
+    & .kanban-drop-top { top: -13px; }
+    & .kanban-drop-bottom { bottom: -13px; }
+    & .kanban-lane-line.kanban-drop-left { left: -13px; }
+    & .kanban-lane-line.kanban-drop-right { right: -13px; }
+    &[data-chrome="huggingface"] :is(.kanban-drop-line, .kanban-lane-line) {
+      border-style: dashed;
+      border-inline-start: 4px solid var(--accent);
+      border-radius: 2px;
+    }
+  }
+
+  @media (max-width: 900px) {
+    &[data-page="library"]:not(:has(.list[hidden])) { grid-template-rows: auto minmax(0, 1fr) 42px; }
+    & .blood-status { grid-row: -2; }
+    & .appearance-popover { position: fixed; inset: 4rem 1rem auto auto; }
+  }
+  @media (max-width: 720px) {
+    grid-template-rows: minmax(0, 1fr);
+    &[data-page="library"]:not(:has(.list[hidden])) { grid-template-rows: auto minmax(0, 1fr); }
+    & .blood-status { display: none; }
+    & .topbar { flex-wrap: wrap; }
+    & .sync-status { flex-basis: 6rem; white-space: normal; overflow-wrap: anywhere; }
+  }
+  @media (max-width: 560px) {
+    &[data-page="library"]:not(:has(.list[hidden])) { grid-template-rows: auto auto minmax(0, 1fr); }
+    & > :is(.sidebar, .list) { border-inline-end: 0; }
+    & > .sidebar { border-bottom: var(--divider); }
+    & article:not(.repo-article) .document-tools { align-items: stretch; }
+    & article:not(.repo-article) :is(.doc-path, .doc-actions, .format-toolbar) { flex: none; width: 100%; }
+    & .appearance-popover { position: fixed; inset: auto 0.5rem 0.5rem; width: auto; max-height: 78dvh; }
+    & .skill-name-dialog { padding: 0.65rem; align-items: end; }
+    & .skill-name-card { padding: 1rem; max-height: calc(100dvh - 1.3rem); }
+    & .account-grid.toptens { grid-template-columns: minmax(0, 1fr); }
+    & .account-grid.accounts .account-corner { position: static; align-self: flex-end; }
+    & .account-grid.accounts .account-tile:has(.account-corner) h3 { padding-inline-end: 0; }
+    & .kanban-undo { width: max-content; max-width: calc(100% - 1rem); }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    --menu-opacity: 1 !important;
+    --editor-opacity: 1 !important;
+    --canvas-opacity: 1 !important;
+  }
+  @media (prefers-contrast: more) {
+    --line: var(--text);
+    --boundary: var(--text);
+    --muted: var(--text);
+  }
+  @media (forced-colors: active) {
+    & :is(.nav, .note-row, .dev-row, .skill-tile, .repo-card, .kanban-strip button, .btn-toggle):is(
+        [aria-current="true"], [aria-selected="true"], [aria-pressed="true"]) { border: 2px solid Highlight; }
+    & :is(.kanban-drop-line, .kanban-lane-line) { border: 2px solid Highlight; }
+    & :is(.bill-spark, .payment-chart) path { stroke: CanvasText; }
+    & :focus-visible { outline-color: Highlight; }
+  }
 }
-
-.shell[data-reduce-transparency="true"][data-chrome="blood"] .sidebar,
-.shell[data-reduce-transparency="true"][data-chrome="blood"] .list,
-.shell[data-reduce-transparency="true"][data-chrome="blood"] .blood-status,
-.shell[data-reduce-transparency="true"][data-chrome="blood"] .topbar {
-  background: var(--blood-panel, var(--dear-sidebar));
-}
-
-.shell[data-reduce-transparency="true"][data-chrome="blood"] main {
-  background: var(--blood-paper, var(--dear-background));
-}
-
-@media (max-width: 720px) {
-  .shell:not([data-chrome="liquid"]) { grid-template-rows: minmax(0, 1fr); }
-  .shell:not([data-chrome="liquid"]) .pane-sash { bottom: 0; }
-  .blood-status { display: none; }
-}
-
-/* Teenage Engineering: warm white or true black, hairline edges, light type, lowercase chrome, orange only as the accent. */
-body:has(.shell[data-chrome="te"][data-translucent="false"]) { background: var(--dear-background); }
-
-.shell[data-chrome="te"] {
-  font-family: "Helvetica Neue", Helvetica, Inter, sans-serif;
-  font-weight: 300;
-  letter-spacing: -0.004em;
-  line-height: 1.18;
-}
-
-.shell[data-chrome="te"] .sidebar,
-.shell[data-chrome="te"] .topbar,
-.shell[data-chrome="te"] .blood-status,
-.shell[data-chrome="te"] .appearance-panel {
-  text-transform: lowercase;
-  font-weight: 300;
-}
-
-.shell[data-chrome="te"] .brand strong,
-.shell[data-chrome="te"] .sign-in-mark h1 {
-  text-transform: uppercase;
-  font-weight: 900;
-}
-
-.shell[data-chrome="te"] .sidebar,
-.shell[data-chrome="te"] .list,
-.shell[data-chrome="te"] main,
-.shell[data-chrome="te"] .topbar,
-.shell[data-chrome="te"] .blood-status {
-  box-shadow: none;
-  background-image: none;
-}
-
-.shell[data-chrome="te"] button,
-.shell[data-chrome="te"] select,
-.shell[data-chrome="te"] .search,
-.shell[data-chrome="te"] .nav,
-.shell[data-chrome="te"] .note-row,
-.shell[data-chrome="te"] .appearance-popover,
-.shell[data-chrome="te"] .appearance-fields {
-  border-radius: 1.5px;
-  box-shadow: none;
-}
-
-.shell[data-chrome="te"] .nav[aria-pressed=true],
-.shell[data-chrome="te"] button.note-row[aria-current=true],
-.shell[data-chrome="te"] button.note-row[aria-selected="true"] {
-  background: transparent;
-  box-shadow: inset 2px 0 0 var(--blood-accent, #f05a24);
-}
-
-/* Cisco: navy canvas, Cisco Blue signal, pill controls. */
-.shell[data-chrome="cisco"] button,
-.shell[data-chrome="cisco"] select,
-.shell[data-chrome="cisco"] .search { border-radius: 999px; }
-
-/* Duolingo: owl green, thick borders, chunky press shadow. */
-.shell[data-chrome="duolingo"] button,
-.shell[data-chrome="duolingo"] .note-row,
-.shell[data-chrome="duolingo"] .nav {
-  border: 2px solid var(--blood-line, #e5e5e5);
-  border-radius: 16px;
-  box-shadow: 0 4px 0 var(--blood-line, #e5e5e5);
-  font-weight: 800;
-}
-
-/* PlayStation: quiet light type and pill buttons. */
-.shell[data-chrome="playstation"] { font-weight: 300; }
-.shell[data-chrome="playstation"] button,
-.shell[data-chrome="playstation"] select { border-radius: 999px; }
-
-/* Brutalism: square corners and hard rules. */
-.shell[data-chrome="brutalism"] button,
-.shell[data-chrome="brutalism"] select,
-.shell[data-chrome="brutalism"] .search,
-.shell[data-chrome="brutalism"] .nav,
-.shell[data-chrome="brutalism"] .note-row,
-.shell[data-chrome="brutalism"] .appearance-popover {
-  border-radius: 0;
-  border: 2px solid var(--blood-line, #111827);
-  box-shadow: none;
-}
-
-/* Bento: warm tiles with generous corners. */
-.shell[data-chrome="bento"] .sidebar,
-.shell[data-chrome="bento"] .list,
-.shell[data-chrome="bento"] main {
-  border-radius: 24px;
-  margin: 8px;
-  border: 0;
-}
-.shell[data-chrome="bento"] { gap: 8px; padding: 8px; }
-
-/* Hugging Face: mono chrome, crisp 6px corners, yellow accent. */
-.shell[data-chrome="huggingface"] { font-family: Menlo, ui-monospace, monospace; }
-.shell[data-chrome="huggingface"] button,
-.shell[data-chrome="huggingface"] select,
-.shell[data-chrome="huggingface"] .search,
-.shell[data-chrome="huggingface"] .nav,
-.shell[data-chrome="huggingface"] .note-row { border-radius: 6px; }
-
-/* Miro: white canvas, blue actions, soft 12px corners. */
-.shell[data-chrome="miro"] button,
-.shell[data-chrome="miro"] select,
-.shell[data-chrome="miro"] .search,
-.shell[data-chrome="miro"] .nav,
-.shell[data-chrome="miro"] .note-row { border-radius: 12px; box-shadow: 0 0 0 1px var(--blood-line, #e0e2e8); }
-
-/* Nike: monochrome, uppercase chrome, pill controls. */
-.shell[data-chrome="nike"] .sidebar,
-.shell[data-chrome="nike"] .topbar,
-.shell[data-chrome="nike"] .blood-status { text-transform: uppercase; letter-spacing: 0.04em; }
-.shell[data-chrome="nike"] button,
-.shell[data-chrome="nike"] select { border-radius: 30px; }

@@ -17,10 +17,8 @@ struct ThemedRoot<Content: View>: View {
             .environment(\.dearTheme, t)
             .environment(\.dearChrome, settings.chromeStyle)
             .environment(\.bloodPalette, settings.bloodPalette(scheme))
-            .preferredColorScheme(settings.themeID == AppSettings.systemThemeID ? nil : (t.isDark ? .dark : .light))
-            .tint(t.accentColor)
-            .buttonBorderShape(.roundedRectangle(radius: settings.chromeStyle == .te ? 2 : flat ? 7 : 12))
-            .fontWeight(settings.chromeStyle == .te ? .light : nil)
+            .tint(flat ? t.accentInk : t.accentColor)
+            .buttonBorderShape(.roundedRectangle(radius: settings.chromeStyle.geometry.action))
             .background {
                 if flat {
                     Color(hex: settings.bloodPalette(scheme).bar)

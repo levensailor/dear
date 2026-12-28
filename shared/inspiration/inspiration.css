@@ -2,10 +2,17 @@
   --insp-page: var(--dear-background, #FBFAF7);
   --insp-ink: var(--dear-text, #2A2826);
   --insp-accent: var(--dear-accent, #5B6CFF);
-  --insp-muted: color-mix(in srgb, var(--insp-ink) 58%, transparent);
-  --insp-edge: color-mix(in srgb, var(--insp-ink) 16%, transparent);
-  --insp-danger: color-mix(in srgb, #d0342c 82%, var(--insp-ink));
-  position: relative; height: 100%; min-height: 420px; overflow: hidden; background: transparent; color: var(--insp-ink); cursor: pointer; user-select: none; touch-action: none;
+  --insp-focus: var(--dear-link, var(--insp-ink));
+  --insp-muted: color-mix(in srgb, var(--insp-ink) 82%, var(--insp-page));
+  --insp-edge: color-mix(in srgb, var(--insp-ink) 65%, var(--insp-page));
+  --insp-danger: color-mix(in srgb, #d0342c 33%, var(--insp-ink));
+  --insp-tint: color-mix(in srgb, var(--insp-ink) 8%, var(--insp-page));
+  --insp-action: var(--blood-button, var(--insp-focus));
+  --insp-action-ink: var(--blood-buttonText, var(--insp-page));
+  --insp-radius: 8px;
+  --insp-field: var(--insp-radius);
+  --insp-stroke: 1px;
+  position: relative; height: 100%; min-height: 0; overflow: hidden; background: transparent; color: var(--insp-ink); font-family: system-ui, sans-serif; cursor: pointer; user-select: none; touch-action: none;
 }
 .insp-stage.grabbing, .insp-stage.grabbing * { cursor: grabbing !important; }
 .insp-globe, .insp-globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
@@ -34,9 +41,85 @@
 .insp-swatch.on { box-shadow: 0 0 0 2px var(--insp-page), 0 0 0 3px var(--insp-accent); }
 .insp-file { display: inline-flex; margin-top: 14px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--insp-ink) 24%, transparent); border-radius: 999px; font-size: 12px; letter-spacing: .08em; color: var(--insp-ink); cursor: pointer; }
 .insp-file:hover { border-color: var(--insp-accent); color: var(--insp-accent); }
-.insp-file input { display: none; }
+.insp-file { position: relative; }
+.insp-file input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .insp-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
 .insp-actions .insp-file { margin-top: 0; }
 .insp-stage .insp-trash { display: grid; place-items: center; width: 30px; height: 30px; min-height: 0; padding: 0; border: 1px solid color-mix(in srgb, var(--insp-ink) 24%, transparent); border-radius: 50%; background: transparent; color: var(--insp-ink); cursor: pointer; }
 .insp-stage .insp-trash:hover { border-color: var(--insp-danger); color: var(--insp-danger); }
 .insp-place { display: inline-flex; margin-top: 14px; padding: 6px 14px; border: 1px solid color-mix(in srgb, var(--insp-ink) 24%, transparent); border-radius: 999px; background: transparent; color: inherit; letter-spacing: .08em; font-size: 12px; }
+
+/* Keep labels and tools readable over photos, even with a transparent workspace. */
+.insp-stage :is(.insp-title, .insp-word, .insp-hint, .insp-notice) {
+  box-sizing: border-box; width: fit-content; max-width: 100%; margin-inline: auto;
+  padding: 3px 7px; border-radius: var(--insp-field); background: var(--insp-page);
+  text-shadow: none; overflow-wrap: anywhere; letter-spacing: normal;
+}
+.insp-stage :is(.insp-hint, .insp-notice) { max-width: calc(100% - 32px); padding: 7px 12px; }
+.insp-stage .insp-card { box-sizing: border-box; max-height: calc(100% - 16px); overflow: auto; cursor: default; }
+.insp-stage .insp-card input:not([type]) {
+  box-sizing: border-box; font: inherit; font-size: 16px; user-select: text;
+  border-color: var(--insp-edge); caret-color: var(--insp-focus);
+}
+.insp-stage .insp-card input::placeholder { color: var(--insp-muted); opacity: 1; }
+.insp-stage .insp-card input::selection { background: var(--insp-ink); color: var(--insp-page); }
+.insp-stage .insp-actions { flex-wrap: wrap; gap: 12px; }
+.insp-stage :is(.insp-file, .insp-trash, .insp-add) {
+  box-sizing: border-box; min-height: 44px; min-width: 44px; align-items: center;
+  border: var(--insp-stroke) solid var(--insp-edge); background: var(--insp-page); color: var(--insp-ink);
+}
+.insp-stage .insp-file { font-size: 14px; letter-spacing: normal; justify-content: center; }
+.insp-stage .insp-file:hover, .insp-stage button.insp-add:hover { background: var(--insp-tint); color: var(--insp-ink); border-color: currentColor; }
+.insp-stage button.insp-trash:hover { color: var(--insp-danger); background: var(--insp-tint); }
+.insp-stage :is(.insp-file, button.insp-trash, button.insp-add):active { background: var(--insp-ink); color: var(--insp-page); }
+
+/* Non-glass profiles share the same hit areas and opaque inspector, not its shape. */
+.insp-stage:not([data-insp-profile="dear"]) :is(.insp-card, .insp-notice, .insp-file, .insp-trash, .insp-add) {
+  border-radius: var(--insp-radius); box-shadow: none;
+}
+.insp-stage:not([data-insp-profile="dear"]) .insp-card {
+  background: var(--insp-page); border: var(--insp-stroke) solid var(--insp-edge);
+  border-radius: var(--insp-panel, var(--insp-radius)); -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+.insp-stage:not([data-insp-profile="dear"]) .insp-card input:not([type]) {
+  border: var(--insp-stroke) solid var(--insp-edge); border-radius: var(--insp-field);
+  padding: 9px; background: var(--insp-inset, var(--insp-page)); color: var(--insp-ink);
+}
+.insp-stage:not([data-insp-profile="dear"]) button.insp-add {
+  background: var(--insp-action); color: var(--insp-action-ink); border-color: currentColor; font-weight: 600;
+}
+.insp-stage:not([data-insp-profile="dear"]) .insp-add:hover { background: var(--insp-ink); color: var(--insp-page); }
+.insp-stage:not([data-insp-profile="dear"]) .insp-add:active { background: var(--insp-page); color: var(--insp-ink); }
+.insp-stage[data-insp-profile="blood"] { --insp-radius: 3px; }
+.insp-stage[data-insp-profile="blood"] .insp-card-kind { border-bottom: 1px solid var(--insp-edge); padding-bottom: 8px; }
+.insp-stage[data-insp-profile="te"] { --insp-radius: 2px; --insp-action: var(--insp-ink); --insp-action-ink: var(--insp-page); --insp-inset: var(--insp-tint); }
+.insp-stage[data-insp-profile="te"] .insp-vignette { display: none; }
+.insp-stage[data-insp-profile="te"] :is(.insp-card-kind, .insp-file) { text-transform: lowercase; font-weight: 600; }
+.insp-stage[data-insp-profile="cisco"] .insp-card-kind { border-inline-start: 4px solid var(--insp-accent); padding-inline-start: 8px; }
+.insp-stage[data-insp-profile="duolingo"] { --insp-radius: 15px; --insp-panel: 20px; --insp-stroke: 2px; }
+.insp-stage[data-insp-profile="duolingo"] .insp-add:not(:active) { box-shadow: inset 0 -4px 0 #0005, 0 0 0 1px var(--insp-ink); }
+.insp-stage[data-insp-profile="playstation"] { --insp-radius: 999px; --insp-panel: 12px; --insp-field: 4px; }
+.insp-stage[data-insp-profile="playstation"] .insp-card-kind { background: #101828; color: #fff; padding: 10px 16px; margin: -16px -16px 0; }
+.insp-stage[data-insp-profile="brutalism"] { --insp-radius: 0px; --insp-stroke: 2px; --insp-edge: var(--insp-ink); }
+.insp-stage[data-insp-profile="bento"] { --insp-radius: 12px; --insp-panel: 24px; --insp-inset: var(--insp-page); }
+.insp-stage[data-insp-profile="bento"] .insp-card { background: var(--dear-sidebar, var(--insp-page)); }
+.insp-stage[data-insp-profile="huggingface"] .insp-card-kind { display: inline-block; padding: 3px 8px; border: 1px solid var(--insp-edge); border-radius: 6px; }
+.insp-stage[data-insp-profile="huggingface"] .insp-file:active { box-shadow: inset 0 0 0 2px var(--insp-page); }
+.insp-stage[data-insp-profile="miro"] :is(.insp-card, .insp-add) { box-shadow: 0 6px 20px #0003; }
+.insp-stage[data-insp-profile="miro"] .insp-file:active { box-shadow: inset 0 2px 4px #0005; }
+.insp-stage[data-insp-profile="nike"] { --insp-radius: 999px; --insp-field: 2px; --insp-panel: 6px; --insp-action: var(--insp-ink); --insp-action-ink: var(--insp-page); }
+.insp-stage:is([data-insp-profile="nike"], [data-insp-profile="brutalism"]) .insp-file:hover { text-decoration: underline; }
+
+/* Keyboard focus belongs to the tool; the object's persistent ring stays on the globe. */
+.insp-stage :is(.insp-card input:not([type]):focus, .insp-file:focus-within, .insp-trash:focus-visible, .insp-add:focus-visible) {
+  outline: 3px solid var(--insp-focus); outline-offset: 3px; box-shadow: 0 0 0 3px var(--insp-page);
+}
+.insp-stage[data-insp-profile="playstation"] :is(input:not([type]):focus, .insp-file:focus-within, button:focus-visible) {
+  outline-color: var(--insp-ink); box-shadow: 0 0 0 3px #1eaedb;
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .insp-stage .insp-card { background: var(--insp-page); border-color: var(--insp-ink); }
+}
+@media (forced-colors: active) {
+  .insp-stage :is(input:not([type]):focus, .insp-file:focus-within, button:focus-visible) { outline-color: Highlight; }
+}

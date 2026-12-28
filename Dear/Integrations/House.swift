@@ -297,7 +297,7 @@ private struct HouseTile: View {
             HStack(spacing: 6) {
                 Button("Reset", action: onReset)
                     .font(.system(size: 12, weight: .semibold))
-                    .buttonStyle(.bordered)
+                    .designPromotedButton()
                     .controlSize(.small)
                     .disabled(chore == nil)
                     .accessibilityLabel("Reset \(note.title)")
@@ -318,7 +318,7 @@ private struct HouseTile: View {
             if let chore {
                 Text(chore.room)
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .textCase(.uppercase)
+                    .textCase(nil)
                     .foregroundStyle(theme.secondaryColor)
                     .lineLimit(1)
             }
@@ -352,11 +352,7 @@ private struct HouseTile: View {
         let due = status.due
         return Text(status.days.map { House.badge(days: $0) } ?? "—")
             .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-            .foregroundStyle(due ? theme.backgroundColor : theme.textColor)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(due ? theme.accentColor : theme.backgroundColor.opacity(0.8)))
-            .overlay(Capsule().stroke(due ? theme.accentColor : theme.textColor.opacity(0.15), lineWidth: 1))
+            .designBadge(due: due)
             .accessibilityLabel(status.label)
     }
 

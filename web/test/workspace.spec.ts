@@ -210,10 +210,12 @@ test('CloudKit session reads a historical note and clears it on sign-out', async
   await page.getByRole('textbox', { name: 'Note title' }).press('Enter');
   await expect(page.getByRole('button', { name: /Revised title/ })).toBeVisible();
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
-  await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('nord');
-  await page.getByLabel('Theme', { exact: true }).selectOption('forest');
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Serif');
+  await page.getByLabel('Design System', { exact: true }).selectOption('te');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toContainText('Appearance synced with iCloud');
-  await expect.poll(() => themeBackground(page)).toBe('#1b241e');
+  await expect.poll(() => themeBackground(page)).toBe('#f5f5f5');
+  await page.getByLabel('Design System', { exact: true }).selectOption('liquid');
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Serif');
   await page.getByRole('button', { name: 'Fixture sign out' }).click();
   await expect(page.getByText('Older private note')).toHaveCount(0);
   await expect(page.locator('header > small[role=status]')).toContainText("A notes app you'll fawn over");
@@ -319,11 +321,11 @@ test('renders synced and default unified folder icons and syncs folder icon edit
   await page.getByRole('radiogroup', { name: 'Folder icon' }).getByRole('radio', { name: 'Music' }).click();
   await expect(nav.getByRole('button', { name: 'My Songs', exact: true }).locator('svg')).toHaveAttribute('data-icon', 'music');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
-  await page.getByLabel('Theme', { exact: true }).selectOption('nord');
-  await expect.poll(() => themeBackground(page)).toBe('#2e3440');
-  await expect.poll(() => page.evaluate(() => (window as unknown as { savedAppearance?: { themeID: string } }).savedAppearance?.themeID)).toBe('nord');
+  await page.getByLabel('Accent color', { exact: true }).fill('#88c0d0');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { savedAppearance?: { accentColor: string } }).savedAppearance?.accentColor)).toBe('#88c0d0');
   await expect(page.getByRole('status', { name: 'Appearance sync' })).toHaveText('Appearance synced with iCloud');
   const saved = await page.evaluate(() => (window as unknown as { savedAppearance: { themeID: string; folderIcons: Record<string, string> } }).savedAppearance);
+  expect(saved.themeID).toBe('system');
   expect(saved.folderIcons['My Songs']).toBe('music');
 });
 

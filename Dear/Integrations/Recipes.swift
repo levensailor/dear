@@ -58,7 +58,7 @@ struct RecipesBoard: View {
                     Spacer()
                     Button("Import from Paprika") { choosingExport = true }
                         .disabled(store.importing)
-                    Button("New recipe", action: create)
+                    Button("New recipe", action: create).designCommitment()
                 }
                 if let message {
                     Text(message)
@@ -106,12 +106,14 @@ struct RecipesBoard: View {
 private struct RecipeCard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     let note: Note
     @State private var photo: CGImage?
 
     private var target: String? { RecipeFormat.photoTarget(store.currentBody(note.id)) }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: chrome.flat ? chrome.geometry.tile : 18, style: .continuous)
         VStack(alignment: .leading, spacing: 0) {
             Color.clear
                 .aspectRatio(4 / 3, contentMode: .fit)
@@ -126,10 +128,13 @@ private struct RecipeCard: View {
                 .padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background(theme.backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(theme.textColor.opacity(0.22), lineWidth: 1))
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background {
+            if chrome.flat { Color.clear.designTile() }
+            else { theme.backgroundColor }
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(theme.textColor.opacity(chrome.flat ? 0 : 0.22), lineWidth: 1))
+        .contentShape(shape)
         .task(id: target) { photo = await Self.thumbnail(target.flatMap(localData)) }
     }
 
@@ -146,7 +151,7 @@ private struct RecipeCard: View {
     private var placeholder: some View {
         ZStack {
             theme.accentColor.opacity(0.12)
-            FolderIconView(iconID: RecipeFormat.icon, size: 40, lineWidth: 1.75).foregroundStyle(theme.accentColor)
+            FolderIconView(iconID: RecipeFormat.icon, size: 40, lineWidth: 1.75).foregroundStyle(theme.accentInk)
         }
     }
 

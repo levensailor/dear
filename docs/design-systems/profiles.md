@@ -1,6 +1,6 @@
 # Ten design system profiles
 
-These recommendations adapt references to Dear. They are not official brand kits. Each profile inherits the [component behaviors](components.md) and [token contract](README.md). The colors below are **System-mode starting values**, not certified contrast pairs. Where two values are shown they are light / dark. A named theme replaces palette choices, not the physical cues described here. In particular, a signal is not necessarily a readable button fill or text color.
+These recommendations adapt references to Dear. They are not official brand kits. Each profile inherits the [component behaviors](components.md) and [token contract](README.md). The colors below are **starting values**, not certified contrast pairs. Where two values are shown they are light / dark. A custom accent replaces the default accent, not the palette or physical cues described here. A signal is not necessarily a readable button fill or text color.
 
 ## Blood · `blood`
 
@@ -53,7 +53,7 @@ Make navigation by focus unambiguous. Use a dark navigation band over a light `#
 - **Shell and navigation:** Group contextual actions in the band with clean geometric icons. A filled tab or persistent bar marks the current destination. A double ring follows keyboard focus without activating the target. Hover outlines an unselected card.
 - **Controls and feedback:** Pill commitments, outlined alternatives and more rectangular text fields. Press cancels any lift and deepens the fill. Keep progress and failure in the card or sheet that owns the operation.
 - **Documents and integrations:** Context cards can lift gently on focus; rows and prose never lift. Use a framed slot for board drops. Keep menus readable against image previews with an opaque local panel.
-- **Exception:** Retain standard tab order, touch behavior and shortcuts. Do not add controller prompts or force dark document colors under a named theme.
+- **Exception:** Retain standard tab order, touch behavior and shortcuts. Do not add controller prompts or force dark document colors in light mode.
 
 References: [PlayStation design study](https://github.com/H0NEYP0T-466/Design-Systems/blob/master/playstation/DESIGN.md), [PlayStation accessibility](https://www.playstation.com/accessibility/).
 
@@ -114,4 +114,4 @@ References: [Nike design study](https://github.com/H0NEYP0T-466/Design-Systems/b
 
 ## Review rule
 
-With Nord applied everywhere, reviewers should still recognize the profiles by selection, control response and content framing. Use the [profile checks](acceptance.md#profile-checks) before accepting a palette-only treatment.
+With the same accent applied everywhere, reviewers should still recognize the profiles by selection, control response and content framing. Use the [profile checks](acceptance.md#profile-checks) before accepting a palette-only treatment.

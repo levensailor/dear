@@ -100,7 +100,7 @@ private struct TopTenTile: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(heading)
                 .font(.system(size: 22, weight: .black))
-                .textCase(.uppercase)
+                .textCase(nil)
                 .tracking(-0.3)
                 .foregroundStyle(theme.textColor)
                 .lineLimit(2)
@@ -149,7 +149,7 @@ private struct TopTenTile: View {
                     let hasLive = TopTenChallengeService.activeChallenge(for: note.id.uuidString) != nil
                     Text(hasLive ? "Rank Offs •" : "Rank Offs")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(hasLive ? theme.accentColor : theme.secondaryColor)
+                        .foregroundStyle(hasLive ? theme.accentInk : theme.secondaryColor)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Rank Offs for \(heading)")
@@ -226,7 +226,7 @@ private struct TopTenTile: View {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 4)
                 .background(RoundedRectangle(cornerRadius: 6).fill(focused == at ? theme.backgroundColor : Color.clear))
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused == at ? theme.accentColor : Color.clear, lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 6).stroke(focused == at ? theme.accentInk : Color.clear, lineWidth: 1))
                 .accessibilityLabel("\(heading) number \(at + 1)")
         }
         .dropDestination(for: String.self) { items, _ in

@@ -5,6 +5,7 @@ import SwiftUI
 struct MarketplaceBoard: View {
     @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     var onAdd: (IntegrationKind) -> Void
     var onOpen: (UUID) -> Void
 
@@ -34,7 +35,9 @@ struct MarketplaceBoard: View {
     private func tile(_ kind: IntegrationKind) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                FolderIconView(iconID: kind.icon, size: 24, lineWidth: 1.75).foregroundStyle(theme.accentColor)
+                FolderIconView(iconID: kind.icon, size: 24, lineWidth: chrome == .nike ? 2.5 : 1.75)
+                    .foregroundStyle(chrome.flat ? theme.accentInk : theme.accentColor)
+                    .accessibilityHidden(true)
                 Text(kind.title).font(.headline).foregroundStyle(theme.textColor)
             }
             Text(kind.tagline)
@@ -49,10 +52,11 @@ struct MarketplaceBoard: View {
                     Text(platform)
                         .font(.caption)
                         .strikethrough(!on)
-                        .foregroundStyle(on ? theme.textColor : theme.secondaryColor.opacity(0.6))
+                        .foregroundStyle(on ? theme.textColor : theme.secondaryColor)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
-                        .overlay(Capsule().strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
+                        .overlay(RoundedRectangle(cornerRadius: chrome.flat ? chrome.geometry.field : 100)
+                            .strokeBorder(theme.textColor.opacity(chrome == .huggingface ? 0.45 : 0.12), lineWidth: chrome.ruleWidth))
                         .accessibilityHidden(!on)
                 }
             }
@@ -69,10 +73,10 @@ struct MarketplaceBoard: View {
             Text("Add it in the Mac app.").font(.footnote).foregroundStyle(theme.secondaryColor)
         } else if !kind.allowsMultiple, let config = integrations.configs.first(where: { $0.kind == kind }) {
             Button("Open \(kind.title)") { onOpen(config.id) }
-                .buttonStyle(.bordered)
+                .designSecondaryButton()
         } else {
             Button(kind.allowsMultiple && integrations.isAdded(kind) ? "Add Another" : "Add \(kind.title)") { onAdd(kind) }
-                .buttonStyle(.borderedProminent)
+                .designPrimaryButton()
         }
     }
 }

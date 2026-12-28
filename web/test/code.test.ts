@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import fixtures from '../../shared/code-fixtures.json' with { type: 'json' };
-import { themes } from '../src/appearance.ts';
+import { chromeStyles, defaults, resolveTheme, resolveFlat } from '../src/appearance.ts';
 import { canonicalLanguage, codeLanguages, contrastRatio, detectCodeLanguage, highlightToHTML, isLikelyCode, parseFencedBlocks, themeSyntaxColors, tokenizeRoles, wrapInFence } from '../src/code.ts';
 
 test('code language catalog has all 37 common languages and resolves aliases', () => {
@@ -52,8 +52,18 @@ test('vendored highlight.min.js is byte-identical between shared/ and web/public
   assert.equal(Buffer.compare(shared, webPub), 0);
 });
 
-test('every built-in theme syntax role meets WCAG 4.5:1 contrast against codeBackground', () => {
-  for (const theme of themes) {
+test('all systems keep code, text, links and primary actions readable with extreme accents', () => {
+  for (const chromeStyle of chromeStyles) for (const dark of [false, true]) for (const accentColor of [undefined, '#ffffff', '#000000', '#ffd21e']) {
+    const value = { ...defaults, chromeStyle, accentColor };
+    const theme = resolveTheme(value, dark);
+    assert.ok(contrastRatio(theme.code, theme.codeBackground) >= 4.5, `${theme.id} plain code`);
+    for (const color of [theme.secondary, theme.link, theme.tag, theme.quote]) {
+      assert.ok(contrastRatio(color, theme.background) >= 4.5, `${theme.id} ${color}`);
+    }
+    if (chromeStyle !== 'liquid') {
+      const flat = resolveFlat(value, dark);
+      assert.ok(contrastRatio(flat.buttonText, flat.button) >= 4.5);
+    }
     const syntax = themeSyntaxColors(theme);
     for (const [role, color] of Object.entries(syntax)) {
       const ratio = contrastRatio(color, theme.codeBackground);

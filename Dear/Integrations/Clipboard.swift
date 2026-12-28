@@ -612,7 +612,7 @@ struct ClipboardBoard: View {
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(theme.secondaryColor)
             Button("Remember copies") { clipboard.allow() }
-                .buttonStyle(.borderedProminent)
+                .designPrimaryButton()
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -2,8 +2,11 @@ import CloudKit
 import Foundation
 
 struct EditorAppearance: Codable, Equatable {
-    var themeID: String
+    // Keep the legacy fields readable by older clients without activating their palettes.
+    var themeID = "system"
     var customThemes: [Theme]
+    var accentColor: String?
+    var typographyBySystem: [String: EditorTypography]
     var fontName: String
     var fontSize: Double
     var lineSpacing: Double
@@ -15,12 +18,13 @@ struct EditorAppearance: Codable, Equatable {
     var opacityScope: String = OpacityScope.full.rawValue
 
     enum CodingKeys: String, CodingKey {
-        case themeID, customThemes, fontName, fontSize, lineSpacing, folderIcons, integrationFolders, userFolders, chromeStyle, sectionOpacity, opacityScope
+        case themeID, customThemes, accentColor, typographyBySystem, fontName, fontSize, lineSpacing, folderIcons, integrationFolders, userFolders, chromeStyle, sectionOpacity, opacityScope
     }
 
-    init(themeID: String, customThemes: [Theme], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:], integrationFolders: [String] = [], userFolders: [String] = [], chromeStyle: String = ChromeStyle.liquid.rawValue, sectionOpacity: Double = SectionOpacity.defaultPercent, opacityScope: String = OpacityScope.full.rawValue) {
-        self.themeID = themeID
+    init(customThemes: [Theme], accentColor: String?, typographyBySystem: [String: EditorTypography], fontName: String, fontSize: Double, lineSpacing: Double, folderIcons: [String: String] = [:], integrationFolders: [String] = [], userFolders: [String] = [], chromeStyle: String = ChromeStyle.liquid.rawValue, sectionOpacity: Double = SectionOpacity.defaultPercent, opacityScope: String = OpacityScope.full.rawValue) {
         self.customThemes = customThemes
+        self.accentColor = accentColor
+        self.typographyBySystem = typographyBySystem
         self.fontName = fontName
         self.fontSize = fontSize
         self.lineSpacing = lineSpacing
@@ -34,8 +38,9 @@ struct EditorAppearance: Codable, Equatable {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        themeID = try c.decode(String.self, forKey: .themeID)
-        customThemes = try c.decode([Theme].self, forKey: .customThemes)
+        customThemes = try c.decodeIfPresent([Theme].self, forKey: .customThemes) ?? []
+        accentColor = try c.decodeIfPresent(String.self, forKey: .accentColor)
+        typographyBySystem = try c.decodeIfPresent([String: EditorTypography].self, forKey: .typographyBySystem) ?? [:]
         fontName = try c.decode(String.self, forKey: .fontName)
         fontSize = try c.decode(Double.self, forKey: .fontSize)
         lineSpacing = try c.decode(Double.self, forKey: .lineSpacing)
@@ -48,7 +53,9 @@ struct EditorAppearance: Codable, Equatable {
     }
 
     var isValid: Bool {
-        guard AppSettings.fontChoices.contains(fontName), (11...28).contains(fontSize), (0...14).contains(lineSpacing),
+        guard EditorTypography(fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing).isValid,
+              accentColor.map(EditorTypography.validAccent) ?? true,
+              typographyBySystem.allSatisfy({ ChromeStyle(rawValue: $0.key) != nil && $0.value.isValid }),
               customThemes.count <= 100, folderIcons.count <= 500, integrationFolders.count <= 100, userFolders.count <= 200,
               integrationFolders.allSatisfy({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && $0.utf16.count <= 200 }),
               Set(userFolders.map { $0.lowercased() }).count == userFolders.count,
@@ -58,7 +65,7 @@ struct EditorAppearance: Codable, Equatable {
             guard !folder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, folder.utf16.count <= 200,
                   FolderIcons.isValidID(icon) else { return false }
         }
-        var ids = Set(["system"] + Theme.builtIn.map(\.id))
+        var ids = Set<String>()
         for theme in customThemes {
             guard theme.isCustom, theme.id.range(of: #"^custom-[A-Za-z0-9_-]{1,64}$"#, options: .regularExpression) != nil,
                   ids.insert(theme.id).inserted, !theme.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
@@ -67,18 +74,18 @@ struct EditorAppearance: Codable, Equatable {
                           theme.code, theme.codeBackground, theme.quote, theme.link, theme.tag]
             guard colors.allSatisfy({ $0.range(of: #"^#[A-Fa-f0-9]{6}$"#, options: .regularExpression) != nil }) else { return false }
         }
-        return ids.contains(themeID)
+        return true
     }
 
     /// Theme, type, and folder icons. Integration folders are republished by each Mac and are not a theme edit.
     var preferences: EditorPreferences {
-        EditorPreferences(themeID: themeID, customThemes: customThemes, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, userFolders: userFolders, chromeStyle: chromeStyle, sectionOpacity: sectionOpacity, opacityScope: opacityScope)
+        EditorPreferences(accentColor: accentColor, typographyBySystem: typographyBySystem, fontName: fontName, fontSize: fontSize, lineSpacing: lineSpacing, folderIcons: folderIcons, userFolders: userFolders, chromeStyle: chromeStyle, sectionOpacity: sectionOpacity, opacityScope: opacityScope)
     }
 }
 
 struct EditorPreferences: Equatable {
-    var themeID: String
-    var customThemes: [Theme]
+    var accentColor: String?
+    var typographyBySystem: [String: EditorTypography]
     var fontName: String
     var fontSize: Double
     var lineSpacing: Double

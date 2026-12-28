@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { bloodDark, bloodLight, chromeStyle, defaults, opacityScope, parseAppearance, resolveTheme, sectionOpacity, themes } from '../src/appearance.ts';
+import { bloodDark, bloodLight, chromeStyle, chromeStyles, defaults, opacityScope, parseAppearance, resolveTheme, sectionOpacity, switchDesignSystem } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
 import { formatMarkdown, toggleTask } from '../src/format.ts';
 import { fromSourceText, noteTitle, sourceText, underHeading } from '../src/frontMatter.ts';
@@ -54,30 +54,29 @@ test('matches native source format actions and preserves unselected Markdown', (
 
 test('validates shared appearance, rejects invalid CSS and resolves system mode', () => {
   assert.equal(resolveTheme(defaults, true).id, 'dear-dark');
-  const custom = { ...themes[0], id: 'custom-test', name: 'Test copy', isCustom: true };
+  const custom = { ...resolveTheme(defaults, false), id: 'custom-test', name: 'Test copy', isCustom: true };
   const payload = { ...defaults, customThemes: [custom], themeID: custom.id };
-  assert.deepEqual(parseAppearance(JSON.stringify(payload)), payload);
+  assert.deepEqual(parseAppearance(JSON.stringify(payload)), { ...payload, themeID: 'system' });
   assert.throws(() => parseAppearance(JSON.stringify({ ...payload, customThemes: [{ ...custom, accent: 'url(https://example.com)' }] })));
   assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, fontSize: 999 })));
 });
 
-test('missing chrome style stays Liquid Glass and every design system keeps the saved theme', () => {
+test('legacy named palettes never override the system or the new accent', () => {
   const missing = { themeID: 'nord', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5 };
   const parsed = parseAppearance(JSON.stringify(missing));
   assert.equal(parsed.chromeStyle, 'liquid');
   assert.equal(chromeStyle(parsed), 'liquid');
-  assert.equal(resolveTheme(parsed, false).id, 'nord');
+  assert.equal(resolveTheme(parsed, false).id, 'dear-light');
   const blood = parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'blood' }));
-  assert.equal(blood.themeID, 'nord');
-  assert.equal(resolveTheme(blood, false).id, 'nord');
-  assert.equal(resolveTheme(blood, true).id, 'nord');
-  assert.equal(resolveTheme({ ...blood, themeID: 'system' }, false).id, 'dear-light');
+  assert.equal(blood.themeID, 'system');
+  assert.equal(resolveTheme(blood, false).id, 'blood-light');
+  assert.equal(resolveTheme(blood, true).id, 'blood-dark');
   assert.equal(bloodLight.accent, '#c22546');
   assert.equal(bloodDark.accent, '#ff718b');
   assert.equal(parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'neon' })).chromeStyle, 'liquid');
   const te = parseAppearance(JSON.stringify({ ...missing, chromeStyle: 'te' }));
   assert.equal(te.chromeStyle, 'te');
-  assert.equal(resolveTheme(te, false).id, 'nord');
+  assert.equal(resolveTheme(te, false).id, 'te-light');
   assert.equal(resolveTheme({ ...te, themeID: 'system' }, false).id, 'te-light');
   assert.equal(resolveTheme({ ...te, themeID: 'system' }, true).id, 'te-dark');
   assert.equal(resolveTheme({ ...te, themeID: 'system' }, false).background.toLowerCase(), '#f5f5f5');
@@ -85,9 +84,31 @@ test('missing chrome style stays Liquid Glass and every design system keeps the 
   for (const style of ['cisco', 'duolingo', 'playstation', 'brutalism', 'bento', 'huggingface', 'miro', 'nike'] as const) {
     const parsed = parseAppearance(JSON.stringify({ ...missing, chromeStyle: style }));
     assert.equal(parsed.chromeStyle, style);
-    assert.equal(resolveTheme(parsed, false).id, 'nord');
+    assert.equal(resolveTheme({ ...parsed, accentColor: '#88c0d0' }, false).accent, '#88c0d0');
     assert.equal(resolveTheme({ ...parsed, themeID: 'system' }, false).id, `${style}-light`);
     assert.equal(resolveTheme({ ...parsed, themeID: 'system' }, true).id, `${style}-dark`);
+  }
+});
+
+test('manual typography round-trips through the shared payload separately for every system', () => {
+  let value = { ...defaults, accentColor: '#bb3355' };
+  for (const [index, style] of chromeStyles.entries()) {
+    value = { ...switchDesignSystem(value, style), accentColor: '#bb3355', fontName: 'Georgia', fontSize: 11 + index, lineSpacing: index };
+  }
+  let restored = parseAppearance(JSON.stringify(value));
+  for (const [index, style] of chromeStyles.entries()) {
+    restored = switchDesignSystem(restored, style);
+    assert.equal(restored.fontName, 'Georgia');
+    assert.equal(restored.fontSize, 11 + index);
+    assert.equal(restored.lineSpacing, index);
+    assert.equal(restored.accentColor, '#bb3355');
+    assert.equal(restored.typographyBySystem?.[style], undefined);
+    assert.equal(switchDesignSystem(restored, style), restored);
+  }
+  for (const invalid of [{ accentColor: 'red' }, { accentColor: '#abcdef00' }, { typographyBySystem: [] },
+    { typographyBySystem: { blood: { fontName: 'System', fontSize: 60, lineSpacing: 2 } } },
+    { typographyBySystem: { unknown: defaults } }]) {
+    assert.throws(() => parseAppearance(JSON.stringify({ ...defaults, ...invalid })));
   }
 });
 

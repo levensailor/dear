@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { chromeStyle, chromeStyles, chromeTitles, colors, designSystemPreset, fonts, opacityScope, sectionOpacity, sectionOpacityMax, sectionOpacityMin, sectionOpacityStep, themes, type Appearance, type ChromeStyle, type Theme } from './appearance.ts';
+import { chromeStyle, chromeStyles, chromeTitles, designSystemPreset, fonts, opacityScope, sectionOpacity, sectionOpacityMax, sectionOpacityMin, sectionOpacityStep, switchDesignSystem, type Appearance, type ChromeStyle, type Theme } from './appearance.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { sortDirections, type SortDirection } from './integrationSort.ts';
 import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
@@ -24,7 +24,6 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
     return () => media.removeEventListener('change', sync);
   }, []);
   const update = (delta: Partial<Appearance>) => change({ ...value, ...delta });
-  const customize = (delta: Partial<Theme>) => update({ customThemes: value.customThemes.map(item => item.id === theme.id ? { ...item, ...delta } : item) });
   const setFolderIcon = (folder: string, iconID: string) => {
     const next = { ...(value.folderIcons ?? {}) };
     if (!iconID) delete next[folder];
@@ -67,11 +66,19 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
           <span>Design System</span>
           <select aria-label="Design System" value={chromeStyle(value)} onChange={event => {
             const next = (chromeStyles as readonly string[]).includes(event.target.value) ? event.target.value as ChromeStyle : 'liquid';
-            update({ chromeStyle: next, ...designSystemPreset(next) });
+            change(switchDesignSystem(value, next));
           }}>
             {chromeStyles.map(style => <option value={style} key={style}>{chromeTitles[style]}</option>)}
           </select>
         </label>
+        <div className="accent-field">
+          <label htmlFor="accent-color">Accent color</label>
+          <span className="accent-control">
+            <input id="accent-color" type="color" value={theme.accent} onChange={event => update({ accentColor: event.target.value })} />
+            <button type="button" className="btn-subtle" aria-label="Reset accent color" disabled={!value.accentColor}
+              onClick={() => update({ accentColor: undefined })}>Reset</button>
+          </span>
+        </div>
         <label className="range-field">
           <span>Opacity</span>
           <span className="range-control">
@@ -87,13 +94,6 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
           </select>
         </label>
         {reduceTransparency && <p className="semantic-meta">Reduce Transparency is on, so every section stays solid.</p>}
-        <label>
-          <span>Theme</span>
-          <select aria-label="Theme" value={value.themeID} onChange={event => update({ themeID: event.target.value })}>
-            <option value="system">System</option>
-            {[...themes, ...value.customThemes].map(item => <option value={item.id} key={item.id}>{item.name}</option>)}
-          </select>
-        </label>
         <label>
           <span>Font</span>
           <select aria-label="Font" value={value.fontName} onChange={event => update({ fontName: event.target.value })}>{fonts.map(font => <option key={font}>{font}</option>)}</select>
@@ -112,6 +112,9 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
             <output className="num">{value.lineSpacing}</output>
           </span>
         </label>
+        <button type="button" className="btn-subtle" onClick={() => update(designSystemPreset(chromeStyle(value)))}>
+          Reset editor defaults
+        </button>
         <label>
           <span>Default sort</span>
           <select aria-label="Default sort" value={sortDirection} onChange={event => changeSortDirection(event.target.value as SortDirection)}>
@@ -134,23 +137,6 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
           </div>
         </div>}
       </div>
-      <div className="appearance-actions">
-        <button type="button" className="btn-subtle" disabled={value.customThemes.length >= 100} onClick={() => {
-          const copy = { ...theme, id: `custom-${crypto.randomUUID()}`, name: `${theme.name.slice(0, 95)} Copy`, isCustom: true };
-          update({ themeID: copy.id, customThemes: [...value.customThemes, copy] });
-        }}>Duplicate theme</button>
-      </div>
-      {theme.isCustom && <div className="custom-colors">
-        <label><span>Name</span><input maxLength={100} defaultValue={theme.name} key={`${theme.id}:${theme.name}`} onBlur={event => { if (event.target.value.trim()) customize({ name: event.target.value.trim() }); }} /></label>
-        <label className="checkbox-field"><span>Dark theme</span><input type="checkbox" checked={theme.isDark} onChange={event => customize({ isDark: event.target.checked })} /></label>
-        <div className="color-grid">
-          {colors.map(key => <label key={key} className="color-chip">
-            <input type="color" value={theme[key]} onChange={event => customize({ [key]: event.target.value })} />
-            <span>{key.replace(/([A-Z])/g, ' $1')}</span>
-          </label>)}
-        </div>
-        <button type="button" className="btn-danger" onClick={() => update({ themeID: 'system', customThemes: value.customThemes.filter(item => item.id !== theme.id) })}>Delete custom theme</button>
-      </div>}
       <div className="statement-block">
         <strong>Statements</strong>
         <label>Bridge URL<input aria-label="Bridge URL" value={draft.url} placeholder="https://" onChange={event => setDraft({ ...draft, url: event.target.value })} onBlur={event => { const next = { ...draft, url: event.target.value }; setDraft(next); if (next.url !== statements.url) saveStatements(next); }} /></label>

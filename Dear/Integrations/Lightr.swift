@@ -104,6 +104,7 @@ enum Lightr {
 struct LightrBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     @Environment(\.horizontalSizeClass) private var sizeClass
     let folder: String
     @State private var selected: UUID?
@@ -176,6 +177,7 @@ struct LightrBoard: View {
                     wrapTab(note)
                 }
                 Button("New wrap") { create() }
+                    .designCommitment()
                     .padding(.leading, 6)
             }
         }
@@ -186,6 +188,7 @@ struct LightrBoard: View {
     private func wrapTab(_ note: Note) -> some View {
         let name = Lightr.read(title: note.title, body: store.currentBody(note.id)).0
         let active = selected == note.id
+        let tab = UnevenRoundedRectangle(topLeadingRadius: chrome.geometry.row, topTrailingRadius: chrome.geometry.row, style: .continuous)
         return HStack(spacing: 2) {
             Button(name) { selected = note.id }
                 .buttonStyle(.plain)
@@ -203,13 +206,15 @@ struct LightrBoard: View {
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
-        .background(active ? theme.backgroundColor : theme.textColor.opacity(0.06), in: UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 8, style: .continuous))
-        .overlay(UnevenRoundedRectangle(topLeadingRadius: 8, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 8, style: .continuous).strokeBorder(theme.textColor.opacity(0.18), lineWidth: 1))
+        .background(active ? theme.backgroundColor : theme.textColor.opacity(0.06), in: tab)
+        .overlay(tab.strokeBorder(theme.textColor.opacity(0.18), lineWidth: chrome.ruleWidth))
+        .designTab(active: active)
     }
 
     private var toolbar: some View {
-        HStack {
-            TextField("Wrap name", text: $title).textFieldStyle(.roundedBorder).frame(maxWidth: 180)
+        let layout = compact && chrome.flat ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+        return layout {
+            TextField("Wrap name", text: $title).designField().frame(maxWidth: 180)
                 .onSubmit(save)
             Picker("Workspace", selection: $sheet) {
                 Text("Wrap Studio").tag(false)
@@ -217,8 +222,10 @@ struct LightrBoard: View {
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: 240)
-            Button("Paste Image") { paste() }
-            Button("Save") { save() }
+            HStack {
+                Button("Paste Image") { paste() }.designAlternative()
+                Button("Save") { save() }.designCommitment()
+            }
         }
     }
 
@@ -266,7 +273,10 @@ struct LightrBoard: View {
             .foregroundStyle(.secondary)
             .padding(10)
         }
-        .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background {
+            if chrome.flat { Color.clear.designTile() }
+            else { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(theme.backgroundColor) }
+        }
     }
 
     private var previewPane: some View {
@@ -292,7 +302,10 @@ struct LightrBoard: View {
             }
             .padding(8)
         }
-        .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background {
+            if chrome.flat { Color.clear.designTile() }
+            else { RoundedRectangle(cornerRadius: 18, style: .continuous).fill(theme.backgroundColor) }
+        }
     }
 
     private func load() {

@@ -1,5 +1,359 @@
 import SwiftUI
 
+// Physical cues belong to the component, not to the chosen accent or color scheme.
+extension ChromeStyle {
+    var geometry: (action: CGFloat, field: CGFloat, row: CGFloat, tile: CGFloat) {
+        switch self {
+        case .liquid:      (12, 10, 8, 16)
+        case .blood:       (4, 3, 0, 3)
+        case .te:          (2, 2, 2, 22)
+        case .cisco:       (7, 5, 4, 8)
+        case .duolingo:    (14, 12, 12, 16)
+        case .playstation: (100, 4, 4, 9)
+        case .brutalism:   (0, 0, 0, 0)
+        case .bento:       (10, 9, 8, 18)
+        case .huggingface: (7, 6, 5, 9)
+        case .miro:        (8, 5, 5, 6)
+        case .nike:        (100, 3, 0, 0)
+        }
+    }
+
+    var inverseRows: Bool { self == .brutalism || self == .nike }
+    var ruleWidth: CGFloat { self == .brutalism || self == .duolingo ? 2 : 1 }
+    var boardRadius: CGFloat { self == .te ? 3 : geometry.tile }
+}
+
+extension View {
+    /// Leave system buttons (including toolbar and form defaults) alone in Liquid Glass.
+    func designPrimaryButton() -> some View { modifier(DesignAction(kind: .primary, native: .prominent)) }
+    func designSecondaryButton() -> some View { modifier(DesignAction(kind: .secondary, native: .bordered)) }
+    func designToolButton() -> some View { modifier(DesignAction(kind: .tool, native: .plain)) }
+    func designCommitment() -> some View { modifier(DesignAction(kind: .primary, native: .automatic)) }
+    func designAlternative() -> some View { modifier(DesignAction(kind: .secondary, native: .automatic)) }
+    func designPromotedButton() -> some View { modifier(DesignAction(kind: .primary, native: .bordered)) }
+
+    func designButtonFace(primary: Bool, pressed: Bool) -> some View {
+        modifier(ActionFace(kind: primary ? .primary : .secondary, pressed: pressed))
+    }
+    func designBadge(due: Bool) -> some View { modifier(DesignBadge(due: due)) }
+
+    /// The stock field remains responsible for input, focus traversal, secure entry and submission.
+    func designField(focus: FocusState<Bool>.Binding? = nil, native: NativeField = .rounded) -> some View {
+        modifier(DesignField(focus: focus, native: native))
+    }
+
+    func designRow(selected: Bool) -> some View { modifier(DesignRow(selected: selected)) }
+    func designTile(selected: Bool = false) -> some View { modifier(DesignTile(selected: selected)) }
+    func designPane(_ pane: SectionPane, divider: Bool = false) -> some View {
+        modifier(DesignPane(pane: pane, divider: divider))
+    }
+    func designBand(status: Bool = false) -> some View { modifier(DesignBand(status: status)) }
+    func designTab(active: Bool) -> some View { modifier(DesignTab(active: active)) }
+}
+
+private enum ActionKind { case primary, secondary, tool }
+private enum NativeAction { case automatic, plain, bordered, prominent }
+
+private struct DesignAction: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    let kind: ActionKind
+    let native: NativeAction
+
+    func body(content: Content) -> some View {
+        if chrome.flat {
+            content.buttonStyle(ProfileButtonStyle(kind: kind))
+        } else {
+            switch native {
+            case .automatic: content
+            case .plain: content.buttonStyle(.plain)
+            case .bordered: content.buttonStyle(.bordered)
+            case .prominent: content.buttonStyle(.borderedProminent)
+            }
+        }
+    }
+}
+
+/// The native Button owns activation and cancellation. Only the drawn layers change on press.
+private struct ProfileButtonStyle: ButtonStyle {
+    let kind: ActionKind
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.modifier(ActionFace(kind: kind, pressed: configuration.isPressed))
+    }
+}
+
+private struct ActionFace: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.bloodPalette) private var palette
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.controlSize) private var size
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @State private var hovered = false
+    let kind: ActionKind
+    let pressed: Bool
+
+    func body(content: Content) -> some View {
+        let tool = kind == .tool
+        let primary = kind == .primary
+        let compact = size == .small || size == .mini
+        let radius = tool ? chrome.geometry.field : chrome.geometry.action
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let active = enabled && pressed
+        let reverse = active && (chrome == .te || chrome == .brutalism)
+        let fill = Color(hex: primary ? palette.button : palette.paper)
+        let darkBand = tool && chrome == .playstation && !theme.isDark
+        let ink = darkBand ? theme.backgroundColor : Color(hex: primary ? palette.buttonText : palette.ink)
+        let raised = chrome == .duolingo && primary && enabled
+        let hardPress = active && (chrome == .huggingface || chrome == .miro)
+        let edge = Color(hex: chrome == .brutalism || hardPress ? palette.ink : palette.muted)
+        let outline = hardPress || reverse || kind == .secondary || (primary && chrome == .brutalism)
+        content
+            .fontWeight(tool ? nil : .semibold)
+            .foregroundStyle(reverse ? fill : ink)
+            .padding(.horizontal, tool ? 0 : compact ? 8 : 13)
+            .padding(.vertical, tool ? 0 : compact ? 4 : 7)
+            #if os(iOS)
+            .frame(minWidth: tool ? 44 : nil, minHeight: compact ? 32 : 44)
+            #else
+            .frame(minWidth: tool ? 28 : nil, minHeight: tool ? 28 : nil)
+            #endif
+            .contentShape(Rectangle())
+            .background {
+                if raised && !active {
+                    shape.fill(Color(hex: palette.ink)).offset(y: 3)
+                }
+                shape.fill(reverse ? ink : tool ? Color.clear : fill)
+                if !reverse && !hardPress && enabled && (hovered || active) {
+                    shape.fill(primary ? Color.black.opacity(active ? 0.16 : 0.07) : ink.opacity(active ? 0.15 : 0.07))
+                }
+                if outline {
+                    shape.strokeBorder(edge, lineWidth: hardPress ? 2 : chrome.ruleWidth)
+                }
+            }
+            .overlay { FocusOutline(visible: focused && enabled, radius: radius) }
+            .opacity(enabled ? 1 : 0.5)
+            .onHover { hovered = $0 }
+    }
+}
+
+private struct DesignBadge: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.bloodPalette) private var palette
+    let due: Bool
+
+    func body(content: Content) -> some View {
+        let fill = chrome.flat ? Color(hex: palette.button) : theme.accentColor
+        let ink = chrome.flat ? Color(hex: palette.buttonText) : theme.backgroundColor
+        let shape = RoundedRectangle(cornerRadius: chrome.flat ? chrome.geometry.field : 100, style: .continuous)
+        content.foregroundStyle(due ? ink : theme.textColor)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(shape.fill(due ? fill : theme.backgroundColor.opacity(0.8)))
+            .overlay(shape.strokeBorder(due ? fill : theme.textColor.opacity(0.15), lineWidth: 1))
+    }
+}
+
+private struct FocusOutline: View {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+    let visible: Bool
+    let radius: CGFloat
+
+    var body: some View {
+        if visible && chrome.flat {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            let inset = chrome == .blood
+            let double = chrome == .playstation || chrome == .cisco
+            ZStack {
+                shape.strokeBorder(theme.backgroundColor, lineWidth: double ? 5 : 3)
+                if double { shape.strokeBorder(theme.textColor, lineWidth: 1).padding(3) }
+                shape.strokeBorder(chrome == .te || chrome == .brutalism ? theme.textColor : theme.accentInk, lineWidth: 2)
+            }
+            .padding(inset ? 2 : double ? -5 : -3)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+enum NativeField { case plain, rounded, setup, name }
+
+private struct DesignField: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.bloodPalette) private var palette
+    @FocusState private var localFocus: Bool
+    let focus: FocusState<Bool>.Binding?
+    let native: NativeField
+
+    func body(content: Content) -> some View {
+        let binding = focus ?? $localFocus
+        if chrome.flat {
+            let inset = chrome == .te || chrome == .bento
+            let shape = RoundedRectangle(cornerRadius: chrome.geometry.field, style: .continuous)
+            content.textFieldStyle(.plain)
+                .focused(binding)
+                .foregroundStyle(theme.textColor)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(shape.fill(Color(hex: inset ? palette.hover : palette.paper)))
+                .overlay(shape.strokeBorder(inset ? theme.secondaryColor.opacity(0.45) : theme.secondaryColor, lineWidth: chrome.ruleWidth))
+                .overlay { FocusOutline(visible: binding.wrappedValue, radius: chrome.geometry.field) }
+        } else {
+            switch native {
+            case .plain: content.textFieldStyle(.plain).focused(binding)
+            case .rounded: content.textFieldStyle(.roundedBorder).focused(binding)
+            case .name, .setup:
+                content.textFieldStyle(.plain)
+                    .focused(binding)
+                    .padding(native == .setup ? 8 : 10)
+                    .overlay(Rectangle().stroke(native == .setup ? Color.primary.opacity(0.55) : theme.textColor, lineWidth: 1))
+            }
+        }
+    }
+}
+
+/// Native List still owns tags, multi-selection, keyboard navigation and drag gestures.
+private struct DesignRow: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.bloodPalette) private var palette
+    @Environment(\.isFocused) private var focused
+    @State private var hovered = false
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        if chrome.flat {
+            let inverse = chrome.inverseRows && selected
+            let shape = RoundedRectangle(cornerRadius: chrome.geometry.row, style: .continuous)
+            let ink = inverse ? theme.backgroundColor : theme.textColor
+            let symbol = chrome == .duolingo || (selected && (chrome == .te || chrome == .cisco))
+            content
+                .symbolVariant(symbol || chrome == .nike ? .fill : .none)
+                .foregroundStyle(ink, inverse ? ink : theme.secondaryColor)
+                .tint(inverse ? ink : theme.accentInk)
+                .underline(hovered && chrome.inverseRows)
+                .padding(.horizontal, chrome == .huggingface ? 14 : 8)
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .background(shape.fill(selected ? Color(hex: palette.selected) : hovered && !chrome.inverseRows ? Color(hex: palette.hover) : Color.clear))
+                .overlay(alignment: .leading) {
+                    if selected { marker(shape).allowsHitTesting(false).accessibilityHidden(true) }
+                }
+                .overlay(alignment: .bottom) {
+                    if chrome == .huggingface { Rectangle().fill(Color(hex: palette.line)).frame(height: 1) }
+                }
+                .overlay { FocusOutline(visible: focused, radius: chrome.geometry.row) }
+                .onHover { hovered = $0 }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .listRowBackground(inverse ? Color(hex: palette.selected) : Color.clear)
+        } else { content }
+    }
+
+    @ViewBuilder private func marker(_ shape: RoundedRectangle) -> some View {
+        switch chrome {
+        case .blood, .cisco, .bento:
+            Capsule().fill(theme.accentInk).frame(width: chrome == .cisco ? 5 : 3)
+                .padding(.vertical, chrome == .bento ? 5 : 0)
+        case .te:
+            shape.strokeBorder(theme.textColor, lineWidth: 1)
+        case .duolingo:
+            shape.strokeBorder(theme.accentInk, lineWidth: 2)
+                .overlay(alignment: .leading) { Circle().fill(theme.accentInk).frame(width: 6, height: 6) }
+        case .playstation:
+            VStack(spacing: 0) { Spacer(minLength: 0); Rectangle().fill(theme.accentInk).frame(height: 3) }
+        case .huggingface:
+            Image(systemName: "bookmark.fill").font(.caption2).foregroundStyle(theme.accentInk).padding(.leading, 2)
+        case .miro:
+            shape.strokeBorder(theme.accentInk, lineWidth: 2)
+        case .liquid, .brutalism, .nike: EmptyView()
+        }
+    }
+}
+
+private struct DesignTile: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.bloodPalette) private var palette
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: chrome.geometry.tile, style: .continuous)
+        let highlight = selected || (chrome == .playstation && hovered)
+        let edge = highlight ? theme.accentInk : Color(hex: palette.line)
+        content.background {
+            shape.fill(Color(hex: chrome == .te ? palette.hover : palette.panel))
+                .shadow(color: .black.opacity(chrome == .playstation && focused && !reduceMotion ? 0.16 : 0), radius: 8, y: 3)
+            if highlight || (chrome != .te && chrome != .nike) {
+                shape.strokeBorder(edge, lineWidth: highlight ? 2 : chrome.ruleWidth)
+            }
+        }
+        .overlay { FocusOutline(visible: focused, radius: chrome.geometry.tile) }
+        .onHover { if chrome == .playstation { hovered = $0 } }
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct DesignPane: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.bloodPalette) private var palette
+    let pane: SectionPane
+    let divider: Bool
+
+    func body(content: Content) -> some View {
+        let module = chrome == .bento
+        let shape = RoundedRectangle(cornerRadius: module ? chrome.geometry.tile : 0, style: .continuous)
+        let line = Color(hex: palette.line)
+        content
+            .dearSectionBackground(Color(hex: pane == .sidebar ? palette.panel : pane == .editor ? palette.editor : palette.paper), pane: pane)
+            .clipShape(shape)
+            .overlay(alignment: .trailing) {
+                if module { shape.strokeBorder(Color(hex: palette.ink).opacity(0.22), lineWidth: 1) }
+                else if divider { Rectangle().fill(line).frame(width: chrome.ruleWidth) }
+            }
+            .padding(module ? 5 : 0)
+    }
+}
+
+private struct DesignBand: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.bloodPalette) private var palette
+    let status: Bool
+
+    func body(content: Content) -> some View {
+        let reverse = chrome == .playstation && !theme.isDark
+        let line = Color(hex: palette.line)
+        let ink = reverse ? theme.backgroundColor : theme.textColor
+        content
+            .foregroundStyle(status && !reverse ? theme.secondaryColor : ink)
+            .dearSectionBackground(reverse ? theme.textColor : Color(hex: palette.bar), pane: .sidebar)
+            .overlay(alignment: status ? .top : .bottom) {
+                Rectangle().fill(chrome == .miro ? theme.accentInk : line).frame(height: chrome.ruleWidth)
+            }
+    }
+}
+
+private struct DesignTab: ViewModifier {
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+    let active: Bool
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if active && chrome.flat {
+                Rectangle().fill(theme.accentInk).frame(height: chrome == .playstation ? 4 : 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+}
+
 /// Warm wallpaper behind the frosted window. The panes sit on top of it.
 /// Opacity fades this canvas with the other layers so the computer background can show through.
 struct LiquidBackdrop: View {
@@ -77,15 +431,8 @@ private struct BloodCard: ViewModifier {
 }
 
 private struct BloodPlate: ViewModifier {
-    @Environment(\.bloodPalette) private var palette
-
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
-        content.background {
-            shape
-                .fill(Color(hex: palette.panel))
-                .overlay(shape.strokeBorder(Color(hex: palette.line), lineWidth: 1))
-        }
+        content.designTile()
     }
 }
 
@@ -125,8 +472,8 @@ struct PlateHeader: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 11, weight: chrome == .te ? .light : .semibold))
-            .textCase(chrome == .te ? .lowercase : nil)
+            .font(.system(size: 11, weight: chrome == .te ? .regular : .semibold))
+            .textCase(nil)
             .foregroundStyle(theme.secondaryColor)
             .padding(.top, 10)
             .padding(.bottom, 2)

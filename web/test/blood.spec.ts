@@ -1,6 +1,29 @@
 import { expect, test } from '@playwright/test';
+import { chromeStyles } from '../src/appearance.ts';
 
-test('Look switches Blood on and Liquid Glass back without changing the glass shell', async ({ page }) => {
+test('every profile keeps the same note and accent while changing component treatments', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?sample=1');
+  await page.getByRole('button', { name: /Field Notes/ }).first().click();
+  const title = page.getByRole('textbox', { name: 'Note title' });
+  await expect(title).toHaveValue('Field Notes');
+  await page.locator('summary').filter({ hasText: 'Appearance' }).click();
+  const picker = page.getByLabel('Design System', { exact: true });
+  const accent = page.getByLabel('Accent color', { exact: true });
+  await accent.fill('#ffd21e');
+  const shapes = new Set<string>();
+  for (const style of chromeStyles) {
+    await picker.selectOption(style);
+    await expect(page.locator('.shell')).toHaveAttribute('data-chrome', style);
+    await expect(accent).toHaveValue('#ffd21e');
+    await expect(title).toHaveValue('Field Notes');
+    shapes.add(await picker.evaluate(node => getComputedStyle(node).borderRadius));
+  }
+  expect(shapes.size).toBeGreaterThan(2);
+});
+
+test('Design System switches immediately, preserves typography and shares a resettable accent', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?sample=1');
@@ -12,10 +35,13 @@ test('Look switches Blood on and Liquid Glass back without changing the glass sh
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
   await page.getByLabel('Design System', { exact: true }).selectOption('blood');
   await expect(shell).toHaveAttribute('data-chrome', 'blood');
-  await expect(page.getByLabel('Theme', { exact: true })).toBeVisible();
-  await page.getByLabel('Theme', { exact: true }).selectOption('nord');
+  await expect(page.getByLabel('Theme', { exact: true })).toHaveCount(0);
+  const accent = page.getByLabel('Accent color', { exact: true });
+  await expect(accent).toHaveValue('#c22546');
+  await accent.fill('#88c0d0');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-accent').trim().toLowerCase())).toBe('#88c0d0');
   await expect(page.getByLabel('Font', { exact: true })).toHaveValue('System');
+  await page.getByLabel('Font', { exact: true }).selectOption('Georgia');
   await expect(page.locator('.blood-status')).toBeVisible();
   await expect(page.locator('.sidebar')).toHaveCSS('border-radius', '0px');
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
@@ -40,21 +66,34 @@ test('Look switches Blood on and Liquid Glass back without changing the glass sh
   await page.getByLabel('Design System', { exact: true }).selectOption('liquid');
   await expect(shell).toHaveAttribute('data-chrome', 'liquid');
   await expect(page.locator('.blood-status')).toHaveCount(0);
-  await expect(page.getByLabel('Theme', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('System');
   await expect(page.locator('.sidebar')).toHaveCSS('border-radius', glassRadius);
 
   await page.getByLabel('Design System', { exact: true }).selectOption('te');
   await expect(shell).toHaveAttribute('data-chrome', 'te');
-  await expect(page.getByLabel('Theme', { exact: true })).toHaveValue('nord');
+  await expect(accent).toHaveValue('#88c0d0');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-accent').trim().toLowerCase())).toBe('#88c0d0');
   await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Helvetica Neue');
   await expect(page.locator('.blood-status')).toBeVisible();
   await page.getByLabel('Design System', { exact: true }).selectOption('liquid');
   await expect(shell).toHaveAttribute('data-chrome', 'liquid');
 
-  await page.getByLabel('Theme', { exact: true }).selectOption('system');
+  await page.getByLabel('Design System', { exact: true }).selectOption('blood');
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Georgia');
   await page.getByLabel('Design System', { exact: true }).selectOption('te');
+  await page.getByRole('button', { name: 'Reset accent color' }).click();
+  await expect(accent).toHaveValue('#f05a24');
   await expect(shell).toHaveAttribute('data-chrome', 'te');
   await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-background').trim().toLowerCase())).toBe('#f5f5f5');
-  await expect(page.locator('.sidebar')).toHaveCSS('text-transform', 'lowercase');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(shell).toHaveAttribute('data-scheme', 'dark');
+  await expect.poll(() => shell.evaluate(node => getComputedStyle(node).getPropertyValue('--dear-background').trim())).toBe('#000000');
+  await page.reload();
+  await expect(shell).toHaveAttribute('data-chrome', 'te');
+  await page.locator('summary').filter({ hasText: 'Appearance' }).click();
+  await page.getByLabel('Design System', { exact: true }).selectOption('blood');
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('Georgia');
+  await expect(accent).toHaveValue('#ff718b');
+  await page.getByRole('button', { name: 'Reset editor defaults' }).click();
+  await expect(page.getByLabel('Font', { exact: true })).toHaveValue('System');
 });

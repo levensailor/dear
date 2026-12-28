@@ -557,24 +557,22 @@ struct ContentView: View {
                 SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                     .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
                     .frame(maxHeight: .infinity)
-                    .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
-                    .overlay(alignment: .trailing) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(width: 1) }
+                    .designPane(.sidebar, divider: true)
                 if !boardOpen {
                     contentColumn
                         .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
                         .frame(maxHeight: .infinity)
-                        .dearSectionBackground(theme.backgroundColor, pane: .list)
-                        .overlay(alignment: .trailing) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(width: 1) }
+                        .designPane(.list, divider: true)
                 }
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .dearSectionBackground(theme.backgroundColor, pane: .editor)
+                    .designPane(.editor)
             }
             #else
             NavigationSplitView(columnVisibility: splitColumns) {
                 SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                     .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
-                    .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
+                    .designPane(.sidebar)
             } content: {
                 Group {
                 if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
@@ -608,10 +606,10 @@ struct ContentView: View {
                         .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
                 }
                 }
-                .dearSectionBackground(theme.backgroundColor, pane: boardOpen && !accountsUseDetail ? .editor : .list)
+                .designPane(boardOpen && !accountsUseDetail ? .editor : .list)
             } detail: {
                 detail
-                    .dearSectionBackground(theme.backgroundColor, pane: .editor)
+                    .designPane(.editor)
             }
             .dearClearNavigationBackground()
             #endif
@@ -621,33 +619,57 @@ struct ContentView: View {
     }
 
     private var bloodToolbar: some View {
-        HStack(spacing: 8) {
-            #if os(macOS)
-            Button { store.quickOpenTick += 1 } label: { Image(systemName: "magnifyingglass.circle") }
-                .buttonStyle(.plain)
-                .frame(width: 32, height: 30)
+        let chrome = settings.chromeStyle
+        let grouped = chrome == .te || chrome == .cisco || chrome == .miro
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                #if os(macOS)
+                Button { store.quickOpenTick += 1 } label: {
+                    Label("Quick Open", systemImage: "magnifyingglass.circle").labelStyle(.iconOnly)
+                }
+                .designToolButton()
                 .help("Quick Open (⌘O)")
+                #endif
+                TextField(semantic.isEnabled && semanticMode ? "Search by meaning" : searchPrompt, text: $search)
+                    .designField()
+                    .font(.system(size: 13, weight: .medium))
+                    .layoutPriority(1)
+                if !search.isEmpty {
+                    Button { search = "" } label: { Label("Clear search", systemImage: "xmark.circle").labelStyle(.iconOnly) }
+                        .designToolButton().help("Clear search")
+                }
+                #if os(macOS)
+                if semantic.isEnabled {
+                    Button(semanticMode ? "Meaning" : "Text") { semanticMode.toggle() }
+                        .designSecondaryButton().controlSize(.small)
+                        .help("Toggle meaning-based search")
+                }
+                #endif
+                if grouped { Divider().frame(height: 24) }
+                Text(detailSelection.first.flatMap { store.note($0)?.title } ?? (sidebar ?? .all).title)
+                    .font(.system(size: 13.5, weight: chrome == .te ? .regular : .semibold))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                if grouped { Divider().frame(height: 24) }
+                Button(action: newNote) { Label("New Note", systemImage: "square.and.pencil").labelStyle(.iconOnly) }
+                    .designToolButton()
+                    .help("New Note")
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 55)
+            #if os(iOS)
+            if sizeClass == .compact {
+                syncLabel.font(.caption).padding(.horizontal, 10).padding(.bottom, 6)
+            }
             #endif
-            Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
-            TextField(semantic.isEnabled && semanticMode ? "Search by meaning" : searchPrompt, text: $search)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: settings.chromeStyle == .te ? .light : .medium))
-            Spacer(minLength: 8)
-            Text(detailSelection.first.flatMap { store.note($0)?.title } ?? (sidebar ?? .all).title)
-                .font(.system(size: 13.5, weight: settings.chromeStyle == .te ? .light : .semibold))
-                .textCase(settings.chromeStyle == .te ? .lowercase : nil)
-                .foregroundStyle(theme.textColor)
-                .lineLimit(1)
-            Spacer(minLength: 8)
-            Button(action: newNote) { Image(systemName: "square.and.pencil") }
-                .buttonStyle(.plain)
-                .frame(width: 32, height: 30)
-                .help("New Note")
         }
-        .padding(.horizontal, 10)
-        .frame(height: 55)
-        .dearSectionBackground(theme.backgroundColor, pane: .sidebar)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
+        .designBand()
+    }
+
+    private var syncLabel: some View {
+        Label(store.syncStatus, systemImage: store.isICloud ? "icloud" : "externaldrive")
+            .lineLimit(2)
+            .help(store.syncStatus)
     }
 
     private var bloodStatus: some View {
@@ -656,18 +678,16 @@ struct ContentView: View {
             Spacer()
             if let id = detailSelection.first { BloodWordCount(noteID: id) }
             Spacer()
-            Text(store.syncStatus)
+            syncLabel
         }
-        .font(.system(size: 11.5, weight: settings.chromeStyle == .te ? .light : .medium))
-        .textCase(settings.chromeStyle == .te ? .lowercase : nil)
-        .foregroundStyle(theme.secondaryColor)
+        .font(.system(size: 11.5, weight: .medium, design: settings.chromeStyle == .te ? .monospaced : .default))
         .padding(.horizontal, 12)
         .frame(height: 42)
-        .dearSectionBackground(theme.sidebarColor, pane: .sidebar)
-        .overlay(alignment: .top) { Rectangle().fill(theme.secondaryColor.opacity(0.28)).frame(height: 1) }
+        .designBand(status: true)
         #if os(iOS)
         .opacity(sizeClass == .compact ? 0 : 1)
         .frame(height: sizeClass == .compact ? 0 : 42)
+        .accessibilityHidden(sizeClass == .compact)
         #endif
     }
 
@@ -774,7 +794,7 @@ struct ContentView: View {
     }
 
     private func notesList(_ item: SidebarItem, title: String? = nil, integration: UUID? = nil) -> some View {
-        NoteListView(item: item, title: title, integrationID: integration, search: query, semanticMode: semantic.isEnabled && semanticMode, semanticIDs: semanticIDs, selection: $selection, newNote: newNote)
+        NoteListView(item: item, title: title, integrationID: integration, search: query, semanticMode: semantic.isEnabled && semanticMode, semanticIDs: semanticIDs, selection: $selection, newNote: newNote, clearSearch: { search = "" })
             #if os(iOS)
             .searchable(text: $search, prompt: semantic.isEnabled && semanticMode ? "Search by meaning" : listPrompt(integration, item))
             .toolbar {
@@ -1021,6 +1041,7 @@ struct MultiNoteSelection: View {
 
 struct EmptyState: View {
     @Environment(\.dearTheme) var theme
+    @Environment(\.dearChrome) private var chrome
     var item = "note"
     var onCreate: (() -> Void)? = nil
     var onAddIntegration: (() -> Void)? = nil
@@ -1045,9 +1066,9 @@ struct EmptyState: View {
                         .frame(maxWidth: 420)
                     HStack(spacing: 10) {
                         Button("Create a note", action: { onCreate?() })
-                            .buttonStyle(.borderedProminent)
-                        Button("Add Integration", action: { onAddIntegration?() })
-                        Button("View Docs", action: { onDocs?() })
+                            .designPrimaryButton()
+                        Button("Add Integration", action: { onAddIntegration?() }).designAlternative()
+                        Button("View Docs", action: { onDocs?() }).designAlternative()
                     }
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 10)], spacing: 10) {
                         bubble("Note", icon: "book-open") { onCreate?() }
@@ -1085,8 +1106,15 @@ struct EmptyState: View {
                     .lineLimit(2)
             }
             .frame(maxWidth: .infinity, minHeight: 84)
-            .background(theme.backgroundColor.opacity(0.72), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
+            .background {
+                if chrome.flat {
+                    Color.clear.designTile()
+                } else {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(theme.backgroundColor.opacity(0.72))
+                        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
+                }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -1164,6 +1192,13 @@ struct SidebarView: View {
     @State private var iconRequest: FolderIconRequest?
     @State private var skillsGrantID: UUID?
 
+    private func rowInk(_ item: SidebarItem, icon: Bool = false) -> Color {
+        let chrome = settings.chromeStyle
+        if selection == item && chrome.inverseRows { return theme.backgroundColor }
+        if icon { return chrome == .nike ? theme.textColor : chrome.flat ? theme.accentInk : theme.accentColor }
+        return theme.secondaryColor
+    }
+
     /// Counts are precomputed by the store once per change, not filtered per row per render.
     private func count(_ item: SidebarItem) -> Int {
         let c = store.counts
@@ -1200,10 +1235,11 @@ struct SidebarView: View {
             let mindMapFolders = store.folders.filter { !$0.contains("/") && MindMap.containsMap($0, store: store) && !owned.contains($0) }
             Section {
                 HStack(spacing: 6) {
-                    FolderIconView(iconID: "compass", size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
+                    FolderIconView(iconID: "compass", size: 15).foregroundStyle(rowInk(.marketplace, icon: true)).frame(width: 18)
                     Text("Marketplace")
                     Spacer()
                 }
+                .designRow(selected: selection == .marketplace)
                 .tag(SidebarItem.marketplace)
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
@@ -1281,8 +1317,8 @@ struct SidebarView: View {
                 }
             }
         }
-        .font(.system(size: 13, weight: settings.chromeStyle == .te ? .light : .medium))
-        .textCase(settings.chromeStyle == .te ? .lowercase : nil)
+        .font(.system(size: 13, weight: settings.chromeStyle == .te ? .regular : .medium))
+        .textCase(nil)
         #if os(macOS)
         .listStyle(.plain)
         #endif
@@ -1396,7 +1432,7 @@ struct SidebarView: View {
         let n = c.folder.isEmpty ? 0 : (store.counts.folders[c.folder] ?? 0)
         let iconID = c.folder.isEmpty ? c.kind.icon : (settings.folderIcons[c.folder] ?? c.kind.icon)
         HStack(spacing: 6) {
-            FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
+            FolderIconView(iconID: iconID, size: 15).foregroundStyle(rowInk(.integration(c.id), icon: true)).frame(width: 18)
             Text(c.kind == .mindmap && !c.folder.isEmpty ? mapLabel(c.folder) : c.displayName)
             Spacer()
             if integrations.syncing.contains(c.id) {
@@ -1404,8 +1440,9 @@ struct SidebarView: View {
             } else if let e = c.lastError {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(e)
             }
-            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(theme.secondaryColor) }
+            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(.integration(c.id))) }
         }
+        .designRow(selected: selection == .integration(c.id))
         .tag(SidebarItem.integration(c.id))
     }
 
@@ -1439,11 +1476,11 @@ struct SidebarView: View {
     private func folderRow(_ title: String, iconID: String, item: SidebarItem, count: Int? = nil, dropFolder: String? = nil) -> some View {
         let n = count ?? self.count(item)
         let row = HStack(spacing: 6) {
-            FolderIconView(iconID: iconID, size: 15).foregroundStyle(theme.accentColor).frame(width: 18)
+            FolderIconView(iconID: iconID, size: 15).foregroundStyle(rowInk(item, icon: true)).frame(width: 18)
             Text(title)
             Spacer()
-            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(theme.secondaryColor) }
-        }.tag(item)
+            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(item)) }
+        }.designRow(selected: selection == item).tag(item)
         if let dropFolder {
             FolderDropTarget(highlight: theme.accentColor.opacity(0.22)) { acceptNotes($0, folder: dropFolder) } content: { row }
         } else {
@@ -1461,8 +1498,8 @@ struct SidebarView: View {
         HStack {
             Label(title, systemImage: icon)
             Spacer()
-            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(theme.secondaryColor) }
-        }.tag(item)
+            if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(item)) }
+        }.designRow(selected: selection == item).tag(item)
     }
 }
 
@@ -1529,6 +1566,7 @@ struct NoteListView: View {
     @State private var choosing = false
     #endif
     let newNote: () -> Void
+    let clearSearch: () -> Void
 
     private var skills: Bool {
         if integrationID.flatMap({ integrations.config($0)?.kind }) == .skills { return true }
@@ -1640,7 +1678,14 @@ struct NoteListView: View {
             }
         }
         #endif
-        .overlay { if items.isEmpty { Text(search.isEmpty ? "No \(nouns)" : "No results").foregroundStyle(theme.secondaryColor) } }
+        .overlay {
+            if items.isEmpty {
+                VStack(spacing: 8) {
+                    Text(search.isEmpty ? "No \(nouns)" : "No results").foregroundStyle(theme.secondaryColor)
+                    if !search.isEmpty { Button("Clear search", action: clearSearch).designSecondaryButton() }
+                }
+            }
+        }
     }
 
     #if os(macOS)
@@ -1666,7 +1711,7 @@ struct NoteListView: View {
                     Text(skills ? "New skill" : "New note")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                 }
-                .buttonStyle(.bordered)
+                .designPromotedButton()
                 .controlSize(.small)
             }
         }
@@ -1690,8 +1735,9 @@ struct NoteListView: View {
                     Spacer(minLength: 8)
                     Text(n.modified.formatted(date: .abbreviated, time: .omitted))
                         .font(.caption)
-                        .foregroundStyle(theme.secondaryColor)
+                        .foregroundStyle(settings.chromeStyle.inverseRows && selection.contains(n.id) ? theme.backgroundColor : theme.secondaryColor)
                 }
+                .designRow(selected: selection.contains(n.id))
                 .tag(n.id)
                 .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
             }
@@ -1701,7 +1747,7 @@ struct NoteListView: View {
 
     /// Covers the system gray used when the editor, not the list, is focused. A selected row stays the accent.
     @ViewBuilder private func rowPlate(_ selected: Bool) -> some View {
-        if selected {
+        if selected && !settings.chromeStyle.flat {
             let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .list, reduceTransparency: reduceTransparency)
             ZStack {
                 theme.backgroundColor.opacity(factor)
@@ -1715,11 +1761,13 @@ struct NoteListView: View {
     private func noteRows(_ items: [Note]) -> some View {
         List(selection: $selection) {
             ForEach(items) { n in
-                NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id)).tag(n.id)
+                NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id), selected: selection.contains(n.id))
+                    .listRowBackground(rowPlate(selection.contains(n.id)))
+                    .designRow(selected: selection.contains(n.id))
+                    .tag(n.id)
                     // A tap selects at once. The drag is only for moving the note onto a folder.
                     .simultaneousGesture(TapGesture().onEnded { selection = [n.id] })
                     .onDrag { NoteDrag.payload(selection.contains(n.id) ? selection : [n.id]) }
-                    .listRowBackground(rowPlate(selection.contains(n.id)))
                     .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
                     .swipeActions { if n.isTrashed { Button("Restore") { store.restore(n.id) } } else { Button("Trash", role: .destructive) { store.trash(n.id) } } }
             }
@@ -1963,23 +2011,28 @@ private struct ListIdentity: Hashable {
 
 struct NoteRow: View {
     @Environment(\.dearTheme) var theme
+    @Environment(\.dearChrome) private var chrome
     let note: Note
     let pinned: Bool
     var launch: IntegrationKind? = nil
+    var selected = false
     var body: some View {
+        let inverse = selected && chrome.inverseRows
+        let muted = inverse ? theme.backgroundColor : theme.secondaryColor
+        let icon = inverse ? theme.backgroundColor : chrome.flat ? theme.accentInk : theme.accentColor
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
-                if pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(theme.accentColor) }
+                if pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(icon) }
                 Text(note.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
-                if let launch { LaunchButton(noteID: note.id, kind: launch).foregroundStyle(theme.accentColor) }
+                if let launch { LaunchButton(noteID: note.id, kind: launch).foregroundStyle(icon) }
             }
-            if !note.snippet.isEmpty { Text(note.snippet).font(.subheadline).foregroundStyle(theme.secondaryColor).lineLimit(2) }
+            if !note.snippet.isEmpty { Text(note.snippet).font(.subheadline).foregroundStyle(muted).lineLimit(2) }
             HStack {
                 Text(note.modified, format: .dateTime.month(.abbreviated).day().year())
                 if !note.folder.isEmpty && !note.isTrashed { Text("· " + Gifts.displayName((note.folder as NSString).lastPathComponent)) }
             }
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(theme.secondaryColor)
+            .foregroundStyle(muted)
         }
         .padding(.vertical, 3)
     }
@@ -2014,22 +2067,21 @@ struct NoteNameSheet: View {
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .foregroundStyle(theme.secondaryColor)
             TextField("Note name", text: $draft)
-                .textFieldStyle(.plain)
                 .font(.system(size: 16, weight: .medium, design: .monospaced))
-                .padding(10)
-                .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
-                .focused($focused)
+                .designField(focus: $focused, native: .name)
                 .onSubmit { submit() }
             HStack {
-                Button("Cancel", action: cancel)
+                Button("Cancel", action: cancel).designAlternative()
                 Spacer()
                 Button("Create note") { submit() }
-                    .buttonStyle(.borderedProminent)
+                    .designPrimaryButton()
                     .disabled(name.isEmpty || created)
             }
         }
         .padding(24)
+        #if os(macOS)
         .frame(minWidth: 420)
+        #endif
         .background(theme.backgroundColor)
         .onAppear { focused = true }
     }
@@ -2057,26 +2109,25 @@ struct SkillNameSheet: View {
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .foregroundStyle(theme.secondaryColor)
             TextField("Skill name", text: $draft)
-                .textFieldStyle(.plain)
                 .font(.system(size: 16, weight: .medium, design: .monospaced))
-                .padding(10)
-                .overlay(Rectangle().stroke(theme.textColor, lineWidth: 1))
-                .focused($focused)
+                .designField(focus: $focused, native: .name)
                 .onSubmit { if canCreate { create(slug) } }
             Text("~/.agents/skills/\(slug.isEmpty ? "…" : slug)/SKILL.md")
                 .font(.callout.monospaced()).foregroundStyle(theme.secondaryColor)
                 .lineLimit(2)
             if duplicate { Text("A skill with this name already exists.").font(.callout).foregroundStyle(.red) }
             HStack {
-                Button("Cancel", action: cancel)
+                Button("Cancel", action: cancel).designAlternative()
                 Spacer()
                 Button("Create skill") { create(slug) }
-                    .buttonStyle(.borderedProminent)
+                    .designPrimaryButton()
                     .disabled(!canCreate)
             }
         }
         .padding(24)
+        #if os(macOS)
         .frame(minWidth: 420)
+        #endif
         .background(theme.backgroundColor)
         .onAppear { focused = true }
     }
@@ -2084,6 +2135,7 @@ struct SkillNameSheet: View {
 
 struct SkillTile: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     let title: String
     let selected: Bool
     let mark: SkillsSync.Mark?
@@ -2144,10 +2196,14 @@ struct SkillTile: View {
         .aspectRatio(1.5, contentMode: .fit)
         .background {
             // Shadow the plate only. A shadow on the whole tile stamps a second copy of the title.
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(theme.backgroundColor)
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.textColor.opacity(selected ? 0.28 : 0.1), lineWidth: 1))
-                .shadow(color: .black.opacity(0.08), radius: selected ? 10 : 6, y: 3)
+            if chrome.flat {
+                Color.clear.designTile(selected: selected)
+            } else {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(theme.backgroundColor)
+                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(theme.textColor.opacity(selected ? 0.28 : 0.1), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.08), radius: selected ? 10 : 6, y: 3)
+            }
         }
         .overlay(alignment: .topTrailing) {
             if review > 0 { SkillReviewBadge(count: review).padding(7).allowsHitTesting(false) }

@@ -28,6 +28,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         config.userContentController.add(c, contentWorld: Coordinator.world, name: "renderedEditor")
         config.userContentController.addUserScript(WKUserScript(source: RenderedEditing.script, injectionTime: .atDocumentEnd,
                                                                 forMainFrameOnly: true, in: Coordinator.world))
+        RenderedPage.installCodeTools(config.userContentController, in: Coordinator.world)
         let wv = DearRenderedWebView(frame: .zero, configuration: config)
         wv.registerForDraggedTypes([.fileURL, .png, .tiff, NSPasteboard.PasteboardType("public.jpeg"), NSPasteboard.PasteboardType("public.heic")])
         wv.onAttach = { [weak c] items in c?.deliver(items) }
@@ -55,7 +56,7 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         }
         if style != previous.style {
             wv.dearClearPageBackground()
-            c.run("document.querySelector('style').textContent = css", arguments: ["css": RenderedPage.css(style)])
+            RenderedPage.restyle(wv, in: Coordinator.world, style: style)
         }
         if filesChanged {
             c.run("for (const image of document.images) { if (!image.naturalWidth) image.src = image.getAttribute('src'); }")
@@ -99,6 +100,8 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // An OS or accent change may have arrived while the page was loading.
+            RenderedPage.restyle(webView, in: Self.world, style: parent.style)
             RichRender.draw(in: webView, world: Self.world, selector: "#doc", needs: rich)
         }
 

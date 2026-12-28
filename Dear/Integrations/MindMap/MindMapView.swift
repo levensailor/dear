@@ -271,10 +271,11 @@ struct MindMapBoardView: View {
         HStack(spacing: 10) {
             if renaming {
                 TextField("Mind map name", text: $draft)
-                    .textFieldStyle(.roundedBorder)
+                    .designField()
                     .frame(maxWidth: 320)
                     .onSubmit { commitRename(note) }
                 Button("Done") { commitRename(note) }
+                    .designCommitment()
                 Button("Cancel") { renaming = false }
             } else {
                 Text(doc.name)
@@ -1121,12 +1122,11 @@ struct MindMapBoardView: View {
 
     private func linkTitleEditor(for path: MindMap.LinkPath, in size: CGSize) -> some View {
         TextField("Connection title", text: $linkDraft)
-            .textFieldStyle(.roundedBorder)
+            .designField(focus: $nodeFieldFocused)
             .font(.system(size: 12))
             .multilineTextAlignment(.center)
             .frame(width: 180)
             .position(screenPoint(CGPoint(x: path.midX, y: path.midY), in: size))
-            .focused($nodeFieldFocused)
             .onSubmit { commitLinkTitle() }
             .onKeyPress(.escape) {
                 editingLinkID = nil

@@ -593,8 +593,9 @@ struct MarkdownEditor: NSViewRepresentable {
             if !force && lastStyle == parent.style { return }
             lastStyle = parent.style
             let s = parent.style
-            tv.insertionPointColor = PlatformColor(hex: s.theme.accent)
-            tv.selectedTextAttributes = [.backgroundColor: PlatformColor(hex: s.theme.accent).withAlphaComponent(0.28)]
+            let accent = s.accentInk
+            tv.insertionPointColor = accent
+            tv.selectedTextAttributes = [.backgroundColor: accent, .foregroundColor: PlatformColor(hex: s.theme.background)]
             tv.typingAttributes = [.font: s.baseFont, .foregroundColor: PlatformColor(hex: s.theme.text)]
             tracker.reset(storage.string as NSString)
             MarkdownHighlighter.apply(to: storage, style: s)
@@ -845,7 +846,7 @@ struct MarkdownEditor: UIViewRepresentable {
             if !force && lastStyle == parent.style { return }
             lastStyle = parent.style
             let s = parent.style
-            tv.tintColor = PlatformColor(hex: s.theme.accent)
+            tv.tintColor = s.accentInk
             tv.typingAttributes = [.font: s.baseFont, .foregroundColor: PlatformColor(hex: s.theme.text)]
             tracker.reset(tv.textStorage.string as NSString)
             MarkdownHighlighter.apply(to: tv.textStorage, style: s)

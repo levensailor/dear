@@ -42,7 +42,7 @@ enum ChromeStyle: String, Codable, CaseIterable, Identifiable {
         }
     }
 
-    /// System theme for this design system. Blood and Liquid Glass keep their existing System palettes.
+    /// Liquid Glass owns its material and uses the Dear color pair.
     func systemPalette(dark: Bool) -> BloodPalette? {
         switch self {
         case .te: dark ? BloodTheme.teDark : BloodTheme.teLight
@@ -54,7 +54,8 @@ enum ChromeStyle: String, Codable, CaseIterable, Identifiable {
         case .huggingface: dark ? DesignSystemTheme.huggingfaceDark : DesignSystemTheme.huggingfaceLight
         case .miro: dark ? DesignSystemTheme.miroDark : DesignSystemTheme.miroLight
         case .nike: dark ? DesignSystemTheme.nikeDark : DesignSystemTheme.nikeLight
-        case .liquid, .blood: nil
+        case .blood: BloodTheme.palette(dark: dark)
+        case .liquid: nil
         }
     }
 
@@ -94,34 +95,34 @@ struct BloodPalette: Codable, Hashable {
     var link: String
     var tag: String
 
-    /// Chrome stays on this design system's structure, and the selected theme supplies the colors.
-    func following(_ theme: Theme) -> BloodPalette {
+    func resolved(for style: ChromeStyle, accent override: String?) -> BloodPalette {
         var next = self
-        next.id = theme.id
-        next.name = theme.name
-        next.isDark = theme.isDark
-        next.bar = theme.sidebar
-        next.panel = theme.sidebar
-        next.editor = theme.background
-        next.paper = theme.background
-        next.ink = theme.text
-        next.muted = theme.secondary
-        next.line = theme.secondary
-        next.hover = theme.sidebar
-        next.selected = theme.accent
-        next.accent = theme.accent
-        next.button = theme.accent
-        next.code = theme.codeBackground
-        next.background = theme.background
-        next.sidebar = theme.sidebar
-        next.text = theme.text
-        next.secondary = theme.secondary
-        next.heading = theme.heading
-        next.codeBackground = theme.codeBackground
-        next.quote = theme.quote
-        next.link = theme.link
-        next.tag = theme.tag
+        if style == .cisco { next.button = "#005073" }
+        if style == .nike { next.link = "#1151FF" }
+        let document = next.theme.readable(accent: override)
+        next.accent = document.accent
+        next.button = override ?? next.button
+        next.buttonText = CodeThemePalette.luminance(next.button) > 0.179 ? "#000000" : "#FFFFFF"
+        next.muted = document.secondary
+        next.secondary = document.secondary
+        next.violet = document.code
+        next.quote = document.quote
+        next.link = document.link
+        next.tag = document.tag
+        next.hover = Self.blend(ink, into: panel, amount: 0.08)
+        if style == .brutalism || style == .nike {
+            next.selected = ink
+        } else if style != .blood || override != nil {
+            next.selected = Self.blend(next.accent, into: panel, amount: isDark ? 0.24 : 0.16)
+        }
         return next
+    }
+
+    private static func blend(_ color: String, into base: String, amount: Double) -> String {
+        let (r, g, b) = CodeThemePalette.hexToRGB(color)
+        let (x, y, z) = CodeThemePalette.hexToRGB(base)
+        func channel(_ fg: Double, _ bg: Double) -> Int { Int((bg + (fg - bg) * amount).rounded()) }
+        return String(format: "#%02X%02X%02X", channel(r, x), channel(g, y), channel(b, z))
     }
 
     var theme: Theme {
@@ -192,7 +193,7 @@ enum BloodTheme {
         codeBackground: "#19181f", quote: "#aaa6b5", link: "#88bcff", tag: "#c6a0ff")
 }
 
-/// Palettes from the Design-Systems specs. System uses these; a chosen theme still supplies the colors.
+/// Light and dark foundations from the Design-Systems specs.
 enum DesignSystemTheme {
     static let ciscoLight = make("cisco-light", "Cisco Light", false, canvas: "#e8ebf1", panel: "#ffffff", text: "#0f1720", muted: "#58585b", accent: "#049fd9", line: "#9e9ea2")
     static let ciscoDark = make("cisco-dark", "Cisco Dark", true, canvas: "#0f1720", panel: "#1b2530", text: "#e8ebf1", muted: "#9e9ea2", accent: "#049fd9", line: "#58585b")

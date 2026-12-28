@@ -7,8 +7,28 @@ import AppKit
 import UIKit
 #endif
 
+private struct RepositorySurface: ViewModifier {
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        if chrome.flat {
+            content.designTile(selected: selected)
+                .contentShape(RoundedRectangle(cornerRadius: chrome.geometry.tile))
+        } else {
+            content.background(theme.backgroundColor)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? theme.accentColor : theme.secondaryColor.opacity(0.35), lineWidth: selected ? 2 : 1))
+                .contentShape(RoundedRectangle(cornerRadius: 10))
+        }
+    }
+}
+
 struct RepoCard<MenuContent: View>: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+    @State private var hovering = false
     let title: String
     let detail: String
     let language: String?
@@ -27,11 +47,12 @@ struct RepoCard<MenuContent: View>: View {
                     .foregroundStyle(theme.secondaryColor)
                 Text(title)
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(link)
+                    .foregroundStyle(chrome.flat ? theme.accentInk : link)
+                    .underline(chrome == .brutalism || (chrome == .huggingface && hovering))
                     .lineLimit(1)
                 Spacer(minLength: 8)
                 if let visibility {
-                    Text(visibility.capitalized)
+                    Text(visibility)
                         .font(.system(size: 12, weight: .medium))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
@@ -71,11 +92,10 @@ struct RepoCard<MenuContent: View>: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? theme.accentColor : theme.secondaryColor.opacity(0.35), lineWidth: selected ? 2 : 1))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .modifier(RepositorySurface(selected: selected))
+        .onHover { hovering = $0 }
         .onTapGesture(perform: open)
+        .accessibilityAction(named: "Open \(title)", open)
     }
 
     private var link: Color { theme.isDark ? Color(hex: "58A6FF") : Color(hex: "0969DA") }
@@ -477,6 +497,8 @@ struct RepoDetailView: View {
 
 struct GitLabProjectRow<MenuContent: View>: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+    @State private var hovering = false
     let namespace: String
     let name: String
     let detail: String
@@ -498,7 +520,8 @@ struct GitLabProjectRow<MenuContent: View>: View {
                 avatar
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(theme.textColor)
+                    .foregroundStyle(chrome.flat ? theme.accentInk : theme.textColor)
+                    .underline(chrome == .brutalism || (chrome == .huggingface && hovering))
                     .lineLimit(1)
                 if visibility == "private" || visibility == "internal" {
                     Image(systemName: "lock.fill").font(.system(size: 11)).foregroundStyle(theme.secondaryColor)
@@ -510,6 +533,7 @@ struct GitLabProjectRow<MenuContent: View>: View {
                         .padding(.horizontal, 8)
                         .padding(.vertical, 2)
                         .background(Capsule().fill(theme.secondaryColor.opacity(0.14)))
+                        .overlay(Capsule().strokeBorder(chrome == .huggingface ? theme.secondaryColor : Color.clear, lineWidth: 1))
                 }
                 Spacer(minLength: 4)
                 menu()
@@ -541,11 +565,10 @@ struct GitLabProjectRow<MenuContent: View>: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.backgroundColor)
-        .clipShape(RoundedRectangle(cornerRadius: 10))
-        .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? theme.accentColor : theme.secondaryColor.opacity(0.35), lineWidth: selected ? 2 : 1))
-        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .modifier(RepositorySurface(selected: selected))
+        .onHover { hovering = $0 }
         .onTapGesture(perform: open)
+        .accessibilityAction(named: "Open \(title)", open)
     }
 
     private var title: String { namespace.isEmpty ? name : "\(namespace) / \(name)" }

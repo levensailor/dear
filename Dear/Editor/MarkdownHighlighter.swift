@@ -6,6 +6,10 @@ struct EditorStyle: Equatable {
     var fontSize: Double
     var lineSpacing: Double
 
+    var accentInk: PlatformColor {
+        PlatformColor(hex: CodeThemePalette.adjustForContrast(fg: theme.accent, bg: theme.background, isDark: theme.isDark))
+    }
+
     var baseFont: PlatformFont {
         let size = CGFloat(fontSize)
         switch fontName {
@@ -92,7 +96,7 @@ enum MarkdownHighlighter {
         let base = style.baseFont
         let mono = PlatformFont.monospacedSystemFont(ofSize: base.pointSize - 1, weight: .regular)
         let text = PlatformColor(hex: t.text), dim = PlatformColor(hex: t.secondary)
-        let accent = PlatformColor(hex: t.accent), headingC = PlatformColor(hex: t.heading)
+        let accent = style.accentInk, headingC = PlatformColor(hex: t.heading)
         let codeC = PlatformColor(hex: t.code), codeBG = PlatformColor(hex: t.codeBackground)
         let quoteC = PlatformColor(hex: t.quote), linkC = PlatformColor(hex: t.link), tagC = PlatformColor(hex: t.tag)
         let scale: [CGFloat] = [1.65, 1.4, 1.2, 1.1, 1.05, 1.0]
@@ -131,7 +135,7 @@ enum MarkdownHighlighter {
                 let trimmed = s.trimmingCharacters(in: .whitespaces)
                 if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                     inFence.toggle()
-                    storage.addAttributes([.font: mono, .foregroundColor: dim, .backgroundColor: codeBG], range: line)
+                    storage.addAttributes([.font: mono, .foregroundColor: codeC, .backgroundColor: codeBG], range: line)
                     return
                 }
             }

@@ -5,6 +5,7 @@ struct QuickOpenView: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     let open: (UUID) -> Void
     let create: (String) -> Void
     /// Text already typed when Quick Open appears, from a `dear://v1/search` link.
@@ -28,9 +29,8 @@ struct QuickOpenView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
                 TextField("Open a note", text: $query, prompt: Text("Open a note by title"))
-                    .textFieldStyle(.plain)
                     .font(.system(size: 22, weight: .bold))
-                    .focused($focused)
+                    .designField(focus: $focused, native: .plain)
                     .autocorrectionDisabled()
                     .onSubmit { choose(items) }
                     .onKeyPress(.downArrow) { index = min(index + 1, max(items.count - 1, 0)); return .handled }
@@ -49,22 +49,24 @@ struct QuickOpenView: View {
             ScrollViewReader { proxy in
                 List {
                     if query.isEmpty && !items.isEmpty {
-                        Text("[ RECENT ]").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(theme.accentColor)
+                        Text("[ RECENT ]").font(.system(size: 11, weight: .bold, design: .monospaced)).tracking(1.4).foregroundStyle(theme.accentInk)
                     }
                     ForEach(Array(items.enumerated()), id: \.element.id) { i, n in
+                        let muted = chrome.inverseRows && i == index ? theme.backgroundColor : theme.secondaryColor
                         Button { dismiss(); open(n.id) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(n.title).lineLimit(1)
-                                    if !n.folder.isEmpty { Text(Gifts.displayPath(n.folder)).font(.caption).foregroundStyle(theme.secondaryColor).lineLimit(1) }
+                                    if !n.folder.isEmpty { Text(Gifts.displayPath(n.folder)).font(.caption).foregroundStyle(muted).lineLimit(1) }
                                 }
                                 Spacer()
-                                if i == index { Image(systemName: "return").font(.caption).foregroundStyle(theme.secondaryColor) }
+                                if i == index { Image(systemName: "return").font(.caption).foregroundStyle(muted) }
                             }
+                            .designRow(selected: i == index)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(i == index ? theme.accentColor.opacity(0.18) : Color.clear)
+                        .listRowBackground(!chrome.flat && i == index ? theme.accentColor.opacity(0.18) : Color.clear)
                         .id(n.id)
                     }
                     if !trimmed.isEmpty {
@@ -72,7 +74,7 @@ struct QuickOpenView: View {
                             Label("Create “\(trimmed)”", systemImage: "square.and.pencil")
                         }
                         .buttonStyle(.plain)
-                        .foregroundStyle(theme.accentColor)
+                        .foregroundStyle(theme.accentInk)
                         .help("⌘Return")
                     }
                 }

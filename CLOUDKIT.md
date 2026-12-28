@@ -77,14 +77,14 @@ Private default zone. One string field, `payload`, holds JSON. Six record names 
 
 | Record name | JSON | Cap |
 |---|---|---|
-| `Dear-Appearance-v1` | `themeID`, `customThemes`, `fontName`, `fontSize`, `lineSpacing`, `folderIcons`, `integrationFolders`, `userFolders`, `chromeStyle`, `sectionOpacity`, `opacityScope` | 64,000 UTF-16 units |
+| `Dear-Appearance-v1` | `chromeStyle`, `accentColor`, `typographyBySystem`, `fontName`, `fontSize`, `lineSpacing`, `folderIcons`, `integrationFolders`, `userFolders`, `sectionOpacity`, `opacityScope`, legacy `themeID` and `customThemes` | 64,000 UTF-16 units |
 | `Dear-Host-Tokens-v1` | `github` and optional `readwise` slots of `{ token, modified }`, and `gitlab`, an object of those slots keyed by origin | 16,000 UTF-16 units |
 | `Dear-Raindrop-Token-v1` | `{ token, modified }`. An empty `token` with a `modified` time revokes the token on other devices. Kept separate so an older app rewriting `Dear-Host-Tokens-v1` cannot drop it. | 4,000 UTF-16 units |
 | `Dear-Repo-Selection-v1` | `{ folders: { <integration folder>: { host, origin, ownership?, includeForks?, includeArchived?, autoInclude?, repos } } }`. Each option is `{ value, modified }` and each repository ID maps to `{ on, modified }`. The later `modified` wins; a tie keeps the iCloud copy. A missing option uses the default, and a missing repository follows `autoInclude`. | 500,000 UTF-16 units, 30 folders, 5,000 repositories per folder |
 | `Dear-Clipboard-v1` | `{ items: [{ id, text, at, image? }], removed, cleared }` for the last 40 copies. `image` is a data URL. | About 700 KB |
 | `Dear-Bill-Bridge-v1` | `url`, `token`, and `enabled` slots of `{ value, modified }` | The bridge read token. The Gmail refresh token stays on the bill service. |
 
-In `Dear-Appearance-v1`, `chromeStyle` is `liquid` or `blood`, `sectionOpacity` is 20 to 100 in steps of 5, and `opacityScope` is `full` or `menus`. Older records without these fields load as Liquid Glass, 100%, and Full app. `themeID` keeps the Liquid Glass theme while Blood is selected.
+In `Dear-Appearance-v1`, `chromeStyle` is a [design system ID](web/src/appearance.ts), `sectionOpacity` is 20 to 100 in steps of 5, and `opacityScope` is `full` or `menus`. Older records without these fields load as Liquid Glass, 100%, and Full app. `accentColor` is optional `#RRGGBB`; absence restores profile colors. The active system uses top-level `fontName`, `fontSize`, and `lineSpacing`. Optional `typographyBySystem` maps inactive IDs to objects with those three fields. A local switch saves the outgoing values and restores the incoming ones, or its preset. A remote load applies the complete snapshot without switching logic. Named palettes no longer resolve: `themeID` writes `system` and historical `customThemes` pass through for backward compatibility. No new record fields are needed. Older clients that rewrite the payload may drop the new settings.
 
 No indexes. Clients fetch each record by name.
 

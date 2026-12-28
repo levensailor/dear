@@ -6,6 +6,8 @@ struct PromptsBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(ClipboardStore.self) private var clipboard
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.bloodPalette) private var palette
     let folder: String
     @State private var selected: UUID?
     @State private var title = ""
@@ -85,8 +87,10 @@ struct PromptsBoard: View {
         return content()
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
-            .background(theme.backgroundColor, in: shape)
-            .overlay(shape.strokeBorder(line, lineWidth: 1))
+            .background {
+                if chrome.flat { Color.clear.designTile() }
+                else { shape.fill(theme.backgroundColor).overlay(shape.strokeBorder(line, lineWidth: 1)) }
+            }
     }
 
     // MARK: Prompt list
@@ -126,16 +130,21 @@ struct PromptsBoard: View {
                         if count > 0 {
                             Text("\(count)")
                                 .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(chrome.flat ? Color(hex: palette.buttonText) : .white)
                                 .frame(minWidth: 20, minHeight: 18)
                                 .padding(.horizontal, 4)
-                                .background(theme.accentColor, in: Capsule())
+                                .background(chrome.flat ? Color(hex: palette.button) : theme.accentColor, in: Capsule())
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, chrome.flat ? 0 : 12)
                     .frame(maxWidth: .infinity, minHeight: 30)
-                    .background(theme.backgroundColor.opacity(0.72), in: shape)
-                    .overlay(shape.strokeBorder(selected == prompt.id ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected == prompt.id ? 2 : 1))
+                    .background {
+                        if !chrome.flat {
+                            shape.fill(theme.backgroundColor.opacity(0.72))
+                                .overlay(shape.strokeBorder(selected == prompt.id ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected == prompt.id ? 2 : 1))
+                        }
+                    }
+                    .designRow(selected: selected == prompt.id)
                     .contentShape(shape)
                 }
                 .buttonStyle(.plain)
@@ -367,11 +376,23 @@ private struct PromptsButtonStyle: ButtonStyle {
     var tint: Tint = .plain
     var wide = false
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     @Environment(\.isEnabled) private var enabled
 
     private static let danger = Color(hex: "9D1717")
 
-    func makeBody(configuration: Configuration) -> some View {
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        if chrome.flat && tint != .danger {
+            configuration.label
+                .font(.system(size: 12.3, weight: .semibold))
+                .frame(maxWidth: wide ? .infinity : nil)
+                .designButtonFace(primary: tint == .accent, pressed: configuration.isPressed)
+        } else {
+            capsule(configuration)
+        }
+    }
+
+    private func capsule(_ configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 12.3, weight: .semibold))
             .foregroundStyle(tint == .plain ? theme.textColor : Color.white)

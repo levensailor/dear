@@ -237,7 +237,7 @@ struct TopTenRankOffSheet: View {
                 .foregroundStyle(theme.secondaryColor)
 
             TextField("Your name (optional)", text: $ownerName)
-                .textFieldStyle(.roundedBorder)
+                .designField()
                 .onChange(of: ownerName) { _, val in
                     if val.count > TopTenSocial.maxNameLength {
                         ownerName = String(val.prefix(TopTenSocial.maxNameLength))
@@ -272,7 +272,7 @@ struct TopTenRankOffSheet: View {
                 .foregroundStyle(theme.secondaryColor)
 
             TextField("Your name (optional)", text: $ownerName)
-                .textFieldStyle(.roundedBorder)
+                .designField()
                 .onChange(of: ownerName) { _, val in
                     if val.count > TopTenSocial.maxNameLength {
                         ownerName = String(val.prefix(TopTenSocial.maxNameLength))
@@ -494,10 +494,10 @@ struct TopTenGroupConsensusView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("GROUP TOP 10 · \(topic.uppercased())")
+            Text("GROUP TOP 10 · \(topic)")
                 .font(.caption)
                 .fontWeight(.bold)
-                .foregroundStyle(theme.accentColor)
+                .foregroundStyle(theme.accentInk)
             if let selfPercent {
                 Text("\(selfPercent)% in sync").font(.title2).fontWeight(.black).monospacedDigit()
             }

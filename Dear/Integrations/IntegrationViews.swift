@@ -82,14 +82,12 @@ struct EntryField: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label)
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .textCase(.uppercase)
+                .textCase(nil)
                 .tracking(0.8)
             HStack {
                 field
                     .labelsHidden()
-                    .textFieldStyle(.plain)
-                    .padding(8)
-                    .overlay(Rectangle().stroke(Color.primary.opacity(0.55), lineWidth: 1))
+                    .designField(focus: focused, native: .setup)
                     .multilineTextAlignment(.leading)
                     .autocorrectionDisabled()
                     #if os(iOS)
@@ -99,6 +97,7 @@ struct EntryField: View {
                     Button { text = Self.clipboard().trimmingCharacters(in: .whitespacesAndNewlines) } label: {
                         Label("Paste", systemImage: "doc.on.clipboard")
                     }
+                    .designAlternative()
                     .help("Paste from the clipboard")
                 }
             }
@@ -108,11 +107,9 @@ struct EntryField: View {
 
     @ViewBuilder private var field: some View {
         if secure {
-            if let focused { SecureField(label, text: $text, prompt: Text(prompt)).focused(focused) }
-            else { SecureField(label, text: $text, prompt: Text(prompt)) }
+            SecureField(label, text: $text, prompt: Text(prompt))
         } else {
-            if let focused { TextField(label, text: $text, prompt: Text(prompt)).focused(focused) }
-            else { TextField(label, text: $text, prompt: Text(prompt)) }
+            TextField(label, text: $text, prompt: Text(prompt))
         }
     }
 
@@ -156,7 +153,7 @@ private struct IntegrationSetup: View {
             Section { Text(kind.summary).foregroundStyle(.secondary) }
             serverSection
             Section("Authenticate") { auth }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
+            if let error { Section { Label("Error: \(error)", systemImage: "exclamationmark.triangle").foregroundStyle(.red) } }
             if kind.isRepoHost, let items {
                 RepoOptions(config: $draft)
                 Section("Repositories") { RepoPicker(items: RepoSources.eligible(items, draft), selected: $draft.selected) }
@@ -166,7 +163,11 @@ private struct IntegrationSetup: View {
         .navigationTitle(kind.title)
         .toolbar {
             ToolbarItem(placement: .navigation) { Button { back() } label: { Label("Back", systemImage: "chevron.left") } }
-            ToolbarItem(placement: .confirmationAction) { Button("Add") { add() }.disabled(verified == nil || ((kind == .kanban || kind == .mindmap) && boardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)) }
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Add") { add() }
+                    .designCommitment()
+                    .disabled(checking || verified == nil || ((kind == .kanban || kind == .mindmap) && boardName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+            }
         }
         .fileImporter(isPresented: $pickFolder, allowedContentTypes: [.folder]) { result in
             guard case .success(let url) = result else { return }
@@ -339,6 +340,7 @@ private struct IntegrationSetup: View {
                     .foregroundStyle(verified == nil && folder == nil ? .secondary : .primary)
                 Spacer()
                 Button(verified == nil ? "Choose ~/.agents/skills…" : "Change…") { pickFolder = true }
+                    .designAlternative()
             }
             .onAppear { if folder == nil { probeSkills() } }
             #else
@@ -413,6 +415,7 @@ private struct IntegrationSetup: View {
                 Text(folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "No folder chosen").foregroundStyle(folder == nil ? .secondary : .primary)
                 Spacer()
                 Button(folder == nil ? "Choose ~/dev…" : "Change…") { pickFolder = true }
+                    .designAlternative()
             }
             if let verified { Label(verified, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
         }
@@ -425,16 +428,24 @@ private struct IntegrationSetup: View {
 
     private func verifyRow(_ title: String, enabled: Bool, _ check: @escaping () async throws -> String) -> some View {
         HStack {
-            Button(title) {
+            Button {
+                guard !checking else { return }
                 checking = true
                 error = nil
                 Task {
                     do { verified = try await check() } catch { self.error = error.localizedDescription; verified = nil }
                     checking = false
                 }
+            } label: {
+                ZStack {
+                    Text(title).hidden()
+                    Text("Checking…").hidden()
+                    Text(checking ? "Checking…" : error == nil ? title : "Retry")
+                }
             }
+            .designAlternative()
             .disabled(!enabled || checking)
-            if checking { ProgressView().controlSize(.small) }
+            if checking { ProgressView().controlSize(.small).accessibilityLabel("Checking connection") }
             Spacer()
             if let verified { Label(verified, systemImage: "checkmark.circle.fill").foregroundStyle(.green) }
         }
@@ -537,9 +548,9 @@ struct RepoPicker: View {
         let chosen = items.filter { selected.contains($0.id) }.count
         HStack {
             TextField("Filter", text: $query, prompt: Text("Filter repositories"))
-                .labelsHidden().textFieldStyle(.roundedBorder)
-            Button("All") { selected.formUnion(shown.map(\.id)) }
-            Button("None") { selected.subtract(shown.map(\.id)) }
+                .labelsHidden().designField()
+            Button("All") { selected.formUnion(shown.map(\.id)) }.designAlternative()
+            Button("None") { selected.subtract(shown.map(\.id)) }.designAlternative()
         }
         Text("\(chosen) of \(items.count) chosen").font(.caption).foregroundStyle(.secondary)
         ForEach(shown) { item in
@@ -601,6 +612,7 @@ struct IntegrationOptionsSheet: View {
                             newToken = ""
                             Task { await load() }
                         }
+                        .designCommitment()
                         .disabled(newToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -609,7 +621,7 @@ struct IntegrationOptionsSheet: View {
             .navigationTitle(draft.displayName)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { integrations.apply(draft); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { integrations.apply(draft); dismiss() }.designCommitment() }
             }
             .task { await load() }
         }
@@ -670,6 +682,7 @@ struct RaindropTokenSheet: View {
                             if checking { ProgressView().controlSize(.small) }
                             if replacing { Button("Cancel") { replacing = false; newToken = "" } }
                             Button("Use This Token") { Task { await use() } }
+                                .designCommitment()
                                 .disabled(checking || newToken.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -744,6 +757,7 @@ struct ReadwiseTokenSheet: View {
                             Spacer()
                             if checking { ProgressView().controlSize(.small) }
                             Button("Save Token") { save() }
+                                .designCommitment()
                                 .disabled(checking || token.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         }
                     }
@@ -801,6 +815,7 @@ struct WordPressPanel: View {
                     LabeledContent("Application password", value: hasPassword ? "Saved on this Mac" : "Not saved on this Mac")
                     HStack {
                         Button("Check Connection") { check(c, password: WordPress.password(for: c.id), replacing: false) }
+                            .designAlternative()
                             .disabled(checking || !hasPassword)
                         if checking { ProgressView().controlSize(.small) }
                         Spacer()
@@ -813,6 +828,7 @@ struct WordPressPanel: View {
                         Text("Saved in this Mac's Keychain only. It never goes into your notes, iCloud, or logs.").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button("Use This Password") { check(c, password: newPassword, replacing: true) }
+                            .designCommitment()
                             .disabled(checking || newPassword.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
@@ -909,7 +925,7 @@ struct VaultView: View {
 
     private var locked: some View {
         VStack(spacing: 14) {
-            Image(systemName: "lock.shield").font(.system(size: 40)).foregroundStyle(theme.accentColor)
+            Image(systemName: "lock.shield").font(.system(size: 40)).foregroundStyle(theme.accentInk)
             Text("VAULT")
                 .font(.system(size: 72, weight: .black))
                 .tracking(-2)
@@ -917,13 +933,13 @@ struct VaultView: View {
             Text("[ LOCKED ]")
                 .font(.system(size: 12, weight: .bold, design: .monospaced))
                 .tracking(1.6)
-                .foregroundStyle(theme.accentColor)
+                .foregroundStyle(theme.accentInk)
             Text("Unlock to find passwords, keys and other secrets in your notes.")
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .foregroundStyle(theme.secondaryColor)
                 .multilineTextAlignment(.center)
             Button("Unlock") { Task { await model.unlock(notes: store.notes) } }
-                .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .designPrimaryButton().keyboardShortcut(.defaultAction)
             if let e = model.authError { Text(e).font(.callout).foregroundStyle(.red) }
         }
         .padding(30)
@@ -956,7 +972,7 @@ struct VaultView: View {
     private func row(_ f: VaultModel.Finding) -> some View {
         let shown = model.revealed.contains(f.id)
         return HStack(alignment: .top, spacing: 10) {
-            Image(systemName: f.hit.kind.icon).frame(width: 20).foregroundStyle(theme.accentColor)
+            Image(systemName: f.hit.kind.icon).frame(width: 20).foregroundStyle(theme.accentInk)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 4) {
                     Text(f.hit.kind.title).font(.caption).foregroundStyle(theme.secondaryColor)

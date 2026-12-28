@@ -15,6 +15,8 @@ struct KanbanActions {
 
 struct KanbanCardView: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.bloodPalette) private var palette
     let card: Kanban.Card
     let lane: Kanban.Lane
     /// This card's place in its lane and the lane's size, for the move menu.
@@ -27,8 +29,14 @@ struct KanbanCardView: View {
     @State private var hovered = false
 
     private var open: Bool { openCard == card.id }
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: chrome.flat ? chrome.boardRadius : 8, style: .continuous)
+    }
 
     var body: some View {
+        let source = engine.isDragging(.card, card.id)
+        let marked = chrome.flat && (open || source || (hovered && chrome == .playstation))
+        let edge = chrome.flat ? Color(hex: palette.line) : theme.textColor.opacity(0.12)
         Group {
             if open {
                 KanbanCardEditor(card: card, actions: actions) { openCard = nil }
@@ -39,14 +47,14 @@ struct KanbanCardView: View {
         .padding(.vertical, 8)
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(theme.backgroundColor, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(chrome.flat ? Color(hex: palette.paper) : theme.backgroundColor, in: shape)
+        .overlay(shape.fill(theme.textColor.opacity(hovered && !open ? 0.05 : 0)).allowsHitTesting(false))
+        .opacity(source ? 0.4 : 1)
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(theme.textColor.opacity(hovered && !open ? 0.05 : 0))
+            shape.strokeBorder(marked ? theme.accentInk : edge,
+                               style: StrokeStyle(lineWidth: marked ? 2 : chrome.ruleWidth, dash: source && chrome.flat ? [5, 3] : []))
                 .allowsHitTesting(false)
         }
-        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
-        .opacity(engine.isDragging(.card, card.id) ? 0.4 : 1)
         .kanbanFrame { engine.cardFrames[card.id] = $0 }
         #if os(macOS)
         .onHover { hovered = $0 }
@@ -74,7 +82,7 @@ struct KanbanCardView: View {
             .accessibilityHidden(true)
             #endif
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .contentShape(shape)
         .onTapGesture { openCard = card.id }
         .kanbanDraggable(engine, .card, id: card.id, title: card.title, onDrop: actions.drop)
         #if os(macOS)
@@ -143,7 +151,7 @@ private struct KanbanCardEditor: View {
                 .help("Remove")
                 .accessibilityLabel("Remove card")
                 Button("Done", action: done)
-                    .buttonStyle(.bordered)
+                    .designPromotedButton()
                     .controlSize(.small)
             }
         }

@@ -47,13 +47,18 @@
       handle = window.DearInspiration.mount(stage, { board: board, onChange: post, describe: describe });
     }
     window.DearInspirationHost = {
-      /** The app's theme colors, as the same CSS variables the web app sets. The globe follows them. */
+      /** Update the mounted stage, never the board: the open name field and camera stay put. */
       theme: function (colors) {
-        const root = document.documentElement.style;
-        root.setProperty('--dear-background', colors.background);
-        root.setProperty('--dear-text', colors.text);
-        root.setProperty('--dear-accent', colors.accent);
-        root.colorScheme = colors.dark ? 'dark' : 'light';
+        const style = stage.style;
+        stage.dataset.inspProfile = (colors.id || 'dear').replace(/-(light|dark)$/, '');
+        style.setProperty('--dear-background', colors.background);
+        style.setProperty('--dear-text', colors.text);
+        style.setProperty('--dear-accent', colors.accent);
+        style.setProperty('--dear-link', colors.link || colors.text);
+        style.setProperty('--dear-sidebar', colors.sidebar || colors.background);
+        style.setProperty('--blood-button', colors.button || colors.text);
+        style.setProperty('--blood-buttonText', colors.buttonText || colors.background);
+        style.colorScheme = colors.dark ? 'dark' : 'light';
       },
       load: function (board) {
         if (!handle) mount(board);

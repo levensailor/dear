@@ -24,7 +24,7 @@ struct SettingsView: View {
     @Environment(\.dearChrome) private var chrome
     @Environment(\.bloodPalette) private var palette
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    private var current: Theme? { settings.allThemes.first { $0.id == settings.themeID } }
+    @Environment(\.dearTheme) private var theme
 
     var body: some View {
         @Bindable var settings = settings
@@ -36,6 +36,16 @@ struct SettingsView: View {
                     }
                 }
                 .accessibilityLabel("Design System")
+                HStack {
+                    ColorPicker("Accent color", selection: Binding(
+                        get: { theme.accentColor },
+                        set: { settings.accentColor = $0.hexString }
+                    ), supportsOpacity: false)
+                    Button("Reset") { settings.accentColor = nil }
+                        .buttonStyle(.borderless)
+                        .disabled(settings.accentColor == nil)
+                        .accessibilityLabel("Reset accent color")
+                }
                 HStack {
                     Text("Opacity")
                     Slider(value: $settings.sectionOpacity, in: SectionOpacity.minimum...SectionOpacity.maximum, step: SectionOpacity.step)
@@ -59,25 +69,14 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            Section("Theme") {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 10)], spacing: 10) {
-                    swatch(id: AppSettings.systemThemeID, name: "System", bg: .dearLight, fg: .dearDark)
-                    ForEach(settings.allThemes) { t in swatch(id: t.id, name: t.name, bg: t, fg: t) }
-                }
-                if let c = current {
-                    if c.isCustom {
-                        customEditor(c)
-                    } else {
-                        Button("Duplicate “\(c.name)” to customize") { settings.duplicate(c) }
-                    }
-                }
-            }
-            Section("Editor") {
+            Section("Editor · \(chrome.title)") {
                 Picker("Font", selection: $settings.fontName) {
                     ForEach(AppSettings.fontChoices, id: \.self) { Text($0).tag($0) }
                 }
                 HStack { Text("Size"); Slider(value: $settings.fontSize, in: 11...28, step: 1); Text("\(Int(settings.fontSize))").monospacedDigit() }
                 HStack { Text("Line spacing"); Slider(value: $settings.lineSpacing, in: 0...14, step: 1); Text("\(Int(settings.lineSpacing))").monospacedDigit() }
+                Button("Reset editor defaults") { settings.resetTypography() }
+                    .designAlternative()
             }
             Section("Notes") {
                 Picker("Default sort", selection: $settings.sortDirection) {
@@ -133,6 +132,7 @@ struct SettingsView: View {
                     Button("Save") {
                         statementNote = Statements.save(url: bridgeURL, token: bridgeToken, enabled: findStatements) ?? "Saved"
                     }
+                    .designAlternative()
                     Button("Connect Gmail") {
                         if let problem = Statements.save(url: bridgeURL, token: bridgeToken, enabled: findStatements) {
                             statementNote = problem
@@ -143,6 +143,7 @@ struct SettingsView: View {
                             statementNote = "Add the bridge address and read token first."
                         }
                     }
+                    .designCommitment()
                 }
                 if !statementNote.isEmpty { Text(statementNote).font(.caption).foregroundStyle(.secondary) }
                 Text("Dear matches each tile’s provider, and the last four digits of the account number when you set one. A month is saved only when the message has one amount. The Gmail sign-in stays on the bill service.")
@@ -250,30 +251,4 @@ struct SettingsView: View {
         return months == 1 ? "1 month" : "\(months) months"
     }
 
-    private func swatch(id: String, name: String, bg: Theme, fg: Theme) -> some View {
-        Button { settings.themeID = id } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Aa").font(.system(size: 22, weight: .black)).foregroundStyle(fg.accentColor)
-                Text(name).font(.system(size: 10, weight: .bold, design: .monospaced)).textCase(.uppercase).tracking(0.6).foregroundStyle(fg.textColor).lineLimit(1)
-            }
-            .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Rectangle().fill(bg.backgroundColor))
-            .overlay(Rectangle().stroke(settings.themeID == id ? fg.accentColor : fg.textColor.opacity(0.35), lineWidth: settings.themeID == id ? 2 : 1))
-        }.buttonStyle(.plain)
-    }
-
-    @ViewBuilder private func customEditor(_ c: Theme) -> some View {
-        TextField("Name", text: Binding(get: { c.name }, set: { var t = c; t.name = $0; settings.update(t) }))
-        Toggle("Dark theme", isOn: Binding(get: { c.isDark }, set: { var t = c; t.isDark = $0; settings.update(t) }))
-        ForEach(colorFields, id: \.0) { label, kp in
-            ColorPicker(label, selection: Binding(get: { Color(hex: c[keyPath: kp]) }, set: { var t = c; t[keyPath: kp] = $0.hexString; settings.update(t) }))
-        }
-        Button("Delete this theme", role: .destructive) { settings.deleteCustom(c) }
-    }
-
-    private var colorFields: [(String, WritableKeyPath<Theme, String>)] {
-        [("Background", \.background), ("Sidebar", \.sidebar), ("Text", \.text), ("Secondary text", \.secondary),
-         ("Accent", \.accent), ("Headings", \.heading), ("Code", \.code), ("Code background", \.codeBackground),
-         ("Quotes", \.quote), ("Links", \.link), ("Tags", \.tag)]
-    }
 }
