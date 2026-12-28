@@ -1,5 +1,5 @@
 import { billResets, billSchedule, billScheduleLines, withBillSchedule, type BillSchedule } from './bills.ts';
-import { conflictCopyBody, noteFrontMatterTags, noteTitle, retitled, splitFrontMatter, titleParts } from './frontMatter.ts';
+import { conflictCopyBody, frontField, noteFrontMatterTags, noteTitle, retitled, splitFrontMatter, titleParts } from './frontMatter.ts';
 import { todayISO } from './house.ts';
 import { isBoardListing } from './kanban/model.ts';
 import { isMapListing } from './mindmap/model.ts';
@@ -556,14 +556,6 @@ export function repoRawURL(fullName: string, branch: string, path: string): stri
   if (!owner || !repo) return '';
   const segments = [owner, repo, branch || 'HEAD', ...path.split('/').filter(Boolean)].map(encodeURIComponent);
   return `https://raw.githubusercontent.com/${segments.join('/')}`;
-}
-
-function frontField(body: string, key: string): string | undefined {
-  const block = body.match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  const line = block?.[1].match(new RegExp(`^${key}:[ \\t]*(.*)$`, 'm'));
-  const value = line?.[1].trim().replace(/^['"]|['"]$/g, '');
-  if (!value || value === '>' || value === '|') return undefined;
-  return value;
 }
 
 /** Shown on a skill tile until the skill chooses one of the shared icons. */
