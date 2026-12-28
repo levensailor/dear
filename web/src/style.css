@@ -1154,6 +1154,14 @@ article .skill-review {
 }
 
 .clip-tile span { color: var(--accent); }
+.clip-tile .clip-copy-error {
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+}
 
 .clip-tile img {
   display: block;

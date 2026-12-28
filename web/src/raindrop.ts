@@ -3,6 +3,7 @@
 // API reference: https://developer.raindrop.io
 
 import type { RemoteNode } from './bookmarks.ts';
+import { uuidV5 } from './uuid.ts';
 
 export const raindropAPI = 'https://api.raindrop.io/rest/v1';
 export const raindropPerPage = 50;
@@ -277,24 +278,9 @@ export function collectionPaths(collections: readonly RaindropCollection[]): Map
 
 const raindropNamespace = '6f1c3c1e-9a8b-4d2e-b7a1-52a1d0c0ffee';
 
-function uuidBytes(id: string): Uint8Array {
-  const hex = id.replace(/-/g, '');
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  return bytes;
-}
-
 /** The same note id on every client for one raindrop or collection, so two devices create one note. */
 export async function raindropNoteID(remoteID: string): Promise<string> {
-  const name = new TextEncoder().encode(`raindrop\0${remoteID}`);
-  const payload = new Uint8Array(16 + name.length);
-  payload.set(uuidBytes(raindropNamespace));
-  payload.set(name, 16);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', payload));
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = [...digest.slice(0, 16)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`.toUpperCase();
+  return uuidV5(raindropNamespace, `raindrop\0${remoteID}`);
 }
 
 // MARK: Rate limits

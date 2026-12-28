@@ -820,6 +820,125 @@ test('clipboard hides the list and asks before reading other apps', async ({ pag
   await expect(page.locator('.clip-tile')).toContainText('Copied');
 });
 
+const clipboardPixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+async function openClipboardCopies(page: Page) {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.addInitScript(image => {
+    const now = Date.now();
+    localStorage.setItem('dear.clipboard', JSON.stringify({
+      items: [
+        { id: '11111111-1111-4111-8111-111111111111', text: '', at: now, image },
+        { id: '22222222-2222-4222-8222-222222222222', text: 'Image caption', at: now - 1, image },
+        { id: '33333333-3333-4333-8333-333333333333', text: 'Plain text', at: now - 2 },
+      ],
+      removed: [],
+      cleared: 0,
+    }));
+    const state = { failImage: false, failText: false, writes: [] as Record<string, string>[] };
+    Object.assign(window, { clipboardTest: state });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        write: async (items: ClipboardItem[]) => {
+          if (state.failImage) throw new DOMException('Clipboard denied', 'NotAllowedError');
+          const written: Record<string, string> = {};
+          for (const item of items) {
+            for (const type of item.types) {
+              const blob = await item.getType(type);
+              written[type] = type === 'text/plain' ? await blob.text() : `${blob.type}:${blob.size}`;
+            }
+          }
+          state.writes.push(written);
+        },
+        writeText: async (text: string) => {
+          if (state.failText) throw new DOMException('Clipboard denied', 'NotAllowedError');
+          state.writes.push({ 'text/plain': text });
+        },
+      },
+    });
+  }, clipboardPixel);
+  await page.goto('/?sample=1');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Clipboard' }).click();
+  await expect(page.locator('.clip-tile')).toHaveCount(3);
+}
+
+type ClipboardTestState = { failImage: boolean; failText: boolean; writes: Record<string, string>[] };
+
+async function setClipboardFailures(page: Page, failImage: boolean, failText = false) {
+  await page.evaluate(({ failImage, failText }) => {
+    Object.assign((window as unknown as { clipboardTest: ClipboardTestState }).clipboardTest, { failImage, failText });
+  }, { failImage, failText });
+}
+
+async function clipboardWrites(page: Page) {
+  return page.evaluate(() => (window as unknown as { clipboardTest: ClipboardTestState }).clipboardTest.writes);
+}
+
+test('failed image-only clipboard copy shows an error and allows retrying', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await openClipboardCopies(page);
+  const tile = page.locator('.clip-tile').first();
+  const copy = tile.getByRole('button', { name: 'Copy item' });
+  await expect(tile).toContainText('Tap to copy');
+
+  await setClipboardFailures(page, true, true);
+  await copy.click();
+  await expect(tile.getByRole('alert')).toHaveText('Could not copy this item. Check your browser’s clipboard permissions and try again.');
+  await expect(tile).not.toContainText('Copied');
+  expect(await clipboardWrites(page)).toEqual([]);
+
+  await setClipboardFailures(page, false);
+  await copy.click();
+  await expect(tile).toContainText('Copied');
+  await expect(tile.getByRole('alert')).toHaveCount(0);
+  const size = Buffer.from(clipboardPixel.split(',')[1], 'base64').length;
+  expect(await clipboardWrites(page)).toEqual([{ 'image/png': `image/png:${size}` }]);
+
+  // A failure immediately after a successful copy replaces the success message.
+  await setClipboardFailures(page, true);
+  await copy.click();
+  await expect(tile.getByRole('alert')).toBeVisible();
+  await expect(tile).not.toContainText('Copied');
+  expect(await clipboardWrites(page)).toHaveLength(1);
+  await expect(page.locator('.clip-tile')).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
+test('clipboard copies images with text and falls back to text when needed', async ({ page }) => {
+  await openClipboardCopies(page);
+  const combined = page.locator('.clip-tile').filter({ hasText: 'Image caption' });
+  const plain = page.locator('.clip-tile').filter({ hasText: 'Plain text' });
+  const size = Buffer.from(clipboardPixel.split(',')[1], 'base64').length;
+
+  await combined.getByRole('button', { name: 'Copy item' }).click();
+  await expect(combined).toContainText('Copied');
+  expect(await clipboardWrites(page)).toEqual([{ 'image/png': `image/png:${size}`, 'text/plain': 'Image caption' }]);
+
+  await setClipboardFailures(page, true);
+  await combined.getByRole('button', { name: 'Copy item' }).click();
+  await expect.poll(() => clipboardWrites(page)).toHaveLength(2);
+  await expect(combined).toContainText('Copied');
+  await expect(combined.getByRole('alert')).toHaveCount(0);
+  expect((await clipboardWrites(page))[1]).toEqual({ 'text/plain': 'Image caption' });
+
+  await setClipboardFailures(page, true, true);
+  await combined.getByRole('button', { name: 'Copy item' }).click();
+  await expect(combined.getByRole('alert')).toContainText('Could not copy this item.');
+  await expect(combined).not.toContainText('Copied');
+
+  await plain.getByRole('button', { name: 'Copy item' }).click();
+  await expect(plain.getByRole('alert')).toContainText('Could not copy this item.');
+  await expect(combined.getByRole('alert')).toHaveCount(0);
+
+  await setClipboardFailures(page, false);
+  await plain.getByRole('button', { name: 'Copy item' }).click();
+  await expect(plain).toContainText('Copied');
+  await expect(page.locator('.clip-tile').getByRole('alert')).toHaveCount(0);
+  expect((await clipboardWrites(page)).at(-1)).toEqual({ 'text/plain': 'Plain text' });
+});
+
 test('dropping a picture into a note keeps the image', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/?sample=1');

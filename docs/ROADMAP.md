@@ -15,7 +15,7 @@ None of the planned milestones needs a CloudKit schema change.
 | v0.5 | Clickable tasks and links; Quick Open (Cmd-O); `[[wiki links]]` with autocomplete and backlinks; aligned tables |
 | v0.6 | Paste or drop pictures and files into a note, pictures shown inline under their line; Mac preview (Shift-Cmd-P) that never loads from the web |
 | Dec 2026 | Capture without finding Dear: Quick Capture on the iPhone Lock Screen, Control Center, and Action button, and Control-Cmd-N on the Mac; App Intents for Shortcuts and Siri (capture, append, search, open); Apple Intelligence titles for captures. A built-in MCP server on the Mac (read, search, and opt-in partial edits) that hides Vault-detected secrets and rejects stale edits |
-| Dec 2026 | Mind Map, Recipes, Readwise, Wish List, Raindrop, WordPress (Mac), Calendar (Mac and iPhone), and Top 10 with Rank-Off, group lists, and optional pairwise ranking; on-device semantic search; voice notes; KaTeX and Mermaid; the Blood look and section opacity. See [CHANGELOG.md](../CHANGELOG.md). |
+| Dec 2026 | Mind Map, Recipes, Readwise, Wish List, Raindrop, WordPress (Mac), Calendar (Mac and iPhone), and Top 10 with Rank-Off, group lists, and optional pairwise ranking; on-device semantic search; voice notes; KaTeX and Mermaid; eleven design systems with a shared accent color and per-system editor settings, and section opacity. See [CHANGELOG.md](../CHANGELOG.md). |
 
 ## Planned
 | Version | Theme | Items |
