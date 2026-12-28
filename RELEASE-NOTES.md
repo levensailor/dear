@@ -1,3 +1,4 @@
-This update changes project notes only, so the apps work the same as before.
-The notes now cover design systems, the accent color, and the Marketplace inside the web app.
-They also record list editing, resizable sections, and the full-screen iPhone layout.
+On the Mac, the drag lines now sit on the edges between the sidebar, the note list, and the note.
+Dragging either edge still changes that column’s width.
+The widths stay on this Mac the next time you open Dear.
+The note keeps enough room to read while a column is dragged.

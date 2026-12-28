@@ -628,21 +628,25 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .overlay(alignment: .leading) {
-                PaneDrag(label: "Resize sidebar", value: sidebar, min: PaneWidths.sidebarMin, max: sidebarMax) {
-                    sidebarWidth = $0
-                } onEnd: {
-                    PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
-                }
-                .padding(.leading, sidebar + spacing / 2 - 5)
-                if listOpen {
-                    PaneDrag(label: "Resize note list", value: list, min: PaneWidths.listMin, max: listMax) {
-                        listWidth = $0
+            .overlay(alignment: .topLeading) {
+                // Offset keeps each handle on its boundary. Leading padding widens the handle, and the overlay then centers the narrower one.
+                ZStack(alignment: .topLeading) {
+                    PaneDrag(label: "Resize sidebar", value: sidebar, min: PaneWidths.sidebarMin, max: sidebarMax) {
+                        sidebarWidth = $0
                     } onEnd: {
                         PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
                     }
-                    .padding(.leading, sidebar + spacing + list + spacing / 2 - 5)
+                    .offset(x: sidebar + spacing / 2 - 5)
+                    if listOpen {
+                        PaneDrag(label: "Resize note list", value: list, min: PaneWidths.listMin, max: listMax) {
+                            listWidth = $0
+                        } onEnd: {
+                            PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
+                        }
+                        .offset(x: sidebar + spacing + list + spacing / 2 - 5)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
             .onChange(of: geo.size.width) { _, _ in
                 sidebarWidth = PaneWidths.clamp(sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
