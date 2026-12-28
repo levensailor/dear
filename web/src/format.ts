@@ -1,5 +1,28 @@
 export type Format = 'bold' | 'italic' | 'code' | 'quote' | 'checklist' | 'table' | '0' | '1' | '2' | '3' | '4' | '5' | '6';
 
+/** Enter at the end of a list, task, or quote continues it. An empty item clears the marker. */
+export function continueList(text: string, caret: number): { text: string; caret: number } | undefined {
+  const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
+  const nextBreak = text.indexOf('\n', caret);
+  const lineEnd = nextBreak < 0 ? text.length : nextBreak;
+  if (caret !== lineEnd) return undefined;
+  const line = text.slice(lineStart, lineEnd);
+  const task = /^(\s*)([-*+])\s\[[ xX]\]\s(.*)$/.exec(line);
+  const bullet = /^(\s*)([-*+])\s(.*)$/.exec(line);
+  const ordered = /^(\s*)(\d+)([.)])\s(.*)$/.exec(line);
+  const quote = /^(\s*>\s?)(.*)$/.exec(line);
+  const finish = (prefix: string, rest: string) => {
+    if (!rest.trim()) return { text: text.slice(0, lineStart) + text.slice(lineEnd), caret: lineStart };
+    const inserted = '\n' + prefix;
+    return { text: text.slice(0, caret) + inserted + text.slice(caret), caret: caret + inserted.length };
+  };
+  if (task) return finish(`${task[1]}${task[2]} [ ] `, task[3]);
+  if (bullet) return finish(`${bullet[1]}${bullet[2]} `, bullet[3]);
+  if (ordered) return finish(`${ordered[1]}${Number(ordered[2]) + 1}${ordered[3]} `, ordered[4]);
+  if (quote) return finish(quote[1], quote[2]);
+  return undefined;
+}
+
 export function toggleTask(text: string, offset: number): string {
   const match = /^(?:[-+*]|\d+[.)])[ \t]+\[([ xX])\]/.exec(text.slice(offset));
   if (!match) return text;
