@@ -384,9 +384,10 @@ function SkillReviewPanel({ text }: { text: string }) {
   </section>;
 }
 
-function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, onAllow }: {
+function ClipboardTiles({ clips, copied, copyFailed, permission, onCopy, onRemove, onClear, onAllow }: {
   clips: Clip[];
   copied: string;
+  copyFailed: string;
   permission: 'granted' | 'prompt' | 'denied' | 'unknown';
   onCopy: (clip: Clip) => void;
   onRemove: (id: string) => void;
@@ -412,7 +413,9 @@ function ClipboardTiles({ clips, copied, permission, onCopy, onRemove, onClear, 
         <time dateTime={new Date(clip.at).toISOString()}>{when(clip.at)}</time>
         {clip.image && <img className="clip-image" alt="" src={clip.image} />}
         {clip.text.trim() && <p>{clip.text}</p>}
-        <span>{copied === clip.id ? 'Copied' : 'Tap to copy'}</span>
+        {copyFailed === clip.id
+          ? <span className="clip-copy-error" role="alert">Could not copy this item. Check your browser’s clipboard permissions and try again.</span>
+          : <span>{copied === clip.id ? 'Copied' : 'Tap to copy'}</span>}
       </div>
     </div>)}
   </div>;
@@ -581,6 +584,23 @@ function App() {
   const [clips, setClips] = useState<Clip[]>(() => loadClips());
   const [promptCopy, setPromptCopy] = useState<PromptCopy | null>(null);
   const [clipCopied, setClipCopied] = useState('');
+  const [clipCopyFailed, setClipCopyFailed] = useState('');
+  const clipCopyAttempt = useRef(0);
+  const copyClip = async (clip: Clip) => {
+    const attempt = ++clipCopyAttempt.current;
+    setClipCopied('');
+    setClipCopyFailed('');
+    try {
+      await copyStoredClip(clip);
+      if (attempt !== clipCopyAttempt.current) return;
+      setClipCopied(clip.id);
+      window.setTimeout(() => {
+        if (attempt === clipCopyAttempt.current) setClipCopied('');
+      }, 1200);
+    } catch {
+      if (attempt === clipCopyAttempt.current) setClipCopyFailed(clip.id);
+    }
+  };
   const [clipPermission, setClipPermission] = useState<'granted' | 'prompt' | 'denied' | 'unknown'>('unknown');
   const [accountError, setAccountError] = useState('');
   const [librarySettled, setLibrarySettled] = useState(false);
@@ -3525,7 +3545,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {marketplace ? <MarketplaceView added={id => !!integrationFolder(id) || (id === 'kanban' && integrationFolders.some(folder => isKanbanFolder(folder, library)))} onAdd={id => setAddIntegration(id)} onOpen={id => { const folder = integrationFolder(id); if (folder) show(`folder:${folder}`); }} /> : clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? <MindMapTabs
+        {marketplace ? <MarketplaceView added={id => !!integrationFolder(id) || (id === 'kanban' && integrationFolders.some(folder => isKanbanFolder(folder, library)))} onAdd={id => setAddIntegration(id)} onOpen={id => { const folder = integrationFolder(id); if (folder) show(`folder:${folder}`); }} /> : clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} copyFailed={clipCopyFailed} permission={clipPermission} onCopy={clip => { void copyClip(clip); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? <MindMapTabs
           folder={mapTop}
           tabs={mapTabs}
           closed={closedMaps}
