@@ -140,10 +140,6 @@ struct ContentView: View {
     @State private var pendingNoteFolder = ""
     @State private var pendingNoteTag = ""
     @State private var splitVisibility: NavigationSplitViewVisibility = .automatic
-    #if os(macOS)
-    @State private var sidebarWidth = PaneWidths.storedSidebar()
-    @State private var listWidth = PaneWidths.storedList()
-    #endif
 
     var body: some View {
         columns
@@ -609,50 +605,15 @@ struct ContentView: View {
     }
 
     #if os(macOS)
-    /// Sidebar and note list widths follow the pointer, with the same limits as the web panes.
+    /// Width state lives in the layout view, so a drag does not rebuild the note list.
     private func macColumns(spacing: CGFloat, glass: Bool) -> some View {
-        GeometryReader { geo in
-            let listOpen = !boardOpen
-            let sidebarMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: listOpen ? listWidth : 0, listOpen: listOpen)
-            let listMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: sidebarWidth, listOpen: listOpen)
-            let sidebar = PaneWidths.clamp(sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
-            let list = PaneWidths.clamp(listWidth, min: PaneWidths.listMin, max: listMax)
-            HStack(spacing: spacing) {
-                sidebarColumn(glass: glass)
-                    .frame(width: sidebar, alignment: .leading)
-                if listOpen {
-                    listColumn(glass: glass)
-                        .frame(width: list, alignment: .leading)
-                }
-                detailColumn(glass: glass)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .overlay(alignment: .topLeading) {
-                // Offset keeps each handle on its boundary. Leading padding widens the handle, and the overlay then centers the narrower one.
-                ZStack(alignment: .topLeading) {
-                    PaneDrag(label: "Resize sidebar", value: sidebar, min: PaneWidths.sidebarMin, max: sidebarMax) {
-                        sidebarWidth = $0
-                    } onEnd: {
-                        PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
-                    }
-                    .offset(x: sidebar + spacing / 2 - 5)
-                    if listOpen {
-                        PaneDrag(label: "Resize note list", value: list, min: PaneWidths.listMin, max: listMax) {
-                            listWidth = $0
-                        } onEnd: {
-                            PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
-                        }
-                        .offset(x: sidebar + spacing + list + spacing / 2 - 5)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            }
-            .onChange(of: geo.size.width) { _, _ in
-                sidebarWidth = PaneWidths.clamp(sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
-                listWidth = PaneWidths.clamp(listWidth, min: PaneWidths.listMin, max: listMax)
-            }
-        }
+        MacPaneLayout(
+            spacing: spacing,
+            listOpen: !boardOpen,
+            sidebar: sidebarColumn(glass: glass),
+            list: listColumn(glass: glass),
+            detail: detailColumn(glass: glass)
+        )
     }
 
     @ViewBuilder private func sidebarColumn(glass: Bool) -> some View {
@@ -3266,6 +3227,74 @@ private enum PaneWidths {
     }
 }
 
+/// Owns the column widths. ContentView passes the columns in, so moving a handle only changes frames.
+private struct MacPaneLayout<Sidebar: View, List: View, Detail: View>: View {
+    var spacing: CGFloat
+    var listOpen: Bool
+    var sidebar: Sidebar
+    var list: List
+    var detail: Detail
+    @State private var sidebarWidth = PaneWidths.storedSidebar()
+    @State private var listWidth = PaneWidths.storedList()
+
+    var body: some View {
+        GeometryReader { geo in
+            let sidebarMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: listOpen ? listWidth : 0, listOpen: listOpen)
+            let listMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: sidebarWidth, listOpen: listOpen)
+            let sidebarWidth = PaneWidths.clamp(self.sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
+            let listWidth = PaneWidths.clamp(self.listWidth, min: PaneWidths.listMin, max: listMax)
+            HStack(spacing: spacing) {
+                sidebar
+                    .frame(width: sidebarWidth, alignment: .leading)
+                if listOpen {
+                    list
+                        .frame(width: listWidth, alignment: .leading)
+                }
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .overlay(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    handle("Resize sidebar", value: sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax, set: setSidebar)
+                        .offset(x: sidebarWidth + spacing / 2 - 5)
+                    if listOpen {
+                        handle("Resize note list", value: listWidth, min: PaneWidths.listMin, max: listMax, set: setList)
+                            .offset(x: sidebarWidth + spacing + listWidth + spacing / 2 - 5)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
+            .onChange(of: geo.size.width) { _, _ in
+                fit(sidebarMax: sidebarMax, listMax: listMax)
+            }
+        }
+    }
+
+    private func handle(_ label: String, value: Double, min: Double, max: Double, set: @escaping (Double) -> Void) -> PaneDrag {
+        PaneDrag(label: label, value: value, min: min, max: max, onChange: set, onEnd: save)
+    }
+
+    private func setSidebar(_ width: Double) {
+        if width != sidebarWidth { sidebarWidth = width }
+    }
+
+    private func setList(_ width: Double) {
+        if width != listWidth { listWidth = width }
+    }
+
+    private func save() {
+        PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
+    }
+
+    private func fit(sidebarMax: Double, listMax: Double) {
+        let sidebar = PaneWidths.clamp(sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
+        let list = PaneWidths.clamp(listWidth, min: PaneWidths.listMin, max: listMax)
+        if sidebar != sidebarWidth { sidebarWidth = sidebar }
+        if list != listWidth { listWidth = list }
+    }
+}
+
 private struct PaneDrag: View {
     var label: String
     var value: Double
@@ -3291,7 +3320,7 @@ private struct PaneDrag: View {
             .gesture(DragGesture(minimumDistance: 1)
                 .onChanged { drag in
                     if origin == nil { origin = value }
-                    onChange(PaneWidths.clamp((origin ?? value) + drag.translation.width, min: min, max: max))
+                    onChange(PaneWidths.clamp(((origin ?? value) + drag.translation.width).rounded(), min: min, max: max))
                 }
                 .onEnded { _ in
                     origin = nil
@@ -3302,6 +3331,7 @@ private struct PaneDrag: View {
                 if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
             }
             .focusable()
+            .focusEffectDisabled()
             .accessibilityElement()
             .accessibilityLabel(label)
             .accessibilityValue("\(Int(value.rounded()))")
