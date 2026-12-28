@@ -263,8 +263,12 @@ export async function copyStoredClip(clip: Clip): Promise<void> {
     const parts: Record<string, Blob> = { [type]: blob };
     if (clip.text) parts['text/plain'] = new Blob([clip.text], { type: 'text/plain' });
     await navigator.clipboard.write([new ClipboardItem(parts)]);
-  } catch {
-    if (clip.text) await navigator.clipboard.writeText(clip.text);
+  } catch (error) {
+    if (clip.text) {
+      await navigator.clipboard.writeText(clip.text);
+      return;
+    }
+    throw error;
   }
 }
 
