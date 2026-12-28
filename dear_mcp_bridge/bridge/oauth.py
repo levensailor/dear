@@ -110,6 +110,11 @@ def register_client(*, redirect_uris: list[str], auth_method: str, client_name: 
     if not redirect_uris or any(not redirect_allowed(uri) for uri in redirect_uris):
         raise ValueError("redirect_uri is not allowed")
     allowed = parse_scopes(scope)
+    try:
+        for value in [*redirect_uris, client_name]:
+            value.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise ValueError("invalid client metadata") from error
     client_id = generate_token(24)
     secret = generate_token(48) if auth_method != "none" else None
     with store.open_db() as db:
