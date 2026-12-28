@@ -140,6 +140,10 @@ struct ContentView: View {
     @State private var pendingNoteFolder = ""
     @State private var pendingNoteTag = ""
     @State private var splitVisibility: NavigationSplitViewVisibility = .automatic
+    #if os(macOS)
+    @State private var sidebarWidth = PaneWidths.storedSidebar()
+    @State private var listWidth = PaneWidths.storedList()
+    #endif
 
     var body: some View {
         columns
@@ -482,27 +486,7 @@ struct ContentView: View {
 
     @ViewBuilder private var liquidColumns: some View {
         #if os(macOS)
-        HStack(spacing: 10) {
-            SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
-                .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
-                .frame(maxHeight: .infinity)
-                .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
-                .paperCard(dark: theme.isDark)
-            if !boardOpen {
-                VStack(spacing: 0) {
-                    macSearch
-                    contentColumn
-                }
-                .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
-                .frame(maxHeight: .infinity)
-                .dearSectionBackground(theme.backgroundColor, pane: .list, base: 0.9)
-                .paperCard(dark: theme.isDark)
-            }
-            detail
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .dearSectionBackground(theme.backgroundColor, pane: .editor, base: 0.92)
-                .paperCard(dark: theme.isDark)
-        }
+        macColumns(spacing: 10, glass: true)
         .padding(10)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .glassWindow()
@@ -569,21 +553,7 @@ struct ContentView: View {
         VStack(spacing: 0) {
             bloodToolbar
             #if os(macOS)
-            HStack(spacing: 0) {
-                SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
-                    .frame(minWidth: 200, idealWidth: 228, maxWidth: 280)
-                    .frame(maxHeight: .infinity)
-                    .designPane(.sidebar, divider: true)
-                if !boardOpen {
-                    contentColumn
-                        .frame(minWidth: 260, idealWidth: 320, maxWidth: 420)
-                        .frame(maxHeight: .infinity)
-                        .designPane(.list, divider: true)
-                }
-                detail
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .designPane(.editor)
-            }
+            macColumns(spacing: 0, glass: false)
             #else
             NavigationSplitView(columnVisibility: splitColumns) {
                 SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
@@ -637,6 +607,90 @@ struct ContentView: View {
         .bloodWindow()
         .background { if edgeToEdge { theme.backgroundColor.ignoresSafeArea() } }
     }
+
+    #if os(macOS)
+    /// Sidebar and note list widths follow the pointer, with the same limits as the web panes.
+    private func macColumns(spacing: CGFloat, glass: Bool) -> some View {
+        GeometryReader { geo in
+            let listOpen = !boardOpen
+            let sidebarMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: listOpen ? listWidth : 0, listOpen: listOpen)
+            let listMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: sidebarWidth, listOpen: listOpen)
+            let sidebar = PaneWidths.clamp(sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
+            let list = PaneWidths.clamp(listWidth, min: PaneWidths.listMin, max: listMax)
+            HStack(spacing: spacing) {
+                sidebarColumn(glass: glass)
+                    .frame(width: sidebar, alignment: .leading)
+                if listOpen {
+                    listColumn(glass: glass)
+                        .frame(width: list, alignment: .leading)
+                }
+                detailColumn(glass: glass)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .overlay(alignment: .leading) {
+                PaneDrag(label: "Resize sidebar", value: sidebar, min: PaneWidths.sidebarMin, max: sidebarMax) {
+                    sidebarWidth = $0
+                } onEnd: {
+                    PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
+                }
+                .padding(.leading, sidebar + spacing / 2 - 5)
+                if listOpen {
+                    PaneDrag(label: "Resize note list", value: list, min: PaneWidths.listMin, max: listMax) {
+                        listWidth = $0
+                    } onEnd: {
+                        PaneWidths.save(sidebar: sidebarWidth, list: listWidth)
+                    }
+                    .padding(.leading, sidebar + spacing + list + spacing / 2 - 5)
+                }
+            }
+            .onChange(of: geo.size.width) { _, _ in
+                sidebarWidth = PaneWidths.clamp(sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
+                listWidth = PaneWidths.clamp(listWidth, min: PaneWidths.listMin, max: listMax)
+            }
+        }
+    }
+
+    @ViewBuilder private func sidebarColumn(glass: Bool) -> some View {
+        let column = SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if glass {
+            column
+                .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
+                .paperCard(dark: theme.isDark)
+        } else {
+            column.designPane(.sidebar, divider: true)
+        }
+    }
+
+    @ViewBuilder private func listColumn(glass: Bool) -> some View {
+        let column = VStack(spacing: 0) {
+            if glass { macSearch }
+            contentColumn
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        if glass {
+            column
+                .dearSectionBackground(theme.backgroundColor, pane: .list, base: 0.9)
+                .paperCard(dark: theme.isDark)
+        } else {
+            column.designPane(.list, divider: true)
+        }
+    }
+
+    @ViewBuilder private func detailColumn(glass: Bool) -> some View {
+        if glass {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .dearSectionBackground(theme.backgroundColor, pane: .editor, base: 0.92)
+                .paperCard(dark: theme.isDark)
+        } else {
+            detail
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .designPane(.editor)
+        }
+    }
+    #endif
 
     private var bloodToolbar: some View {
         let chrome = settings.chromeStyle
@@ -3172,6 +3226,97 @@ struct Thumbnail: View {
         }
     }
 }
+
+#if os(macOS)
+/// Widths shared with the web pane handles. They stay on this Mac.
+private enum PaneWidths {
+    static let sidebarMin = 168.0
+    static let listMin = 220.0
+    static let editorMin = 320.0
+    static let sidebarDefault = 228.0
+    static let listDefault = 296.0
+
+    static func storedSidebar() -> Double { read("sidebarPaneWidth", sidebarDefault) }
+    static func storedList() -> Double { read("listPaneWidth", listDefault) }
+
+    static func clamp(_ value: Double, min lower: Double, max upper: Double) -> Double {
+        min(max(value, lower), max(lower, upper))
+    }
+
+    /// Room left after the other column, the gaps, and a readable editor.
+    static func maximum(total: Double, spacing: Double, other: Double, listOpen: Bool) -> Double {
+        let gaps = listOpen ? spacing * 2 : spacing
+        return total - gaps - other - editorMin
+    }
+
+    static func save(sidebar: Double, list: Double) {
+        let defaults = UserDefaults.standard
+        defaults.set(sidebar, forKey: "sidebarPaneWidth")
+        defaults.set(list, forKey: "listPaneWidth")
+    }
+
+    private static func read(_ key: String, _ fallback: Double) -> Double {
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: key) != nil else { return fallback }
+        return defaults.double(forKey: key)
+    }
+}
+
+private struct PaneDrag: View {
+    var label: String
+    var value: Double
+    var min: Double
+    var max: Double
+    var onChange: (Double) -> Void
+    var onEnd: () -> Void
+    @State private var origin: Double?
+    @State private var hovering = false
+
+    var body: some View {
+        Rectangle()
+            .fill(Color.clear)
+            .frame(width: 10)
+            .frame(maxHeight: .infinity)
+            .overlay {
+                Capsule()
+                    .fill(Color.accentColor.opacity(hovering ? 0.65 : 0))
+                    .frame(width: 2)
+                    .padding(.vertical, 12)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 1)
+                .onChanged { drag in
+                    if origin == nil { origin = value }
+                    onChange(PaneWidths.clamp((origin ?? value) + drag.translation.width, min: min, max: max))
+                }
+                .onEnded { _ in
+                    origin = nil
+                    onEnd()
+                })
+            .onHover { inside in
+                hovering = inside
+                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+            }
+            .focusable()
+            .accessibilityElement()
+            .accessibilityLabel(label)
+            .accessibilityValue("\(Int(value.rounded()))")
+            .accessibilityAdjustableAction { direction in
+                let delta = direction == .increment ? 16.0 : -16.0
+                onChange(PaneWidths.clamp(value + delta, min: min, max: max))
+                onEnd()
+            }
+            .onKeyPress(.leftArrow) { nudge(-16); return .handled }
+            .onKeyPress(.rightArrow) { nudge(16); return .handled }
+    }
+
+    private func nudge(_ delta: Double) {
+        onChange(PaneWidths.clamp(value + delta, min: min, max: max))
+        onEnd()
+    }
+}
+
+#endif
 
 extension View {
     /// The Delete key on a Mac. iOS has no delete command; swipe actions and menus cover it there.

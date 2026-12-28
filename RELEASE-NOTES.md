@@ -1,6 +1,6 @@
-The iPhone app now fills the whole screen instead of sitting in a floating card.
-Lists, notes, and boards run under the status bar and home indicator, while text and buttons stay clear of them.
-Note and sidebar rows on iPhone are full width with even side margins.
-Blood and the other design systems fill the iPhone screen the same way.
-Lowering opacity on iPhone keeps a solid page color behind the text so it stays readable.
-The Mac, web, and full-width iPad layouts are unchanged.
+On the Mac, drag the edge between the sidebar and the note list to change their widths.
+Drag the edge between the note list and the open note the same way.
+The widths stay on this Mac the next time you open Dear.
+The note keeps enough room to read while either column is dragged.
+Arrow keys also move a selected column edge.
+The iPhone app fills the screen, with rows and boards clear of the status bar and home indicator.
