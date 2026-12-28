@@ -11,7 +11,7 @@ import { SourceEditor } from './SourceEditor.tsx';
 import { SemanticIndex, TransformersEmbedder, isSemanticEnabled, setSemanticEnabled, type SemanticMatch } from './semantic.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
-import { formatMarkdown, type Format } from './format.ts';
+import { continueList, formatMarkdown, type Format } from './format.ts';
 import { fromSourceText, sourceText } from './frontMatter.ts';
 import { parseBookmark } from './bookmarks.ts';
 import { bookmarksMigrationDoneKey, importLegacyBookmarks, legacyBookmarkNotes, retiredBookmarksNoticeKey } from './bookmarkMigration.ts';
@@ -79,7 +79,8 @@ import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts
 import { describeImage, type ImageHints } from './describe.ts';
 import { storeFromURL, unfurlProduct } from './unfurl.ts';
 import { demoNotes } from './demo.ts';
-import { appOrigin, marketplaceURL } from './origins.ts';
+import { appOrigin } from './origins.ts';
+import { MarketplaceView } from './MarketplaceView.tsx';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
 import 'skullet/styles.css';
@@ -1625,6 +1626,19 @@ function App() {
     return () => clearTimeout(timer);
   }, [appearance, connected]);
   const onSourceKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
+      const field = event.currentTarget;
+      const start = field.selectionStart ?? 0;
+      if (start === (field.selectionEnd ?? start)) {
+        const next = continueList(field.value, start);
+        if (next) {
+          event.preventDefault();
+          editSource(next.text);
+          requestAnimationFrame(() => { field.selectionStart = next.caret; field.selectionEnd = next.caret; });
+          return;
+        }
+      }
+    }
     if ((event.key !== 'Backspace' && event.key !== 'Delete') || event.altKey || event.metaKey || event.ctrlKey) return;
     const field = event.currentTarget;
     let start = field.selectionStart ?? 0;
@@ -2848,6 +2862,7 @@ function App() {
   const waitingMaps = mindmap ? library.filter(note => note.partial && note.kind === 'mindmap' && (isTrashed(note) || mapTabs.some(tab => tab.id === note.id))).map(note => note.id).join(',') : '';
   useEffect(() => { if (waitingMaps) watchRows.current(waitingMaps.split(',')); }, [waitingMaps]);
   const clipboard = filter === 'clipboard';
+  const marketplace = filter === 'marketplace';
   useEffect(() => subscribeClipboard(() => setClips(loadClips())), []);
   useEffect(() => {
     const onCopy = () => {
@@ -3304,7 +3319,7 @@ function App() {
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
-  const listOpen = active && !accounts && !house && !topten && !gifts && !songs && !lightr && !prompts && !recipes && !inspiration && !clipboard && !kanban && !mindmap;
+  const listOpen = active && !accounts && !house && !topten && !gifts && !songs && !lightr && !prompts && !recipes && !inspiration && !clipboard && !marketplace && !kanban && !mindmap;
   const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -3379,7 +3394,7 @@ function App() {
           {nav('clipboard', 'Clipboard', 'clipboard', clips.length || undefined)}
         </div>
         <h2>Integrations</h2><div className="nav-group">
-          <a className="nav" href={marketplaceURL}><FolderIcon iconID="compass" /><span className="nav-label">Marketplace</span></a>
+          <button type="button" className="nav" aria-pressed={marketplace} onClick={() => show('marketplace')}><FolderIcon iconID="compass" /><span className="nav-label">Marketplace</span></button>
           {integrationFolders.map(folder => folderNav(folder))}
         </div>
         {boardMenu && <KanbanMenu x={boardMenu.x} y={boardMenu.y} onClose={() => setBoardMenu(null)} items={[{ label: 'Remove Integration…', danger: true, run: () => {
@@ -3410,7 +3425,7 @@ function App() {
       if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('sidebar', -16); }
       if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('sidebar', 16); }
     }} />
-    <div className="list" hidden={!active || accounts || house || topten || gifts || songs || lightr || prompts || recipes || inspiration || clipboard || kanban || mindmap} inert={showGate}>
+    <div className="list" hidden={!active || accounts || house || topten || gifts || songs || lightr || prompts || recipes || inspiration || clipboard || marketplace || kanban || mindmap} inert={showGate}>
       <div className="list-top">
         <label className="search">
           <LibraryIcon name="search" className="ui-icon search-icon" />
@@ -3510,7 +3525,7 @@ function App() {
         </div>
       </header>
       <div className="main-scroll">
-        {clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? <MindMapTabs
+        {marketplace ? <MarketplaceView added={id => !!integrationFolder(id) || (id === 'kanban' && integrationFolders.some(folder => isKanbanFolder(folder, library)))} onAdd={id => setAddIntegration(id)} onOpen={id => { const folder = integrationFolder(id); if (folder) show(`folder:${folder}`); }} /> : clipboard ? <ClipboardTiles clips={clips} copied={clipCopied} permission={clipPermission} onCopy={clip => { void copyStoredClip(clip).then(() => { setClipCopied(clip.id); window.setTimeout(() => setClipCopied(current => current === clip.id ? '' : current), 1200); }); }} onRemove={id => setClips(removeClip(id))} onClear={() => setClips(clearClips())} onAllow={() => { void readClipboard().then(snap => { setClipPermission('granted'); if (snap.text.trim() || snap.image) setClips(rememberClip(snap.text, Date.now(), undefined, snap.image)); }).catch(() => setClipPermission('denied')); }} /> : kanban ? (kanbanNote && !kanbanNote.partial ? <KanbanBoardView note={kanbanNote} store={kanbanStore} onSaveBoard={saveBoardChange} /> : <p className="kanban-wait">Loading board…</p>) : mindmap ? <MindMapTabs
           folder={mapTop}
           tabs={mapTabs}
           closed={closedMaps}
@@ -3623,7 +3638,7 @@ function App() {
               <button type="button" className="related-chip" key={item.note.id} onClick={() => open(item.note.id)}>{item.note.title}</button>)}</div></div>;
           })()}
         </article>)}
-        {active && !current && !clipboard && !kanban && !mindmap && !songs && !lightr && !prompts && !recipes && !inspiration && !house && !topten && !gifts && !accounts && <section className="welcome welcome-empty">
+        {active && !current && !clipboard && !marketplace && !kanban && !mindmap && !songs && !lightr && !prompts && !recipes && !inspiration && !house && !topten && !gifts && !accounts && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
@@ -3680,7 +3695,7 @@ function App() {
             </button>)}
           </div>
           <div className="skill-name-actions">
-            <a className="btn-ghost" href={marketplaceURL}>Browse the marketplace</a>
+            <button type="button" className="btn-ghost" onClick={() => { setAddIntegration(null); show('marketplace'); }}>Browse the marketplace</button>
             <button type="button" className="btn-ghost" autoFocus onClick={() => setAddIntegration(null)}>Close</button>
           </div>
         </> : addIntegration !== 'note' ? <>

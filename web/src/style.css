@@ -2889,6 +2889,63 @@ main {
 
 .integration-choice svg { width: 1.1rem; height: 1.1rem; flex: none; }
 
+.marketplace-board {
+  padding: 1.5rem clamp(1rem, 3vw, 2rem) 2.5rem;
+}
+.marketplace-board h1 {
+  margin: 0;
+  font-size: 1.9rem;
+  font-weight: 800;
+}
+.marketplace-lead {
+  max-width: 40rem;
+  margin: 0.45rem 0 1.25rem;
+  color: var(--muted);
+}
+.marketplace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 1rem;
+}
+.marketplace-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-height: 12rem;
+  padding: 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius, 12px);
+  background: var(--surface-canvas);
+}
+.marketplace-tile header {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.marketplace-tile h2 { margin: 0; font-size: 1rem; }
+.marketplace-tile p { margin: 0; }
+.marketplace-tile .library-icon { width: 1.35rem; height: 1.35rem; color: var(--accent); }
+.marketplace-platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: auto 0 0;
+  padding: 0;
+  list-style: none;
+}
+.marketplace-platforms li {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.75rem;
+}
+.marketplace-platforms li.off {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.marketplace-unavailable { color: var(--muted); font-size: 0.85rem; }
+.marketplace-tile button { align-self: flex-start; }
+
 .welcome-guide {
   padding: 1.25rem clamp(1rem, 4vw, 2.5rem) 3rem;
   max-width: 48rem;
