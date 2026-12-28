@@ -71,6 +71,30 @@ test('Return in a rendered note keeps a single line break', async ({ page }) => 
   expect(source).not.toContain('alpha\n\nbeta');
 });
 
+test('Enter continues a checklist item and a bullet in the rendered note', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/?sample=1');
+  const rendered = page.getByRole('textbox', { name: 'Rendered note' });
+  const toggle = page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ });
+  await rendered.getByText('Bring a pencil').click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Pack water');
+  await expect(rendered.getByRole('checkbox', { name: 'Task' })).toHaveCount(4);
+  await toggle.click();
+  const source = page.getByRole('textbox', { name: 'Markdown source' });
+  await expect(source).toHaveValue(/- \[ \] Bring a pencil\n- \[ \] Pack water/);
+  await toggle.click();
+  await page.getByRole('button', { name: /Weekly Review/ }).click();
+  await rendered.getByText('Share links that open once').click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Ship the notes');
+  await toggle.click();
+  await expect(source).toHaveValue(/- Share links that open once\n- Ship the notes/);
+  await expect(source).not.toHaveValue(/- \[ \] Ship the notes/);
+});
+
 test('sample workspace supports mobile navigation, Markdown, and search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());

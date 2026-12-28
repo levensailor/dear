@@ -30,6 +30,14 @@ export const integrationCatalog: CatalogEntry[] = [
 
 export const addsOnWeb = (entry: CatalogEntry) => entry.platforms.includes('Web');
 
+/** Matches the Mac and iPhone: these integrations can be added more than once. */
+export const allowsMultiple = (id: IntegrationID) => id === 'kanban' || id === 'github' || id === 'gitlab' || id === 'wordpress' || id === 'dev';
+
+export function unavailableHere(entry: CatalogEntry) {
+  if (addsOnWeb(entry)) return '';
+  return entry.platforms.includes('iPhone') ? 'Add it on the Mac or iPhone.' : 'Add it in the Mac app.';
+}
+
 const pendingKey = 'dear.pendingIntegration';
 
 /** `?add=<id>` from the marketplace, kept until the person has signed in. */
