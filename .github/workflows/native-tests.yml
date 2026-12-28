@@ -34,6 +34,12 @@ jobs:
           xcodebuild -project Dear.xcodeproj -scheme Dear -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-dd" \
             CODE_SIGNING_ALLOWED=NO build
+      # Without a launch screen entry iOS runs the app letterboxed at an old screen size.
+      - name: The iPhone app fills the screen
+        run: |
+          plist="$RUNNER_TEMP/ios-dd/Build/Products/Debug-iphonesimulator/Dear.app/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Print :UILaunchScreen' "$plist"
+          /usr/libexec/PlistBuddy -c 'Print :UIDeviceFamily' "$plist"
       # Same configuration as scripts/build-dmg.sh, so a build that would fail the release fails here first.
       - name: Compile the Mac app (Release)
         run: |

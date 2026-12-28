@@ -269,6 +269,7 @@ enum RenderedPage {
                font-size: \(Int(style.fontSize))px; line-height: calc(1.3em + \(Int(style.lineSpacing))px); -webkit-font-smoothing: antialiased; }
         article { position: relative; max-width: 46em; min-height: calc(100vh - 92px); overflow-wrap: break-word; outline: none; caret-color: var(--accent); }
         body:has(article:not([contenteditable])) { padding: 14px 16px 48px; }
+        @media (max-width: 500px) { body:has(article:not([contenteditable])) { padding: 14px 20px 48px; } }
         article:not([contenteditable]) { min-height: 0; }
         .canvas-image { display: inline-block; position: relative; max-width: 100%; vertical-align: top; cursor: grab; touch-action: none; }
         .canvas-image.placed { position: absolute; z-index: 4; max-width: none; margin: 0; }

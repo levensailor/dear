@@ -143,6 +143,7 @@ struct ContentView: View {
 
     var body: some View {
         columns
+        .environment(\.dearEdgeToEdge, edgeToEdge)
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
         .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
@@ -447,6 +448,15 @@ struct ContentView: View {
         #endif
     }
 
+    /// An iPhone in either orientation, or an iPad window as narrow as one, fills the screen with no window around it.
+    private var edgeToEdge: Bool {
+        #if os(iOS)
+        sizeClass == .compact || UIDevice.current.userInterfaceIdiom == .phone
+        #else
+        false
+        #endif
+    }
+
     private var openRepoKind: IntegrationKind? {
         if case .integration(let id) = sidebar { return integrations.config(id)?.kind }
         return nil
@@ -503,6 +513,7 @@ struct ContentView: View {
             SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                 .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
                 .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
+                .edgeToEdgePage()
         } content: {
             Group {
             if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
@@ -537,15 +548,20 @@ struct ContentView: View {
             }
             }
             .dearSectionBackground(theme.backgroundColor, pane: boardOpen && !accountsUseDetail ? .editor : .list)
+            .edgeToEdgePage()
         } detail: {
             detail
                 .dearSectionBackground(theme.backgroundColor, pane: .editor)
+                .edgeToEdgePage()
         }
-        .padding(sizeClass == .compact ? 8 : 14)
+        .padding(edgeToEdge ? 0 : 14)
         .glassWindow()
         .dearClearNavigationBackground()
-        .padding(sizeClass == .compact ? 8 : 16)
-        .background { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
+        .padding(edgeToEdge ? 0 : 16)
+        .background {
+            if edgeToEdge { theme.backgroundColor.ignoresSafeArea() }
+            else { LiquidBackdrop(dark: theme.isDark).ignoresSafeArea() }
+        }
         #endif
     }
 
@@ -573,6 +589,7 @@ struct ContentView: View {
                 SidebarView(selection: $sidebar, showImport: $showImport, showSettings: $showSettings)
                     .navigationSplitViewColumnWidth(min: 190, ideal: 230, max: 320)
                     .designPane(.sidebar)
+                    .edgeToEdgePage()
             } content: {
                 Group {
                 if accountsOpen && !accountsUseDetail, let folder = accountsFolder {
@@ -607,15 +624,18 @@ struct ContentView: View {
                 }
                 }
                 .designPane(boardOpen && !accountsUseDetail ? .editor : .list)
+                .edgeToEdgePage()
             } detail: {
                 detail
                     .designPane(.editor)
+                    .edgeToEdgePage()
             }
             .dearClearNavigationBackground()
             #endif
-            bloodStatus
+            if showsBloodStatus { bloodStatus }
         }
         .bloodWindow()
+        .background { if edgeToEdge { theme.backgroundColor.ignoresSafeArea() } }
     }
 
     private var bloodToolbar: some View {
@@ -672,6 +692,15 @@ struct ContentView: View {
             .help(store.syncStatus)
     }
 
+    /// The status band is for wide windows. On a phone page it would sit between the note and the home indicator.
+    private var showsBloodStatus: Bool {
+        #if os(iOS)
+        sizeClass != .compact
+        #else
+        true
+        #endif
+    }
+
     private var bloodStatus: some View {
         HStack {
             Text((sidebar ?? .all).title)
@@ -684,11 +713,6 @@ struct ContentView: View {
         .padding(.horizontal, 12)
         .frame(height: 42)
         .designBand(status: true)
-        #if os(iOS)
-        .opacity(sizeClass == .compact ? 0 : 1)
-        .frame(height: sizeClass == .compact ? 0 : 42)
-        .accessibilityHidden(sizeClass == .compact)
-        #endif
     }
 
     #if os(macOS)
@@ -1226,7 +1250,7 @@ struct SidebarView: View {
                 row("Clipboard", "doc.on.clipboard", .clipboard)
                 row("Trash", "trash", .trash)
             } header: {
-                PlateHeader(title: "Library")
+                PlateHeader(title: "Library").edgeToEdgeRow(header: true)
             }
             let owned = integrations.ownedFolders
             let skillFolders = store.folders.filter { SkillsSync.isSkillRoot($0) && !owned.contains($0) }
@@ -1239,7 +1263,7 @@ struct SidebarView: View {
                     Text("Marketplace")
                     Spacer()
                 }
-                .designRow(selected: selection == .marketplace)
+                .menuRow(selected: selection == .marketplace)
                 .tag(SidebarItem.marketplace)
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
@@ -1278,6 +1302,8 @@ struct SidebarView: View {
                 if integrations.configs.isEmpty && skillFolders.isEmpty && accountFolders.isEmpty && kanbanFolders.isEmpty && mindMapFolders.isEmpty {
                     Button { selection = .marketplace } label: { Label("Add Integration…", systemImage: "plus") }
                         .buttonStyle(.borderless).foregroundStyle(theme.secondaryColor)
+                        .edgeToEdgeRow()
+                        .edgeToEdgeClearRow()
                 }
             } header: {
                 HStack {
@@ -1286,6 +1312,7 @@ struct SidebarView: View {
                     Button { selection = .marketplace } label: { Image(systemName: "plus") }
                         .buttonStyle(.borderless).help("Marketplace")
                 }
+                .edgeToEdgeRow(header: true)
             }
             let discovered = store.folders.filter { isLibraryFolder($0, owned: owned) }
             let named = settings.userFolders.filter { isLibraryFolder($0, owned: owned) }
@@ -1304,6 +1331,7 @@ struct SidebarView: View {
                     Button { askNewFolder = true } label: { Image(systemName: "plus") }
                         .buttonStyle(.borderless).help("New Folder")
                 }
+                .edgeToEdgeRow(header: true)
             }
             let tags = store.counts.tags
             if !tags.isEmpty {
@@ -1313,7 +1341,7 @@ struct SidebarView: View {
                         row((t.tag as NSString).lastPathComponent, "number", .tag(t.tag), count: t.count).padding(.leading, CGFloat(depth) * 12)
                     }
                 } header: {
-                    PlateHeader(title: "Tags")
+                    PlateHeader(title: "Tags").edgeToEdgeRow(header: true)
                 }
             }
         }
@@ -1321,6 +1349,8 @@ struct SidebarView: View {
         .textCase(nil)
         #if os(macOS)
         .listStyle(.plain)
+        #else
+        .edgeToEdgeList()
         #endif
         .scrollContentBackground(.hidden)
         #if os(macOS)
@@ -1353,6 +1383,7 @@ struct SidebarView: View {
                 #endif
             }
             .padding(10)
+            .edgeToEdgeBar()
         }
         .dearSectionBackground(theme.sidebarColor, pane: .sidebar, base: 0.9)
         .alert("New Folder", isPresented: $askNewFolder) {
@@ -1442,7 +1473,7 @@ struct SidebarView: View {
             }
             if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(.integration(c.id))) }
         }
-        .designRow(selected: selection == .integration(c.id))
+        .menuRow(selected: selection == .integration(c.id))
         .tag(SidebarItem.integration(c.id))
     }
 
@@ -1480,7 +1511,7 @@ struct SidebarView: View {
             Text(title)
             Spacer()
             if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(item)) }
-        }.designRow(selected: selection == item).tag(item)
+        }.menuRow(selected: selection == item).tag(item)
         if let dropFolder {
             FolderDropTarget(highlight: theme.accentColor.opacity(0.22)) { acceptNotes($0, folder: dropFolder) } content: { row }
         } else {
@@ -1499,7 +1530,7 @@ struct SidebarView: View {
             Label(title, systemImage: icon)
             Spacer()
             if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(item)) }
-        }.designRow(selected: selection == item).tag(item)
+        }.menuRow(selected: selection == item).tag(item)
     }
 }
 
@@ -1737,11 +1768,12 @@ struct NoteListView: View {
                         .font(.caption)
                         .foregroundStyle(settings.chromeStyle.inverseRows && selection.contains(n.id) ? theme.backgroundColor : theme.secondaryColor)
                 }
-                .designRow(selected: selection.contains(n.id))
+                .menuRow(selected: selection.contains(n.id))
                 .tag(n.id)
                 .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
             }
         }
+        .edgeToEdgeList()
         .onDeleteKey { discard(selection) }
     }
 
@@ -1764,6 +1796,7 @@ struct NoteListView: View {
                 NoteRow(note: n, pinned: store.pinned.contains(n.path), launch: integrations.launchKind(for: n.id), selected: selection.contains(n.id))
                     .listRowBackground(rowPlate(selection.contains(n.id)))
                     .designRow(selected: selection.contains(n.id))
+                    .edgeToEdgeRow()
                     .tag(n.id)
                     // A tap selects at once. The drag is only for moving the note onto a folder.
                     .simultaneousGesture(TapGesture().onEnded { selection = [n.id] })
@@ -1781,6 +1814,8 @@ struct NoteListView: View {
         .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
         #if os(macOS)
         .listStyle(.plain)
+        #else
+        .edgeToEdgeList()
         #endif
         .scrollContentBackground(.hidden)
         .dearSectionBackground(theme.backgroundColor, pane: .list)
@@ -2265,7 +2300,7 @@ struct SkillReviewPanel: View {
                 .foregroundStyle(theme.secondaryColor)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.horizontal, 16)
+        .noteMargin()
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .dearSectionBackground(theme.backgroundColor, pane: .editor)
@@ -2446,10 +2481,10 @@ struct EditorPane: View {
                                         .buttonStyle(.bordered).lineLimit(1)
                                 }
                             }
-                            .padding(.horizontal, 16).padding(.vertical, 6)
+                            .noteMargin().padding(.vertical, 6)
                         } else {
                             HStack(spacing: 18) { FormatButtons(perform: controller.perform) }
-                                .labelStyle(.iconOnly).padding(.horizontal, 16).padding(.vertical, 8)
+                                .labelStyle(.iconOnly).noteMargin().padding(.vertical, 8)
                         }
                     }
                     .dearSectionBackground(theme.sidebarColor, pane: .editor)
@@ -2618,7 +2653,7 @@ struct EditorPane: View {
             .foregroundStyle(theme.textColor)
             .focused($titleFocused)
             .onSubmit { commitTitle() }
-            .padding(.horizontal, 16)
+            .noteMargin()
             .padding(.top, 14)
             .padding(.bottom, 2)
             .onAppear { titleDraft = editableTitle }
@@ -2720,7 +2755,7 @@ struct EditorPane: View {
                         Button("View guide") { welcomeSource = false }
                             .font(.system(size: 12, weight: .bold, design: .monospaced))
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
+                            .noteMargin()
                             .padding(.vertical, 8)
                     }
                     sourceEditor(style: style)
@@ -2951,7 +2986,7 @@ struct SemanticNotePanel: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
+                .noteMargin()
                 .padding(.vertical, 8)
                 .dearSectionBackground(theme.sidebarColor, pane: .editor, base: 0.6)
             }
@@ -3014,7 +3049,7 @@ struct BacklinksBar: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16).padding(.vertical, 6)
+            .noteMargin().padding(.vertical, 6)
             .dearSectionBackground(theme.backgroundColor, pane: .editor)
         }
     }
@@ -3065,7 +3100,7 @@ struct EditorFooter: View {
         .textCase(.uppercase)
         .tracking(0.8)
         .foregroundStyle(theme.secondaryColor)
-        .padding(.horizontal, 16).padding(.vertical, 6)
+        .noteMargin().padding(.vertical, 6)
         .dearSectionBackground(theme.backgroundColor, pane: .editor)
         .overlay(alignment: .top) { Rectangle().fill(theme.textColor.opacity(0.35)).frame(height: 1) }
     }
@@ -3087,7 +3122,7 @@ struct AttachmentBar: View {
                     ForEach(list) { a in
                         Button { open(a) } label: { chip(a) }.buttonStyle(.plain).help(a.name)
                     }
-                }.padding(.horizontal, 16).padding(.vertical, 8)
+                }.noteMargin().padding(.vertical, 8)
             }
             .dearSectionBackground(theme.sidebarColor, pane: .editor)
             #if os(iOS)

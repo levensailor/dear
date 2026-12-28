@@ -302,18 +302,19 @@ private struct DesignTile: ViewModifier {
 private struct DesignPane: ViewModifier {
     @Environment(\.dearChrome) private var chrome
     @Environment(\.bloodPalette) private var palette
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
     let pane: SectionPane
     let divider: Bool
 
     func body(content: Content) -> some View {
-        let module = chrome == .bento
-        let shape = RoundedRectangle(cornerRadius: module ? chrome.geometry.tile : 0, style: .continuous)
+        let module = chrome == .bento && !edgeToEdge
+        let shape = WindowShape(radius: module ? chrome.geometry.tile : 0, open: edgeToEdge)
         let line = Color(hex: palette.line)
         content
             .dearSectionBackground(Color(hex: pane == .sidebar ? palette.panel : pane == .editor ? palette.editor : palette.paper), pane: pane)
             .clipShape(shape)
             .overlay(alignment: .trailing) {
-                if module { shape.strokeBorder(Color(hex: palette.ink).opacity(0.22), lineWidth: 1) }
+                if module { RoundedRectangle(cornerRadius: chrome.geometry.tile, style: .continuous).strokeBorder(Color(hex: palette.ink).opacity(0.22), lineWidth: 1) }
                 else if divider { Rectangle().fill(line).frame(width: chrome.ruleWidth) }
             }
             .padding(module ? 5 : 0)
@@ -442,6 +443,28 @@ extension View {
         modifier(DearSectionBackground(color: color, pane: pane, base: base))
     }
 
+    /// The solid page behind an edge-to-edge column. An iPhone has no desktop to reveal, so a faded section shows the
+    /// wallpaper over the theme's own color, and text keeps its contrast at the lowest opacity.
+    func edgeToEdgePage() -> some View { modifier(EdgeToEdgePage()) }
+
+    /// Full-width rows on an edge-to-edge screen. Elsewhere the list keeps its platform style.
+    func edgeToEdgeList() -> some View { modifier(EdgeToEdgeList()) }
+
+    /// Side margins for a row or section header in an `edgeToEdgeList`.
+    func edgeToEdgeRow(header: Bool = false) -> some View { modifier(EdgeToEdgeRow(header: header)) }
+
+    /// Removes the system color a plain list draws behind a row. Rows with their own plate do not use this.
+    func edgeToEdgeClearRow() -> some View { modifier(EdgeToEdgeClearRow()) }
+
+    /// A sidebar or project row. The plain list would draw the system color behind it, so it draws its own.
+    func menuRow(selected: Bool) -> some View { modifier(MenuRow(selected: selected)) }
+
+    /// Side margin for the note title and the strips around the note.
+    func noteMargin() -> some View { modifier(NoteMargin()) }
+
+    /// Keeps rows readable as they scroll behind the bottom controls and the home indicator.
+    func edgeToEdgeBar() -> some View { modifier(EdgeToEdgeBar()) }
+
     /// Lets the wallpaper show through iPhone split-view columns.
     @ViewBuilder func dearClearNavigationBackground() -> some View {
         #if os(iOS)
@@ -449,6 +472,120 @@ extension View {
         #else
         self
         #endif
+    }
+}
+
+extension EnvironmentValues {
+    /// True on an iPhone, and in an iPad window narrow enough for the iPhone layout: sections fill the screen under the
+    /// status bar and home indicator instead of sitting in a floating window.
+    @Entry var dearEdgeToEdge = false
+}
+
+enum EdgeToEdge {
+    static let margin: CGFloat = 20
+}
+
+/// The window outline. An open one reaches past the view, so a section's color can run under the system bars. It is one
+/// shape rather than two branches, so resizing an iPad window does not rebuild the columns.
+private struct WindowShape: Shape {
+    var radius: CGFloat
+    var open: Bool
+
+    func path(in rect: CGRect) -> Path {
+        if open { return Path(rect.insetBy(dx: -400, dy: -400)) }
+        return RoundedRectangle(cornerRadius: radius, style: .continuous).path(in: rect)
+    }
+}
+
+private struct EdgeToEdgePage: ViewModifier {
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
+    @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
+
+    func body(content: Content) -> some View {
+        content.background {
+            if edgeToEdge {
+                ZStack {
+                    theme.backgroundColor
+                    if !chrome.flat { LiquidBackdrop(dark: theme.isDark) }
+                }
+                .ignoresSafeArea()
+            }
+        }
+    }
+}
+
+private struct EdgeToEdgeList: ViewModifier {
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
+
+    func body(content: Content) -> some View {
+        if edgeToEdge {
+            content.listStyle(.plain).scrollContentBackground(.hidden)
+        } else {
+            content
+        }
+    }
+}
+
+private struct EdgeToEdgeRow: ViewModifier {
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
+    @Environment(\.dearChrome) private var chrome
+    let header: Bool
+
+    func body(content: Content) -> some View {
+        // The flat looks already pad each row by 8 points inside its selection plate.
+        let side = chrome.flat && !header ? EdgeToEdge.margin - 8 : EdgeToEdge.margin
+        let vertical: CGFloat = header || chrome.flat ? 4 : 10
+        content.listRowInsets(edgeToEdge ? EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side) : nil)
+    }
+}
+
+private struct EdgeToEdgeClearRow: ViewModifier {
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
+
+    func body(content: Content) -> some View {
+        content.listRowBackground(edgeToEdge ? Color.clear : nil)
+    }
+}
+
+private struct MenuRow: ViewModifier {
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+    let selected: Bool
+
+    func body(content: Content) -> some View {
+        if edgeToEdge && !chrome.flat {
+            content.edgeToEdgeRow().listRowBackground(selected ? theme.accentColor.opacity(0.18) : Color.clear)
+        } else {
+            content.designRow(selected: selected).edgeToEdgeRow()
+        }
+    }
+}
+
+private struct NoteMargin: ViewModifier {
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
+
+    func body(content: Content) -> some View {
+        content.padding(.horizontal, edgeToEdge ? EdgeToEdge.margin : 16)
+    }
+}
+
+private struct EdgeToEdgeBar: ViewModifier {
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
+    @Environment(\.dearChrome) private var chrome
+    @Environment(\.dearTheme) private var theme
+
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, edgeToEdge ? 10 : 0)
+            .background {
+                if edgeToEdge {
+                    Rectangle()
+                        .fill(chrome.flat ? AnyShapeStyle(theme.sidebarColor) : AnyShapeStyle(.bar))
+                        .ignoresSafeArea()
+                }
+            }
     }
 }
 
@@ -491,14 +628,15 @@ extension View {
 private struct GlassWindow: ViewModifier {
     @Environment(AppSettings.self) private var settings
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearEdgeToEdge) private var edgeToEdge
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     func body(content: Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
         let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency)
         content
-            .background { glass(shape: shape, factor: factor) }
-            .clipShape(shape)
+            .background { if !edgeToEdge { glass(shape: shape, factor: factor) } }
+            .clipShape(WindowShape(radius: 22, open: edgeToEdge))
     }
 
     @ViewBuilder private func glass(shape: RoundedRectangle, factor: Double) -> some View {

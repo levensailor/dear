@@ -81,7 +81,7 @@ struct WelcomeGuide: View {
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                 }
             }
-            .padding(.horizontal, 16)
+            .noteMargin()
             .padding(.vertical, 10)
             .dearSectionBackground(theme.sidebarColor, pane: .editor)
             WelcomeHTML(html: page, background: theme.background)

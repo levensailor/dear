@@ -951,22 +951,27 @@ struct VaultView: View {
         let order = model.findings.map(\.noteID).reduce(into: [UUID]()) { if !$0.contains($1) { $0.append($1) } }
         return List {
             Section {
-                if model.scanning {
-                    ProgressView(value: model.progress) { Text("Scanning notes…") }
+                Group {
+                    if model.scanning {
+                        ProgressView(value: model.progress) { Text("Scanning notes…") }
+                    }
+                    Label(model.ai.message, systemImage: model.ai.available ? "sparkles" : "text.magnifyingglass")
+                        .font(.caption).foregroundStyle(theme.secondaryColor)
+                    if !model.scanning {
+                        Text(model.findings.isEmpty ? "No secrets found." : "\(model.findings.count) secrets in \(order.count) notes.")
+                            .font(.callout)
+                    }
                 }
-                Label(model.ai.message, systemImage: model.ai.available ? "sparkles" : "text.magnifyingglass")
-                    .font(.caption).foregroundStyle(theme.secondaryColor)
-                if !model.scanning {
-                    Text(model.findings.isEmpty ? "No secrets found." : "\(model.findings.count) secrets in \(order.count) notes.")
-                        .font(.callout)
-                }
+                .edgeToEdgeRow()
+                .edgeToEdgeClearRow()
             }
             ForEach(order, id: \.self) { noteID in
                 Section(groups[noteID]?.first?.noteTitle ?? "Note") {
-                    ForEach(groups[noteID] ?? []) { f in row(f) }
+                    ForEach(groups[noteID] ?? []) { f in row(f).edgeToEdgeRow().edgeToEdgeClearRow() }
                 }
             }
         }
+        .edgeToEdgeList()
     }
 
     private func row(_ f: VaultModel.Finding) -> some View {
