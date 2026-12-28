@@ -1,6 +1,6 @@
 # Competitive analysis
 
-December 2026, last checked against competitor changelogs on December 27, 2026. This compares Dear with the ten apps closest to it: a native Apple, markdown-first notes app. It replaces the older Bear-only analysis. Claims about other apps come from the sources at the end; the Dear column comes from the code on `main`.
+December 2026, last checked against competitor changelogs on December 28, 2026. This compares Dear with the ten apps closest to it: a native Apple, markdown-first notes app. It replaces the older Bear-only analysis. Claims about other apps come from the sources at the end; the Dear column comes from the code on `main`.
 
 ## Why these ten
 Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three keep notes as plain markdown files, as Dear does (Obsidian, iA Writer, NotePlan). Three are apps people commonly switch to or from (UpNote, Notion, Evernote). These ten apps are the competitor registry for each changelog review. Left out: Ulysses (writing only), Standard Notes and Notesnook (encryption niche), Logseq (stalled), Joplin, Capacities, Anytype, Reflect, Simplenote, Agenda.
@@ -67,7 +67,7 @@ Five are native Apple apps (Bear, Apple Notes, Craft, NotePlan, Drafts). Three k
 
 Dear notes: wiki links with backlinks, aligned tables, YAML frontmatter, version history, Kanban boards, Mind Map, and the web app are shipped. Rendered notes show LaTeX math and Mermaid diagrams, and code blocks have language highlighting. Pictures and files can be pasted or dropped into a note. Quick Capture on the iPhone Lock Screen, Control Center and Action button, and Control-Cmd-N on the Mac, work with App Intents; Quick Capture on Mac and iPhone also records voice, transcribes it on the device and deletes the audio. Spotlight indexes note titles and folders only. The dedicated share extension is still planned.
 
-The built-in Mac MCP server reads notes, serves skills and allows opt-in partial edits; it hides Vault-detected secrets and rejects stale edits. Dear has no CLI, and the MCP server does not return attachment contents. Semantic search, related notes and duplicate hints are opt-in and run on each device; the web editor also has offline grammar checking. The Calendar integration on Mac and iPhone shows today's and tomorrow's events and creates meeting notes titled after calendar events. Prompts with `{{variables}}` are the closest thing to templates and can be used for Calendar meeting notes. The Todo list has no dates. Mac and iPhone support `dear://v1` links. Share links are one-time `DearShare` links; WordPress on the Mac publishes draft posts. Export covers Markdown, HTML and PDF, without DOCX. Import covers Bear backups, Markdown folders and ZIP files, Obsidian, Notion, Evernote ENEX and Apple Notes (Markdown and HTML). Raindrop and Readwise save bookmarks and highlights; Dear has no dedicated web clipper since the Chrome Bookmarks extension was retired.
+The built-in Mac MCP server reads notes, serves skills and allows opt-in partial edits; it hides Vault-detected secrets and rejects stale edits. Dear has no CLI, and the MCP server does not return attachment contents. Semantic search, related notes and duplicate hints are opt-in and run on each device; the web editor also has offline grammar checking. The Calendar integration on Mac and iPhone shows today's and tomorrow's events and creates meeting notes titled after calendar events. Prompts with `{{variables}}` are the closest thing to templates and can be used for Calendar meeting notes. The Todo list has no dates. Mac and iPhone support `dear://v1` links. Share links are one-time `DearShare` links; WordPress on the Mac publishes draft posts. Export covers Markdown, HTML and PDF, without DOCX. Import covers Bear backups, Markdown folders and ZIP files, Obsidian, Notion, Evernote ENEX and Apple Notes (Markdown and HTML). Raindrop and Readwise save bookmarks and highlights; Dear has no dedicated web clipper since the Chrome Bookmarks extension was retired. On December 27, Dear replaced its named theme picker and custom palette editor with ten design systems on Mac, iPhone and web, each with its own editor settings, plus a synced accent color. Dear also imports Mem's Markdown ZIP exports and has a migration page for Mem users before that service closes on January 15, 2027. On December 28, 2026, all matrix values were reviewed and remain as shown.
 
 ## Table stakes
 Scored across the ten competitors (✓ = 1, ◐ = 0.5). Dear's status in brackets.
@@ -96,6 +96,34 @@ The 2025-2026 trend: Bear, NotePlan, Craft, Drafts and Notion shipped MCP server
 
 ## Changelog watch
 Each entry is a material change seen in a competitor's changelog, what it means for Dear, and the call: ignore, monitor, match, differentiate, integrate or investigate.
+
+### December 28, 2026
+All sources below were observed on December 28, 2026, for Dear. The review covers the ten registered competitors since the December 27 review on LEVE-507. None of the official sources checked shows a newly introduced or removed feature after that review.
+
+| Change | Source date | Dear today | Call |
+|---|---|---|---|
+| Obsidian ecosystem: the third-party [cyanheads/obsidian-mcp-server 3.11.0](https://github.com/cyanheads/obsidian-mcp-server/releases/tag/v3.11.0) lets agents move or rename notes while updating links, return backlinks, rename or delete sections, and rename frontmatter properties. It also serializes parallel edits and refuses to edit PDFs and images as text. This is a community tool, not an Obsidian release, and was published shortly before the previous review but was not recorded then. Verified from the release notes. Confidence: high for the release, low for adoption. | Dec 27 (UTC) | Mac MCP server searches, lists, reads and creates notes, appends text, replaces sections and replaces exact passages. It redacts detected secrets and rejects stale edits; it has no move, rename or backlink tool. | **MONITOR.** Consider adding backlink reads and link-preserving moves to the later developer tools work, keeping them opt-in and reversible. |
+| Craft [3.7.4](https://www.craft.do/whats-new) says it was Craft's last release of 2026. Craft plans to keep improving existing features in 2027 and to work on search and tags, with text recognition for images and PDFs previewed for its first 2027 release. Previously recorded release; the search and tag plans were not previously noted here. Confidence: high. | Dec 14 | On-device semantic search and nested tags; global tag rename was prioritized on LEVE-388. | **MONITOR.** Keep the existing global tag rename priority. |
+
+No removal of a major competitor feature was found. The third-party Obsidian MCP release restricts some unsafe writes, such as overwriting a file whose name differs only by letter case.
+
+Emerging expectations (inferred): agents are increasingly expected to organize a library, including moving notes and preserving links, in addition to reading and editing text. The community Obsidian release is one early signal. The expectations recorded on December 27 still apply: hands-free voice editing, voice capture outside the app, agent access to attachments with privacy controls, and library-wide tag management.
+
+Positioning: keep "the notes app for people who build things." Dear's notes tied to code and projects, free iCloud sync, version history and secret redaction remain the basis for that position. The order approved on LEVE-602 starts with an import preview before Mem closes, followed by the share extension, TestFlight, the voice capture widget and global tag rename. MCP attachment reads remain dependent on security-reviewed restricted agent access.
+
+#### Coverage on December 28, 2026
+| Competitor | Latest item checked |
+|---|---|
+| Bear | [iOS App Store](https://apps.apple.com/us/app/bear-markdown-notes-journal/id1016366447) and Mac App Store, 3.0.8, Dec 21; [blog](https://blog.bear.app/), Dec 17 |
+| Apple Notes | [Apple releases](https://developer.apple.com/news/releases/), Dec 22; [iOS 27 updates](https://support.apple.com/en-us/149076), iOS 27.3.1 security fixes |
+| Obsidian | [Changelog](https://obsidian.md/changelog/), 1.16.2, Dec 22; [blog](https://obsidian.md/blog/), Dec 26 |
+| Craft | [What's new](https://www.craft.do/whats-new) and [App Store](https://apps.apple.com/us/app/id1487937127), 3.7.4, Dec 14 |
+| NotePlan | [Changelog](https://noteplan.co/changelog), 3.22.1, Dec 2 |
+| Drafts | [iOS App Store](https://apps.apple.com/us/app/drafts/id1236254471), 56.0.3, Dec 24; Mac 56.0.2, Dec 19; [changelog](https://docs.getdrafts.com/changelog/) |
+| iA Writer | [Version history](https://ia.net/writer/support/help/version-history/apple); App Store iOS 8.3.1, Dec 20, and Mac 8.3.1, Dec 21; [blog](https://ia.net/writer/blog), Dec 21 |
+| UpNote | [Desktop release notes](https://help.getupnote.com/resources/release-notes/mac-windows-and-linux-apps), 9.22.9, Oct 26; [iOS](https://apps.apple.com/us/app/upnote-notes-diary-journal/id1389634515), 9.22.11, Oct 23 |
+| Notion | [Releases](https://www.notion.com/releases), Dec 16; [developer changelog](https://developers.notion.com/page/changelog), Dec 15; iOS 1.7.361, Dec 17 |
+| Evernote | [Release notes](https://evernote.com/release-notes) and [what's new](https://evernote.com/whats-new); 11.48.3, iOS Dec 22 and Mac Dec 24 |
 
 ### December 27, 2026
 All sources below were observed on December 27, 2026. The review covers changes since the December 25 review on LEVE-388, plus earlier December changes that were missing from this document. No tracked competitor published a new feature release between December 25 and December 27 in the sources checked. The only new announcement in that period was Obsidian's survey.
