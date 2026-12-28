@@ -1,4 +1,3 @@
-Design systems replace named themes and switch immediately with their own controls, selection styles, and light and dark colors.
-Each design system remembers your font, size, and line spacing when you switch away and back.
-Choose an accent color that follows you across systems, or reset it to use each system’s default.
-Code, keyboard focus, and selected notes are easier to distinguish across Mac, iPhone, and web.
+This update fixes a build issue in the redesigned toolbar.
+Change design systems in Settings without losing the editor adjustments you made for each one.
+Accent color replaces the old theme picker and works across all design systems.

@@ -621,7 +621,7 @@ struct ContentView: View {
     private var bloodToolbar: some View {
         let chrome = settings.chromeStyle
         let grouped = chrome == .te || chrome == .cisco || chrome == .miro
-        VStack(spacing: 0) {
+        return VStack(spacing: 0) {
             HStack(spacing: 8) {
                 #if os(macOS)
                 Button { store.quickOpenTick += 1 } label: {
