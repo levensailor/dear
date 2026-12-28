@@ -1478,8 +1478,16 @@ function App() {
     setPicked(ids);
     if (!event.shiftKey) open(id);
   };
-  const open = (id: string) => { selectedRef.current = id; setSelected(id); setPage('note'); wakeBodies.current(); };
+  const open = (id: string) => { selectedRef.current = id; setSelected(id); setPage('note'); wakeBodies.current(); try { localStorage.setItem('dear.lastNote', id); } catch { /* The note still opens when storage is blocked. */ } };
   const pendingOpen = useRef(linkedNote);
+  const restoredLast = useRef(false);
+  useEffect(() => {
+    if (restoredLast.current || sampleStart || pendingOpen.current || selectedRef.current || !notes.length) return;
+    restoredLast.current = true;
+    let saved = '';
+    try { saved = localStorage.getItem('dear.lastNote') || ''; } catch { return; }
+    if (saved && notes.some(note => note.id === saved)) open(saved);
+  }, [notes]);
   useEffect(() => {
     if (!connected || !pendingOpen.current) return;
     const id = findLinkedNote(library.map(note => note.id), pendingOpen.current);

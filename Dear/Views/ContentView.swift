@@ -148,6 +148,10 @@ struct ContentView: View {
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
         .onChange(of: store.importTick) { _, _ in showImport = true }
         .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
+        .onChange(of: selection) { _, ids in
+            if ids.count == 1, let id = ids.first { UserDefaults.standard.set(id.uuidString, forKey: "lastOpenedNote") }
+        }
+        .task { await restoreLastNote() }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = SpotlightIndex.noteID(activity) { AppRequest.send(.open(id)) }
         }
@@ -634,7 +638,10 @@ struct ContentView: View {
     }
 
     @ViewBuilder private func listColumn(glass: Bool) -> some View {
-        let column = contentColumn
+        let column = VStack(spacing: 0) {
+            macSearch
+            contentColumn
+        }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         if glass {
             column
@@ -735,6 +742,30 @@ struct ContentView: View {
         .frame(height: 42)
         .designBand(status: true)
     }
+
+    #if os(macOS)
+    private var macSearch: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
+            TextField(semantic.isEnabled && semanticMode ? "Search by meaning" : searchPrompt, text: $search)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13, weight: .medium))
+            if semantic.isEnabled {
+                Button(semanticMode ? "Meaning" : "Text") { semanticMode.toggle() }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .help("Toggle meaning-based search")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(theme.backgroundColor.opacity(0.72), in: Capsule())
+        .overlay(Capsule().strokeBorder(theme.textColor.opacity(0.12), lineWidth: 1))
+        .padding(.horizontal, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 4)
+    }
+    #endif
 
     @ViewBuilder private var detail: some View {
         if clipboardOpen && accountsUseDetail {
@@ -890,6 +921,16 @@ struct ContentView: View {
         if let note { open(note.id) }
     }
     #endif
+
+    /// Reopens the note that was open when the app last quit, unless a link or demo already chose one.
+    private func restoreLastNote() async {
+        #if DEBUG
+        if NoteStore.demoLibrary != nil { return }
+        #endif
+        while !store.isLoaded { try? await Task.sleep(for: .milliseconds(100)) }
+        guard selection.isEmpty, let raw = UserDefaults.standard.string(forKey: "lastOpenedNote"), let id = UUID(uuidString: raw), store.note(id) != nil else { return }
+        open(id)
+    }
 
     /// Shows a note: clears the search and, if the current list doesn't include it, switches to one that does.
     private func open(_ id: UUID) {
@@ -1354,25 +1395,25 @@ struct SidebarView: View {
         .scrollContentBackground(.hidden)
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center, spacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .center, spacing: 8) {
                     Text("DEAR")
-                        .font(.system(size: 28, weight: .black))
-                        .tracking(-1.4)
+                        .font(.system(size: 36, weight: .black))
+                        .tracking(-1.8)
                         .foregroundStyle(theme.textColor)
-                    Image("DeerMark")
+                    Image("DeerWordmark")
                         .resizable()
                         .scaledToFit()
-                        .frame(height: 24)
+                        .frame(height: 30)
                         .accessibilityHidden(true)
                 }
                 Text("Data Encrypted At Rest")
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
-                    .tracking(0.7)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .tracking(1.1)
                     .textCase(.uppercase)
                     .foregroundStyle(theme.secondaryColor)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .minimumScaleFactor(0.65)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

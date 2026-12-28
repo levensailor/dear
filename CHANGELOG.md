@@ -4,6 +4,7 @@
 
 ### Added
 
+- 13:03 EST — Dear reopens the last note, and the Mac sidebar matches the web wordmark with search above the note list.
 - 12:50 EST — The Mac sidebar shows the DEAR wordmark, and Import Notes is in the File menu.
 - 09:30 EST — On the Mac, drag the edges between the sidebar, note list, and note to resize them. The widths stay on that Mac.
 - 09:40 EST — The iPhone app fills the whole screen. Lists, notes, and boards run under the status bar and home indicator, with full-width rows and no floating card around them.
