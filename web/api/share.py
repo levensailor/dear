@@ -454,6 +454,7 @@ def sweep(authorization: str | None = Header(default=None)) -> JSONResponse:
         return JSONResponse({"state": "unauthorized"}, status_code=401)
     now_ms = int(time.time() * 1000)
     found = deleted = 0
+    incomplete = False
     marker: str | None = None
     try:
         database = database_factory(settings)
@@ -461,7 +462,10 @@ def sweep(authorization: str | None = Header(default=None)) -> JSONResponse:
             names, next_marker = database.expired(now_ms, marker)
             found += len(names)
             if names:
-                deleted += len(database.delete(names))
+                removed = database.delete(names)
+                deleted += len(removed)
+                if not set(names).issubset(removed):
+                    incomplete = True
             if not next_marker or next_marker == marker:
                 break
             marker = next_marker
@@ -470,6 +474,9 @@ def sweep(authorization: str | None = Header(default=None)) -> JSONResponse:
         return JSONResponse({"state": "error", "found": found, "deleted": deleted}, status_code=502)
     except (httpx.HTTPError, ValueError) as error:
         log.error("sweep: %s after %d deleted", type(error).__name__, deleted)
+        return JSONResponse({"state": "error", "found": found, "deleted": deleted}, status_code=502)
+    if incomplete:
+        log.error("sweep: incomplete after %d of %d deleted", deleted, found)
         return JSONResponse({"state": "error", "found": found, "deleted": deleted}, status_code=502)
     log.info("sweep: found %d, deleted %d", found, deleted)
     return JSONResponse({"state": "done", "found": found, "deleted": deleted})

@@ -203,21 +203,26 @@ def collect(refresh: str, accounts: list[dict]) -> list[Mail]:
     access = _access(refresh)
     seen: set[str] = set()
     found: list[Mail] = []
+    searched: set[str] = set()
     for account in accounts[:30]:
         query = search_query(str(account.get("provider") or ""))
-        if not query:
+        if not query or query in searched:
             continue
+        searched.add(query)
         try:
             listed = httpx.get(
                 f"{GMAIL}/messages",
                 headers={"Authorization": f"Bearer {access}"},
                 params={"q": query, "maxResults": 3},
                 timeout=20)
-            rows = _json(listed).get("messages") or []
+            rows = _json(listed).get("messages")
         except httpx.HTTPError as error:
             raise ScanError("gmail") from error
+        if rows is None:
+            rows = []
         if not isinstance(rows, list):
-            continue
+            log.info("gmail message list invalid")
+            raise ScanError("gmail")
         for row in rows:
             if not isinstance(row, dict) or not isinstance(row.get("id"), str):
                 continue

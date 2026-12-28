@@ -214,7 +214,7 @@ async def token(request: Request) -> JSONResponse:
 async def register(request: Request) -> JSONResponse:
     try:
         payload = await request.json()
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return _json(400, {"error": "invalid_client_metadata"})
     if not isinstance(payload, dict):
         return _json(400, {"error": "invalid_client_metadata"})
@@ -328,7 +328,7 @@ async def register_accounts(request: Request) -> JSONResponse:
         if not isinstance(rows, list):
             raise ValueError("invalid accounts")
         count = mailstore.replace_accounts(rows)
-    except (ValueError, json.JSONDecodeError, UnicodeError):
+    except (ValueError, RecursionError):
         bill_log.log.info("accounts rejected")
         return _json(400, {"error": "invalid accounts"}, _cors(origin))
     return _json(200, {"ok": True, "accounts": count}, _cors(origin))
@@ -345,7 +345,7 @@ async def scan_flag(request: Request) -> JSONResponse:
         if not isinstance(payload, dict) or not isinstance(payload.get("enabled"), bool):
             raise ValueError("invalid scan")
         mailstore.set_enabled(payload["enabled"])
-    except (ValueError, json.JSONDecodeError):
+    except (ValueError, RecursionError):
         return _json(400, {"error": "invalid scan"}, _cors(origin))
     return _json(200, mailstore.status(), _cors(origin))
 

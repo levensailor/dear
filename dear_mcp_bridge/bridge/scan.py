@@ -16,7 +16,6 @@ def execute(messages: list[Mail] | None = None, *, force: bool = False) -> dict:
         messages = gmail_api.collect(mailstore.refresh_token(), rows)
     hits, unclear = collect(rows, messages)
     saved, disagreed = collapse(hits)
-    for note_id, period, amount in saved:
-        mailstore.save_statement(note_id, period, amount)
+    mailstore.save_statements(saved)
     log.info("scan accounts=%s messages=%s saved=%s skipped=%s", len(rows), len(messages), len(saved), unclear + disagreed)
     return {"ok": True, "matched": len(saved), "skipped": unclear + disagreed, "searched": True}

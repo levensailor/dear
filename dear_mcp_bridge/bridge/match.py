@@ -31,6 +31,11 @@ SENDER_DOMAINS = {
     "duke": ("dukeenergy.com", "paperless.dukeenergy.com"),
     "att": ("att-mail.com", "emaildl.att-mail.com"),
 }
+PRIOR_BALANCE = re.compile(
+    r"\b(?:prior|previous|past|opening)\s+balance\b\s*[:\-]?\s*-?\s*(?:\$|USD)\s*"
+    r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?",
+    re.IGNORECASE,
+)
 AMOUNT_LABELS = (
     "amount due", "bill total", "amount paid", "total due", "current charges", "upcoming payment",
 )
@@ -159,14 +164,33 @@ def chosen_amount(text: str) -> str | None:
         re.IGNORECASE,
     )
     found: dict[str, set[str]] = {label: set() for label in AMOUNT_LABELS}
+    invalid: set[str] = set()
+    has_labeled_amount = False
     for match in labeled.finditer(text):
+        has_labeled_amount = True
+        label = match.group(1).casefold()
+        prefix = text[match.end(1):match.start(2)]
+        malformed = bool(re.match(r"\.\d", text[match.end():]))
+        negative = bool(re.search(r"-\s*(?:\$|usd)\s*$", prefix, re.IGNORECASE)) or prefix.endswith("-")
+        # A dash separated from the amount by spaces is a label separator: "Amount due - $40.00".
+        if re.fullmatch(r"(?:\s+of)?\s+-\s+(?:(?:\$|usd)\s*)?", prefix, re.IGNORECASE):
+            negative = False
+        if malformed or negative:
+            invalid.add(label)
+            continue
         amount = _money(match.group(2), match.group(3))
         if amount:
-            found[match.group(1).casefold()].add(amount)
+            found[label].add(amount)
     for label in AMOUNT_LABELS:
+        if label in invalid or len(found[label]) > 1:
+            return None
         if len(found[label]) == 1:
             return next(iter(found[label]))
-    dollars = [amount for amount in distinct_amounts(text) if amount != "0.00"]
+    if has_labeled_amount:
+        return None
+    # An unlabeled fallback must not save a previous balance as this month's bill.
+    remaining = PRIOR_BALANCE.sub(" ", text)
+    dollars = [amount for amount in distinct_amounts(remaining) if amount != "0.00"]
     if len(dollars) == 1:
         return dollars[0]
     return None

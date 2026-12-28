@@ -1,3 +1,5 @@
-This update fixes a build issue in the redesigned toolbar.
-Change design systems in Settings without losing the editor adjustments you made for each one.
-Accent color replaces the old theme picker and works across all design systems.
+Gmail scans now save all statement amounts together, preserving previous history if saving fails.
+Gmail scans avoid saving previous balances or unclear amounts as monthly bills.
+Gmail scans and the bill service report errors when they receive unreadable data.
+Cleanup of expired shared notes now reports when some notes could not be deleted.
+Top 10 results report an error when CloudKit cannot return all responses.
