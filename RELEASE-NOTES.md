@@ -1,3 +1,3 @@
-This update fixes a build issue in the redesigned toolbar.
-Change design systems in Settings without losing the editor adjustments you made for each one.
-Accent color replaces the old theme picker and works across all design systems.
+Additional tests verify that the web app preserves cached notes across reloads and separates accounts.
+New tests cover exported line breaks, saved appearance settings, and clipboard history.
+Automated web checks now run the new browser tests for persistence and mobile appearance settings.
