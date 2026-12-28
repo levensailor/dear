@@ -8,7 +8,7 @@ test('the sidebar and note list resize by dragging their edges', async ({ page }
   await expect(page).toHaveURL(/sample=1/);
   await expect(page.getByRole('heading', { name: 'Marketplace' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add Kanban' })).toBeVisible();
-  await expect(page.getByText('Add it in the Mac app.')).toBeVisible();
+  await expect(page.getByText('Add it in the Mac app.')).toHaveCount(2);
   await page.getByRole('button', { name: 'All notes' }).click();
   const sidebar = page.locator('.sidebar');
   const list = page.locator('.list');

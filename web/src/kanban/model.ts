@@ -1,4 +1,5 @@
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
+import { uuidV5 } from '../uuid.ts';
 
 /** v2 board note. Lanes live here; cards are KanbanCard records. Older clients only read `legacyMarker`. */
 export const boardMarker = '<!-- dear-kanban2 ';
@@ -57,13 +58,6 @@ export function ranks(count: number): string[] {
   return generateNKeysBetween(null, null, count);
 }
 
-function uuidBytes(id: string): Uint8Array {
-  const hex = id.replace(/-/g, '');
-  const bytes = new Uint8Array(16);
-  for (let i = 0; i < 16; i++) bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
-  return bytes;
-}
-
 /** The same CloudKit note id on every client for one board name. */
 export async function boardNoteID(name: string): Promise<string> {
   return namedNoteID('kanban', name);
@@ -71,16 +65,7 @@ export async function boardNoteID(name: string): Promise<string> {
 
 /** A version 5 UUID of `kind` and the folder name, matching `Kanban.noteID(kind:folder:)` on the Mac and iPhone. */
 export async function namedNoteID(kind: string, name: string): Promise<string> {
-  const key = `${kind}\0${name.trim().toLowerCase()}`;
-  const encoded = new TextEncoder().encode(key);
-  const payload = new Uint8Array(16 + encoded.length);
-  payload.set(uuidBytes(boardNamespace));
-  payload.set(encoded, 16);
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-1', payload));
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = [...digest.slice(0, 16)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`.toUpperCase();
+  return uuidV5(boardNamespace, `${kind}\0${name.trim().toLowerCase()}`);
 }
 
 export function newID(): string {
