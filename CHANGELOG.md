@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-28
+
+### Added
+
+- 08:41 EST — Marketplace opens inside the web app, the same way it already opens on the Mac and iPhone. The public marketplace site stays available.
+
 ## 2026-12-27
 
 ### Added

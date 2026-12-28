@@ -11,7 +11,7 @@ By Jeff Levensailor. Published by Levensailor, LLC. Contact: support@dearnotes.a
 | Home page, features, and screenshots | https://dearnotes.app |
 | Switch from another app, including Mem | https://dearnotes.app/switch, https://dearnotes.app/switch-from-mem |
 | Web app | https://my.dearnotes.app |
-| Integration marketplace | https://marketplace.dearnotes.app |
+| Integration marketplace | https://marketplace.dearnotes.app. The Mac, iPhone, and web apps open Marketplace inside the window. |
 | Mac app (signed DMG, updates itself) | https://github.com/levensailor/dear/releases/latest |
 | Privacy Policy, Terms of Use, Data Retention | https://dearnotes.app/privacy, https://dearnotes.app/terms, https://dearnotes.app/data-retention |
 
