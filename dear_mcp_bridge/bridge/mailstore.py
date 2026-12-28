@@ -132,23 +132,36 @@ def refresh_token(user_id: str = store.OWNER) -> str:
 
 
 def save_statement(note_id: str, period: str, amount: str, user_id: str = store.OWNER) -> None:
-    if not _period_ok(period):
-        return
-    try:
-        cents = int(Decimal(amount) * 100)
-    except (InvalidOperation, ValueError):
-        return
-    if cents < 0 or cents > 10_000_000:
-        return
+    save_statements([(note_id, period, amount)], user_id=user_id)
+
+
+def save_statements(statements: list[tuple[str, str, str]], user_id: str = store.OWNER) -> None:
+    """Save one scan's statements in a single transaction, preserving order."""
     updated = _now()
+    rows: list[tuple[str, str, str, int, str]] = []
+    for note_id, period, amount in statements:
+        if not _period_ok(period):
+            continue
+        try:
+            value = Decimal(amount)
+            if not value.is_finite() or value < 0 or value > 100_000:
+                continue
+            cents = int(value * 100)
+        except (InvalidOperation, ValueError):
+            continue
+        if cents < 0 or cents > 10_000_000:
+            continue
+        rows.append((user_id, note_id, period, cents, updated))
+    if not rows:
+        return
     with store.open_db() as db:
-        db.execute("""INSERT INTO statements
-           (user_id, note_id, period, amount_cents, updated_at)
-           VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(user_id, note_id, period) DO UPDATE SET
-             amount_cents=excluded.amount_cents,
-             updated_at=excluded.updated_at""",
-                   (user_id, note_id, period, cents, updated))
+        for row in rows:
+            db.execute("""INSERT INTO statements
+               (user_id, note_id, period, amount_cents, updated_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(user_id, note_id, period) DO UPDATE SET
+                 amount_cents=excluded.amount_cents,
+                 updated_at=excluded.updated_at""", row)
 
 
 def history(user_id: str = store.OWNER) -> dict[str, Any]:

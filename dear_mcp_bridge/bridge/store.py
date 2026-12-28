@@ -153,11 +153,15 @@ class SqliteDatabase(Database):
     def __init__(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.conn = sqlite3.connect(str(path), timeout=15)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
-        for statement in SCHEMA:
-            self.conn.execute(statement)
-        self.conn.commit()
+        try:
+            self.conn.row_factory = sqlite3.Row
+            self.conn.execute("PRAGMA journal_mode=WAL")
+            for statement in SCHEMA:
+                self.conn.execute(statement)
+            self.conn.commit()
+        except BaseException:
+            self.conn.close()
+            raise
 
     def execute(self, sql: str, params: tuple = ()) -> Any:
         return self.conn.execute(sql, params)
@@ -180,11 +184,19 @@ class SqliteDatabase(Database):
 class PostgresDatabase(Database):
     def __init__(self, url: str) -> None:
         import psycopg
+        from psycopg.conninfo import conninfo_to_dict
         from psycopg.rows import dict_row
-        self.conn = psycopg.connect(url, row_factory=dict_row)
-        for statement in SCHEMA:
-            self.conn.execute(statement)
-        self.conn.commit()
+        options: dict[str, Any] = {}
+        if "connect_timeout" not in conninfo_to_dict(url) and not os.environ.get("PGCONNECT_TIMEOUT"):
+            options["connect_timeout"] = 10
+        self.conn = psycopg.connect(url, row_factory=dict_row, **options)
+        try:
+            for statement in SCHEMA:
+                self.conn.execute(statement)
+            self.conn.commit()
+        except BaseException:
+            self.conn.close()
+            raise
 
     def _sql(self, sql: str) -> str:
         return sql.replace("?", "%s")

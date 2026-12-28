@@ -420,3 +420,17 @@ def test_cloudkit_http_error_preserves_its_code(configured):
             database.lookup(TOKEN)
     assert error.value.code == "THROTTLED"
     assert error.value.status == 429
+
+
+def test_sweep_reports_incomplete_deletion_and_can_retry(monkeypatch, configured):
+    fake = FakeDatabase({TOKEN: record(int(time.time() * 1000) - 1)}, refuse_delete=True)
+    client = use(monkeypatch, fake)
+    headers = {"Authorization": "Bearer cron-secret-value"}
+    failed = client.get("/api/share/sweep", headers=headers)
+    assert failed.status_code == 502
+    assert failed.json() == {"state": "error", "found": 1, "deleted": 0}
+    assert TOKEN in fake.records
+    fake.refuse_delete = False
+    retried = client.get("/api/share/sweep", headers=headers)
+    assert retried.status_code == 200
+    assert retried.json() == {"state": "done", "found": 1, "deleted": 1}
