@@ -86,6 +86,8 @@ final class NoteStore {
     private(set) var isLoaded = false
     private(set) var importing = false
     var newNoteTick = 0
+    /// The File menu asks the library to open the note importer.
+    var importTick = 0
     /// The note open in the editor. A skill ignores the render-markdown command.
     var editorNoteID: UUID?
     var quickOpenTick = 0

@@ -146,6 +146,7 @@ struct ContentView: View {
         .environment(\.dearEdgeToEdge, edgeToEdge)
         .environment(\.openNote, OpenNoteAction(open: open))
         .onChange(of: store.newNoteTick) { _, _ in newNote() }
+        .onChange(of: store.importTick) { _, _ in showImport = true }
         .onChange(of: store.quickOpenTick) { _, _ in quickOpenQuery = ""; showQuickOpen = true }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = SpotlightIndex.noteID(activity) { AppRequest.send(.open(id)) }
@@ -547,7 +548,9 @@ struct ContentView: View {
 
     @ViewBuilder private var bloodColumns: some View {
         VStack(spacing: 0) {
+            #if os(iOS)
             bloodToolbar
+            #endif
             #if os(macOS)
             macColumns(spacing: 0, glass: false)
             #else
@@ -598,7 +601,9 @@ struct ContentView: View {
             }
             .dearClearNavigationBackground()
             #endif
+            #if os(iOS)
             if showsBloodStatus { bloodStatus }
+            #endif
         }
         .bloodWindow()
         .background { if edgeToEdge { theme.backgroundColor.ignoresSafeArea() } }
@@ -629,10 +634,7 @@ struct ContentView: View {
     }
 
     @ViewBuilder private func listColumn(glass: Bool) -> some View {
-        let column = VStack(spacing: 0) {
-            if glass { macSearch }
-            contentColumn
-        }
+        let column = contentColumn
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         if glass {
             column
@@ -733,28 +735,6 @@ struct ContentView: View {
         .frame(height: 42)
         .designBand(status: true)
     }
-
-    #if os(macOS)
-    private var macSearch: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(theme.secondaryColor)
-            TextField(semantic.isEnabled && semanticMode ? "Search by meaning" : searchPrompt, text: $search)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13, weight: .medium))
-            if semantic.isEnabled {
-                Button(semanticMode ? "Meaning" : "Text") { semanticMode.toggle() }
-                    .buttonStyle(.bordered)
-                    .controlSize(.mini)
-                    .help("Toggle meaning-based search")
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(theme.backgroundColor.opacity(0.72), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(theme.textColor.opacity(0.1), lineWidth: 1))
-        .padding(10)
-    }
-    #endif
 
     @ViewBuilder private var detail: some View {
         if clipboardOpen && accountsUseDetail {
@@ -1374,13 +1354,33 @@ struct SidebarView: View {
         .scrollContentBackground(.hidden)
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
-            Text("Dear")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(theme.textColor)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .center, spacing: 6) {
+                    Text("DEAR")
+                        .font(.system(size: 28, weight: .black))
+                        .tracking(-1.4)
+                        .foregroundStyle(theme.textColor)
+                    Image("DeerMark")
+                        .resizable()
+                        .scaledToFit()
+                        .frame(height: 24)
+                        .accessibilityHidden(true)
+                }
+                Text("Data Encrypted At Rest")
+                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .tracking(0.7)
+                    .textCase(.uppercase)
+                    .foregroundStyle(theme.secondaryColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 14)
-            .padding(.top, 12)
-            .padding(.bottom, 8)
+            .padding(.top, 28)
+            .padding(.bottom, 10)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("DEAR, Data Encrypted At Rest")
         }
         #endif
         .safeAreaInset(edge: .bottom) {
@@ -1388,16 +1388,18 @@ struct SidebarView: View {
                 Menu {
                     Button("New Folder…") { askNewFolder = true }
                     Button("Add Starter Folders") { store.addStarterFolders() }
+                    #if os(iOS)
                     Divider()
                     Button("Import Notes (Evernote, Notion, Obsidian, Apple Notes, Markdown)…") { showImport = true }
+                    #endif
                     if store.counts.trash > 0 { Button("Empty Trash", role: .destructive) { store.emptyTrash() } }
                 } label: { Image(systemName: "plus.circle") }
                 .menuStyle(.borderlessButton).fixedSize()
                 Spacer()
+                #if os(iOS)
                 Image(systemName: store.isICloud ? "icloud" : "externaldrive")
                     .foregroundStyle(theme.secondaryColor)
                     .help(store.syncStatus)
-                #if os(iOS)
                 Button { showSettings = true } label: { Image(systemName: "gearshape") }
                 #endif
             }

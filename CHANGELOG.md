@@ -4,6 +4,7 @@
 
 ### Added
 
+- 12:50 EST — The Mac sidebar shows the DEAR wordmark, and Import Notes is in the File menu.
 - 09:30 EST — On the Mac, drag the edges between the sidebar, note list, and note to resize them. The widths stay on that Mac.
 - 09:40 EST — The iPhone app fills the whole screen. Lists, notes, and boards run under the status bar and home indicator, with full-width rows and no floating card around them.
 - 08:41 EST — Marketplace opens inside the web app, the same way it already opens on the Mac and iPhone. The public marketplace site stays available.

@@ -155,6 +155,7 @@ struct DearApp: App {
             }
             #if os(macOS)
             CommandGroup(replacing: .importExport) {
+                Button("Import Notes…") { store.importTick += 1 }
                 Menu("Export") {
                     ForEach(NoteExport.Format.allCases) { format in
                         Button("\(format.title)…") {
