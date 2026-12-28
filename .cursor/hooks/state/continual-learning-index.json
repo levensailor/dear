@@ -38,6 +38,10 @@
       "mtime": 1797702393.633304,
       "size": 795013
     },
+    "06abda92-6211-478d-a59a-4ef3747b4adc/06abda92-6211-478d-a59a-4ef3747b4adc.jsonl": {
+      "mtime": 1798386009.0407012,
+      "size": 163458
+    },
     "1446dec0-5a67-45c3-893d-01ff0501b6b1/1446dec0-5a67-45c3-893d-01ff0501b6b1.jsonl": {
       "mtime": 1797344709.7556005,
       "size": 1437844
@@ -83,12 +87,12 @@
       "size": 719026
     },
     "1e942c01-76bb-40f0-bd2e-3a6a5508f1cb/1e942c01-76bb-40f0-bd2e-3a6a5508f1cb.jsonl": {
-      "mtime": 1798339081.0468805,
-      "size": 1145703
+      "mtime": 1798469326.8985364,
+      "size": 1304420
     },
     "1e942c01-76bb-40f0-bd2e-3a6a5508f1cb/compaction/INDEX.md": {
-      "mtime": 1798337429.1821249,
-      "size": 633
+      "mtime": 1798345869.315292,
+      "size": 895
     },
     "1e942c01-76bb-40f0-bd2e-3a6a5508f1cb/compaction/segment_000.md": {
       "mtime": 1796924918.5858524,
@@ -105,6 +109,14 @@
     "1e942c01-76bb-40f0-bd2e-3a6a5508f1cb/compaction/segment_003.md": {
       "mtime": 1798337428.7111888,
       "size": 776343
+    },
+    "1e942c01-76bb-40f0-bd2e-3a6a5508f1cb/compaction/segment_004.md": {
+      "mtime": 1798344708.1737428,
+      "size": 756031
+    },
+    "1e942c01-76bb-40f0-bd2e-3a6a5508f1cb/compaction/segment_005.md": {
+      "mtime": 1798345867.8125,
+      "size": 732071
     },
     "24fa697a-f7f8-4c15-8cb7-4c2a4eb20bfe/24fa697a-f7f8-4c15-8cb7-4c2a4eb20bfe.jsonl": {
       "mtime": 1797182868.345664,
@@ -273,6 +285,30 @@
     "be9e1648-85be-47d5-bcb2-4fef266cefb0/be9e1648-85be-47d5-bcb2-4fef266cefb0.jsonl": {
       "mtime": 1797523815.791984,
       "size": 66258
+    },
+    "f92a72d8-6326-41c1-b092-aef142391adf/f92a72d8-6326-41c1-b092-aef142391adf.jsonl": {
+      "mtime": 1798468246.822004,
+      "size": 1104778
+    },
+    "f92a72d8-6326-41c1-b092-aef142391adf/subagents/0fa69e13-1b4c-4856-ad6b-780f1a0d3bbf.jsonl": {
+      "mtime": 1798416205.0116596,
+      "size": 102624
+    },
+    "f92a72d8-6326-41c1-b092-aef142391adf/subagents/151ca34b-ba86-45f8-a49b-72294a9e16c4.jsonl": {
+      "mtime": 1798414586.3338246,
+      "size": 8555
+    },
+    "f92a72d8-6326-41c1-b092-aef142391adf/subagents/86bc83c1-063a-426e-b1a8-224a9f6b736f.jsonl": {
+      "mtime": 1798414573.2399304,
+      "size": 8474
+    },
+    "f92a72d8-6326-41c1-b092-aef142391adf/subagents/a4d66f23-f3c0-4a54-9705-3a01a4425959.jsonl": {
+      "mtime": 1798416112.3142428,
+      "size": 68132
+    },
+    "f92a72d8-6326-41c1-b092-aef142391adf/subagents/b0969cef-5194-4897-80fb-80a416c21afb.jsonl": {
+      "mtime": 1798416140.3669648,
+      "size": 64791
     },
     "f99fea39-a7fe-4678-bb79-b31107d42cf1/compaction/INDEX.md": {
       "mtime": 1797342023.993933,
