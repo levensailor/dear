@@ -232,15 +232,19 @@ enum RenderedEditing {
       });
       doc.addEventListener('mousedown', event => {
         const box = event.target.closest && event.target.closest('input[type=checkbox]');
-        if (!box || !doc.contains(box)) return;
-        event.preventDefault();
-        box.checked = !box.checked;
-        box.toggleAttribute('checked', box.checked);
-        const item = box.closest('li');
-        if (item) item.classList.toggle('done', box.checked);
-        commit();
+        if (box && doc.contains(box)) event.preventDefault();
       });
       doc.addEventListener('click', event => {
+        const box = event.target.closest && event.target.closest('input[type=checkbox]');
+        if (box && doc.contains(box)) {
+          event.preventDefault();
+          box.checked = !box.checked;
+          box.toggleAttribute('checked', box.checked);
+          const item = box.closest('li');
+          if (item) item.classList.toggle('done', box.checked);
+          commit();
+          return;
+        }
         const link = event.target.closest('a');
         if (!link) return;
         event.preventDefault();

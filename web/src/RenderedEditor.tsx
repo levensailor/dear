@@ -282,11 +282,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     };
     const onMouseDown = (event: MouseEvent) => {
       const target = event.target;
-      if (!(target instanceof HTMLInputElement) || target.type !== 'checkbox' || !root.contains(target)) return;
-      event.preventDefault();
-      target.checked = !target.checked;
-      target.toggleAttribute('checked', target.checked);
-      commit();
+      if (target instanceof HTMLInputElement && target.type === 'checkbox' && root.contains(target)) event.preventDefault();
     };
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
@@ -302,7 +298,13 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
         return;
       }
       if (target.closest('.code-toolbar')) return;
-      if (target instanceof HTMLInputElement && target.type === 'checkbox') return;
+      if (target instanceof HTMLInputElement && target.type === 'checkbox') {
+        event.preventDefault();
+        target.checked = !target.checked;
+        target.toggleAttribute('checked', target.checked);
+        commit();
+        return;
+      }
       const link = target.closest('a');
       if (!link) return;
       event.preventDefault();
