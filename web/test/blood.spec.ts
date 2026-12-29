@@ -97,3 +97,18 @@ test('Design System switches immediately, preserves typography and shares a rese
   await page.getByRole('button', { name: 'Reset editor defaults' }).click();
   await expect(page.getByLabel('Font', { exact: true })).toHaveValue('System');
 });
+
+test('a selected sidebar category uses the accent color', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?sample=1');
+  await page.locator('summary').filter({ hasText: 'Appearance' }).click();
+  await page.getByLabel('Accent color', { exact: true }).fill('#e23b3b');
+  const selected = page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'All notes', exact: true });
+  await expect(selected).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => selected.locator('.library-icon').evaluate(node => getComputedStyle(node).color)).toBe('rgb(226, 59, 59)');
+  const wash = await selected.evaluate(node => getComputedStyle(node).backgroundColor);
+  const channels = (wash.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  const scale = wash.startsWith('color(') ? 255 : 1;
+  expect(channels[0]! * scale).toBeGreaterThan(channels[2]! * scale);
+});

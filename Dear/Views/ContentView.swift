@@ -1417,6 +1417,7 @@ struct SidebarView: View {
         .edgeToEdgeList()
         #endif
         .scrollContentBackground(.hidden)
+        .tint(theme.accentColor)
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {

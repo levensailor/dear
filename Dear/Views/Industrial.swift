@@ -550,16 +550,33 @@ private struct EdgeToEdgeClearRow: ViewModifier {
 }
 
 private struct MenuRow: ViewModifier {
-    @Environment(\.dearEdgeToEdge) private var edgeToEdge
     @Environment(\.dearChrome) private var chrome
     @Environment(\.dearTheme) private var theme
+    @Environment(AppSettings.self) private var settings
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let selected: Bool
 
     func body(content: Content) -> some View {
-        if edgeToEdge && !chrome.flat {
-            content.edgeToEdgeRow().listRowBackground(selected ? theme.accentColor.opacity(0.18) : Color.clear)
-        } else {
+        if chrome.flat {
             content.designRow(selected: selected).edgeToEdgeRow()
+        } else {
+            // Cover the list selection so the row uses the accent color.
+            content
+                .foregroundStyle(theme.textColor)
+                .edgeToEdgeRow()
+                .listRowBackground(plate)
+        }
+    }
+
+    @ViewBuilder private var plate: some View {
+        if selected {
+            let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency)
+            ZStack {
+                theme.sidebarColor.opacity(factor)
+                theme.accentColor.opacity(0.18)
+            }
+        } else {
+            Color.clear
         }
     }
 }

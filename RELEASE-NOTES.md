@@ -1,4 +1,3 @@
-Undo removes a pasted code block, and redo puts it back.
-The first line of pasted code stays inside the block.
-The language pill and copy icon stay on the block after the paste.
-This works on the Mac, iPhone, and web.
+A selected category in the left menu uses the accent color from the design system.
+The highlight follows Accent color on the Mac, iPhone, and web.
+Changing the accent updates the selected row immediately.
