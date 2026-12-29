@@ -82,9 +82,9 @@ enum RenderedEditing {
           return value ? '#'.repeat(Number(name[1])) + ' ' + value : '';
         }
         if (name === 'pre') {
-          const code = node.firstElementChild;
+          const code = node.querySelector('code') || node.firstElementChild;
           const lang = code?.className.match(/^language-([\w+#.-]+)$/)?.[1] || '';
-          const value = plain(node.innerText);
+          const value = plain(code ? code.innerText : node.innerText);
           const fence = '`'.repeat(1 + Math.max(2, ...Array.from(value.matchAll(/`+/g), m => m[0].length)));
           return `${fence}${lang}\n${value}\n${fence}`;
         }
@@ -268,21 +268,26 @@ enum RenderedEditing {
         } else {
           const lang = String(language);
           const code = String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
-          const pre = document.createElement('pre');
-          pre.dataset.codeLang = lang;
-          const codeEl = document.createElement('code');
-          if (lang) codeEl.className = 'language-' + lang;
-          codeEl.textContent = code;
-          pre.append(codeEl);
-          const selection = getSelection();
-          if (selection && selection.rangeCount && doc.contains(selection.anchorNode)) {
-            const range = selection.getRangeAt(0);
-            range.deleteContents();
-            range.insertNode(pre);
-          } else {
+          const escape = value => value.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+          const body = escape(code).replace(/\n/g, '<br>');
+          const html = '<pre data-code-lang="' + escape(lang) + '"><code' + (lang ? ' class="language-' + escape(lang) + '"' : '') + '>' + body + '</code></pre><p><br></p>';
+          if (!document.execCommand('insertHTML', false, html)) {
+            const pre = document.createElement('pre');
+            pre.dataset.codeLang = lang;
+            const codeEl = document.createElement('code');
+            if (lang) codeEl.className = 'language-' + lang;
+            codeEl.textContent = code;
+            pre.append(codeEl);
             doc.append(pre);
           }
-          placeCaretAfterCode(pre);
+          const selection = getSelection();
+          const node = selection && selection.anchorNode;
+          const el = node && (node.nodeType === 1 ? node : node.parentElement);
+          const pre = (el && el.closest('pre'))
+            || (el && el.localName === 'p' && el.previousElementSibling)
+            || (el && el.previousElementSibling)
+            || doc.querySelector('pre:last-of-type');
+          placeCaretAfterCode(pre && pre.localName === 'pre' ? pre : null);
         }
         commit();
       };
@@ -543,6 +548,9 @@ enum RenderedEditing {
         return true;
       };
       doc.addEventListener('keydown', event => {
+        if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.key === 'z' || event.key === 'Z' || event.key === 'y')) {
+          setTimeout(commit, 0);
+        }
         if (event.key === 'Tab' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.isComposing) {
           const selection = getSelection();
           const start = selection && selection.anchorNode ? (selection.anchorNode.nodeType === 1 ? selection.anchorNode : selection.anchorNode.parentElement) : null;

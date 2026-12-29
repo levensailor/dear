@@ -9,6 +9,7 @@
 - 10:50 EST — A code block shows a short language pill and a copy icon, and Enter after a pasted block continues as normal note text.
 - 11:05 EST — Pasted code keeps every line in the block, and the language pill appears as soon as the paste lands.
 - 11:20 EST — The copy icon beside a code block's language pill is visible.
+- 11:30 EST — Undo and redo reverse a pasted code block.
 
 ## 2026-12-28
 

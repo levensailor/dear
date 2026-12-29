@@ -1760,9 +1760,13 @@ function App() {
     const end = field.selectionEnd ?? start;
     const prefix = start > 0 && field.value[start - 1] !== '\n' ? '\n' : '';
     const suffix = end < field.value.length && field.value[end] !== '\n' ? '\n' : '';
-    editSource(field.value.slice(0, start) + prefix + wrapped + suffix + field.value.slice(end));
-    const caret = start + prefix.length + wrapped.length + suffix.length;
-    requestAnimationFrame(() => { field.selectionStart = caret; field.selectionEnd = caret; });
+    field.setSelectionRange(start, end);
+    const inserted = prefix + wrapped + suffix;
+    if (!document.execCommand('insertText', false, inserted)) {
+      editSource(field.value.slice(0, start) + inserted + field.value.slice(end));
+      const caret = start + inserted.length;
+      requestAnimationFrame(() => { field.selectionStart = caret; field.selectionEnd = caret; });
+    }
   };
   const editDraft = (value: string) => {
     if (!current || current.partial) return;

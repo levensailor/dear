@@ -131,7 +131,7 @@ function block(node: HTMLElement, depth = 0): string {
   if (name === 'pre') {
     const codeEl = node.querySelector('code');
     const lang = node.dataset.codeLang ?? codeEl?.className.match(/language-([\w+#.-]+)/)?.[1] ?? '';
-    const value = plain(codeEl ? (codeEl.textContent ?? '') : node.innerText).replace(/\n$/, '');
+    const value = (codeEl ? codePlain(codeEl) : node.innerText).replace(/\n$/, '');
     const fence = '`'.repeat(1 + Math.max(2, ...Array.from(value.matchAll(/`+/g), m => m[0].length)));
     return `${fence}${lang}\n${value}\n${fence}`;
   }
@@ -198,36 +198,41 @@ function caretAtEnd(block: HTMLElement, range: Range): boolean {
   return tail.toString().replace(/\u00a0/g, ' ').trim() === '';
 }
 
+function codePlain(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return (node as Text).data.replace(/\u00a0/g, ' ');
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  if ((node as Element).localName === 'br') return '\n';
+  return Array.from(node.childNodes).map(codePlain).join('');
+}
+
+const copyIcon = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-1A1.5 1.5 0 0 1 1 9V2.5A1.5 1.5 0 0 1 2.5 1H9a1.5 1.5 0 0 1 1.5 1.5v1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+
 function insertPastedCodeBlock(root: HTMLElement, code: string, lang: string) {
-  const pre = document.createElement('pre');
-  pre.dataset.codeLang = lang;
-  const toolbar = document.createElement('span');
-  toolbar.className = 'code-toolbar';
-  toolbar.contentEditable = 'false';
-  const pill = document.createElement('span');
-  pill.className = 'code-lang-pill';
-  pill.textContent = languageShortForm(lang);
-  const copy = document.createElement('button');
-  copy.type = 'button';
-  copy.className = 'code-copy-btn';
-  copy.setAttribute('aria-label', 'Copy code');
-  copy.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-1A1.5 1.5 0 0 1 1 9V2.5A1.5 1.5 0 0 1 2.5 1H9a1.5 1.5 0 0 1 1.5 1.5v1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
-  toolbar.append(pill, copy);
-  const codeEl = document.createElement('code');
-  if (lang) codeEl.className = `language-${lang}`;
   const canonical = canonicalLanguage(lang);
-  if (isCodeHighlightEnabled() && canonical && canonical !== 'plaintext') codeEl.innerHTML = highlightToHTML(code, canonical);
-  else codeEl.textContent = code;
-  pre.append(toolbar, codeEl);
-  const selection = getSelection();
-  if (selection?.rangeCount && root.contains(selection.anchorNode)) {
-    const range = selection.getRangeAt(0);
-    range.deleteContents();
-    range.insertNode(pre);
-  } else {
-    root.append(pre);
+  const body = (isCodeHighlightEnabled() && canonical && canonical !== 'plaintext' ? highlightToHTML(code, canonical) : escapeHTML(code)).replace(/\n/g, '<br>');
+  const html = `<pre data-code-lang="${escapeHTML(lang)}"><span class="code-toolbar" contenteditable="false"><span class="code-lang-pill">${escapeHTML(languageShortForm(lang))}</span><button type="button" class="code-copy-btn" aria-label="Copy code">${copyIcon}</button></span><code${lang ? ` class="language-${escapeHTML(lang)}"` : ''}>${body}</code></pre><p><br></p>`;
+  // insertHTML keeps the paste on the browser undo stack. Newlines become <br> so the first line stays in the block.
+  if (!document.execCommand('insertHTML', false, html)) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = html;
+    const selection = getSelection();
+    if (selection?.rangeCount && root.contains(selection.anchorNode)) {
+      const range = selection.getRangeAt(0);
+      range.deleteContents();
+      range.insertNode(wrap.lastElementChild!);
+      range.insertNode(wrap.firstElementChild!);
+    } else {
+      root.append(...Array.from(wrap.childNodes));
+    }
   }
-  placeCaretAfterCode(root, pre);
+  const selection = getSelection();
+  const node = selection?.anchorNode;
+  const el = node instanceof Element ? node : node?.parentElement;
+  const pre = el?.closest('pre')
+    ?? (el?.localName === 'p' ? el.previousElementSibling : null)
+    ?? el?.previousElementSibling
+    ?? root.querySelector('pre:last-of-type');
+  placeCaretAfterCode(root, pre instanceof HTMLElement && pre.localName === 'pre' ? pre : null);
 }
 
 function placeCaretAfterCode(root: HTMLElement, known?: HTMLElement | null) {
@@ -350,7 +355,8 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
         event.preventDefault();
         event.stopPropagation();
         const pre = copyBtn.closest('pre');
-        const raw = pre?.querySelector('code')?.textContent?.replace(/\n$/, '') ?? '';
+        const codeEl = pre?.querySelector('code');
+        const raw = (codeEl ? codePlain(codeEl) : '').replace(/\n$/, '');
         void navigator.clipboard?.writeText(raw);
         copyBtn.classList.add('is-copied');
         setTimeout(() => { if (copyBtn.isConnected) copyBtn.classList.remove('is-copied'); }, 1500);
@@ -489,6 +495,9 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       return true;
     };
     const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.key === 'z' || event.key === 'Z' || event.key === 'y')) {
+        requestAnimationFrame(() => commit());
+      }
       if (event.key === 'Tab' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.isComposing) {
         const selection = getSelection();
         const start = selection?.anchorNode instanceof Element ? selection.anchorNode : selection?.anchorNode?.parentElement;

@@ -759,10 +759,8 @@ final class DearUITextView: UITextView {
         let end = NSMaxRange(selection)
         let suffix = end < ns.length && ns.character(at: end) != 10 ? "\n" : ""
         let inserted = prefix + wrapped + suffix
-        guard let start = position(from: beginningOfDocument, offset: selection.location),
-              let stop = position(from: start, offset: selection.length),
-              let range = textRange(from: start, to: stop) else { return false }
-        replace(range, withText: inserted)
+        selectedRange = selection
+        insertText(inserted)
         return true
     }
 
