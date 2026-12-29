@@ -1,3 +1,3 @@
-A selected category in the left menu uses the accent color for the whole row.
-The blue bars on the sides of that row are gone on the Mac.
-The highlight follows Accent color on the Mac, iPhone, and web.
+A selected category in the left menu keeps the accent highlight on every design system.
+The Mac list no longer draws the system blue bars on that row.
+The selected row fill follows Accent color.

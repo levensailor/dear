@@ -251,7 +251,7 @@ private struct DesignRow: ViewModifier {
                 .overlay { FocusOutline(visible: focused, radius: chrome.geometry.row) }
                 .onHover { hovered = $0 }
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .listRowBackground(inverse ? Color(hex: palette.selected) : Color.clear)
+                .listRowBackground(selected ? Color(hex: palette.selected) : Color.clear)
         } else { content }
     }
 
@@ -462,10 +462,16 @@ extension View {
     /// A sidebar or project row. The plain list would draw the system color behind it, so it draws its own.
     func menuRow(selected: Bool) -> some View { modifier(MenuRow(selected: selected)) }
 
-    /// macOS List paints the system selection in blue along the row edges. Hide that so the accent plate is the highlight.
+    /// Turns off the AppKit list selection so the row keeps the accent plate on every design system.
     func hideMacListSelection() -> some View {
         #if os(macOS)
         background(MacListSelectionHider())
+            .onReceive(NotificationCenter.default.publisher(for: NSTableView.selectionDidChangeNotification)) { note in
+                (note.object as? NSTableView)?.selectionHighlightStyle = .none
+            }
+            .onReceive(NotificationCenter.default.publisher(for: NSTableView.selectionIsChangingNotification)) { note in
+                (note.object as? NSTableView)?.selectionHighlightStyle = .none
+            }
         #else
         self
         #endif
@@ -564,13 +570,11 @@ private struct EdgeToEdgeClearRow: ViewModifier {
 private struct MenuRow: ViewModifier {
     @Environment(\.dearChrome) private var chrome
     @Environment(\.dearTheme) private var theme
-    @Environment(AppSettings.self) private var settings
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let selected: Bool
 
     func body(content: Content) -> some View {
         if chrome.flat {
-            content.designRow(selected: selected).edgeToEdgeRow()
+            content.designRow(selected: selected).focusEffectDisabled().edgeToEdgeRow()
         } else {
             // Cover the list selection so the row uses the accent color.
             content
@@ -583,9 +587,8 @@ private struct MenuRow: ViewModifier {
 
     @ViewBuilder private var plate: some View {
         if selected {
-            let factor = SectionOpacity.factor(percent: settings.sectionOpacity, scope: settings.opacityScope, pane: .sidebar, reduceTransparency: reduceTransparency)
             ZStack {
-                theme.sidebarColor.opacity(factor)
+                theme.sidebarColor
                 theme.accentColor.opacity(0.18)
             }
         } else {
@@ -741,24 +744,36 @@ private struct MacListSelectionHider: NSViewRepresentable {
         }
 
         func hideSelection() {
-            table()?.selectionHighlightStyle = .none
+            let apply = { [weak self] in
+                guard let self else { return }
+                for table in self.tables() { table.selectionHighlightStyle = .none }
+            }
+            apply()
+            DispatchQueue.main.async(execute: apply)
         }
 
-        private func table() -> NSTableView? {
-            if let table = enclosingScrollView?.documentView as? NSTableView { return table }
-            var node: NSView? = superview
+        private func tables() -> [NSTableView] {
+            var found: [NSTableView] = []
+            if let table = enclosingScrollView?.documentView as? NSTableView { found.append(table) }
+            var node: NSView? = self
             var depth = 0
-            while let current = node, depth < 8 {
-                if let table = current as? NSTableView { return table }
-                if let scroll = current as? NSScrollView, let table = scroll.documentView as? NSTableView { return table }
-                for child in current.subviews {
-                    if let table = child as? NSTableView { return table }
-                    if let scroll = child as? NSScrollView, let table = scroll.documentView as? NSTableView { return table }
-                }
+            while let current = node, depth < 10 {
+                collectTables(in: current, into: &found)
                 node = current.superview
                 depth += 1
             }
-            return nil
+            if let root = window?.contentView { collectTables(in: root, into: &found) }
+            return found
+        }
+
+        private func collectTables(in view: NSView, into found: inout [NSTableView]) {
+            if let table = view as? NSTableView, !found.contains(where: { $0 === table }) {
+                found.append(table)
+            }
+            if let scroll = view as? NSScrollView, let table = scroll.documentView as? NSTableView, !found.contains(where: { $0 === table }) {
+                found.append(table)
+            }
+            for child in view.subviews { collectTables(in: child, into: &found) }
         }
     }
 }
