@@ -1,4 +1,4 @@
-Clicking a checkbox in a rendered note on the Mac fills the box and saves the tick.
-Clicking it again clears the box.
-The Markdown source shows the checked or open task after the click.
-Tab still nests a new list item under the one above.
+Clicking a checkbox in a rendered note on the Mac now fills the box.
+The click keeps the tick whether the box toggles on its own or stays put.
+The Markdown source saves the checked task after the click.
+Clicking the box again clears the tick.

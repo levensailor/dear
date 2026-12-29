@@ -230,19 +230,26 @@ enum RenderedEditing {
           event.preventDefault();
         }
       });
-      // Capture the click. WebKit drops the click when mousedown is cancelled, and a contenteditable list otherwise leaves the box empty.
+      // Remember the box before the click. WebKit may toggle it, or leave it alone inside the editable note.
+      let boxBefore = null;
+      doc.addEventListener('pointerdown', event => {
+        const target = event.target;
+        const box = target && target.closest ? target.closest('input[type=checkbox]') : null;
+        boxBefore = box && doc.contains(box) ? box.checked : null;
+      }, true);
       doc.addEventListener('click', event => {
         const target = event.target;
         const box = target && target.closest ? target.closest('input[type=checkbox]') : null;
         if (box && doc.contains(box)) {
-          event.preventDefault();
-          event.stopPropagation();
-          const on = !box.checked;
-          box.checked = on;
-          box.toggleAttribute('checked', on);
-          const item = box.closest('li');
-          if (item) item.classList.toggle('done', on);
-          commit();
+          const start = boxBefore;
+          boxBefore = null;
+          setTimeout(() => {
+            if (start !== null && box.checked === start) box.checked = !start;
+            box.toggleAttribute('checked', box.checked);
+            const item = box.closest('li');
+            if (item) item.classList.toggle('done', box.checked);
+            commit();
+          }, 0);
           return;
         }
         const link = target && target.closest ? target.closest('a') : null;
