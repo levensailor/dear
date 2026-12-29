@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(AppKit)
+import AppKit
+#endif
 
 // Physical cues belong to the component, not to the chosen accent or color scheme.
 extension ChromeStyle {
@@ -459,6 +462,15 @@ extension View {
     /// A sidebar or project row. The plain list would draw the system color behind it, so it draws its own.
     func menuRow(selected: Bool) -> some View { modifier(MenuRow(selected: selected)) }
 
+    /// macOS List paints the system selection in blue along the row edges. Hide that so the accent plate is the highlight.
+    func hideMacListSelection() -> some View {
+        #if os(macOS)
+        background(MacListSelectionHider())
+        #else
+        self
+        #endif
+    }
+
     /// Side margin for the note title and the strips around the note.
     func noteMargin() -> some View { modifier(NoteMargin()) }
 
@@ -563,6 +575,7 @@ private struct MenuRow: ViewModifier {
             // Cover the list selection so the row uses the accent color.
             content
                 .foregroundStyle(theme.textColor)
+                .focusEffectDisabled()
                 .edgeToEdgeRow()
                 .listRowBackground(plate)
         }
@@ -704,3 +717,49 @@ private struct PaperPlate: ViewModifier {
         }
     }
 }
+
+#if os(macOS)
+/// Finds the AppKit table behind a SwiftUI List and turns off the system selection fill.
+private struct MacListSelectionHider: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView { Probe() }
+    func updateNSView(_ nsView: NSView, context: Context) { (nsView as? Probe)?.hideSelection() }
+
+    final class Probe: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            hideSelection()
+        }
+
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            hideSelection()
+        }
+
+        override func layout() {
+            super.layout()
+            hideSelection()
+        }
+
+        func hideSelection() {
+            table()?.selectionHighlightStyle = .none
+        }
+
+        private func table() -> NSTableView? {
+            if let table = enclosingScrollView?.documentView as? NSTableView { return table }
+            var node: NSView? = superview
+            var depth = 0
+            while let current = node, depth < 8 {
+                if let table = current as? NSTableView { return table }
+                if let scroll = current as? NSScrollView, let table = scroll.documentView as? NSTableView { return table }
+                for child in current.subviews {
+                    if let table = child as? NSTableView { return table }
+                    if let scroll = child as? NSScrollView, let table = scroll.documentView as? NSTableView { return table }
+                }
+                node = current.superview
+                depth += 1
+            }
+            return nil
+        }
+    }
+}
+#endif

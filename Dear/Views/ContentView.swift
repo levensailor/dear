@@ -1418,6 +1418,7 @@ struct SidebarView: View {
         #endif
         .scrollContentBackground(.hidden)
         .tint(theme.accentColor)
+        .hideMacListSelection()
         #if os(macOS)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 6) {
@@ -1913,6 +1914,7 @@ struct NoteListView: View {
         .edgeToEdgeList()
         #endif
         .scrollContentBackground(.hidden)
+        .hideMacListSelection()
         .dearSectionBackground(theme.backgroundColor, pane: .list)
     }
 
