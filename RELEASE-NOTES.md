@@ -1,4 +1,4 @@
-Adding a checklist puts the cursor after the box, where the item text starts.
-Pressing Enter and then Tab nests that new item under the one above.
-Shift+Tab moves a nested item back out.
-A bullet or checkbox still continues when you press Enter.
+Checkboxes in a rendered note can be ticked and unticked.
+A ticked item is saved as a checked task in the Markdown.
+The cursor still lands after the box when a checklist item is added.
+Tab still nests a new list item under the one above.

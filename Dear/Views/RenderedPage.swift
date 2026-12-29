@@ -300,7 +300,7 @@ enum RenderedPage {
         th { background: var(--code-bg); text-align: left; }
         ul, ol { padding-left: 1.6em; }
         li:has(> input[type=checkbox]) { list-style: none; }
-        li > input[type=checkbox] { margin: 0 .45em 0 -1.35em; accent-color: var(--accent); }
+        li > input[type=checkbox] { margin: 0 .45em 0 -1.35em; accent-color: var(--accent); cursor: pointer; }
         li:has(> input:checked) { color: var(--secondary); } li:has(> input:checked) > span { text-decoration: line-through; }
         .tag { color: var(--tag); } del { color: var(--secondary); }
         hr { border: 0; border-top: 1px solid var(--secondary); opacity: .5; margin: 1.4em 0; }

@@ -32,7 +32,7 @@ export function renderHTML(markdown: string): string {
       return <span className="image-chip" contentEditable={false} data-markdown={markdown}>[Image: {alt || 'attachment'}]</span>;
     },
     a: ({ href, children }) => <a href={safeLink(href) ? href : undefined} data-destination={href}>{children}</a>,
-    input: ({ type, checked }) => type === 'checkbox' ? <input type="checkbox" aria-label="Task" defaultChecked={!!checked} /> : null,
+    input: ({ type, checked }) => type === 'checkbox' ? <input type="checkbox" aria-label="Task" contentEditable={false} defaultChecked={!!checked} /> : null,
     // Math and diagrams keep their Markdown in data-markdown, so saving writes back what was typed.
     code: ({ node, className, children }) => {
       if (!className?.includes('math-inline')) return <code className={className}>{children}</code>;
@@ -280,6 +280,14 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       if (files.length) { event.preventDefault(); placeImages(files); return; }
       if (Array.from(event.dataTransfer?.types ?? []).some(t => t !== 'text/plain')) event.preventDefault();
     };
+    const onMouseDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type !== 'checkbox' || !root.contains(target)) return;
+      event.preventDefault();
+      target.checked = !target.checked;
+      target.toggleAttribute('checked', target.checked);
+      commit();
+    };
     const onClick = (event: MouseEvent) => {
       const target = event.target as HTMLElement;
       const copyBtn = target.closest('.code-copy-btn') as HTMLButtonElement | null;
@@ -294,11 +302,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
         return;
       }
       if (target.closest('.code-toolbar')) return;
-      if (target instanceof HTMLInputElement && target.type === 'checkbox') {
-        // Reflect the state in the attribute so the block counts as edited.
-        requestAnimationFrame(() => { target.toggleAttribute('checked', target.checked); commit(); });
-        return;
-      }
+      if (target instanceof HTMLInputElement && target.type === 'checkbox') return;
       const link = target.closest('a');
       if (!link) return;
       event.preventDefault();
@@ -408,6 +412,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       if (box) {
         const input = document.createElement('input');
         input.type = 'checkbox';
+        input.contentEditable = 'false';
         input.setAttribute('aria-label', 'Task');
         next.insertBefore(document.createTextNode(' '), next.firstChild);
         next.insertBefore(input, next.firstChild);
@@ -477,6 +482,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     root.addEventListener('compositionend', onEnd);
     root.addEventListener('paste', onPaste);
     root.addEventListener('drop', onDrop);
+    root.addEventListener('mousedown', onMouseDown);
     root.addEventListener('click', onClick);
     root.addEventListener('change', onChangeSelect);
     document.execCommand('defaultParagraphSeparator', false, 'p');
@@ -489,6 +495,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       root.removeEventListener('compositionend', onEnd);
       root.removeEventListener('paste', onPaste);
       root.removeEventListener('drop', onDrop);
+      root.removeEventListener('mousedown', onMouseDown);
       root.removeEventListener('click', onClick);
       root.removeEventListener('change', onChangeSelect);
     };
@@ -516,6 +523,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
         if (item && !item.querySelector(':scope > input[type=checkbox], :scope > p > input[type=checkbox]')) {
           const box = document.createElement('input');
           box.type = 'checkbox';
+          box.contentEditable = 'false';
           box.setAttribute('aria-label', 'Task');
           const host = item.querySelector(':scope > p') ?? item;
           host.insertBefore(document.createTextNode(' '), host.firstChild);

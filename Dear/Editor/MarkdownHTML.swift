@@ -18,7 +18,7 @@ enum MarkdownHTML {
         let lines = split.rest.components(separatedBy: "\n")
         var out = ""
         var end = 0
-        renderBlocks(lines[...], into: &out) { range, html in
+        renderBlocks(lines[...], into: &out, interactive: true) { range, html in
             let before = lines[end..<range.lowerBound].joined(separator: "\n")
                 + (range.lowerBound > end ? "\n" : "") + (end > 0 ? "\n" : "")
             let source = lines[range].joined(separator: "\n")
@@ -72,7 +72,7 @@ enum MarkdownHTML {
         return isTableRow(l) && i + 1 < lines.endIndex && match(separatorRE, lines[i + 1]) != nil
     }
 
-    private static func renderBlocks(_ lines: ArraySlice<String>, into result: inout String,
+    private static func renderBlocks(_ lines: ArraySlice<String>, into result: inout String, interactive: Bool = false,
                                      wrap: ((Range<Int>, String) -> String)? = nil) {
         var i = lines.startIndex
         while i < lines.endIndex {
@@ -131,12 +131,12 @@ enum MarkdownHTML {
                     inner.append(String(t)); i += 1
                 }
                 out += "<blockquote>\n"
-                renderBlocks(inner[...], into: &out)
+                renderBlocks(inner[...], into: &out, interactive: interactive)
                 out += "</blockquote>\n"
                 continue
             }
             if match(listRE, line) != nil {
-                i = list(lines, from: i, into: &out)
+                i = list(lines, from: i, into: &out, interactive: interactive)
                 continue
             }
             // Paragraph: line breaks are kept, as typed.
@@ -165,7 +165,7 @@ enum MarkdownHTML {
     }
 
     /// A run of list items, nested by indentation. Returns the index after the list.
-    private static func list(_ lines: ArraySlice<String>, from start: Int, into out: inout String) -> Int {
+    private static func list(_ lines: ArraySlice<String>, from start: Int, into out: inout String, interactive: Bool) -> Int {
         var stack: [(indent: Int, tag: String)] = []
         var i = start
         func close(to count: Int) {
@@ -203,10 +203,10 @@ enum MarkdownHTML {
             var cls = ""
             if text.hasPrefix("[ ] ") || text == "[ ]" {
                 text = String(text.dropFirst(3)); cls = " class=\"task\""
-                text = "<input type=\"checkbox\" disabled> <span>" + inline(text.trimmingCharacters(in: .whitespaces)) + "</span>"
+                text = "<input type=\"checkbox\"\(interactive ? " contenteditable=\"false\"" : " disabled")> <span>" + inline(text.trimmingCharacters(in: .whitespaces)) + "</span>"
             } else if text.lowercased().hasPrefix("[x] ") || text.lowercased() == "[x]" {
                 text = String(text.dropFirst(3)); cls = " class=\"task done\""
-                text = "<input type=\"checkbox\" checked disabled> <span>" + inline(text.trimmingCharacters(in: .whitespaces)) + "</span>"
+                text = "<input type=\"checkbox\" checked\(interactive ? " contenteditable=\"false\"" : " disabled")> <span>" + inline(text.trimmingCharacters(in: .whitespaces)) + "</span>"
             } else {
                 text = inline(text)
             }

@@ -230,6 +230,16 @@ enum RenderedEditing {
           event.preventDefault();
         }
       });
+      doc.addEventListener('mousedown', event => {
+        const box = event.target.closest && event.target.closest('input[type=checkbox]');
+        if (!box || !doc.contains(box)) return;
+        event.preventDefault();
+        box.checked = !box.checked;
+        box.toggleAttribute('checked', box.checked);
+        const item = box.closest('li');
+        if (item) item.classList.toggle('done', box.checked);
+        commit();
+      });
       doc.addEventListener('click', event => {
         const link = event.target.closest('a');
         if (!link) return;
@@ -255,7 +265,7 @@ enum RenderedEditing {
           if (item && !item.querySelector(':scope > input')) {
             const box = document.createElement('input');
             box.type = 'checkbox';
-            box.disabled = true;
+            box.contentEditable = 'false';
             item.insertBefore(document.createTextNode(' '), item.firstChild);
             item.insertBefore(box, item.firstChild);
           }
@@ -437,7 +447,7 @@ enum RenderedEditing {
         if (box) {
           const input = document.createElement('input');
           input.type = 'checkbox';
-          input.disabled = true;
+          input.contentEditable = 'false';
           const span = document.createElement('span');
           while (next.firstChild) span.append(next.firstChild);
           next.append(input, document.createTextNode(' '), span);
