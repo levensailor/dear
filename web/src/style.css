@@ -5407,6 +5407,29 @@ textarea::placeholder { color: var(--subtle); }
   color: var(--dear-danger, #c62828);
 }
 
+/* Countdown: full-width rounded boxes. The Mac and iPhone CountdownBoard use the same list. */
+.countdown { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; box-sizing: border-box; }
+.countdown-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.countdown-head h2 { margin: 0; font-size: 24px; font-weight: 800; }
+.countdown-hide { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.countdown-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.countdown-card { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; border: 1px solid var(--line-strong); border-radius: 18px; background: var(--surface-canvas); padding: 16px; box-sizing: border-box; }
+.countdown-past { opacity: 0.72; }
+.countdown-open { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.countdown-open:disabled { cursor: default; }
+.countdown-icon { display: grid; place-items: center; width: 56px; height: 56px; color: var(--accent); flex: 0 0 auto; }
+.countdown-icon svg { width: 44px; height: 44px; }
+.countdown-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.countdown-name { font-size: 28px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+.countdown-until { color: var(--muted); font-weight: 600; }
+.countdown-trash { width: 28px; height: 28px; border-radius: 50%; border: 0; background: color-mix(in srgb, var(--surface-canvas) 85%, transparent); color: var(--text); font-size: 18px; line-height: 1; cursor: pointer; }
+.countdown-add { display: grid; place-items: center; width: 100%; min-height: 120px; border: 1px dashed var(--line-strong); border-radius: 18px; background: var(--surface-canvas); color: var(--text); font-size: 44px; font-weight: 500; cursor: pointer; }
+.countdown-avatar-label { margin: 8px 0 4px; font-weight: 700; }
+.countdown-icons { display: grid; grid-template-columns: repeat(6, 34px); gap: 4px; max-height: 180px; overflow: auto; }
+.countdown-icon-pick { width: 34px; height: 34px; border: 0; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; }
+.countdown-icon-pick svg { width: 18px; height: 18px; }
+.countdown-icon-pick.selected { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
 /* Recipes: photo cards in a grid. The Mac and iPhone RecipesBoard use the same card size. */
 .recipes { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px; box-sizing: border-box; }
 .recipes-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px; }

@@ -1,0 +1,23 @@
+{
+  "note": "Countdown notes, remaining labels, and sort. The web countdown.ts and Swift Countdown both check these.",
+  "today": "2026-12-29",
+  "body": "---\ndate: \"2027-01-12\"\nicon: calendar\n---\n\n# New Year\n",
+  "fields": { "name": "New Year", "date": "2027-01-12", "icon": "calendar" },
+  "labels": [
+    { "date": "2026-12-29", "days": 0, "label": "Today" },
+    { "date": "2026-12-30", "days": 1, "label": "1 day until" },
+    { "date": "2027-01-05", "days": 7, "label": "7 days until" },
+    { "date": "2027-01-12", "days": 14, "label": "2 weeks until" },
+    { "date": "2027-03-01", "days": 62, "label": "2 months until" },
+    { "date": "2026-12-28", "days": -1, "label": "1 day ago" },
+    { "date": "2026-12-22", "days": -7, "label": "7 days ago" }
+  ],
+  "sort": [
+    { "name": "Soon", "date": "2026-12-30" },
+    { "name": "Later", "date": "2027-03-01" },
+    { "name": "Yesterday", "date": "2026-12-28" },
+    { "name": "Last week", "date": "2026-12-22" }
+  ],
+  "sorted": ["Soon", "Later", "Yesterday", "Last week"],
+  "upcoming": ["Soon", "Later"]
+}

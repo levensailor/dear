@@ -40,6 +40,10 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 A small tile for each chore, with a countdown badge in the corner. Turn its two wheels to set how often, from 1 to 10 days, weeks, months, or years; the change saves on its own. Reset records that you did it today. The X moves a chore to the Trash. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.
 
+### Countdown
+
+A full-width box for each event, with a large name and icon and the days, weeks, or months until it. Sooner events sit at the top. A plus box adds one with a name, a date, and an icon from the design system. Click a box to edit it, and the X moves it to the Trash. Hide past events starts off.
+
 ### Songs
 
 A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, and chord pills show where each line lands. Songs are notes in a Songs folder, kept in setlist order.
@@ -110,6 +114,10 @@ A tile for each monthly bill: provider, account number, sign-in link, autopay, a
 
 A small tile for each chore, with a countdown badge in the corner. Turn its two wheels to set how often, from 1 to 10 days, weeks, months, or years; the change saves on its own. Reset records that you did it today. On iPhone the tiles sit two across. An empty folder starts with everyday upkeep, from an oil change to an air filter every 3 months.
 
+### Countdown
+
+The same countdown boxes as the Mac. A plus box adds an event with a name, a date, and an icon. Sooner events sit at the top. Hide past events starts off. The notes sync through iCloud.
+
 ### Songs
 
 The same lyrics editor as the Mac, with the iPhone stage view on the page. Page breaks, cues, and chord pills stay with the song. Songs sync through iCloud.
@@ -179,6 +187,10 @@ Bills are tiles: provider, account number, sign-in link, autopay, and last month
 ### House
 
 Chores are small tiles with a countdown badge in the corner. Turn a tile's two wheels to set how often, from 1 to 10 days, weeks, months, or years; the change saves on its own. Reset records that you did it today. Add one with the plus tile, and the X moves a chore to the Trash. The same notes sync to the Mac and iPhone.
+
+### Countdown
+
+Each event is a full-width box with a large name and icon and the days, weeks, or months until it. Sooner events sit at the top. Add one with the plus box, click a box to edit it, and the X moves it to the Trash. Hide past events starts off. The same notes sync to the Mac and iPhone.
 
 ### Songs
 

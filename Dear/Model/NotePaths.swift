@@ -9,7 +9,7 @@ enum NotePaths {
 
     /// Top-level folder names that belong to an integration, also with a number ("Skills 2"). Kanban and Mind Map
     /// folders are named by the user, so their notes are recognized by body instead.
-    static let integrationRoots: Set<String> = ["Skills", "GitHub", "GitLab", "Dev", "Accounts", "Bookmarks", "Raindrop", "House", "Top 10", "Gifts", "Songs", "Lightr", "Inspiration", "Prompts"]
+    static let integrationRoots: Set<String> = ["Skills", "GitHub", "GitLab", "Dev", "Accounts", "Bookmarks", "Raindrop", "House", "Top 10", "Gifts", "Songs", "Lightr", "Inspiration", "Prompts", "Countdown"]
 
     /// "Skills 2" is "Skills". Only ASCII digits after one space count, as on the web.
     private static func unnumbered(_ name: String) -> Substring {

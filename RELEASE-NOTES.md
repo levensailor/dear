@@ -1,4 +1,5 @@
-Pasted code stays together in one block, including the first line.
-The caret lands below that block, so Enter continues as normal note text.
-Each code block shows a short language pill and a copy icon.
-The copy icon copies only that block's code.
+Countdown is a new integration on the Mac, iPhone, and web.
+Each event is a full-width box with a large name, an icon, and the days, weeks, or months until it.
+Sooner events sit at the top, and a plus box adds a name, a date, and an icon.
+A countdown can be edited or moved to the Trash.
+Hide past events starts off.

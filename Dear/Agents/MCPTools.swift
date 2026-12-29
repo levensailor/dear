@@ -140,7 +140,7 @@ enum MCPTools {
              "annotations": read],
             ["name": "list_notes", "title": "List notes",
              "description": "Notes newest first, optionally only one folder or tag. Trashed notes are never included, and "
-                + "integration boards (Songs, Lightr, Inspiration, Kanban, House, Mind Map, Accounts) only with include_boards.",
+                + "integration boards (Songs, Lightr, Inspiration, Kanban, House, Countdown, Mind Map, Accounts) only with include_boards.",
              "inputSchema": schema(listFilters), "annotations": read],
             ["name": "list_folders", "title": "List folders",
              "description": "Every folder with the number of notes in it, including subfolders.",

@@ -226,6 +226,11 @@ private struct IntegrationSetup: View {
                 Label("Dear adds household chores when the folder is empty. Each tile shows the time left. Done records that you did it today.", systemImage: "house")
                     .font(.callout).foregroundStyle(.secondary)
             }
+        case .countdown:
+            Section {
+                Label("A plus box adds an event with a name, a date, and an icon. Sooner events sit at the top. Hide past events starts off.", systemImage: "calendar")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
         case .gifts:
             Section {
                 Label("Dear starts with My wish list. Paste a product link or choose Add item, then mark each item Wanted, Purchased, or Received. An item without a photo takes one you paste, drop, or choose. Item notes stay out of All Notes, Spotlight, and Siri.", systemImage: "gift")
@@ -352,6 +357,9 @@ private struct IntegrationSetup: View {
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .house:
             Label("No sign-in is required. The schedule is the one you keep.", systemImage: "checkmark.circle")
+                .onAppear { if verified == nil { verified = "Ready" } }
+        case .countdown:
+            Label("No sign-in is required. Countdowns stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
                 .onAppear { if verified == nil { verified = "Ready" } }
         case .gifts:
             Label("No sign-in is required. Your wish lists stay in your notes and sync with your other devices.", systemImage: "checkmark.circle")
@@ -496,7 +504,7 @@ private struct IntegrationSetup: View {
         case .skills:
             c.bookmark = draft.bookmark
             c.path = folder?.path ?? ""
-        case .readwise, .accounts, .raindrop, .calendar, .house, .topten, .gifts, .songs, .lightr, .inspiration, .prompts, .recipes, .vault:
+        case .readwise, .accounts, .raindrop, .calendar, .house, .countdown, .topten, .gifts, .songs, .lightr, .inspiration, .prompts, .recipes, .vault:
             break
         case .wordpress:
             c.site = WordPressModel.normalizedSite(host) ?? ""

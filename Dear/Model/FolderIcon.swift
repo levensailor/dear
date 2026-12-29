@@ -29,6 +29,7 @@ enum FolderIcons {
         "recipes": "utensils",
         "house projects": "hammer",
         "house": "home",
+        "countdown": "calendar",
         "top 10": "star",
         "gifts": "fa-gift",
         "home maintenance": "bell",

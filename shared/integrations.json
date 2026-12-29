@@ -4,6 +4,7 @@
     { "id": "kanban", "kind": "kanban", "name": "Kanban", "icon": "file-text", "tagline": "Named boards of lanes and cards that sync on every device.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "mindmap", "kind": "mindmap", "name": "Mind Map", "icon": "lightbulb", "tagline": "Mind maps of branches you fold, zoom, and pan, synced on every device.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "house", "kind": "house", "name": "House", "icon": "home", "tagline": "A small tile for each chore, with a countdown and wheels for how often.", "platforms": ["Mac", "iPhone", "Web"] },
+    { "id": "countdown", "kind": "countdown", "name": "Countdown", "icon": "calendar", "tagline": "A full-width box for each event, with days, weeks, or months until it.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "gifts", "kind": "gifts", "name": "Wish List", "icon": "fa-gift", "tagline": "A wish list for anything you want from any store, plus the gifts you plan to give.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "accounts", "kind": "accounts", "name": "Accounts", "icon": "briefcase", "tagline": "A tile for each monthly bill, with the last twelve months drawn on it.", "platforms": ["Mac", "iPhone", "Web"] },
     { "id": "topten", "kind": "topten", "name": "Top 10", "icon": "star", "tagline": "A tile for each ranked list, with slots 1 to 10 you edit in place.", "platforms": ["Mac", "iPhone", "Web"] },

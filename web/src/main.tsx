@@ -38,6 +38,8 @@ import { expandImageSpan, imageFiles, imagePasteWins, markdownForImageFiles, ope
 import { hostAccount, listGitHubRepos, listGitLabProjects, projectsToAdd, projectsToRemove, repoFileBase, repoNoteBody, repoNoteID, type RemoteProject } from './hostProjects.ts';
 import { houseBody, houseChores, houseEveryRange, houseFields, houseFileBase, houseRoots, isHouseFolder, todayISO, type HouseFields, type HouseUnit } from './house.ts';
 import { HouseTiles } from './HouseTiles.tsx';
+import { countdownBody, countdownFields, countdownFileBase, countdownFolderName, countdownIcon, countdownRoots, isCountdownFolder, type CountdownFields } from './countdown.ts';
+import { CountdownIconPicker, CountdownView } from './CountdownView.tsx';
 import { configBody, configFileBase, freshConfig, giftBody, giftsConfigID, giftsDisplayName, giftsRoots, isGiftsFolder, isGiftsRoot, readGift, wishListName, type GiftFields, type GiftsConfig } from './gifts.ts';
 import { GiftsView } from './GiftsView.tsx';
 import { billDefaults, billSchedule, withBillSchedule, type BillSchedule } from './bills.ts';
@@ -575,6 +577,8 @@ function App() {
   const [accountForm, setAccountForm] = useState<(AccountFields & { id?: string }) | null>(null);
   const [houseForm, setHouseForm] = useState<(HouseFields & { id?: string }) | null>(null);
   const [houseError, setHouseError] = useState('');
+  const [countdownForm, setCountdownForm] = useState<(CountdownFields & { id?: string }) | null>(null);
+  const [countdownError, setCountdownError] = useState('');
   const [topTenTopic, setTopTenTopic] = useState<string | null>(null);
   const [topTenError, setTopTenError] = useState('');
   const [kanbanName, setKanbanName] = useState('');
@@ -1399,7 +1403,7 @@ function App() {
   const integrationFolders = useMemo(() => {
     const synced = appearance.integrationFolders ?? [];
     const folders = library.filter(note => !isTrashed(note)).map(note => note.folder);
-    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...raindropRoots(folders), ...houseRoots(folders), ...topTenRoots(folders), ...giftsRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...readwiseRoots(folders), ...kanbanRoots(library), ...mapRoots];
+    const discovered = [...skillRoots(folders), ...githubRoots(folders), ...gitlabRoots(folders), ...accountRoots(folders), ...raindropRoots(folders), ...houseRoots(folders), ...countdownRoots(folders), ...topTenRoots(folders), ...giftsRoots(folders), ...songRoots(folders), ...lightrRoots(folders), ...inspirationRoots(folders), ...readwiseRoots(folders), ...kanbanRoots(library), ...mapRoots];
     const base = demo || showGate ? ['Skills', ...synced] : synced;
     return [...new Set([...base, ...discovered])];
   }, [demo, showGate, appearance.integrationFolders, library, mapRoots]);
@@ -1408,7 +1412,7 @@ function App() {
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
     const top = folder.split('/')[0];
     if (!top || !integrationFolders.includes(top)) return undefined;
-    const tiled = [isAccountsFolder, isHouseFolder, isTopTenFolder, isGiftsFolder, isSongsFolder, isLightrFolder, isPromptsFolder, isRecipesFolder, isInspirationFolder].some(test => test(folder, integrationFolders)) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library);
+    const tiled = [isAccountsFolder, isHouseFolder, isCountdownFolder, isTopTenFolder, isGiftsFolder, isSongsFolder, isLightrFolder, isPromptsFolder, isRecipesFolder, isInspirationFolder].some(test => test(folder, integrationFolders)) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library);
     return tiled ? undefined : top;
   }, [filter, integrationFolders, library]);
   const folderSort = sortFolder ? folderSorts[sortFolder] ?? defaultFolderSort : undefined;
@@ -1855,6 +1859,7 @@ function App() {
     if (id === 'skills') return match(/^Skills(?: \d+)?$/);
     if (id === 'raindrop') return integrationFolders.find(isRaindropRoot) ?? match(/^Raindrop(?: \d+)?$/);
     if (id === 'house') return match(/^House(?: \d+)?$/);
+    if (id === 'countdown') return match(/^Countdown(?: \d+)?$/);
     if (id === 'topten') return tops.find(isTopTenRoot);
     if (id === 'gifts') return match(/^Gifts(?: \d+)?$/);
     if (id === 'songs') return match(/^Songs(?: \d+)?$/);
@@ -2079,7 +2084,7 @@ function App() {
   const createNote = async (requested?: string) => {
     if (demo || !persist.current || creating.current) return;
     const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
-    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders) || isTopTenFolder(folder, integrationFolders) || isGiftsFolder(folder, integrationFolders) || isSongsFolder(folder, integrationFolders) || isLightrFolder(folder, integrationFolders) || isInspirationFolder(folder, integrationFolders) || isPromptsFolder(folder, integrationFolders) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library)) return;
+    if (isGithubFolder(folder, integrationFolders) || isGitlabFolder(folder, integrationFolders) || isDevFolder(folder, integrationFolders) || isAccountsFolder(folder, integrationFolders) || isHouseFolder(folder, integrationFolders) || isCountdownFolder(folder, integrationFolders) || isTopTenFolder(folder, integrationFolders) || isGiftsFolder(folder, integrationFolders) || isSongsFolder(folder, integrationFolders) || isLightrFolder(folder, integrationFolders) || isInspirationFolder(folder, integrationFolders) || isPromptsFolder(folder, integrationFolders) || isKanbanFolder(folder, library) || isMindMapFolder(folder, library)) return;
     const skills = isSkillsFolder(folder, integrationFolders);
     let path = uniquePath(library, folder);
     let text = '';
@@ -2188,7 +2193,7 @@ function App() {
   const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
   const renameCurrent = async () => {
     const note = notesRef.current.find(item => item.id === selectedRef.current);
-    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders) || isTopTenFolder(note.folder, integrationFolders) || isGiftsFolder(note.folder, integrationFolders) || isSongsFolder(note.folder, integrationFolders) || isLightrFolder(note.folder, integrationFolders) || isInspirationFolder(note.folder, integrationFolders) || isPromptsFolder(note.folder, integrationFolders) || isKanbanFolder(note.folder, library) || isMindMapFolder(note.folder, library)) return;
+    if (demo || !persist.current || !note || note.partial || isSkillsFolder(note.folder, integrationFolders) || isGithubFolder(note.folder, integrationFolders) || isGitlabFolder(note.folder, integrationFolders) || isDevFolder(note.folder, integrationFolders) || isAccountsFolder(note.folder, integrationFolders) || isHouseFolder(note.folder, integrationFolders) || isCountdownFolder(note.folder, integrationFolders) || isTopTenFolder(note.folder, integrationFolders) || isGiftsFolder(note.folder, integrationFolders) || isSongsFolder(note.folder, integrationFolders) || isLightrFolder(note.folder, integrationFolders) || isInspirationFolder(note.folder, integrationFolders) || isPromptsFolder(note.folder, integrationFolders) || isKanbanFolder(note.folder, library) || isMindMapFolder(note.folder, library)) return;
     const name = titleDraft.trim();
     if (!name || name === note.title) return;
     const text = withTitle(draftsRef.current[note.id] ?? note.body, name);
@@ -2472,6 +2477,45 @@ function App() {
     return syncLabel(result);
   };
   const house = isHouseFolder(activeFolder, integrationFolders);
+  const countdown = isCountdownFolder(activeFolder, integrationFolders);
+  const countdownNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isCountdownFolder(note.folder, integrationFolders)), [library, activeFolder, integrationFolders]);
+  useEffect(() => { if (countdown) watchRows.current(countdownNotes.map(note => note.id)); }, [countdown, countdownNotes]);
+  const blankCountdown = (): CountdownFields & { id?: string } => ({ name: '', date: todayISO(), icon: countdownIcon });
+  const editCountdown = (note: Note, fields: CountdownFields) => {
+    setCountdownError('');
+    setCountdownForm({ ...fields, name: note.title === 'Untitled' ? fields.name : note.title, id: note.id });
+  };
+  const saveCountdown = async (event: FormEvent) => {
+    event.preventDefault();
+    const draft = countdownForm;
+    if (demo || !persist.current || !draft) return;
+    const name = draft.name.trim();
+    if (!name) { setCountdownError('Enter a name.'); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) { setCountdownError('Enter a date.'); return; }
+    const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    if (!isCountdownFolder(folder, integrationFolders)) return;
+    const text = countdownBody({ name, date: draft.date, icon: draft.icon });
+    const existing = draft.id ? library.find(note => note.id === draft.id) : undefined;
+    const path = uniquePath(library.filter(note => note.id !== existing?.id), folder, countdownFileBase(name));
+    const note = existing
+      ? { ...existing, path }
+      : noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+    setSaving(true);
+    setStatus(existing ? 'Saving countdown...' : 'Creating countdown...');
+    try {
+      await persist.current(note, text);
+      setCountdownForm(null);
+      setStatus(existing ? 'Countdown updated in iCloud' : 'Countdown created in iCloud');
+    } catch {
+      setStatus('Could not save the countdown in iCloud. Try again.');
+    } finally { setSaving(false); }
+  };
+  const addCountdown = () => {
+    const folder = countdownFolderName;
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? countdownIcon }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
   const topten = isTopTenFolder(activeFolder, integrationFolders);
   const songs = isSongsFolder(activeFolder, integrationFolders);
   const songNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isSongsFolder(note.folder, integrationFolders)).sort((a, b) => readSong(a).fields.sort - readSong(b).fields.sort || a.title.localeCompare(b.title)), [library, activeFolder, integrationFolders]);
@@ -3375,7 +3419,7 @@ function App() {
     </button>;
   };
   const pathParts = current ? current.path.split('/') : [];
-  const listOpen = active && !accounts && !house && !topten && !gifts && !songs && !lightr && !prompts && !recipes && !inspiration && !clipboard && !marketplace && !kanban && !mindmap;
+  const listOpen = active && !accounts && !house && !countdown && !topten && !gifts && !songs && !lightr && !prompts && !recipes && !inspiration && !clipboard && !marketplace && !kanban && !mindmap;
   const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -3593,7 +3637,7 @@ function App() {
           render={(tab, editRoot, doneEditingRoot) => tab.note.partial
             ? <p className="kanban-wait">Loading map…</p>
             : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
-        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
+        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : countdown ? <CountdownView notes={countdownNotes} canEdit={!demo && !!persist.current} onAdd={() => { setCountdownError(''); setCountdownForm(blankCountdown()); }} onEdit={editCountdown} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
         : inspiration ? (inspirationNote && !inspirationNote.partial
           ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />
           : <p className="kanban-wait">Loading board…</p>)
@@ -3694,11 +3738,11 @@ function App() {
               <button type="button" className="related-chip" key={item.note.id} onClick={() => open(item.note.id)}>{item.note.title}</button>)}</div></div>;
           })()}
         </article>)}
-        {active && !current && !clipboard && !marketplace && !kanban && !mindmap && !songs && !lightr && !prompts && !recipes && !inspiration && !house && !topten && !gifts && !accounts && <section className="welcome welcome-empty">
+        {active && !current && !clipboard && !marketplace && !kanban && !mindmap && !songs && !lightr && !prompts && !recipes && !inspiration && !house && !countdown && !topten && !gifts && !accounts && <section className="welcome welcome-empty">
           <p className="eyebrow">/// Dear notes</p>
           <h1>Open a {noun}.</h1>
           <p className="welcome-lead">Choose a {noun} from your library, or search by title, tag, or text.</p>
-          {!github && !gitlab && !dev && !accounts && !house && <div className="welcome-actions">
+          {!github && !gitlab && !dev && !accounts && !house && !countdown && <div className="welcome-actions">
             <button type="button" className="btn-primary-soft" onClick={() => skills ? askForSkill() : askForNote()} disabled={saving}>
               <LibraryIcon name="plus" className="ui-icon" />Create a {noun}
             </button>
@@ -3770,6 +3814,7 @@ function App() {
             {integrationFolder(addIntegration) && <button type="button" className="btn-primary-soft" onClick={() => { const folder = integrationFolder(addIntegration); setAddIntegration(null); if (folder) show(`folder:${folder}`); }}>Open</button>}
             {addIntegration === 'accounts' && !integrationFolder('accounts') && <button type="button" className="btn-primary-soft" onClick={() => void createAccounts()} disabled={!persist.current}>Create Accounts</button>}
             {addIntegration === 'house' && !integrationFolder('house') && <button type="button" className="btn-primary-soft" onClick={() => void createHouse()} disabled={!persist.current}>Create House</button>}
+            {addIntegration === 'countdown' && !integrationFolder('countdown') && <button type="button" className="btn-primary-soft" onClick={addCountdown} disabled={!persist.current}>Add Countdown</button>}
             {addIntegration === 'gifts' && !integrationFolder('gifts') && <button type="button" className="btn-primary-soft" onClick={() => void addGifts()} disabled={!persist.current}>Add {wishListName}</button>}
             {addIntegration === 'topten' && <button type="button" className="btn-primary-soft" onClick={() => void createTopTen()} disabled={!persist.current}>{integrationFolder('topten') ? 'Add missing lists' : 'Create Top 10'}</button>}
             {addIntegration === 'songs' && !integrationFolder('songs') && <button type="button" className="btn-primary-soft" onClick={addSongs} disabled={!persist.current}>Add Songs</button>}
@@ -3816,6 +3861,20 @@ function App() {
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setTopTenTopic(null)}>Cancel</button>
           <button type="submit" className="btn-primary-soft" disabled={saving || !topTenTopic.trim()}>Create list</button>
+        </div>
+      </div>
+    </form>}
+    {countdownForm && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="countdown-form-title" onSubmit={event => { void saveCountdown(event); }} onKeyDown={event => { if (event.key === 'Escape') setCountdownForm(null); }} onClick={event => { if (event.target === event.currentTarget) setCountdownForm(null); }}>
+      <div className="skill-name-card">
+        <h2 id="countdown-form-title">{countdownForm.id ? 'Edit countdown' : 'Add countdown'}</h2>
+        <label>Name<input aria-label="Event name" value={countdownForm.name} placeholder="New Year" onChange={event => { setCountdownForm({ ...countdownForm, name: event.target.value }); setCountdownError(''); }} /></label>
+        <label>Date<input aria-label="Event date" type="date" value={countdownForm.date} onChange={event => setCountdownForm({ ...countdownForm, date: event.target.value })} /></label>
+        <p className="countdown-avatar-label">Avatar</p>
+        <CountdownIconPicker icon={countdownForm.icon} onPick={icon => setCountdownForm({ ...countdownForm, icon })} />
+        {countdownError && <p className="skill-name-error" role="alert">{countdownError}</p>}
+        <div className="skill-name-actions">
+          <button type="button" className="btn-ghost" onClick={() => setCountdownForm(null)}>Cancel</button>
+          <button type="submit" className="btn-primary-soft" disabled={saving || !countdownForm.name.trim()}>Save countdown</button>
         </div>
       </div>
     </form>}

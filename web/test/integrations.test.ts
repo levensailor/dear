@@ -15,7 +15,7 @@ test('the marketplace lists the same integrations on the web, Mac, and iPhone', 
     assert.ok(integrationSummaries[entry.id], `web summary for ${entry.id}`);
     assert.ok(homeBubbles.some(bubble => bubble.id === entry.id), `web add dialog for ${entry.id}`);
   }
-  assert.deepEqual(integrationCatalog.filter(addsOnWeb).map(entry => entry.id), ['kanban', 'mindmap', 'house', 'gifts', 'accounts', 'topten', 'github', 'gitlab', 'readwise', 'songs', 'lightr', 'inspiration', 'prompts', 'recipes', 'raindrop']);
+  assert.deepEqual(integrationCatalog.filter(addsOnWeb).map(entry => entry.id), ['kanban', 'mindmap', 'house', 'countdown', 'gifts', 'accounts', 'topten', 'github', 'gitlab', 'readwise', 'songs', 'lightr', 'inspiration', 'prompts', 'recipes', 'raindrop']);
   assert.equal(allowsMultiple('kanban'), true);
   assert.equal(allowsMultiple('songs'), false);
   assert.equal(unavailableHere(integrationCatalog.find(entry => entry.id === 'vault')!), 'Add it on the Mac or iPhone.');
