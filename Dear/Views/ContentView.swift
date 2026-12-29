@@ -1387,7 +1387,9 @@ struct SidebarView: View {
         }
         .font(.system(size: 13, weight: settings.chromeStyle == .te ? .regular : .medium))
         .textCase(nil)
+        #if os(iOS)
         .listRowSpacing(0)
+        #endif
         #if os(macOS)
         .listStyle(.plain)
         #else
@@ -1839,7 +1841,9 @@ struct NoteListView: View {
             }
         }
         .edgeToEdgeList()
+        #if os(iOS)
         .listRowSpacing(0)
+        #endif
         .onDeleteKey { discard(selection) }
     }
 
@@ -1878,7 +1882,9 @@ struct NoteListView: View {
         // When the contents change wholesale, build a fresh list instead of diffing. On macOS a diff that inserts
         // thousands of rows makes the table measure every inserted row (seconds); a fresh list measures only visible rows.
         .id(ListIdentity(item: item, search: search, generation: store.listGeneration, empty: items.isEmpty))
+        #if os(iOS)
         .listRowSpacing(0)
+        #endif
         #if os(macOS)
         .listStyle(.plain)
         #else
