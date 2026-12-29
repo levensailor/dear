@@ -230,26 +230,26 @@ enum RenderedEditing {
           event.preventDefault();
         }
       });
-      doc.addEventListener('mousedown', event => {
-        const box = event.target.closest && event.target.closest('input[type=checkbox]');
-        if (box && doc.contains(box)) event.preventDefault();
-      });
+      // Capture the click. WebKit drops the click when mousedown is cancelled, and a contenteditable list otherwise leaves the box empty.
       doc.addEventListener('click', event => {
-        const box = event.target.closest && event.target.closest('input[type=checkbox]');
+        const target = event.target;
+        const box = target && target.closest ? target.closest('input[type=checkbox]') : null;
         if (box && doc.contains(box)) {
           event.preventDefault();
-          box.checked = !box.checked;
-          box.toggleAttribute('checked', box.checked);
+          event.stopPropagation();
+          const on = !box.checked;
+          box.checked = on;
+          box.toggleAttribute('checked', on);
           const item = box.closest('li');
-          if (item) item.classList.toggle('done', box.checked);
+          if (item) item.classList.toggle('done', on);
           commit();
           return;
         }
-        const link = event.target.closest('a');
+        const link = target && target.closest ? target.closest('a') : null;
         if (!link) return;
         event.preventDefault();
         if (event.metaKey) bridge.postMessage({generation, link: link.getAttribute('href')});
-      });
+      }, true);
 
       // Publish formatting through the same input and undo path as typing.
       window.dearEdit = (command, value, expectedGeneration) => {
