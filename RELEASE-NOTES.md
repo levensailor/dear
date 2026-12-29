@@ -1,4 +1,4 @@
-The Mac sidebar starts DEAR at the top of the column, with no extra space above it.
-The deer and the tagline stay the same size.
-Search stays above the note list.
-Opening Dear still brings back the last note you had open.
+Hovering a sidebar or note-list row now fills that row from top to bottom.
+The highlight no longer leaves a gap above or below the row.
+Selected rows use the same full-height fill.
+This applies on the Mac, iPhone, and web.

@@ -447,7 +447,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .nav-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .shell .nav {
@@ -461,7 +461,7 @@ button, input, textarea, select { font: inherit; color: inherit; }
   min-height: 2.05rem;
   text-align: left;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
   background: transparent;
   color: var(--text);
   font-family: var(--font-ui);
@@ -774,7 +774,7 @@ kbd {
   min-height: 96px;
   padding: 0.7rem 0.75rem;
   border: 0;
-  border-radius: 12px;
+  border-radius: 0;
   background: transparent;
   font-family: var(--font-ui);
   font-size: 0.9rem;
@@ -5628,7 +5628,7 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
   /* Rows keep the same dimensions and fill on selection, press and hover. */
   & :is(.nav, .note-row, .dev-row, .songs-row, .prompts-row) {
     position: relative;
-    border-radius: var(--row-radius);
+    border-radius: 0;
     max-width: 100%;
     background: transparent;
     color: var(--text);

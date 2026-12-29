@@ -226,7 +226,7 @@ private struct DesignRow: ViewModifier {
     func body(content: Content) -> some View {
         if chrome.flat {
             let inverse = chrome.inverseRows && selected
-            let shape = RoundedRectangle(cornerRadius: chrome.geometry.row, style: .continuous)
+            let shape = Rectangle()
             let ink = inverse ? theme.backgroundColor : theme.textColor
             let symbol = chrome == .duolingo || (selected && (chrome == .te || chrome == .cisco))
             content
@@ -252,7 +252,7 @@ private struct DesignRow: ViewModifier {
         } else { content }
     }
 
-    @ViewBuilder private func marker(_ shape: RoundedRectangle) -> some View {
+    @ViewBuilder private func marker(_ shape: Rectangle) -> some View {
         switch chrome {
         case .blood, .cisco, .bento:
             Capsule().fill(theme.accentInk).frame(width: chrome == .cisco ? 5 : 3)
@@ -534,9 +534,10 @@ private struct EdgeToEdgeRow: ViewModifier {
 
     func body(content: Content) -> some View {
         // The flat looks already pad each row by 8 points inside its selection plate.
-        let side = chrome.flat && !header ? EdgeToEdge.margin - 8 : EdgeToEdge.margin
-        let vertical: CGFloat = header || chrome.flat ? 4 : 10
-        content.listRowInsets(edgeToEdge ? EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side) : nil)
+        // Row plates fill the full height, so the highlight has no gap above or below.
+        let side: CGFloat = edgeToEdge ? (chrome.flat && !header ? EdgeToEdge.margin - 8 : EdgeToEdge.margin) : 0
+        let vertical: CGFloat = header ? 4 : 0
+        content.listRowInsets(EdgeInsets(top: vertical, leading: side, bottom: vertical, trailing: side))
     }
 }
 
