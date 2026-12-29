@@ -48,6 +48,23 @@ export function languageDisplayName(id: string): string {
   return idToLang.get(canonical)?.name ?? canonical;
 }
 
+const shortForms: Record<string, string> = {
+  javascript: 'js', typescript: 'ts', python: 'py', ruby: 'rb', yaml: 'yaml',
+  cpp: 'cpp', csharp: 'cs', kotlin: 'kt', rust: 'rs', bash: 'sh',
+  markdown: 'md', xml: 'html', makefile: 'make', objectivec: 'm',
+  plaintext: 'txt', shell: 'sh',
+};
+
+/** Short file-style label for a code block, such as .py or .tsx. */
+export function languageShortForm(raw: string | null | undefined): string {
+  const token = (raw ?? '').trim().split(/\s+/)[0]?.toLowerCase() ?? '';
+  if (!token || token === 'plaintext' || token === 'text' || token === 'txt') return '.txt';
+  if (!idToLang.has(token) && /^[a-z0-9+#.-]{1,8}$/.test(token)) return token.startsWith('.') ? token : `.${token}`;
+  const canonical = canonicalLanguage(token);
+  const ext = shortForms[canonical] ?? idToLang.get(canonical)?.extensions[0] ?? canonical;
+  return `.${ext}`;
+}
+
 const markdownFences = new Set(fenceData.languages);
 const catalogFence = fenceData.fromCatalog as Record<string, string>;
 

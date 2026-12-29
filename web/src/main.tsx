@@ -1757,6 +1757,8 @@ function App() {
     const prefix = start > 0 && field.value[start - 1] !== '\n' ? '\n' : '';
     const suffix = end < field.value.length && field.value[end] !== '\n' ? '\n' : '';
     editSource(field.value.slice(0, start) + prefix + wrapped + suffix + field.value.slice(end));
+    const caret = start + prefix.length + wrapped.length + suffix.length;
+    requestAnimationFrame(() => { field.selectionStart = caret; field.selectionEnd = caret; });
   };
   const editDraft = (value: string) => {
     if (!current || current.partial) return;

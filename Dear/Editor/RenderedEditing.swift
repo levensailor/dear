@@ -270,9 +270,34 @@ enum RenderedEditing {
           const lang = String(language);
           const code = String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
           document.execCommand('insertHTML', false, '<pre data-code-lang="' + escape(lang) + '"><code' + (lang ? ' class="language-' + escape(lang) + '"' : '') + '>' + escape(code) + '</code></pre>');
+          placeCaretAfterCode();
         }
         commit();
       };
+      function caretAtEnd(block, range) {
+        if (!range.collapsed) return false;
+        const tail = document.createRange();
+        tail.selectNodeContents(block);
+        tail.setStart(range.endContainer, range.endOffset);
+        return tail.toString().replace(/\u00a0/g, ' ').trim() === '';
+      }
+      function placeCaretAfterCode(known) {
+        const selection = getSelection();
+        const node = selection && selection.anchorNode;
+        const pre = known || (node && (node.nodeType === 1 ? node : node.parentElement) && (node.nodeType === 1 ? node : node.parentElement).closest('pre'))
+          || doc.querySelector('pre:last-of-type');
+        if (!pre || !doc.contains(pre)) return;
+        let next = pre.nextElementSibling;
+        if (!next || next.localName !== 'p') {
+          next = document.createElement('p');
+          next.append(document.createElement('br'));
+          pre.after(next);
+        }
+        const range = document.createRange();
+        range.setStart(next, 0);
+        range.collapse(true);
+        if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+      }
       window.dearEdit = (command, value, expectedGeneration) => {
         if (expectedGeneration !== generation) return;
         doc.focus();
@@ -526,7 +551,17 @@ enum RenderedEditing {
               commit();
               return;
             }
-            if (start && !start.closest('pre, table, h1, h2, h3, h4, h5, h6')) {
+            const pre = start && start.closest('pre');
+            if (pre && doc.contains(pre)) {
+              const range = selection.getRangeAt(0);
+              if (caretAtEnd(pre, range)) {
+                event.preventDefault();
+                placeCaretAfterCode(pre);
+                commit();
+              }
+              return;
+            }
+            if (start && !start.closest('table, h1, h2, h3, h4, h5, h6')) {
               const paragraph = start.closest('p');
               if (paragraph || start === doc || doc.contains(start)) {
                 event.preventDefault();

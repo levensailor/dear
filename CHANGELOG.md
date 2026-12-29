@@ -5,6 +5,7 @@
 ### Added
 
 - 10:15 EST — Pasting code into a note wraps it in a language fence, using lang-detector patterns and Markdown language tags.
+- 10:50 EST — A code block shows a short language pill and a copy icon, and Enter after a pasted block continues as normal note text.
 
 ## 2026-12-28
 

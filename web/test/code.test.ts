@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import fixtures from '../../shared/code-fixtures.json' with { type: 'json' };
 import { chromeStyles, defaults, resolveTheme, resolveFlat } from '../src/appearance.ts';
-import { canonicalLanguage, codeLanguages, contrastRatio, detectCodeLanguage, highlightToHTML, isLikelyCode, markdownFenceLanguage, parseFencedBlocks, pastedCodeMarkdown, themeSyntaxColors, tokenizeRoles, wrapInFence } from '../src/code.ts';
+import { canonicalLanguage, codeLanguages, contrastRatio, detectCodeLanguage, highlightToHTML, isLikelyCode, languageShortForm, markdownFenceLanguage, parseFencedBlocks, pastedCodeMarkdown, themeSyntaxColors, tokenizeRoles, wrapInFence } from '../src/code.ts';
 import { detectLang } from '../src/langDetect.ts';
 
 test('code language catalog has all 37 common languages and resolves aliases', () => {
@@ -83,6 +83,10 @@ test('pasted code is wrapped with a Markdown fence language', () => {
   assert.equal(markdownFenceLanguage('javascript'), 'js');
   assert.equal(markdownFenceLanguage('ruby'), 'rb');
   assert.equal(markdownFenceLanguage('html'), 'html');
+  assert.equal(languageShortForm('python'), '.py');
+  assert.equal(languageShortForm('tsx'), '.tsx');
+  assert.equal(languageShortForm('java'), '.java');
+  assert.equal(languageShortForm('yaml'), '.yaml');
   const js = 'const greet = (name) => {\n  console.log(name);\n};\n';
   assert.equal(detectLang(js).fence, 'js');
   assert.equal(isLikelyCode(js), true);

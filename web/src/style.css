@@ -3621,25 +3621,37 @@ textarea::placeholder { color: var(--subtle); }
   right: 0.45rem;
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
   user-select: none;
 }
 
-.code-lang-select,
-.code-copy-btn {
+.code-lang-pill {
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.2;
-  padding: 0.18rem 0.45rem;
-  border: 1px solid color-mix(in srgb, var(--dear-text) 24%, transparent);
-  background: var(--dear-background);
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dear-text) 14%, var(--dear-codeBackground));
+  color: var(--dear-text);
+}
+
+.code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dear-text) 14%, var(--dear-codeBackground));
   color: var(--dear-text);
   cursor: pointer;
 }
 
 .code-copy-btn:hover,
-.code-lang-select:hover {
-  border-color: var(--dear-text);
+.code-copy-btn.is-copied {
+  background: color-mix(in srgb, var(--dear-text) 24%, var(--dear-codeBackground));
 }
 
 .dear-tok-keyword { color: var(--dear-tok-keyword, var(--dear-accent)); font-weight: 600; }
@@ -5911,12 +5923,9 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
     & :is(pre, code) { color: var(--dear-code); border-radius: var(--tool-radius); }
     & pre { border: var(--stroke) solid var(--line-strong); padding-top: 2.65rem; }
     & pre code { background: transparent; }
-    & :is(.code-lang-select, .code-copy-btn) {
-      border-radius: var(--tool-radius);
-      padding: 0.22rem 0.5rem;
-      min-height: 1.8rem;
-      background: var(--blood-paper);
-      border-color: var(--boundary);
+    & :is(.code-lang-pill, .code-copy-btn) {
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--dear-text) 14%, var(--dear-codeBackground));
       font: 550 0.76rem/1.25 var(--font-mono);
       &:hover { border-color: var(--text); }
       &:active { background: var(--surface-active); }
@@ -6230,13 +6239,10 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
     }
     & .repo-card-stats { gap: 0.35rem; }
     & .repo-card-main:hover .repo-card-name { text-decoration: underline; }
-    & .markdown-body pre { padding-top: 3.15rem; }
+    & .markdown-body pre { padding-top: 2.65rem; }
     & .code-toolbar {
-      inset: 0 0 auto;
-      justify-content: space-between;
-      padding: 0.35rem 0.55rem;
-      background: var(--blood-panel);
-      border-bottom: var(--divider);
+      top: 0.4rem;
+      right: 0.5rem;
     }
   }
 

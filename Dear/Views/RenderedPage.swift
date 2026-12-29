@@ -102,17 +102,26 @@ enum RenderedPage {
           const sheet = document.getElementById('dear-page-style'), doc = document.getElementById('doc');
           if (!sheet || !doc) return;
           const tools = new Map();
+          function shortForm(raw) {
+            const token = String(raw || '').trim().split(/\s+/)[0].toLowerCase();
+            const names = { javascript: 'js', js: 'js', typescript: 'ts', ts: 'ts', tsx: 'tsx', python: 'py', py: 'py', ruby: 'rb', rb: 'rb', yaml: 'yaml', yml: 'yaml', cpp: 'cpp', csharp: 'cs', cs: 'cs', kotlin: 'kt', rust: 'rs', bash: 'sh', sh: 'sh', markdown: 'md', xml: 'html', html: 'html', makefile: 'make', objectivec: 'm', plaintext: 'txt', text: 'txt' };
+            if (!token) return '.txt';
+            return '.' + (names[token] || token.replace(/^\./, ''));
+          }
           function header(pre) {
             const bar = document.createElement('div'), label = document.createElement('span');
             bar.className = 'code-tools';
-            label.textContent = pre.firstElementChild.className.replace(/^language-/, '') || 'Plain text';
+            label.className = 'code-lang-pill';
+            label.textContent = shortForm(pre.firstElementChild.className.replace(/^language-/, ''));
             const button = document.createElement('button');
             button.type = 'button';
-            button.textContent = 'Copy';
+            button.className = 'code-copy-btn';
+            button.setAttribute('aria-label', 'Copy code');
+            button.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-1A1.5 1.5 0 0 1 1 9V2.5A1.5 1.5 0 0 1 2.5 1H9a1.5 1.5 0 0 1 1.5 1.5v1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
             button.setAttribute('aria-live', 'polite');
             let timer;
             button.addEventListener('click', async () => {
-              const text = pre.innerText;
+              const text = (pre.querySelector('code')?.textContent || '').replace(/\n$/, '');
               let copied = false;
               try {
                 if (navigator.clipboard?.writeText) {
@@ -133,8 +142,9 @@ enum RenderedPage {
                 }
               } catch { copied = false; }
               clearTimeout(timer);
-              button.textContent = copied ? 'Copied' : 'Retry copy';
-              if (copied) timer = setTimeout(() => { button.textContent = 'Copy'; }, 1800);
+              button.classList.toggle('is-copied', copied);
+              button.setAttribute('aria-label', copied ? 'Copied' : 'Retry copy');
+              if (copied) timer = setTimeout(() => { button.classList.remove('is-copied'); button.setAttribute('aria-label', 'Copy code'); }, 1800);
             });
             bar.append(label, button);
             document.body.append(bar);
@@ -149,13 +159,14 @@ enum RenderedPage {
               if (!tools.has(pre)) tools.set(pre, header(pre));
               const rect = pre.getBoundingClientRect();
               Object.assign(tools.get(pre).style, {
-                left: (rect.left + scrollX) + 'px', top: (rect.top + scrollY) + 'px', width: rect.width + 'px',
+                left: (rect.right + scrollX - tools.get(pre).offsetWidth - 8) + 'px',
+                top: (rect.top + scrollY + 6) + 'px',
               });
             }
           }
           const resize = new ResizeObserver(layout), changes = new MutationObserver(layout);
           function refresh() {
-            if (getComputedStyle(doc).getPropertyValue('--code-tools').trim() === '1') {
+            if (getComputedStyle(doc).getPropertyValue('--code-tools').trim() !== '0') {
               resize.observe(document.body);
               resize.observe(doc);
               changes.observe(doc, { childList: true, subtree: true });
@@ -224,16 +235,7 @@ enum RenderedPage {
         case .huggingface: return """
             :root { --corner: 7px; --code-tools: 1; }
             pre { border-color: var(--line); }
-            pre:has(> code):not(.dear-diagram pre) { padding-top: 56px; }
             .front-matter-tag { border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; }
-            .code-tools { position: absolute; box-sizing: border-box; display: flex; gap: 8px; align-items: center;
-              justify-content: space-between; padding: 3px 8px; height: 48px; border-bottom: 1px solid var(--line);
-              color: var(--text); font: 14px system-ui, sans-serif; user-select: none; }
-            .code-tools span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .code-tools button { flex: none; font: inherit; padding: 6px 10px; min-height: 34px; color: var(--text);
-              background: var(--bg); border: 1px solid var(--secondary); border-radius: 5px; cursor: pointer; }
-            .code-tools button:hover { text-decoration: underline; }
-            .code-tools button:active { border-color: var(--text); }
             """
         case .miro: return """
             :root { --corner: 8px; }
@@ -261,7 +263,7 @@ enum RenderedPage {
           --signal: \(color(t.accent, "#E61919")); --accent: \(color(accent, "#222222"));
           --heading: \(color(t.heading, "#111111")); --code: \(color(t.code, "#111111"));
           --code-bg: \(color(t.codeBackground, "#EEEEEE")); --quote: \(color(t.quote, "#777777")); --link: \(color(t.link, "#2F6F8F"));
-          --tag: \(color(t.tag, "#7A5AA6")); --line: color-mix(in srgb, var(--text) 28%, var(--bg)); --corner: 0px;
+          --tag: \(color(t.tag, "#7A5AA6")); --line: color-mix(in srgb, var(--text) 28%, var(--bg)); --corner: 0px; --code-tools: 1;
           \(RichRender.themeVariables)
         }
         html, body { background: transparent; }
@@ -290,7 +292,13 @@ enum RenderedPage {
         a { color: var(--link); } a.wiki { text-decoration-style: dotted; } a.remote-image::before { content: "\\1F5BC  "; }
         code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: .92em; color: var(--code); background: var(--code-bg);
                padding: .1em .3em; border-radius: 0; }
-        pre { background: var(--code-bg); color: var(--code); padding: 12px 14px; border: 1px solid var(--text); border-radius: var(--corner); overflow-x: auto; line-height: 1.4; }
+        pre { background: var(--code-bg); color: var(--code); padding: 28px 14px 12px; border: 1px solid var(--text); border-radius: var(--corner); overflow-x: auto; line-height: 1.4; }
+        .code-tools { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 6px; user-select: none; }
+        .code-lang-pill { font: 11px ui-monospace, 'SF Mono', Menlo, monospace; padding: 2px 8px; border-radius: 999px;
+               background: color-mix(in srgb, var(--text) 14%, var(--code-bg)); color: var(--text); }
+        .code-copy-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
+               border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 14%, var(--code-bg)); color: var(--text); cursor: pointer; }
+        .code-copy-btn:hover, .code-copy-btn.is-copied { background: color-mix(in srgb, var(--text) 24%, var(--code-bg)); }
         pre, code { caret-color: var(--code); }
         pre code { padding: 0; background: none; }
         blockquote { padding: 0 1em; border-left: 3px solid var(--accent); color: var(--quote); }

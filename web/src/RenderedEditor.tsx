@@ -2,7 +2,7 @@ import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } f
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { canonicalLanguage, codeLanguages, highlightToHTML, isCodeHighlightEnabled, markdownFenceLanguage, pastedCodeMarkdown, detectCodeLanguage } from './code.ts';
+import { canonicalLanguage, highlightToHTML, isCodeHighlightEnabled, languageShortForm, markdownFenceLanguage, pastedCodeMarkdown, detectCodeLanguage } from './code.ts';
 import { noteURL, remarkHardBreaks } from './exportNote.ts';
 import type { Format } from './format.ts';
 import { frontMatterProperties, frontMatterStrip, splitFrontMatter, underHeading } from './frontMatter.ts';
@@ -60,11 +60,10 @@ export function renderHTML(markdown: string): string {
       return (
         <pre {...rest} data-code-lang={rawLang}>
           <span className="code-toolbar" contentEditable={false}>
-            <select className="code-lang-select" aria-label="Code language" defaultValue={lang || 'plaintext'}>
-              <option value="plaintext">Plain Text</option>
-              {codeLanguages.filter(l => l.id !== 'plaintext').map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-            <button type="button" className="code-copy-btn" aria-label="Copy code">Copy</button>
+            <span className="code-lang-pill">{languageShortForm(rawLang || lang)}</span>
+            <button type="button" className="code-copy-btn" aria-label="Copy code">
+              <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" strokeWidth="1.4"/><path d="M3.5 10.5h-1A1.5 1.5 0 0 1 1 9V2.5A1.5 1.5 0 0 1 2.5 1H9a1.5 1.5 0 0 1 1.5 1.5v1" fill="none" stroke="currentColor" strokeWidth="1.4"/></svg>
+            </button>
           </span>
           {highlighted !== null
             ? <code className={rawLang ? `language-${rawLang}` : undefined} dangerouslySetInnerHTML={{ __html: highlighted }} />
@@ -191,6 +190,33 @@ function flow(nodes: Node[], originals?: Map<string, Original>): string {
 
 const escapeHTML = (text: string) => text.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
+function caretAtEnd(block: HTMLElement, range: Range): boolean {
+  if (!range.collapsed) return false;
+  const tail = document.createRange();
+  tail.selectNodeContents(block);
+  tail.setStart(range.endContainer, range.endOffset);
+  return tail.toString().replace(/\u00a0/g, ' ').trim() === '';
+}
+
+function placeCaretAfterCode(root: HTMLElement, known?: HTMLElement | null) {
+  const selection = getSelection();
+  const node = selection?.anchorNode;
+  const pre = known ?? (node instanceof Element ? node : node?.parentElement)?.closest('pre')
+    ?? root.querySelector('pre:last-of-type');
+  if (!(pre instanceof HTMLElement) || !root.contains(pre)) return;
+  let next = pre.nextElementSibling;
+  if (!(next instanceof HTMLElement) || next.localName !== 'p') {
+    next = document.createElement('p');
+    next.append(document.createElement('br'));
+    pre.after(next);
+  }
+  const range = document.createRange();
+  range.setStart(next, 0);
+  range.collapse(true);
+  selection?.removeAllRanges();
+  selection?.addRange(range);
+}
+
 export type RenderedHandle = { perform(action: Format): void; focus(): void };
 
 export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChange(text: string): void }>(function RenderedEditor({ body, onChange }, ref) {
@@ -273,6 +299,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
           const lang = markdownFenceLanguage(detectCodeLanguage(text));
           const code = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
           document.execCommand('insertHTML', false, `<pre data-code-lang="${escapeHTML(lang)}"><code${lang ? ` class="language-${escapeHTML(lang)}"` : ''}>${escapeHTML(code)}</code></pre>`);
+          placeCaretAfterCode(root);
         } else {
           document.execCommand('insertText', false, text);
         }
@@ -293,8 +320,8 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
         const pre = copyBtn.closest('pre');
         const raw = pre?.querySelector('code')?.textContent?.replace(/\n$/, '') ?? '';
         void navigator.clipboard?.writeText(raw);
-        copyBtn.textContent = 'Copied';
-        setTimeout(() => { if (copyBtn.isConnected) copyBtn.textContent = 'Copy'; }, 1500);
+        copyBtn.classList.add('is-copied');
+        setTimeout(() => { if (copyBtn.isConnected) copyBtn.classList.remove('is-copied'); }, 1500);
         return;
       }
       if (target.closest('.code-toolbar')) return;
@@ -307,20 +334,6 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       if (!link) return;
       event.preventDefault();
       if ((event.metaKey || event.ctrlKey) && link.getAttribute('href')) window.open(link.getAttribute('href')!, '_blank', 'noopener,noreferrer');
-    };
-    const onChangeSelect = (event: Event) => {
-      const target = event.target as HTMLElement;
-      if (!(target instanceof HTMLSelectElement) || !target.classList.contains('code-lang-select')) return;
-      const pre = target.closest('pre') as HTMLElement | null;
-      const codeEl = pre?.querySelector('code');
-      if (!pre || !codeEl) return;
-      const nextLang = target.value === 'plaintext' ? '' : target.value;
-      pre.dataset.codeLang = nextLang;
-      codeEl.className = nextLang ? `language-${nextLang}` : '';
-      const raw = codeEl.textContent ?? '';
-      if (isCodeHighlightEnabled() && nextLang) codeEl.innerHTML = highlightToHTML(raw, nextLang);
-      else codeEl.textContent = raw;
-      commit();
     };
     const stopCanvas = trackCanvasImages(root, commit);
     const stopImages = trackImageEditing(root, commit);
@@ -465,7 +478,17 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
         commit();
         return;
       }
-      if (!start || start.closest('pre, table, h1, h2, h3, h4, h5, h6')) return;
+      const pre = start?.closest('pre');
+      if (pre && root.contains(pre)) {
+        const range = selection.getRangeAt(0);
+        if (caretAtEnd(pre, range)) {
+          event.preventDefault();
+          placeCaretAfterCode(root, pre);
+          commit();
+        }
+        return;
+      }
+      if (!start || start.closest('table, h1, h2, h3, h4, h5, h6')) return;
       const paragraph = start.closest('p');
       if (!paragraph && start !== root && !root.contains(start)) return;
       event.preventDefault();
@@ -482,7 +505,6 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     root.addEventListener('paste', onPaste);
     root.addEventListener('drop', onDrop);
     root.addEventListener('click', onClick);
-    root.addEventListener('change', onChangeSelect);
     document.execCommand('defaultParagraphSeparator', false, 'p');
     return () => {
       stopCanvas();
@@ -494,7 +516,6 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       root.removeEventListener('paste', onPaste);
       root.removeEventListener('drop', onDrop);
       root.removeEventListener('click', onClick);
-      root.removeEventListener('change', onChangeSelect);
     };
   }, []);
 

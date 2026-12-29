@@ -1,5 +1,4 @@
-Pasting code into a note now wraps it in a fenced block.
-The fence uses the detected language, such as js, python, or cpp.
-Language detection uses the lang-detector pattern scores.
-Prose, links, and text already inside a code block stay as pasted.
-This works in notes on the Mac, iPhone, and web.
+Enter after a pasted code block continues as normal note text.
+Each code block shows a short language pill, such as .py or .tsx, at the top right.
+A copy icon beside that pill copies only that block's code.
+The language pill and copy icon appear on Mac, iPhone, and web.
