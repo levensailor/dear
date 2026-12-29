@@ -357,7 +357,7 @@ struct PromptsBoard: View {
                     + "\n## Reference context\n\n\(compiled)\n"
                 guard let id = store.createNamed(in: folder, body: body, name: "\(title) optimized") else { return }
                 store.prompts.saveConfig(id, config)
-                selected = id
+                self.selected = id
                 status = "Opened the optimized prompt"
             } catch {
                 status = error.localizedDescription

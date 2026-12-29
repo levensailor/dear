@@ -3,3 +3,4 @@ Each prompt keeps its instructions and the Repo, Persona, UI, Data, QA, Ship, In
 Copy puts the compiled prompt on the clipboard and into clipboard history.
 Launch and Optimize run on the Mac.
 Calendar meeting notes keep the Default template.
+The Mac and iPhone apps compile with the new prompt records and Launch path.

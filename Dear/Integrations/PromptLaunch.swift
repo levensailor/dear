@@ -83,6 +83,7 @@ enum PromptLaunch {
         return url
     }
 
+    @MainActor
     private static func envFile(config: [String: Any], secrets: PromptStore, noteID: UUID, identities: PromptCatalog.Identities) -> String {
         var lines: [String] = []
         for (group, field) in PromptCatalog.fields(PromptCatalog.catalog(for: identities)) {

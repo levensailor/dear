@@ -67,7 +67,7 @@ final class PromptStore {
         else { secrets[key] = Secret(noteID: noteID, path: path, value: value, modified: now) }
         dirtySecrets.insert(key)
         persist()
-        onSaveSecret?(id, path)
+        onSaveSecret?(noteID, path)
     }
 
     func remoteProject(noteID: UUID, config: [String: Any], modified: Int64) {
@@ -91,9 +91,9 @@ final class PromptStore {
     }
 
     func takeDirtySecrets() -> [Secret] {
-        let rows = dirtySecrets.compactMap { secrets[$0] ?? Secret(noteID: UUID(), path: $0, value: "", modified: 0) }
+        let rows = dirtySecrets.compactMap { secrets[$0] }
         dirtySecrets.removeAll()
-        return rows.filter { $0.noteID != UUID() || !$0.path.isEmpty }
+        return rows
     }
 
     static func projectRecordName(_ id: UUID) -> String { "prompt-\(id.uuidString)" }
