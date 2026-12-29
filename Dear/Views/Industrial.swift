@@ -225,10 +225,11 @@ private struct DesignRow: ViewModifier {
     @Environment(\.isFocused) private var focused
     @State private var hovered = false
     let selected: Bool
+    var sidebar = false
 
     func body(content: Content) -> some View {
         if chrome.flat {
-            let inverse = chrome.inverseRows && selected
+            let inverse = !sidebar && chrome.inverseRows && selected
             let shape = Rectangle()
             let ink = inverse ? theme.backgroundColor : theme.textColor
             let symbol = chrome == .duolingo || (selected && (chrome == .te || chrome == .cisco))
@@ -236,14 +237,14 @@ private struct DesignRow: ViewModifier {
                 .symbolVariant(symbol || chrome == .nike ? .fill : .none)
                 .foregroundStyle(ink, inverse ? ink : theme.secondaryColor)
                 .tint(inverse ? ink : theme.accentInk)
-                .underline(hovered && chrome.inverseRows)
+                .underline(hovered && chrome.inverseRows && !sidebar)
                 .padding(.horizontal, chrome == .huggingface ? 14 : 8)
                 .padding(.vertical, 5)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
-                .background(shape.fill(selected ? Color(hex: palette.selected) : hovered && !chrome.inverseRows ? Color(hex: palette.hover) : Color.clear))
+                .background { rowBackground }
                 .overlay(alignment: .leading) {
-                    if selected { marker(shape).allowsHitTesting(false).accessibilityHidden(true) }
+                    if selected && !sidebar { marker(shape).allowsHitTesting(false).accessibilityHidden(true) }
                 }
                 .overlay(alignment: .bottom) {
                     if chrome == .huggingface { Rectangle().fill(Color(hex: palette.line)).frame(height: 1) }
@@ -251,8 +252,25 @@ private struct DesignRow: ViewModifier {
                 .overlay { FocusOutline(visible: focused, radius: chrome.geometry.row) }
                 .onHover { hovered = $0 }
                 .accessibilityAddTraits(selected ? .isSelected : [])
-                .listRowBackground(selected ? Color(hex: palette.selected) : Color.clear)
+                .listRowBackground(rowBackground)
         } else { content }
+    }
+
+    @ViewBuilder private var rowBackground: some View {
+        if sidebar && selected {
+            ZStack {
+                Color(hex: palette.panel)
+                Color(hex: palette.ink).opacity(0.13)
+            }
+        } else if sidebar && hovered {
+            Color(hex: palette.hover)
+        } else if selected {
+            Color(hex: palette.selected)
+        } else if hovered && !chrome.inverseRows {
+            Color(hex: palette.hover)
+        } else {
+            Color.clear
+        }
     }
 
     @ViewBuilder private func marker(_ shape: Rectangle) -> some View {
@@ -460,9 +478,9 @@ extension View {
     func edgeToEdgeClearRow() -> some View { modifier(EdgeToEdgeClearRow()) }
 
     /// A sidebar or project row. The plain list would draw the system color behind it, so it draws its own.
-    func menuRow(selected: Bool) -> some View { modifier(MenuRow(selected: selected)) }
+    func menuRow(selected: Bool, sidebar: Bool = false) -> some View { modifier(MenuRow(selected: selected, sidebar: sidebar)) }
 
-    /// Turns off the AppKit list selection so the row keeps the accent plate on every design system.
+    /// Turns off the AppKit list selection so the row keeps its own plate on every design system.
     func hideMacListSelection() -> some View {
         #if os(macOS)
         background(MacListSelectionHider())
@@ -570,23 +588,39 @@ private struct EdgeToEdgeClearRow: ViewModifier {
 private struct MenuRow: ViewModifier {
     @Environment(\.dearChrome) private var chrome
     @Environment(\.dearTheme) private var theme
+    @State private var hovered = false
     let selected: Bool
+    var sidebar = false
 
     func body(content: Content) -> some View {
         if chrome.flat {
-            content.designRow(selected: selected).focusEffectDisabled().edgeToEdgeRow()
+            content.modifier(DesignRow(selected: selected, sidebar: sidebar)).focusEffectDisabled().edgeToEdgeRow()
         } else {
-            // Cover the list selection so the row uses the accent color.
             content
                 .foregroundStyle(theme.textColor)
                 .focusEffectDisabled()
                 .edgeToEdgeRow()
+                .onHover { hovered = $0 }
                 .listRowBackground(plate)
         }
     }
 
     @ViewBuilder private var plate: some View {
-        if selected {
+        if sidebar {
+            if selected {
+                ZStack {
+                    theme.sidebarColor
+                    theme.textColor.opacity(0.12)
+                }
+            } else if hovered {
+                ZStack {
+                    theme.sidebarColor
+                    theme.textColor.opacity(0.07)
+                }
+            } else {
+                Color.clear
+            }
+        } else if selected {
             ZStack {
                 theme.sidebarColor
                 theme.accentColor.opacity(0.18)

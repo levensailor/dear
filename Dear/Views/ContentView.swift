@@ -1279,7 +1279,6 @@ struct SidebarView: View {
 
     private func rowInk(_ item: SidebarItem, icon: Bool = false) -> Color {
         let chrome = settings.chromeStyle
-        if selection == item && chrome.inverseRows { return theme.backgroundColor }
         if icon { return chrome == .nike ? theme.textColor : chrome.flat ? theme.accentInk : theme.accentColor }
         return theme.secondaryColor
     }
@@ -1324,7 +1323,7 @@ struct SidebarView: View {
                     Text("Marketplace")
                     Spacer()
                 }
-                .menuRow(selected: selection == .marketplace)
+                .menuRow(selected: selection == .marketplace, sidebar: true)
                 .tag(SidebarItem.marketplace)
                 ForEach(integrations.configs) { c in
                     integrationRow(c)
@@ -1563,7 +1562,7 @@ struct SidebarView: View {
             }
             if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(.integration(c.id))) }
         }
-        .menuRow(selected: selection == .integration(c.id))
+        .menuRow(selected: selection == .integration(c.id), sidebar: true)
         .tag(SidebarItem.integration(c.id))
     }
 
@@ -1601,7 +1600,7 @@ struct SidebarView: View {
             Text(title)
             Spacer()
             if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(item)) }
-        }.menuRow(selected: selection == item).tag(item)
+        }.menuRow(selected: selection == item, sidebar: true).tag(item)
         if let dropFolder {
             FolderDropTarget(highlight: theme.accentColor.opacity(0.22)) { acceptNotes($0, folder: dropFolder) } content: { row }
         } else {
@@ -1620,7 +1619,7 @@ struct SidebarView: View {
             Label(title, systemImage: icon)
             Spacer()
             if n > 0 { Text("\(n)").font(.caption).foregroundStyle(rowInk(item)) }
-        }.menuRow(selected: selection == item).tag(item)
+        }.menuRow(selected: selection == item, sidebar: true).tag(item)
     }
 }
 

@@ -472,13 +472,14 @@ button, input, textarea, select { font: inherit; color: inherit; }
 }
 
 .shell .nav:hover:not([aria-pressed=true]) {
-  background: var(--surface-hover);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 .shell .nav[aria-pressed=true] {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface-canvas));
+  background: color-mix(in srgb, var(--text) 12%, transparent);
   color: var(--text);
   font-weight: 620;
+  box-shadow: none;
 }
 
 .nav-label {
@@ -3906,8 +3907,8 @@ textarea::placeholder { color: var(--subtle); }
   }
 
   .shell .nav[aria-pressed=true] {
-    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-    background: color-mix(in srgb, var(--accent) 16%, var(--surface-canvas));
+    border-color: color-mix(in srgb, var(--text) 22%, transparent);
+    background: color-mix(in srgb, var(--text) 12%, transparent);
     color: var(--text);
   }
 
@@ -5696,6 +5697,17 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
       background: currentColor;
     }
   }
+  & .nav:hover:not([aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+  }
+  & .nav[aria-pressed="true"] {
+    --row-edge: none;
+    background: color-mix(in srgb, var(--text) 12%, transparent);
+    color: var(--text);
+    box-shadow: none;
+    & :is(.nav-label, .nav-count) { color: inherit; }
+    & .library-icon { color: var(--accent); }
+  }
   & .nav.drop-over { outline: 2px dashed var(--accent); outline-offset: -2px; }
   & :is(.songs-row, .prompts-row).selected:not(:focus-visible) { outline: none; }
 
@@ -6048,9 +6060,9 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
       &:hover:not(:disabled) { border-color: currentColor; }
     }
     & .nav[aria-pressed="true"] .library-icon {
-      color: var(--blood-paper);
-      background: var(--text);
-      outline: 2px solid var(--text);
+      color: var(--text);
+      background: transparent;
+      outline: none;
     }
     & :is(.kanban-lane, .kanban-card, .kanban-add, .kanban-lane-add) { border-radius: 3px; }
     & .kanban-card { border-color: var(--line-strong); background: var(--blood-paper); }
@@ -6136,7 +6148,7 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
       &:hover, &:active, &:focus-visible { color: white; background: rgb(255 255 255 / 16%); }
     }
     & :is(.nav, .doc-actions .btn-toggle) { border-radius: 999px; }
-    & .nav[aria-pressed="true"] { --row-edge: inset 0 0 0 1px var(--accent); }
+    & .nav[aria-pressed="true"] { --row-edge: none; }
     & :is(.repo-card, .skill-tile, .gifts-card, .recipe-card):focus-within,
     & .kanban-card:focus-visible {
       border-color: var(--accent);

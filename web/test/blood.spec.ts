@@ -98,17 +98,29 @@ test('Design System switches immediately, preserves typography and shares a rese
   await expect(page.getByLabel('Font', { exact: true })).toHaveValue('System');
 });
 
-test('a selected sidebar category uses the accent color', async ({ page }) => {
+test('a selected sidebar category is a darker shade of the sidebar, not the accent', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/?sample=1');
   await page.locator('summary').filter({ hasText: 'Appearance' }).click();
   await page.getByLabel('Accent color', { exact: true }).fill('#e23b3b');
-  const selected = page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'All notes', exact: true });
+  const nav = page.getByRole('navigation', { name: 'Note collections' });
+  const selected = nav.getByRole('button', { name: 'All notes', exact: true });
+  const other = nav.getByRole('button', { name: 'Marketplace', exact: true });
   await expect(selected).toHaveAttribute('aria-pressed', 'true');
   await expect.poll(() => selected.locator('.library-icon').evaluate(node => getComputedStyle(node).color)).toBe('rgb(226, 59, 59)');
-  const wash = await selected.evaluate(node => getComputedStyle(node).backgroundColor);
-  const channels = (wash.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-  const scale = wash.startsWith('color(') ? 255 : 1;
-  expect(channels[0]! * scale).toBeGreaterThan(channels[2]! * scale);
+  const selectedWash = await selected.evaluate(node => getComputedStyle(node).backgroundColor);
+  await other.hover();
+  const hoverWash = await other.evaluate(node => getComputedStyle(node).backgroundColor);
+  const channels = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+  const selectedChannels = channels(selectedWash);
+  const hoverChannels = channels(hoverWash);
+  const alpha = (parts: number[]) => parts.length > 3 ? parts[3]! : 1;
+  if (alpha(selectedChannels) < 1 && alpha(hoverChannels) < 1) {
+    expect(alpha(selectedChannels)).toBeGreaterThan(alpha(hoverChannels));
+  } else {
+    const luma = (parts: number[]) => parts[0]! + parts[1]! + parts[2]!;
+    expect(luma(selectedChannels)).toBeLessThan(luma(hoverChannels));
+  }
+  expect(Math.abs(selectedChannels[0]! - selectedChannels[2]!)).toBeLessThan(12);
 });
