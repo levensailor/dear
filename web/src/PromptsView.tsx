@@ -14,7 +14,7 @@ type Props = {
   notes: Note[];
   identities?: PromptIdentities;
   onSave: (note: Note, title: string, instructions: string, context: PromptContext[]) => void;
-  onCreate: () => void;
+  onCreate: (title?: string) => void | Promise<void>;
   onDelete: (note: Note) => void;
   onCopy: (text: string) => Promise<boolean>;
   onConfig: (noteId: string, config: PromptConfig) => void;
@@ -25,7 +25,7 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
   const ordered = useMemo(() => [...notes].sort((a, b) => readPromptNote(a).title.localeCompare(readPromptNote(b).title)), [notes]);
   const [selectedID, setSelectedID] = useState(ordered[0]?.id ?? '');
   const selected = ordered.find(note => note.id === selectedID) ?? ordered[0];
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(ordered[0] ? '' : untitledPrompt);
   const [instructions, setInstructions] = useState('');
   const [context, setContext] = useState<PromptContext[]>([]);
   const [source, setSource] = useState(() => localStorage.getItem('dear.renderMarkdown') === '0');
@@ -34,6 +34,7 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
   const [tick, setTick] = useState(0);
   const loaded = useRef('');
   const knownIDs = useRef<string[] | null>(null);
+  const creating = useRef(false);
   const catalog = useMemo(() => catalogFor(identities), [identities]);
 
   useEffect(() => subscribePrompts(() => setTick(value => value + 1)), []);
@@ -44,6 +45,7 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
     knownIDs.current = ids;
     if (added) {
       loaded.current = '';
+      creating.current = false;
       setSelectedID(added);
     }
   }, [ordered]);
@@ -62,6 +64,13 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
   useEffect(() => {
     if (selected && !ordered.some(note => note.id === selected.id)) setSelectedID(ordered[0]?.id ?? '');
   }, [ordered, selected]);
+
+  useEffect(() => {
+    if (selected || ordered.length > 0) return;
+    setTitle(current => current.trim() ? current : untitledPrompt);
+    setInstructions('');
+    setContext([]);
+  }, [ordered.length, selected]);
 
   const config = selected ? promptConfig(selected.id) : mergeConfig({});
   const hasSecret = selected ? promptHasSecrets(selected.id) : {};
@@ -89,9 +98,26 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
     setSelectedID(id);
   };
 
+  const draftName = () => {
+    const name = title.trim();
+    return name || untitledPrompt;
+  };
+
+  const nameEmptyPrompt = async () => {
+    if (selected || creating.current) return;
+    const name = title.trim();
+    if (!name || name === untitledPrompt) return;
+    creating.current = true;
+    try { await onCreate(name); }
+    finally { creating.current = false; }
+  };
+
   const openMenus = (id: string) => {
     saveNote();
-    if (!selected) onCreate();
+    if (!selected) {
+      creating.current = true;
+      void Promise.resolve(onCreate(draftName())).finally(() => { creating.current = false; });
+    }
     setOpen(id);
   };
 
@@ -113,8 +139,8 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
         <button type="button" className="prompts-button prompts-tab-new" onClick={() => { saveNote(); onCreate(); }}>New prompt</button>
       </div>
       <section className="panel prompts-editor">
-        {ordered.length === 0 && <p className="prompts-muted">No prompts yet. Create one and write the instructions.</p>}
-        <input className="prompts-title" aria-label="Prompt title" placeholder={untitledPrompt} value={title} disabled={!selected} onChange={event => setTitle(event.target.value)} onBlur={saveNote} />
+        {ordered.length === 0 && <p className="prompts-muted">No prompts yet. Name Untitled prompt to create one.</p>}
+        <input className="prompts-title" aria-label="Prompt title" placeholder={untitledPrompt} value={title} onChange={event => setTitle(event.target.value)} onBlur={() => { if (selected) saveNote(); else void nameEmptyPrompt(); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />
         <div className="prompts-toolbar">
           {catalog.components.map(component => {
             const count = missing.filter(key => catalog.components.find(item => item.id === component.id)?.groups.some(group => group.fields.some(field => field.key === key))).length;
@@ -201,15 +227,17 @@ function ComponentSheet({ componentID, config, catalog, noteID, onClose, onChang
           ))}
         </div>
         <p className="prompts-muted">{component.description}</p>
-        {component.groups.filter(group => evaluate(group.visible_when, draft)).map(group => (
-          <section key={group.id} className="prompts-group">
-            <h4>{group.title}</h4>
-            {group.description && <p className="prompts-muted">{group.description}</p>}
-            {group.fields.filter(field => evaluate(field.visible_when, draft)).map(field => (
-              <Field key={field.key} field={field} config={draft} noteID={noteID} onChange={update} onSecret={onSecret} />
-            ))}
-          </section>
-        ))}
+        <div className="prompts-sheet-groups">
+          {component.groups.filter(group => evaluate(group.visible_when, draft)).map(group => (
+            <section key={group.id} className="prompts-group">
+              <h4>{group.title}</h4>
+              {group.description && <p className="prompts-muted">{group.description}</p>}
+              {group.fields.filter(field => evaluate(field.visible_when, draft)).map(field => (
+                <Field key={field.key} field={field} config={draft} noteID={noteID} onChange={update} onSecret={onSecret} />
+              ))}
+            </section>
+          ))}
+        </div>
       </div>
     </div>
   );

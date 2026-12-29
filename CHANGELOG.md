@@ -4,6 +4,7 @@
 
 ### Added
 
+- 18:24 EST — An empty Prompts board lets you name Untitled prompt, which creates that prompt, on the Mac, iPhone, and web.
 - 18:20 EST — Prompts lists each prompt as a tab above the editor, with New prompt on the tab bar, on the Mac, iPhone, and web.
 - 17:40 EST — Prompts is a project compiler on the Mac, iPhone, and web: instructions plus Repo, Persona, UI, Data, QA, Ship, Integrations, DNS, Logs, Artifacts, and Env, then Copy. Launch and Optimize run on the Mac.
 - 14:25 EST — A selected category in the left menu uses a slightly darker shade of the sidebar, a little darker than hover, on the Mac, iPhone, and web.
@@ -17,6 +18,7 @@
 
 ### Fixed
 
+- 18:24 EST — Prompts settings windows lay every field out in a row so the Mac, iPhone, and web menus fit without scrolling.
 - 18:20 EST — Prompts settings menus show the catalog fields on the Mac, iPhone, and web instead of an empty sheet.
 
 ## 2026-12-28

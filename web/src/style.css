@@ -4658,17 +4658,21 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-context { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .prompts-sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / 0.28); padding: 24px; }
 .prompts-sheet-card {
-  width: min(640px, 100%);
-  max-height: min(80vh, 720px);
-  overflow: auto;
+  width: min(1120px, calc(100vw - 48px));
+  max-height: none;
+  overflow: visible;
   color: var(--text);
   background: var(--surface-canvas, var(--dear-background, #fffaf2));
 }
 .prompts-sheet-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
-.prompts-group { margin-top: 16px; }
+.prompts-sheet-groups { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 16px; }
+.prompts-group { flex: 1 1 0; min-width: 0; margin-top: 0; }
 .prompts-group h4 { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.prompts-group .prompts-field { margin-top: 10px; }
 .prompts-field select, .prompts-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; color: var(--text); background: transparent; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; font: inherit; font-weight: 500; }
 .prompts-field.check, .prompts-field .check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.prompts-sheet fieldset.prompts-field { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.prompts-sheet fieldset.prompts-field legend { flex: 1 0 100%; }
 .prompts-env { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin: 6px 0; }
 .prompts-mac-only { margin-top: 12px; }
 .prompts-results { margin-top: 12px; font-size: 12px; font-weight: 800; }
@@ -4678,6 +4682,8 @@ textarea::placeholder { color: var(--subtle); }
   .prompts { grid-template-columns: 1fr; height: auto; }
   .prompts-tabbar { grid-column: 1; }
   .prompts textarea { min-height: 220px; }
+  .prompts-sheet-groups { flex-wrap: wrap; }
+  .prompts-group { flex: 1 1 180px; }
 }
 
 .inspiration-board { flex: 1; min-height: 0; height: calc(100dvh - 6.5rem); background: transparent; }

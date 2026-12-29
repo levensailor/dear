@@ -1,5 +1,5 @@
-Prompts now shows each prompt as a tab above the editor, with New prompt on the tab bar.
-The prompt list and the current prompt share one pane, matching the tab layout of the project prompt app.
-Repo, Persona, UI, and the other settings menus show their fields instead of an empty box.
-Copy still puts the compiled prompt on the clipboard and into clipboard history.
-Launch and Optimize still run on the Mac.
+An empty Prompts board lets you name Untitled prompt, and that name creates the prompt.
+Repo, Persona, UI, and the other settings windows show every field in a row.
+Those settings windows fit without scrolling on the Mac, iPhone, and web.
+Each prompt still opens from its tab above the editor.
+Copy still puts the compiled prompt on the clipboard.

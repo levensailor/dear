@@ -4,18 +4,19 @@ import { promptNoteBody } from '../src/promptProject.ts';
 const follow = promptNoteBody('Follow-up email', 'Write a follow-up about the launch.');
 const plain = promptNoteBody('Summarize', 'Summarize the text above in three bullets.');
 
-async function openPrompts(page: Page) {
-  const records = [
-    { recordName: 'P1', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'Prompts/Follow-up email.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: follow },
-    } },
-    { recordName: 'P2', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'Prompts/Summarize.md' }, modified: { value: 1001 }, pinned: { value: 0 }, body: { value: plain },
-    } },
-    { recordName: 'N1', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'Ideas.md' }, modified: { value: 900 }, pinned: { value: 0 }, body: { value: '# Ideas\n\nA plain note.' },
-    } },
-  ];
+const idea = { recordName: 'N1', recordType: 'Note', recordChangeTag: 't1', fields: {
+  path: { value: 'Ideas.md' }, modified: { value: 900 }, pinned: { value: 0 }, body: { value: '# Ideas\n\nA plain note.' },
+} };
+
+async function openPrompts(page: Page, records = [
+  { recordName: 'P1', recordType: 'Note', recordChangeTag: 't1', fields: {
+    path: { value: 'Prompts/Follow-up email.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: follow },
+  } },
+  { recordName: 'P2', recordType: 'Note', recordChangeTag: 't1', fields: {
+    path: { value: 'Prompts/Summarize.md' }, modified: { value: 1001 }, pinned: { value: 0 }, body: { value: plain },
+  } },
+  idea,
+]) {
   await page.addInitScript(() => {
     const copies: string[] = [];
     (window as unknown as { copies: string[] }).copies = copies;
@@ -66,6 +67,7 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   const sheet = page.getByRole('dialog', { name: 'Repo settings' });
   await expect(sheet).toBeVisible();
   await expect(sheet.getByLabel('Provider')).toHaveValue('github');
+  await expectSettingsFit(sheet);
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(sheet).toHaveCount(0);
 
@@ -94,3 +96,58 @@ test('a new prompt is saved as a note in the Prompts folder', async ({ page }) =
   const body = await page.evaluate(() => (window as unknown as { saved: { fields: { body: { value: string } } }[] }).saved.at(-1)!.fields.body.value);
   expect(body).toBe('# Standup\n\nYesterday and today.\n');
 });
+
+test('naming Untitled creates the first prompt', async ({ page }) => {
+  await openPrompts(page, [idea]);
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Prompts', exact: true }).click();
+  const board = page.locator('.prompts');
+  await expect(board.locator('.prompts-tab')).toHaveCount(0);
+  const title = board.getByLabel('Prompt title');
+  await expect(title).toBeEnabled();
+  await expect(title).toHaveValue('Untitled prompt');
+  await title.fill('Standup');
+  await title.blur();
+  await expect(board.locator('.prompts-tab')).toHaveCount(1);
+  await expect(board.getByRole('tab', { name: 'Standup' })).toBeVisible();
+  await expect.poll(async () => page.evaluate(() => {
+    const saved = (window as unknown as { saved?: { fields: { path: { value: string }; body: { value: string } } }[] }).saved ?? [];
+    return saved.at(-1)?.fields.path.value;
+  })).toBe('Prompts/Standup.md');
+});
+
+test('each settings window shows every field in a row without scrolling', async ({ page }) => {
+  await openPrompts(page);
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Prompts', exact: true }).click();
+  const board = page.locator('.prompts');
+  for (const label of ['Repo', 'Persona', 'UI', 'Data', 'QA', 'Ship', 'Integrations', 'DNS', 'Logs', 'Artifacts', 'Env']) {
+    await board.getByRole('button', { name: new RegExp(`^${label}\\b`) }).click();
+    const sheet = page.getByRole('dialog', { name: `${label} settings` });
+    await expect(sheet).toBeVisible();
+    await expectSettingsFit(sheet);
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await expect(sheet).toHaveCount(0);
+  }
+});
+
+async function expectSettingsFit(sheet: ReturnType<Page['getByRole']>) {
+  const card = sheet.locator('.prompts-sheet-card');
+  await expect(card).toBeVisible();
+  const layout = await card.evaluate(element => {
+    const groups = [...element.querySelectorAll('.prompts-group')].map(group => group.getBoundingClientRect());
+    return {
+      overflowY: getComputedStyle(element).overflowY,
+      overflowX: getComputedStyle(element).overflowX,
+      scrolled: element.scrollHeight - element.clientHeight,
+      sideways: element.scrollWidth - element.clientWidth,
+      groups: groups.map(box => ({ left: box.left, top: box.top, right: box.right })),
+    };
+  });
+  expect(layout.overflowY).not.toMatch(/auto|scroll/);
+  expect(layout.overflowX).not.toMatch(/auto|scroll/);
+  expect(layout.scrolled).toBeLessThanOrEqual(1);
+  expect(layout.sideways).toBeLessThanOrEqual(1);
+  if (layout.groups.length > 1) {
+    expect(layout.groups[1].left).toBeGreaterThan(layout.groups[0].left);
+    expect(Math.abs(layout.groups[1].top - layout.groups[0].top)).toBeLessThan(48);
+  }
+}

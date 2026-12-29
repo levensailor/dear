@@ -2652,10 +2652,11 @@ function App() {
       setStatus('Could not save the prompt in iCloud. Try again.');
     } finally { setSaving(false); }
   };
-  const createPrompt = async () => {
+  const createPrompt = async (name = untitledPrompt) => {
     if (demo || !persist.current || !activeFolder || !isPromptsFolder(activeFolder, integrationFolders)) return;
-    const text = promptNoteBody(untitledPrompt, '');
-    const path = uniquePath(library, activeFolder, noteFileBase(untitledPrompt));
+    const title = name.replace(/[\r\n]+/g, ' ').trim() || untitledPrompt;
+    const text = promptNoteBody(title, '');
+    const path = uniquePath(library, activeFolder, noteFileBase(title));
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
     try {
       await persist.current(note, text);
