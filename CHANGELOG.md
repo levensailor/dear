@@ -4,6 +4,7 @@
 
 ### Added
 
+- 22:11 EST — Tab after a new list item nests it under the item above.
 - 21:17 EST — Sidebar and note-list highlights fill the full height of each row.
 - 13:48 EST — The Mac sidebar places DEAR at the top of the column.
 - 13:31 EST — The Mac sidebar shows a larger DEAR and deer, and the tagline stretches across the column.

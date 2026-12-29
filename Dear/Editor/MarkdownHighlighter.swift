@@ -417,4 +417,32 @@ enum ListContinuation {
         if let m = quote.firstMatch(in: line, range: full) { return result(prefix: g(m, 1), rest: g(m, 2)) }
         return nil
     }
+
+    /// Tab nests a list line under the item above. Shift+Tab removes one indent.
+    static func handleTab(in text: NSString, selection: NSRange, outdent: Bool) -> (range: NSRange, replacement: String, caret: Int)? {
+        guard selection.length == 0 else { return nil }
+        let lr = text.lineRange(for: NSRange(location: selection.location, length: 0))
+        var contentLen = lr.length
+        while contentLen > 0, ["\n", "\r"].contains(text.substring(with: NSRange(location: lr.location + contentLen - 1, length: 1))) { contentLen -= 1 }
+        let content = NSRange(location: lr.location, length: contentLen)
+        let line = text.substring(with: content)
+        guard line.range(of: #"^\s*(?:[-*+]|\d+[.)])\s"#, options: .regularExpression) != nil else { return nil }
+        if outdent {
+            let cut = line.hasPrefix("  ") ? 2 : (line.hasPrefix("\t") || line.hasPrefix(" ") ? 1 : 0)
+            guard cut > 0 else { return nil }
+            let next = (line as NSString).substring(from: cut)
+            return (content, next, max(content.location, selection.location - cut))
+        }
+        guard content.location > 0 else { return nil }
+        let previous = text.lineRange(for: NSRange(location: content.location - 1, length: 0))
+        var previousLen = previous.length
+        while previousLen > 0, ["\n", "\r"].contains(text.substring(with: NSRange(location: previous.location + previousLen - 1, length: 1))) { previousLen -= 1 }
+        let previousLine = text.substring(with: NSRange(location: previous.location, length: previousLen))
+        guard let previousMark = previousLine.range(of: #"^\s*(?:[-*+]|\d+[.)])\s"#, options: .regularExpression),
+              let mark = line.range(of: #"^\s*"#, options: .regularExpression) else { return nil }
+        let previousIndent = previousLine[..<previousMark.upperBound].prefix(while: { $0 == " " || $0 == "\t" }).count
+        let indent = line[mark].count
+        guard indent < previousIndent + 2 else { return nil }
+        return (NSRange(location: content.location, length: 0), "  ", selection.location + 2)
+    }
 }

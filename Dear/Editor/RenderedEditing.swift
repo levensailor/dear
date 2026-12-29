@@ -253,11 +253,25 @@ enum RenderedEditing {
           }
           const item = currentItem();
           if (item && !item.querySelector(':scope > input')) {
-            const caret = selection.getRangeAt(0).cloneRange();
-            selection.collapse(item, 0);
-            document.execCommand('insertHTML', false, '<input type="checkbox" disabled> ');
+            const box = document.createElement('input');
+            box.type = 'checkbox';
+            box.disabled = true;
+            item.insertBefore(document.createTextNode(' '), item.firstChild);
+            item.insertBefore(box, item.firstChild);
+          }
+          const placed = currentItem();
+          if (placed) {
+            const box = placed.querySelector(':scope > input');
+            const range = document.createRange();
+            const span = placed.querySelector(':scope > span');
+            const text = box && box.nextSibling;
+            if (span) range.setStart(span, 0);
+            else if (text && text.nodeType === Node.TEXT_NODE) range.setStart(text, text.data.startsWith(' ') ? 1 : 0);
+            else if (box) range.setStartAfter(box);
+            else range.setStart(placed, 0);
+            range.collapse(true);
             selection.removeAllRanges();
-            selection.addRange(caret);
+            selection.addRange(range);
           }
         } else {
           document.execCommand(command, false, value);
@@ -433,7 +447,39 @@ enum RenderedEditing {
         item.after(next);
         placeCaret(next);
       };
+      const nestItem = (item, outdent) => {
+        const list = item.parentElement;
+        if (!list || (list.localName !== 'ul' && list.localName !== 'ol')) return false;
+        if (outdent) {
+          const host = list.parentElement;
+          if (!host || host.localName !== 'li') return false;
+          host.after(item);
+          if (!list.children.length) list.remove();
+          placeCaret(item);
+          return true;
+        }
+        const previous = item.previousElementSibling;
+        if (!previous || previous.localName !== 'li') return false;
+        let nested = Array.from(previous.children).find(child => child.localName === list.localName);
+        if (!nested) {
+          nested = document.createElement(list.localName);
+          previous.append(nested);
+        }
+        nested.append(item);
+        placeCaret(item);
+        return true;
+      };
       doc.addEventListener('keydown', event => {
+        if (event.key === 'Tab' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.isComposing) {
+          const selection = getSelection();
+          const start = selection && selection.anchorNode ? (selection.anchorNode.nodeType === 1 ? selection.anchorNode : selection.anchorNode.parentElement) : null;
+          const item = start && start.closest('li');
+          if (item && doc.contains(item) && nestItem(item, event.shiftKey)) {
+            event.preventDefault();
+            commit();
+            return;
+          }
+        }
         if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.isComposing) {
           const selection = getSelection();
           if (selection.rangeCount && doc.contains(selection.anchorNode)) {

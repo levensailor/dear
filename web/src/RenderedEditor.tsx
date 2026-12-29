@@ -347,10 +347,14 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       const selection = getSelection()!;
       const box = taskInput(item);
       const range = document.createRange();
-      const after = box?.nextSibling;
-      if (after?.nodeType === Node.TEXT_NODE) range.setStart(after, after.textContent?.startsWith(' ') ? 1 : 0);
+      const text = box?.nextSibling;
+      if (text?.nodeType === Node.TEXT_NODE) range.setStart(text, text.textContent?.startsWith(' ') ? 1 : 0);
       else if (box) range.setStartAfter(box);
-      else range.setStart(item, 0);
+      else {
+        const first = item.firstChild;
+        if (first?.nodeType === Node.TEXT_NODE) range.setStart(first, 0);
+        else range.setStart(item, first ? 1 : 0);
+      }
       range.collapse(true);
       selection.removeAllRanges();
       selection.addRange(range);
@@ -413,7 +417,39 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       item.after(next);
       placeCaret(next);
     };
+    const nestItem = (item: HTMLElement, outdent: boolean) => {
+      const list = item.parentElement;
+      if (!list || (list.localName !== 'ul' && list.localName !== 'ol')) return false;
+      if (outdent) {
+        const host = list.parentElement;
+        if (!host || host.localName !== 'li') return false;
+        host.after(item);
+        if (!list.children.length) list.remove();
+        placeCaret(item);
+        return true;
+      }
+      const previous = item.previousElementSibling;
+      if (!(previous instanceof HTMLElement) || previous.localName !== 'li') return false;
+      let nested = Array.from(previous.children).find(child => child.localName === list.localName);
+      if (!nested) {
+        nested = document.createElement(list.localName);
+        previous.append(nested);
+      }
+      nested.append(item);
+      placeCaret(item);
+      return true;
+    };
     const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Tab' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.isComposing) {
+        const selection = getSelection();
+        const start = selection?.anchorNode instanceof Element ? selection.anchorNode : selection?.anchorNode?.parentElement;
+        const item = start?.closest('li');
+        if (item && root.contains(item) && nestItem(item, event.shiftKey)) {
+          event.preventDefault();
+          commit();
+          return;
+        }
+      }
       if (event.key !== 'Enter' || event.shiftKey || event.altKey || event.metaKey || event.ctrlKey || event.isComposing) return;
       const selection = getSelection();
       if (!selection?.rangeCount || !root.contains(selection.anchorNode)) return;
@@ -477,11 +513,25 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
           document.execCommand('insertUnorderedList');
         }
         const item = within('li');
-        if (item && !item.querySelector(':scope > input')) {
-          const caret = selection.getRangeAt(0).cloneRange();
-          selection.collapse(item, 0);
-          document.execCommand('insertHTML', false, '<input type="checkbox" aria-label="Task"> ');
-          selection.removeAllRanges(); selection.addRange(caret);
+        if (item && !item.querySelector(':scope > input[type=checkbox], :scope > p > input[type=checkbox]')) {
+          const box = document.createElement('input');
+          box.type = 'checkbox';
+          box.setAttribute('aria-label', 'Task');
+          const host = item.querySelector(':scope > p') ?? item;
+          host.insertBefore(document.createTextNode(' '), host.firstChild);
+          host.insertBefore(box, host.firstChild);
+        }
+        const placed = within('li') ?? item;
+        if (placed) {
+          const box = placed.querySelector('input[type=checkbox]');
+          const range = document.createRange();
+          const text = box?.nextSibling;
+          if (text?.nodeType === Node.TEXT_NODE) range.setStart(text, (text.textContent ?? '').startsWith(' ') ? 1 : 0);
+          else if (box) range.setStartAfter(box);
+          else range.setStart(placed, 0);
+          range.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(range);
         }
       }
       commit();

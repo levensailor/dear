@@ -95,6 +95,19 @@ test('Enter continues a checklist item and a bullet in the rendered note', async
   await expect(source).not.toHaveValue(/- \[ \] Ship the notes/);
 });
 
+test('Checklist leaves the caret after the box, and Tab nests the next item', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.goto('/?sample=1');
+  const rendered = page.getByRole('textbox', { name: 'Rendered note' });
+  await rendered.getByText('Bring a pencil').click();
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowRight' : 'End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Pack water');
+  await page.getByRole('button', { name: 'Show Markdown' }).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/- \[ \] Bring a pencil\n {2}- \[ \] Pack water/);
+});
+
 test('sample workspace supports mobile navigation, Markdown, and search', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());

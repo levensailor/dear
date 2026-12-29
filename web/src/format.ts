@@ -23,6 +23,27 @@ export function continueList(text: string, caret: number): { text: string; caret
   return undefined;
 }
 
+/** Tab on a list line nests it under the item above. Shift+Tab moves it back out. */
+export function indentList(text: string, caret: number, outdent: boolean): { text: string; caret: number } | undefined {
+  const lineStart = caret === 0 ? 0 : text.lastIndexOf('\n', caret - 1) + 1;
+  const nextBreak = text.indexOf('\n', caret);
+  const lineEnd = nextBreak < 0 ? text.length : nextBreak;
+  const line = text.slice(lineStart, lineEnd);
+  const item = /^(\s*)(?:[-*+]|\d+[.)])\s/.exec(line);
+  if (!item) return undefined;
+  if (outdent) {
+    const cut = line.startsWith('  ') ? 2 : line.startsWith('\t') || line.startsWith(' ') ? 1 : 0;
+    if (!cut) return undefined;
+    return { text: text.slice(0, lineStart) + line.slice(cut) + text.slice(lineEnd), caret: Math.max(lineStart, caret - cut) };
+  }
+  if (lineStart === 0) return undefined;
+  const previousEnd = lineStart - 1;
+  const previousStart = text.lastIndexOf('\n', previousEnd - 1) + 1;
+  const previous = /^(\s*)(?:[-*+]|\d+[.)])\s/.exec(text.slice(previousStart, previousEnd));
+  if (!previous || item[1].length >= previous[1].length + 2) return undefined;
+  return { text: text.slice(0, lineStart) + '  ' + text.slice(lineStart), caret: caret + 2 };
+}
+
 export function toggleTask(text: string, offset: number): string {
   const match = /^(?:[-+*]|\d+[.)])[ \t]+\[([ xX])\]/.exec(text.slice(offset));
   if (!match) return text;

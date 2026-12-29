@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { bloodDark, bloodLight, chromeStyle, chromeStyles, defaults, opacityScope, parseAppearance, resolveTheme, sectionOpacity, switchDesignSystem } from '../src/appearance.ts';
 import { folderIconCatalog, folderIconDefaults, resolveFolderIconID } from '../src/folderIcons.ts';
-import { continueList, formatMarkdown, toggleTask } from '../src/format.ts';
+import { continueList, formatMarkdown, indentList, toggleTask } from '../src/format.ts';
 import { fromSourceText, noteTitle, sourceText, underHeading } from '../src/frontMatter.ts';
 import { accountBody, accountFields, accountFileBase, accountRoots, accountSignInURL, compareAccounts, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, githubRoots, gitlabRoots, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, joinRepoPath, noteExcerpt, noteFileBase, noteFromFields, repoFromNote, repoRawURL, skillIcon, skillName, skillRoots, splitTitleHeading, starterAccounts, uniquePath, withSkillIcon, withTitle } from '../src/library.ts';
 import { skillScaffold, skillSlug } from '../src/share.ts';
@@ -54,6 +54,9 @@ test('matches native source format actions and preserves unselected Markdown', (
   assert.deepEqual(continueList('- Eggs', 6), { text: '- Eggs\n- ', caret: 9 });
   assert.deepEqual(continueList('- [ ] ', 6), { text: '', caret: 0 });
   assert.equal(continueList('- [ ] Milk', 4), undefined);
+  assert.deepEqual(indentList('- Milk\n- ', 9, false), { text: '- Milk\n  - ', caret: 11 });
+  assert.deepEqual(indentList('- Milk\n  - Eggs', 15, true), { text: '- Milk\n- Eggs', caret: 13 });
+  assert.equal(indentList('- Milk', 6, false), undefined);
 });
 
 test('validates shared appearance, rejects invalid CSS and resolves system mode', () => {

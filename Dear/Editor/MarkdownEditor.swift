@@ -688,6 +688,12 @@ struct MarkdownEditor: NSViewRepresentable {
                     break
                 }
             }
+            if selector == #selector(NSResponder.insertTab(_:)) || selector == #selector(NSResponder.insertBacktab(_:)),
+               let r = ListContinuation.handleTab(in: tv.string as NSString, selection: tv.selectedRange(), outdent: selector == #selector(NSResponder.insertBacktab(_:))) {
+                tv.insertText(r.replacement, replacementRange: r.range)
+                tv.setSelectedRange(NSRange(location: r.caret, length: 0))
+                return true
+            }
             guard selector == #selector(NSResponder.insertNewline(_:)),
                   let r = ListContinuation.handleNewline(in: tv.string as NSString, selection: tv.selectedRange()) else { return false }
             tv.insertText(r.replacement, replacementRange: r.range)
@@ -982,6 +988,16 @@ struct MarkdownEditor: UIViewRepresentable {
                     target = line
                 }
                 if target != range { return !replace(target, with: replacement, in: tv) }
+            }
+            if replacement == "\t", range.length == 0,
+               let r = ListContinuation.handleTab(in: tv.text as NSString, selection: range, outdent: false),
+               let start = tv.position(from: tv.beginningOfDocument, offset: r.range.location),
+               let end = tv.position(from: start, offset: r.range.length),
+               let tr = tv.textRange(from: start, to: end) {
+                tv.replace(tr, withText: r.replacement)
+                if let caret = tv.position(from: tv.beginningOfDocument, offset: r.caret) { tv.selectedTextRange = tv.textRange(from: caret, to: caret) }
+                sync(tv)
+                return false
             }
             guard replacement == "\n", range.length == 0,
                   let r = ListContinuation.handleNewline(in: tv.text as NSString, selection: range),

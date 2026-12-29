@@ -11,7 +11,7 @@ import { SourceEditor } from './SourceEditor.tsx';
 import { SemanticIndex, TransformersEmbedder, isSemanticEnabled, setSemanticEnabled, type SemanticMatch } from './semantic.ts';
 import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
-import { continueList, formatMarkdown, type Format } from './format.ts';
+import { continueList, formatMarkdown, indentList, type Format } from './format.ts';
 import { fromSourceText, sourceText } from './frontMatter.ts';
 import { parseBookmark } from './bookmarks.ts';
 import { bookmarksMigrationDoneKey, importLegacyBookmarks, legacyBookmarkNotes, retiredBookmarksNoticeKey } from './bookmarkMigration.ts';
@@ -1654,6 +1654,19 @@ function App() {
     return () => clearTimeout(timer);
   }, [appearance, connected]);
   const onSourceKey = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key === 'Tab' && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
+      const field = event.currentTarget;
+      const start = field.selectionStart ?? 0;
+      if (start === (field.selectionEnd ?? start)) {
+        const next = indentList(field.value, start, event.shiftKey);
+        if (next) {
+          event.preventDefault();
+          editSource(next.text);
+          requestAnimationFrame(() => { field.selectionStart = next.caret; field.selectionEnd = next.caret; });
+          return;
+        }
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing) {
       const field = event.currentTarget;
       const start = field.selectionStart ?? 0;
