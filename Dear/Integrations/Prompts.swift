@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The Prompts board: a prompt list, instructions, the eleven project menus, and the compiled prompt.
+/// The Prompts board: tabs for each prompt, the instructions, the eleven project menus, and the compiled prompt.
 struct PromptsBoard: View {
     @Environment(NoteStore.self) private var store
+    @Environment(AppSettings.self) private var settings
     @Environment(ClipboardStore.self) private var clipboard
     @Environment(\.dearTheme) private var theme
     @Environment(\.dearChrome) private var chrome
@@ -16,7 +17,7 @@ struct PromptsBoard: View {
     @State private var loaded: UUID?
     @State private var loadedBody = ""
     @State private var copied = false
-    @State private var openComponent: String?
+    @State private var openSheet: ComponentID?
     @State private var identities = PromptCatalog.Identities.empty
     @State private var status = ""
     @State private var memo = NoteMemo<Row>()
@@ -26,7 +27,7 @@ struct PromptsBoard: View {
         let title: String
     }
 
-    private static let wideWidth: CGFloat = 220 + 240 + 320 + 2 * 14 + 2 * 16
+    private static let wideWidth: CGFloat = 280 + 320 + 14 + 2 * 16
 
     private var prompts: [Row] {
         let inFolder = store.ordered.filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
@@ -63,10 +64,10 @@ struct PromptsBoard: View {
         let all = prompts
         VStack(spacing: 0) {
             toolbar
+            tabBar(all)
             GeometryReader { geo in
                 if geo.size.width >= Self.wideWidth {
                     HStack(alignment: .top, spacing: 14) {
-                        panel(fill: true) { list(all, scrolls: true) }.frame(width: 220)
                         panel(fill: true) { editor }
                         panel(fill: true) { preview }.frame(width: 320)
                     }
@@ -74,7 +75,6 @@ struct PromptsBoard: View {
                 } else {
                     ScrollView {
                         VStack(spacing: 14) {
-                            panel(fill: false) { list(all, scrolls: false) }
                             panel(fill: false) { editor }
                             panel(fill: false) { preview }
                         }
@@ -99,9 +99,12 @@ struct PromptsBoard: View {
         .onChange(of: all.map(\.id)) { _, ids in
             if selected == nil || !ids.contains(selected!) { selected = ids.first }
         }
-        .sheet(item: Binding(get: { openComponent.map(ComponentID.init) }, set: { openComponent = $0?.id })) { item in
+        .sheet(item: $openSheet) { item in
             if let selected {
                 PromptComponentSheet(componentID: item.id, noteID: selected, identities: identities)
+                    .environment(store)
+                    .environment(settings)
+                    .environment(clipboard)
             }
         }
     }
@@ -128,15 +131,15 @@ struct PromptsBoard: View {
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(PromptCatalog.catalog["components"] as? [[String: Any]] ?? [], id: \.componentID) { component in
+                    ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
                         let id = component["id"] as? String ?? ""
                         let count = missing.filter { key in
-                            (component["groups"] as? [[String: Any]] ?? []).contains { group in
-                                (group["fields"] as? [[String: Any]] ?? []).contains { ($0["key"] as? String) == key }
+                            PromptCatalog.dicts(component["groups"]).contains { group in
+                                PromptCatalog.dicts(group["fields"]).contains { ($0["key"] as? String) == key }
                             }
                         }.count
                         Button {
-                            openComponent = id
+                            openMenus(id)
                         } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(component["label"] as? String ?? id).font(.system(size: 12, weight: .heavy))
@@ -156,6 +159,65 @@ struct PromptsBoard: View {
         .padding(.top, 12)
     }
 
+    private func tabBar(_ prompts: [Row]) -> some View {
+        HStack(spacing: 4) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 2) {
+                    ForEach(prompts) { prompt in
+                        tab(prompt)
+                    }
+                }
+                .padding(.horizontal, 8)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Prompts")
+            Button(action: create) {
+                Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(theme.textColor)
+            .help("New prompt")
+            .accessibilityLabel("New prompt")
+        }
+        .padding(.horizontal, 8)
+        .padding(.top, 8)
+        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.12)).frame(height: 1) }
+    }
+
+    private func tab(_ prompt: Row) -> some View {
+        let selectedTab = selected == prompt.id
+        let radius = chrome.geometry.row
+        let shape = UnevenRoundedRectangle(topLeadingRadius: radius, topTrailingRadius: radius)
+        let name = selectedTab ? (title.isEmpty ? PromptTemplate.untitled : title) : prompt.title
+        return HStack(spacing: 4) {
+            Button {
+                save()
+                selected = prompt.id
+            } label: {
+                Text(verbatim: name)
+                    .font(.system(size: 12, weight: selectedTab ? .semibold : .regular))
+                    .lineLimit(1)
+                    .frame(maxWidth: 160, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(name)
+            Button {
+                close(prompt.id)
+            } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).frame(width: 16, height: 16)
+            }
+            .buttonStyle(.plain)
+            .help("Close tab")
+            .accessibilityLabel("Close \(name)")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(height: 30)
+        .background(shape.fill(selectedTab ? theme.backgroundColor : theme.textColor.opacity(0.05)))
+        .overlay(shape.stroke(theme.textColor.opacity(selectedTab ? 0.16 : 0.08), lineWidth: 1))
+        .designTab(active: selectedTab)
+    }
+
     private func panel<Content: View>(fill: Bool, @ViewBuilder _ content: () -> Content) -> some View {
         let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         return content()
@@ -167,52 +229,13 @@ struct PromptsBoard: View {
             }
     }
 
-    @ViewBuilder private func list(_ prompts: [Row], scrolls: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text("PROMPTS").font(.system(size: 12, weight: .heavy)).tracking(0.96)
-                Spacer()
-                Button("New prompt", action: create).buttonStyle(PromptsButtonStyle())
-            }
-            if prompts.isEmpty {
+    private var editor: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if selected == nil {
                 Text("No prompts yet. Create one and write the instructions.")
                     .font(.system(size: 13))
                     .foregroundStyle(muted)
-                    .padding(.top, 8)
-            } else if scrolls {
-                ScrollView { rows(prompts) }.scrollIndicators(.never)
-            } else {
-                rows(prompts)
             }
-        }
-    }
-
-    private func rows(_ prompts: [Row]) -> some View {
-        VStack(spacing: 8) {
-            ForEach(prompts) { prompt in
-                let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
-                Button { selected = prompt.id } label: {
-                    Text(verbatim: prompt.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: 30, alignment: .leading)
-                        .padding(.horizontal, chrome.flat ? 0 : 12)
-                        .background {
-                            if !chrome.flat {
-                                shape.fill(theme.backgroundColor.opacity(0.72))
-                                    .overlay(shape.strokeBorder(selected == prompt.id ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected == prompt.id ? 2 : 1))
-                            }
-                        }
-                        .designRow(selected: selected == prompt.id)
-                        .contentShape(shape)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-    }
-
-    private var editor: some View {
-        VStack(alignment: .leading, spacing: 8) {
             TextField(PromptTemplate.untitled, text: $title)
                 .font(.system(size: 28, weight: .heavy))
                 .textFieldStyle(.plain)
@@ -225,7 +248,7 @@ struct PromptsBoard: View {
                 Button(source ? "Show rendered" : "Show source") { source.toggle() }.buttonStyle(PromptsButtonStyle())
                 Spacer()
                 if let selected {
-                    Button("Delete prompt", role: .destructive) { store.trash(selected); self.selected = nil }
+                    Button("Delete prompt", role: .destructive) { close(selected) }
                         .buttonStyle(PromptsButtonStyle(tint: .danger))
                 }
                 Button("Save prompt", action: save).buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
@@ -316,11 +339,25 @@ struct PromptsBoard: View {
     }
 
     private func create() {
+        save()
         let body = PromptProject.body(title: PromptTemplate.untitled, instructions: "")
         guard let id = store.createNamed(in: folder, body: body, name: PromptTemplate.untitled) else { return }
         store.prompts.saveConfig(id, PromptCatalog.clone())
         loaded = nil
         selected = id
+    }
+
+    private func close(_ id: UUID) {
+        if selected == id { save() }
+        store.trash(id)
+        if selected == id { selected = nil }
+    }
+
+    private func openMenus(_ id: String) {
+        save()
+        if selected == nil { create() }
+        guard selected != nil else { return }
+        openSheet = ComponentID(id: id)
     }
 
     private func copy() {
@@ -374,57 +411,95 @@ private struct ComponentID: Identifiable {
 private struct PromptComponentSheet: View {
     @Environment(NoteStore.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dearTheme) private var theme
     let componentID: String
     let noteID: UUID
     let identities: PromptCatalog.Identities
     @State private var draft: [String: Any] = [:]
+    @State private var currentID: String
 
+    init(componentID: String, noteID: UUID, identities: PromptCatalog.Identities) {
+        self.componentID = componentID
+        self.noteID = noteID
+        self.identities = identities
+        _currentID = State(initialValue: componentID)
+    }
+
+    private var catalog: [String: Any] { PromptCatalog.catalog(for: identities) }
+    private var components: [[String: Any]] { PromptCatalog.dicts(catalog["components"]) }
     private var component: [String: Any] {
-        (PromptCatalog.catalog(for: identities)["components"] as? [[String: Any]] ?? []).first { ($0["id"] as? String) == componentID } ?? [:]
+        components.first { ($0["id"] as? String) == currentID } ?? [:]
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(component["description"] as? String ?? "").font(.system(size: 13))
-                    ForEach(Array(((component["groups"] as? [[String: Any]]) ?? []).enumerated()), id: \.offset) { _, group in
-                        if PromptCatalog.evaluate(group["visible_when"] as? [String: Any], draft) {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(group["title"] as? String ?? "").font(.system(size: 12, weight: .heavy))
-                                ForEach(Array(((group["fields"] as? [[String: Any]]) ?? []).enumerated()), id: \.offset) { _, field in
-                                    if PromptCatalog.evaluate(field["visible_when"] as? [String: Any], draft) {
-                                        fieldView(field)
-                                    }
-                                }
-                                #if os(macOS)
-                                ForEach(Array(((group["links"] as? [[String: Any]]) ?? []).enumerated()), id: \.offset) { _, link in
-                                    if (link["kind"] as? String) == "oauth_helper", let provider = link["provider"] as? String {
-                                        Button(link["label"] as? String ?? "Sign in") {
-                                            Task { try? await PromptOAuth.start(provider: provider, noteID: noteID, store: store.prompts) }
-                                        }
-                                    }
-                                }
-                                #endif
-                            }
-                        }
-                    }
-                }
-                .padding(20)
-            }
-            .navigationTitle(component["label"] as? String ?? "Component")
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
+        ThemedRoot {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text(component["label"] as? String ?? "Settings").font(.system(size: 18, weight: .heavy))
+                    Spacer()
                     Button("Done") {
                         store.prompts.saveConfig(noteID, draft)
                         dismiss()
                     }
+                    .buttonStyle(PromptsButtonStyle(tint: .accent))
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(components, id: \.componentID) { item in
+                            let id = item["id"] as? String ?? ""
+                            Button(item["label"] as? String ?? id) { currentID = id }
+                                .buttonStyle(PromptsButtonStyle(tint: id == currentID ? .accent : .plain))
+                        }
+                    }
+                    .padding(.horizontal, 20)
+                }
+                Text(component["description"] as? String ?? "")
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.textColor.opacity(0.72))
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 10)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(Array(PromptCatalog.dicts(component["groups"]).enumerated()), id: \.offset) { _, group in
+                            if PromptCatalog.evaluate(PromptCatalog.dict(group["visible_when"]), draft) {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(group["title"] as? String ?? "").font(.system(size: 12, weight: .heavy))
+                                    if let detail = group["description"] as? String, !detail.isEmpty {
+                                        Text(detail).font(.system(size: 12)).foregroundStyle(theme.textColor.opacity(0.72))
+                                    }
+                                    ForEach(Array(PromptCatalog.dicts(group["fields"]).enumerated()), id: \.offset) { _, field in
+                                        if PromptCatalog.evaluate(PromptCatalog.dict(field["visible_when"]), draft) {
+                                            fieldView(field)
+                                        }
+                                    }
+                                    #if os(macOS)
+                                    ForEach(Array(PromptCatalog.dicts(group["links"]).enumerated()), id: \.offset) { _, link in
+                                        if (link["kind"] as? String) == "oauth_helper", let provider = link["provider"] as? String {
+                                            Button(link["label"] as? String ?? "Sign in") {
+                                                Task { try? await PromptOAuth.start(provider: provider, noteID: noteID, store: store.prompts) }
+                                            }
+                                        }
+                                    }
+                                    #endif
+                                }
+                            }
+                        }
+                    }
+                    .padding(20)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
+            .foregroundStyle(theme.textColor)
+            .background(theme.backgroundColor)
         }
         .onAppear { draft = store.prompts.config(for: noteID) }
         #if os(macOS)
-        .frame(minWidth: 480, minHeight: 420)
+        .frame(width: 560, height: 540)
+        #else
+        .presentationDetents([.large])
         #endif
     }
 
@@ -472,7 +547,7 @@ private struct PromptComponentSheet: View {
     }
 
     private func options(_ field: [String: Any]) -> [Option] {
-        (field["options"] as? [[String: Any]] ?? []).map {
+        PromptCatalog.dicts(field["options"]).map {
             Option(id: $0["id"] as? String ?? "", label: $0["label"] as? String ?? "", exclusive: $0["exclusive"] as? Bool ?? false)
         }
     }
@@ -507,14 +582,14 @@ private struct PromptComponentSheet: View {
         })
     }
     private func optionsFor(_ key: String) -> [Option] {
-        for (_, field) in PromptCatalog.fields(PromptCatalog.catalog(for: identities)) where (field["key"] as? String) == key {
+        for (_, field) in PromptCatalog.fields(catalog) where (field["key"] as? String) == key {
             return options(field)
         }
         return []
     }
 
     @ViewBuilder private func envList(_ key: String, _ label: String) -> some View {
-        let rows = PromptCatalog.get(draft, key) as? [[String: Any]] ?? []
+        let rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
         VStack(alignment: .leading) {
             Text(label).font(.system(size: 12, weight: .heavy))
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
@@ -538,9 +613,9 @@ private struct PromptComponentSheet: View {
 
     private func envName(_ key: String, _ index: Int) -> Binding<String> {
         Binding(get: {
-            ((PromptCatalog.get(draft, key) as? [[String: Any]]) ?? [])[safe: index]?["name"] as? String ?? ""
+            PromptCatalog.dicts(PromptCatalog.get(draft, key))[safe: index]?["name"] as? String ?? ""
         }, set: { value in
-            var rows = PromptCatalog.get(draft, key) as? [[String: Any]] ?? []
+            var rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
             guard rows.indices.contains(index) else { return }
             rows[index]["name"] = value
             PromptCatalog.set(&draft, key, rows)
@@ -548,9 +623,9 @@ private struct PromptComponentSheet: View {
     }
     private func envValue(_ key: String, _ index: Int) -> Binding<String> {
         Binding(get: {
-            ((PromptCatalog.get(draft, key) as? [[String: Any]]) ?? [])[safe: index]?["value"] as? String ?? ""
+            PromptCatalog.dicts(PromptCatalog.get(draft, key))[safe: index]?["value"] as? String ?? ""
         }, set: { value in
-            var rows = PromptCatalog.get(draft, key) as? [[String: Any]] ?? []
+            var rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
             guard rows.indices.contains(index) else { return }
             rows[index]["value"] = value
             PromptCatalog.set(&draft, key, rows)
@@ -558,9 +633,9 @@ private struct PromptComponentSheet: View {
     }
     private func envSecret(_ key: String, _ index: Int) -> Binding<Bool> {
         Binding(get: {
-            ((PromptCatalog.get(draft, key) as? [[String: Any]]) ?? [])[safe: index]?["secret"] as? Bool ?? false
+            PromptCatalog.dicts(PromptCatalog.get(draft, key))[safe: index]?["secret"] as? Bool ?? false
         }, set: { value in
-            var rows = PromptCatalog.get(draft, key) as? [[String: Any]] ?? []
+            var rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
             guard rows.indices.contains(index) else { return }
             rows[index]["secret"] = value
             if value { rows[index]["value"] = NSNull() }

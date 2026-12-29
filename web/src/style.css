@@ -4516,11 +4516,11 @@ textarea::placeholder { color: var(--subtle); }
   .songs { grid-template-columns: 1fr; }
 }
 
-/* Prompts: the Songs board's three panels. The Mac and iPhone PromptsBoard use the same sizes. */
+/* Prompts: tabs over the editor, compiled preview on the right. The Mac and iPhone PromptsBoard use the same sizes. */
 .prompts {
   display: grid;
-  grid-template-columns: 220px minmax(0, 1fr) 320px;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 320px;
+  grid-template-rows: auto minmax(0, 1fr);
   gap: 14px;
   align-items: stretch;
   flex: 1 1 auto;
@@ -4529,6 +4529,64 @@ textarea::placeholder { color: var(--subtle); }
   padding: 16px;
   box-sizing: border-box;
 }
+.prompts-tabbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+.prompts-tab-strip {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.prompts-tab-strip::-webkit-scrollbar { display: none; }
+.prompts-tab {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  max-width: 200px;
+  border: 1px solid var(--line-strong, #ded2c3);
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  background: color-mix(in srgb, var(--dear-text) 6%, var(--dear-background));
+}
+.prompts-tab.selected {
+  background: var(--surface-canvas, #fffaf2);
+  box-shadow: inset 0 -2px 0 var(--dear-accent, #5B6CFF);
+}
+.prompts-tab-label {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 8px;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.prompts-tab-close {
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  opacity: 0.7;
+  font-size: 14px;
+  line-height: 1;
+  padding: 6px 8px 6px 0;
+  cursor: pointer;
+}
+.prompts-tab-new { margin: 0 0 4px; white-space: nowrap; flex: 0 0 auto; }
 .prompts .panel {
   background: var(--surface-canvas, #fffaf2);
   border: 1px solid var(--line-strong, #ded2c3);
@@ -4537,8 +4595,6 @@ textarea::placeholder { color: var(--subtle); }
   min-width: 0;
   min-height: 0;
 }
-.prompts-list { overflow: auto; }
-.prompts-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .prompts-editor, .prompts-fill { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
 .prompts-fill { overflow: auto; }
 .prompts-list-head, .prompts-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
@@ -4601,7 +4657,14 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-body { flex: 1 1 auto; min-height: 180px; overflow: auto; }
 .prompts-context { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .prompts-sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / 0.28); padding: 24px; }
-.prompts-sheet-card { width: min(640px, 100%); max-height: min(80vh, 720px); overflow: auto; }
+.prompts-sheet-card {
+  width: min(640px, 100%);
+  max-height: min(80vh, 720px);
+  overflow: auto;
+  color: var(--text);
+  background: var(--surface-canvas, var(--dear-background, #fffaf2));
+}
+.prompts-sheet-switch { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
 .prompts-group { margin-top: 16px; }
 .prompts-group h4 { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .prompts-field select, .prompts-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; color: var(--text); background: transparent; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; font: inherit; font-weight: 500; }
@@ -4613,6 +4676,7 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-results pre { margin: 6px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 400; }
 @media (max-width: 1100px) {
   .prompts { grid-template-columns: 1fr; height: auto; }
+  .prompts-tabbar { grid-column: 1; }
   .prompts textarea { min-height: 220px; }
 }
 
@@ -5803,8 +5867,8 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
     box-shadow: inset 0 -2px var(--accent);
     & .ui-icon { color: var(--accent); }
   }
-  & :is(.lightr-tab, .mindmap-tab) { border-radius: var(--tool-radius) var(--tool-radius) 0 0; }
-  & :is(.lightr-tab.selected, .mindmap-tab[data-selected]) {
+  & :is(.lightr-tab, .mindmap-tab, .prompts-tab) { border-radius: var(--tool-radius) var(--tool-radius) 0 0; }
+  & :is(.lightr-tab.selected, .mindmap-tab[data-selected], .prompts-tab.selected) {
     background: var(--surface-accent-soft);
     box-shadow: inset 0 -3px var(--accent);
   }

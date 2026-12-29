@@ -57,11 +57,17 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   await nav.getByRole('button', { name: 'Prompts', exact: true }).click();
   await expect(page.locator('.list')).toBeHidden();
   const board = page.locator('.prompts');
-  await expect(board.locator('.prompts-row')).toHaveCount(2);
+  await expect(board.locator('.prompts-tab')).toHaveCount(2);
   await expect(board.getByLabel('Prompt title')).toHaveValue('Follow-up email');
   await expect(board.getByRole('button', { name: /Repo/ })).toBeVisible();
   await expect(board.locator('.prompts-preview')).toContainText('Write a follow-up about the launch.');
   await expect(board.locator('.prompts-preview')).toContainText('Source control:');
+  await board.getByRole('button', { name: /Repo/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Repo settings' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel('Provider')).toHaveValue('github');
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
 
   await board.getByRole('button', { name: 'Copy' }).first().click();
   await expect(board.getByRole('button', { name: 'Copied' }).first()).toBeVisible();

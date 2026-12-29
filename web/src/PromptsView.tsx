@@ -83,28 +83,42 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
     onConfig(selected.id, next);
   };
 
+  const select = (id: string) => {
+    saveNote();
+    loaded.current = '';
+    setSelectedID(id);
+  };
+
+  const openMenus = (id: string) => {
+    saveNote();
+    if (!selected) onCreate();
+    setOpen(id);
+  };
+
   return (
     <div className="prompts">
-      <section className="panel prompts-list">
-        <div className="prompts-list-head">
-          <p className="prompts-kicker">Prompts</p>
-          <button type="button" className="prompts-button" onClick={onCreate}>New prompt</button>
+      <div className="prompts-tabbar" role="tablist" aria-label="Prompts">
+        <div className="prompts-tab-strip">
+          {ordered.map(note => {
+            const name = note.id === selected?.id ? (title || untitledPrompt) : readPromptNote(note).title;
+            const on = note.id === selected?.id;
+            return (
+              <div key={note.id} className={`prompts-tab${on ? ' selected' : ''}`}>
+                <button type="button" role="tab" aria-selected={on} className="prompts-tab-label" onClick={() => select(note.id)}>{name}</button>
+                <button type="button" className="prompts-tab-close" aria-label={`Close ${name}`} onClick={() => onDelete(note)}>×</button>
+              </div>
+            );
+          })}
         </div>
-        {ordered.length === 0
-          ? <p className="prompts-muted">No prompts yet. Create one and write the instructions.</p>
-          : <ul>
-            {ordered.map(note => {
-              const name = readPromptNote(note).title;
-              return <li key={note.id}><button type="button" className={`prompts-row${note.id === selected?.id ? ' selected' : ''}`} onClick={() => setSelectedID(note.id)}>{name}</button></li>;
-            })}
-          </ul>}
-      </section>
+        <button type="button" className="prompts-button prompts-tab-new" onClick={() => { saveNote(); onCreate(); }}>New prompt</button>
+      </div>
       <section className="panel prompts-editor">
+        {ordered.length === 0 && <p className="prompts-muted">No prompts yet. Create one and write the instructions.</p>}
         <input className="prompts-title" aria-label="Prompt title" placeholder={untitledPrompt} value={title} disabled={!selected} onChange={event => setTitle(event.target.value)} onBlur={saveNote} />
         <div className="prompts-toolbar">
           {catalog.components.map(component => {
             const count = missing.filter(key => catalog.components.find(item => item.id === component.id)?.groups.some(group => group.fields.some(field => field.key === key))).length;
-            return <button type="button" key={component.id} className="prompts-chip" onClick={() => setOpen(component.id)}>
+            return <button type="button" key={component.id} className="prompts-chip" onClick={() => openMenus(component.id)}>
               <strong>{component.label}</strong>
               <span>{lines[component.id] ?? component.description}</span>
               {count > 0 && <em>{count}</em>}
@@ -165,24 +179,32 @@ function ComponentSheet({ componentID, config, catalog, noteID, onClose, onChang
   onChange: (config: PromptConfig) => void;
   onSecret: (path: string, value: string) => void;
 }) {
-  const component = catalog.components.find(item => item.id === componentID) ?? promptCatalog.components[0];
+  const [currentID, setCurrentID] = useState(componentID);
+  const component = catalog.components.find(item => item.id === currentID) ?? promptCatalog.components[0];
   const [draft, setDraft] = useState(() => mergeConfig(config));
   const update = (key: string, value: Json) => {
     const next = mergeConfig(draft);
     setPath(next, key, value);
     setDraft(next);
   };
+  if (!component) return null;
   return (
-    <div className="prompts-sheet" role="dialog" aria-label={component.label} onClick={onClose}>
+    <div className="prompts-sheet" role="dialog" aria-modal="true" aria-label={`${component.label} settings`} onClick={onClose}>
       <div className="prompts-sheet-card panel" onClick={event => event.stopPropagation()}>
         <div className="prompts-list-head">
           <h3>{component.label}</h3>
           <button type="button" className="prompts-button" onClick={() => { onChange(draft); onClose(); }}>Done</button>
         </div>
+        <div className="prompts-sheet-switch">
+          {catalog.components.map(item => (
+            <button type="button" key={item.id} className={`prompts-button${item.id === currentID ? ' accent' : ''}`} onClick={() => setCurrentID(item.id)}>{item.label}</button>
+          ))}
+        </div>
         <p className="prompts-muted">{component.description}</p>
         {component.groups.filter(group => evaluate(group.visible_when, draft)).map(group => (
           <section key={group.id} className="prompts-group">
             <h4>{group.title}</h4>
+            {group.description && <p className="prompts-muted">{group.description}</p>}
             {group.fields.filter(field => evaluate(field.visible_when, draft)).map(field => (
               <Field key={field.key} field={field} config={draft} noteID={noteID} onChange={update} onSecret={onSecret} />
             ))}

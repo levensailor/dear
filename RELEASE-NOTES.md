@@ -1,6 +1,5 @@
-Prompts is now a project compiler on the Mac, iPhone, and web.
-Each prompt keeps its instructions and the Repo, Persona, UI, Data, QA, Ship, Integrations, DNS, Logs, Artifacts, and Env menus.
-Copy puts the compiled prompt on the clipboard and into clipboard history.
-Launch and Optimize run on the Mac.
-Calendar meeting notes keep the Default template.
-The Mac and iPhone apps compile with the new prompt records and Launch path.
+Prompts now shows each prompt as a tab above the editor, with New prompt on the tab bar.
+The prompt list and the current prompt share one pane, matching the tab layout of the project prompt app.
+Repo, Persona, UI, and the other settings menus show their fields instead of an empty box.
+Copy still puts the compiled prompt on the clipboard and into clipboard history.
+Launch and Optimize still run on the Mac.

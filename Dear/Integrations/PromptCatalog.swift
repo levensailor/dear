@@ -55,7 +55,17 @@ enum PromptCatalog {
     }
 
     static func loadArray(_ name: String) -> [[String: Any]] {
-        (try? JSONSerialization.jsonObject(with: data(name))) as? [[String: Any]] ?? []
+        dicts(try? JSONSerialization.jsonObject(with: data(name)))
+    }
+
+    /// JSONSerialization bridges arrays as `[Any]` of `NSDictionary`, which `as? [[String: Any]]` can miss.
+    static func dicts(_ value: Any?) -> [[String: Any]] {
+        if let rows = value as? [[String: Any]] { return rows }
+        return (value as? [Any] ?? []).compactMap { $0 as? [String: Any] }
+    }
+
+    static func dict(_ value: Any?) -> [String: Any]? {
+        value as? [String: Any]
     }
 
     static func data(_ name: String) -> Data {
@@ -66,7 +76,7 @@ enum PromptCatalog {
     }
 
     static func optionList(_ name: String) -> [[String: Any]] {
-        options[name] as? [[String: Any]] ?? []
+        dicts(options[name])
     }
 
     static func labelOf(_ name: String, _ value: String?) -> String {
@@ -157,8 +167,10 @@ enum PromptCatalog {
 
     static func evaluate(_ condition: [String: Any]?, _ data: [String: Any]) -> Bool {
         guard let condition else { return true }
-        if let all = condition["all"] as? [[String: Any]], !all.allSatisfy({ evaluate($0, data) }) { return false }
-        if let any = condition["any"] as? [[String: Any]], !any.contains(where: { evaluate($0, data) }) { return false }
+        let all = dicts(condition["all"])
+        if !all.isEmpty, !all.allSatisfy({ evaluate($0, data) }) { return false }
+        let any = dicts(condition["any"])
+        if !any.isEmpty, !any.contains(where: { evaluate($0, data) }) { return false }
         guard let key = condition["key"] as? String else { return true }
         let value = get(data, key)
         if let equals = condition["equals"], !(equals is NSNull), !equal(value, equals) { return false }
@@ -179,14 +191,14 @@ enum PromptCatalog {
 
     static func catalog(for ids: Identities) -> [String: Any] {
         var next = clone(catalog)
-        var components = next["components"] as? [[String: Any]] ?? []
+        var components = dicts(next["components"])
         guard let scmIndex = components.firstIndex(where: { ($0["id"] as? String) == "scm" }) else { return next }
         var scm = components[scmIndex]
-        var groups = scm["groups"] as? [[String: Any]] ?? []
+        var groups = dicts(scm["groups"])
         func patch(_ groupID: String, user: String?, tool: String) {
             guard let user, let index = groups.firstIndex(where: { ($0["id"] as? String) == groupID }) else { return }
             var group = groups[index]
-            var fields = group["fields"] as? [[String: Any]] ?? []
+            var fields = dicts(group["fields"])
             fields.insert([
                 "key": "scm.use_saved_identity",
                 "label": "Use saved identity (\(user))",
@@ -209,10 +221,9 @@ enum PromptCatalog {
     }
 
     static func fields(_ catalog: [String: Any]) -> [(group: [String: Any], field: [String: Any])] {
-        let components = catalog["components"] as? [[String: Any]] ?? []
-        return components.flatMap { component in
-            (component["groups"] as? [[String: Any]] ?? []).flatMap { group in
-                (group["fields"] as? [[String: Any]] ?? []).map { (group, $0) }
+        dicts(catalog["components"]).flatMap { component in
+            dicts(component["groups"]).flatMap { group in
+                dicts(group["fields"]).map { (group, $0) }
             }
         }
     }
@@ -221,8 +232,8 @@ enum PromptCatalog {
         var missing: [String] = []
         for (group, field) in fields(catalog) {
             guard field["required"] as? Bool == true,
-                  evaluate(group["visible_when"] as? [String: Any], config),
-                  evaluate(field["visible_when"] as? [String: Any], config) else { continue }
+                  evaluate(dict(group["visible_when"]), config),
+                  evaluate(dict(field["visible_when"]), config) else { continue }
             let key = field["key"] as? String ?? ""
             if field["kind"] as? String == "secret" {
                 if hasSecret[key] != true { missing.append(key) }
