@@ -173,7 +173,7 @@ struct PromptsBoard: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Prompts")
-            Button(action: create) {
+            Button(action: { create() }) {
                 Image(systemName: "plus").font(.system(size: 13, weight: .semibold)).frame(width: 28, height: 28).contentShape(Rectangle())
             }
             .buttonStyle(.plain)

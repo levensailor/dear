@@ -110,8 +110,8 @@ test('naming Untitled creates the first prompt', async ({ page }) => {
   await expect(board.locator('.prompts-tab')).toHaveCount(1);
   await expect(board.getByRole('tab', { name: 'Standup' })).toBeVisible();
   await expect.poll(async () => page.evaluate(() => {
-    const saved = (window as unknown as { saved?: { fields: { path: { value: string }; body: { value: string } } }[] }).saved ?? [];
-    return saved.at(-1)?.fields.path.value;
+    const saved = (window as unknown as { saved?: { recordType?: string; fields?: { path?: { value: string } } }[] }).saved ?? [];
+    return saved.filter(record => record.recordType === 'Note').at(-1)?.fields?.path?.value;
   })).toBe('Prompts/Standup.md');
 });
 
