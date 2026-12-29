@@ -51,8 +51,11 @@ import { SongsView } from './SongsView.tsx';
 import { isSongsFolder, readSong, songBody, songRoots, type SongFields } from './songs.ts';
 import { LightrView } from './LightrView.tsx';
 import { designBody, emptyDesign, isLightrFolder, lightrRoots, type Design } from './lightr.ts';
-import { PromptsView, type PromptCopy } from './PromptsView.tsx';
-import { addPromptResult, isPromptsFolder, isPromptsRoot, promptBody, promptResults, readPrompt, resultStamp, untitledPrompt } from './prompts.ts';
+import { PromptsView } from './PromptsView.tsx';
+import { isPromptsFolder, isPromptsRoot, untitledPrompt } from './prompts.ts';
+import { promptNoteBody, type PromptContext } from './promptProject.ts';
+import { mergeConfig, type PromptConfig } from './promptCatalog.ts';
+import { pushPromptConfig, pushPromptSecret, receivePromptRecords, savePromptConfig } from './promptStore.ts';
 import { RecipesView } from './RecipesView.tsx';
 import {
   blankRecipe, findPlaceholder, isRecipeStore, isRecipesFolder, isRecipesRoot, migrateRecipeMarkers, placeholderLookups, readPaprikaMarker, readRecipeStore,
@@ -586,7 +589,6 @@ function App() {
   const [mapName, setMapName] = useState('');
   const [mapError, setMapError] = useState('');
   const [clips, setClips] = useState<Clip[]>(() => loadClips());
-  const [promptCopy, setPromptCopy] = useState<PromptCopy | null>(null);
   const [clipCopied, setClipCopied] = useState('');
   const [clipCopyFailed, setClipCopyFailed] = useState('');
   const clipCopyAttempt = useRef(0);
@@ -1033,6 +1035,7 @@ function App() {
             else notes.set(id, saved);
           }
           zoneSnap = { ...page, notes };
+          receivePromptRecords(zoneSnap.promptProjects, zoneSnap.promptSecrets);
           kanbanStore.receive(zoneSnap.cards ?? new Map());
           mindMapStore.receive(zoneSnap.nodes ?? new Map());
           mindMapLinks.receive(zoneSnap.connections ?? new Map());
@@ -1056,7 +1059,7 @@ function App() {
           }).catch(() => {});
           let painted = false;
           // A poll only returns changes since the token, so cards, links, and statements carry over from the last read.
-          const next = await refreshNotes(database, { notes: zoneSnap.notes, links: zoneSnap.links, cards: zoneSnap.cards, statements: zoneSnap.statements, token: zoneSnap.token }, activeSession.signal, {
+          const next = await refreshNotes(database, { notes: zoneSnap.notes, links: zoneSnap.links, cards: zoneSnap.cards, statements: zoneSnap.statements, promptProjects: zoneSnap.promptProjects, promptSecrets: zoneSnap.promptSecrets, token: zoneSnap.token }, activeSession.signal, {
             onReset: () => {
               zoneSnap = emptySnapshot(); bodies.clear(); missing.clear(); cacheStamp = ''; publish();
               if (libraryUser) void libraryCache.forget(containerID, libraryUser);
@@ -2636,9 +2639,9 @@ function App() {
   const prompts = isPromptsFolder(activeFolder, integrationFolders);
   const promptNotes = useMemo(() => library.filter(note => !isTrashed(note) && !!activeFolder && (note.folder === activeFolder || note.folder.startsWith(`${activeFolder}/`)) && isPromptsFolder(note.folder, integrationFolders)), [library, activeFolder, integrationFolders]);
   useEffect(() => { if (prompts) watchRows.current(promptNotes.map(note => note.id)); }, [prompts, promptNotes]);
-  const savePrompt = async (note: Note, promptTitle: string, template: string) => {
+  const savePrompt = async (note: Note, promptTitle: string, instructions: string, context: PromptContext[]) => {
     if (demo || !persist.current) return;
-    const text = promptBody(promptTitle, template, promptResults(note.body));
+    const text = promptNoteBody(promptTitle, instructions, context);
     const path = uniquePath(library.filter(item => item.id !== note.id), note.folder, noteFileBase(promptTitle.trim() || untitledPrompt));
     setSaving(true);
     setStatus('Saving prompt...');
@@ -2651,51 +2654,28 @@ function App() {
   };
   const createPrompt = async () => {
     if (demo || !persist.current || !activeFolder || !isPromptsFolder(activeFolder, integrationFolders)) return;
-    const text = promptBody(untitledPrompt, '');
+    const text = promptNoteBody(untitledPrompt, '');
     const path = uniquePath(library, activeFolder, noteFileBase(untitledPrompt));
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
-    try { await persist.current(note, text); } catch { setStatus('Could not create the prompt in iCloud. Try again.'); }
+    try {
+      await persist.current(note, text);
+      savePromptConfig(note.id, mergeConfig({}));
+      if (bridgeDB.current) await pushPromptConfig(bridgeDB.current, note.id);
+    } catch { setStatus('Could not create the prompt in iCloud. Try again.'); }
   };
-  const copyPrompt = async (text: string, copy: PromptCopy) => {
+  const copyPrompt = async (text: string) => {
     try { await navigator.clipboard.writeText(text); } catch { return false; }
-    setClips(rememberClip(text, copy.at));
-    setPromptCopy(copy);
+    setClips(rememberClip(text, Date.now()));
     return true;
   };
-  const savePromptResult = async (copy: PromptCopy, result: string) => {
-    setPromptCopy(null);
-    const note = notesRef.current.find(item => item.id === copy.noteId);
-    if (demo || !persist.current || !note || note.partial) return;
-    const prompt = readPrompt(note);
-    const results = addPromptResult(promptResults(note.body), resultStamp(new Date()), copy.names.map(name => [name, copy.values[name] ?? ''] as const), result);
-    try {
-      await persist.current(note, promptBody(prompt.title, prompt.template, results));
-      setStatus('Result saved under the prompt');
-    } catch {
-      setStatus('Could not save the result in iCloud. Try again.');
-    }
+  const savePromptMenus = (noteId: string, config: PromptConfig) => {
+    savePromptConfig(noteId, config);
+    if (bridgeDB.current) void pushPromptConfig(bridgeDB.current, noteId);
   };
-  const pastePromptResult = async () => {
-    try {
-      const snap = await readClipboard();
-      if (snap.text.trim()) setClips(rememberClip(snap.text));
-    } catch {
-      setStatus('The browser did not allow reading the clipboard.');
-    }
+  const savePromptSecretValue = (noteId: string, path: string, value: string) => {
+    if (bridgeDB.current) void pushPromptSecret(bridgeDB.current, noteId, path);
+    void value;
   };
-  useEffect(() => {
-    if (!promptCopy) return;
-    const pull = async () => {
-      if (document.visibilityState !== 'visible' || await clipboardPermission() !== 'granted') return;
-      try {
-        const snap = await readClipboard();
-        if (snap.text.trim()) setClips(rememberClip(snap.text));
-      } catch { /* the next focus tries again */ }
-    };
-    window.addEventListener('focus', pull);
-    document.addEventListener('visibilitychange', pull);
-    return () => { window.removeEventListener('focus', pull); document.removeEventListener('visibilitychange', pull); };
-  }, [promptCopy]);
   const addPrompts = () => {
     const folder = 'Prompts';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'message-square' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
@@ -3641,7 +3621,7 @@ function App() {
           render={(tab, editRoot, doneEditingRoot) => tab.note.partial
             ? <p className="kanban-wait">Loading map…</p>
             : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
-        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : countdown ? <CountdownView notes={countdownNotes} canEdit={!demo && !!persist.current} onAdd={() => { setCountdownError(''); setCountdownForm(blankCountdown()); }} onEdit={editCountdown} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} clips={clips} promptCopy={promptCopy} onSave={(note, promptTitle, template) => { void savePrompt(note, promptTitle, template); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onSaveResult={(copy, result) => { void savePromptResult(copy, result); }} onDismissResult={() => setPromptCopy(null)} onPasteResult={() => { void pastePromptResult(); }} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
+        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : countdown ? <CountdownView notes={countdownNotes} canEdit={!demo && !!persist.current} onAdd={() => { setCountdownError(''); setCountdownForm(blankCountdown()); }} onEdit={editCountdown} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} onSave={(note, promptTitle, instructions, context) => { void savePrompt(note, promptTitle, instructions, context); }} onCreate={() => { void createPrompt(); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onConfig={savePromptMenus} onSecret={savePromptSecretValue} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
         : inspiration ? (inspirationNote && !inspirationNote.partial
           ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />
           : <p className="kanban-wait">Loading board…</p>)

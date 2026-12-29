@@ -1,0 +1,308 @@
+import Foundation
+
+/// Catalog, defaults, labels, and visibility for project prompts. Same rules as `web/src/promptCatalog.ts`.
+enum PromptCatalog {
+    typealias JSON = Any
+
+    struct Identities: Equatable {
+        var githubUser: String?
+        var gitlabUser: String?
+        var gitName: String?
+        var gitEmail: String?
+        var sshKeys: [String] = []
+        var awsProfiles: [String] = []
+        var awsDefaultRegion: String?
+        var vercelCLILinked = false
+        var cursorMCPServers: [String] = []
+        var appleTeamIDs: [String] = []
+        var containerRuntimes: [String] = []
+
+        static let empty = Identities()
+
+        init() {}
+
+        init(_ raw: [String: Any]) {
+            githubUser = raw["github_user"] as? String
+            gitlabUser = raw["gitlab_user"] as? String
+            gitName = raw["git_name"] as? String
+            gitEmail = raw["git_email"] as? String
+            sshKeys = raw["ssh_keys"] as? [String] ?? []
+            awsProfiles = raw["aws_profiles"] as? [String] ?? []
+            awsDefaultRegion = raw["aws_default_region"] as? String
+            vercelCLILinked = raw["vercel_cli_linked"] as? Bool ?? false
+            cursorMCPServers = raw["cursor_mcp_servers"] as? [String] ?? []
+            appleTeamIDs = raw["apple_team_ids"] as? [String] ?? []
+            containerRuntimes = raw["container_runtimes"] as? [String] ?? []
+        }
+    }
+
+    static let secretPaths = [
+        "scm.pat", "auth.google.client_secret", "auth.google.refresh_token", "auth.microsoft.client_secret", "auth.microsoft.refresh_token",
+        "auth.webex.client_secret", "auth.webex.bot_token", "auth.webex.refresh_token", "auth.apple.private_key",
+        "target.vercel.token", "target.aws.secret_access_key", "target.app_store.asc_private_key", "target.container.registry_token",
+        "stack.stripe_secret_key", "stack.email_api_key", "logs.rest_api.api_token",
+    ]
+    static let webFrontends = ["react", "nextjs"]
+    static let visualSurfaces: Set<String> = ["web", "ios", "macos"]
+
+    static let catalog: [String: Any] = load("prompt-catalog")
+    static let defaults: [String: Any] = load("prompt-defaults")
+    static let options: [String: Any] = load("prompt-options")
+    static let themes: [[String: Any]] = loadArray("prompt-themes")
+
+    static func load(_ name: String) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: data(name))) as? [String: Any] ?? [:]
+    }
+
+    static func loadArray(_ name: String) -> [[String: Any]] {
+        (try? JSONSerialization.jsonObject(with: data(name))) as? [[String: Any]] ?? []
+    }
+
+    static func data(_ name: String) -> Data {
+        let bundle = Bundle.main
+        let url = bundle.url(forResource: name, withExtension: "json")
+            ?? Bundle(for: BundleToken.self).url(forResource: name, withExtension: "json")
+        return (try? Data(contentsOf: url ?? URL(fileURLWithPath: "/dev/null"))) ?? Data()
+    }
+
+    static func optionList(_ name: String) -> [[String: Any]] {
+        options[name] as? [[String: Any]] ?? []
+    }
+
+    static func labelOf(_ name: String, _ value: String?) -> String {
+        optionList(name).first { ($0["id"] as? String) == value }?["label"] as? String ?? value ?? ""
+    }
+
+    static func descriptionOf(_ name: String, _ value: String?) -> String {
+        optionList(name).first { ($0["id"] as? String) == value }?["description"] as? String ?? ""
+    }
+
+    static func theme(_ id: String) -> [String: Any] {
+        themes.first { ($0["id"] as? String) == id } ?? themes.first ?? [:]
+    }
+
+    static func clone(_ value: [String: Any] = defaults) -> [String: Any] {
+        (try? JSONSerialization.jsonObject(with: JSONSerialization.data(withJSONObject: value))) as? [String: Any] ?? [:]
+    }
+
+    static func get(_ data: Any?, _ path: String) -> Any? {
+        var node: Any? = data
+        for part in path.split(separator: ".") {
+            guard let dict = node as? [String: Any] else { return nil }
+            node = dict[String(part)]
+        }
+        if node is NSNull { return nil }
+        return node
+    }
+
+    static func set(_ data: inout [String: Any], _ path: String, _ value: Any?) {
+        let parts = path.split(separator: ".").map(String.init)
+        func walk(_ node: inout [String: Any], _ index: Int) {
+            let key = parts[index]
+            if index == parts.count - 1 {
+                node[key] = value ?? NSNull()
+                return
+            }
+            var child = node[key] as? [String: Any] ?? [:]
+            walk(&child, index + 1)
+            node[key] = child
+        }
+        walk(&data, 0)
+    }
+
+    static func string(_ data: Any?, _ path: String) -> String { get(data, path) as? String ?? "" }
+    static func bool(_ data: Any?, _ path: String) -> Bool {
+        if let value = get(data, path) as? Bool { return value }
+        if let value = get(data, path) as? NSNumber { return value.boolValue }
+        return false
+    }
+    static func int(_ data: Any?, _ path: String, _ fallback: Int = 0) -> Int {
+        if let value = get(data, path) as? Int { return value }
+        if let value = get(data, path) as? Double { return Int(value) }
+        if let value = get(data, path) as? NSNumber { return value.intValue }
+        return fallback
+    }
+    static func list(_ data: Any?, _ path: String) -> [String] { get(data, path) as? [String] ?? [] }
+
+    static func merge(_ raw: Any?) -> [String: Any] {
+        var base = clone()
+        guard let incoming = raw as? [String: Any] else { return stripSecrets(base) }
+        func walk(_ target: inout [String: Any], _ source: [String: Any]) {
+            for (key, value) in source {
+                if let nested = value as? [String: Any], var current = target[key] as? [String: Any] {
+                    walk(&current, nested)
+                    target[key] = current
+                } else {
+                    target[key] = value
+                }
+            }
+        }
+        walk(&base, incoming)
+        return stripSecrets(base)
+    }
+
+    static func stripSecrets(_ config: [String: Any]) -> [String: Any] {
+        var next = config
+        for path in secretPaths { set(&next, path, nil) }
+        if var vars = get(next, "env.vars") as? [[String: Any]] {
+            vars = vars.map { item in
+                var row = item
+                if row["secret"] as? Bool == true { row["value"] = NSNull() }
+                return row
+            }
+            set(&next, "env.vars", vars)
+        }
+        return next
+    }
+
+    static func evaluate(_ condition: [String: Any]?, _ data: [String: Any]) -> Bool {
+        guard let condition else { return true }
+        if let all = condition["all"] as? [[String: Any]], !all.allSatisfy({ evaluate($0, data) }) { return false }
+        if let any = condition["any"] as? [[String: Any]], !any.contains(where: { evaluate($0, data) }) { return false }
+        guard let key = condition["key"] as? String else { return true }
+        let value = get(data, key)
+        if let equals = condition["equals"], !(equals is NSNull), !equal(value, equals) { return false }
+        if let contains = condition["contains"] as? String, !((value as? [Any])?.contains(where: { ($0 as? String) == contains }) ?? false) { return false }
+        if let oneOf = condition["one_of"] as? [String], !oneOf.contains(value as? String ?? "") { return false }
+        return true
+    }
+
+    static func equal(_ left: Any?, _ right: Any) -> Bool {
+        if left == nil || left is NSNull { return right is NSNull }
+        if let a = left as? Bool, let b = right as? Bool { return a == b }
+        if let a = left as? String, let b = right as? String { return a == b }
+        if let a = left as? Int, let b = right as? Int { return a == b }
+        if let a = left as? Double, let b = right as? Double { return a == b }
+        if let a = left as? NSNumber, let b = right as? NSNumber { return a == b }
+        return false
+    }
+
+    static func catalog(for ids: Identities) -> [String: Any] {
+        var next = clone(catalog)
+        var components = next["components"] as? [[String: Any]] ?? []
+        guard let scmIndex = components.firstIndex(where: { ($0["id"] as? String) == "scm" }) else { return next }
+        var scm = components[scmIndex]
+        var groups = scm["groups"] as? [[String: Any]] ?? []
+        func patch(_ groupID: String, user: String?, tool: String) {
+            guard let user, let index = groups.firstIndex(where: { ($0["id"] as? String) == groupID }) else { return }
+            var group = groups[index]
+            var fields = group["fields"] as? [[String: Any]] ?? []
+            fields.insert([
+                "key": "scm.use_saved_identity",
+                "label": "Use saved identity (\(user))",
+                "kind": "boolean",
+                "description": "Detected a logged-in \(group["title"] as? String ?? "") CLI session on this Mac. The agent uses it instead of a token.",
+                "hint": "Switch accounts or refresh scopes with `\(tool) auth login` in Terminal.",
+            ], at: 0)
+            if let pat = fields.firstIndex(where: { ($0["key"] as? String) == "scm.pat" }) {
+                fields[pat]["visible_when"] = ["key": "scm.use_saved_identity", "equals": false]
+            }
+            group["fields"] = fields
+            groups[index] = group
+        }
+        patch("github", user: ids.githubUser, tool: "gh")
+        patch("gitlab", user: ids.gitlabUser, tool: "glab")
+        scm["groups"] = groups
+        components[scmIndex] = scm
+        next["components"] = components
+        return next
+    }
+
+    static func fields(_ catalog: [String: Any]) -> [(group: [String: Any], field: [String: Any])] {
+        let components = catalog["components"] as? [[String: Any]] ?? []
+        return components.flatMap { component in
+            (component["groups"] as? [[String: Any]] ?? []).flatMap { group in
+                (group["fields"] as? [[String: Any]] ?? []).map { (group, $0) }
+            }
+        }
+    }
+
+    static func missingRequired(_ config: [String: Any], hasSecret: [String: Bool], catalog: [String: Any]) -> [String] {
+        var missing: [String] = []
+        for (group, field) in fields(catalog) {
+            guard field["required"] as? Bool == true,
+                  evaluate(group["visible_when"] as? [String: Any], config),
+                  evaluate(field["visible_when"] as? [String: Any], config) else { continue }
+            let key = field["key"] as? String ?? ""
+            if field["kind"] as? String == "secret" {
+                if hasSecret[key] != true { missing.append(key) }
+                continue
+            }
+            let value = get(config, key)
+            if value == nil || value as? String == "" || (value as? [Any])?.isEmpty == true { missing.append(key) }
+        }
+        if string(config, "model.model_id").isEmpty { missing.append("model.model_id") }
+        return missing
+    }
+
+    static func languages(_ config: [String: Any]) -> [String] {
+        var found: [String] = []
+        if string(config, "stack.backend") == "python" { found.append("python") }
+        if string(config, "stack.backend") == "node" || webFrontends.contains(string(config, "stack.frontend")) { found.append("typescript") }
+        if string(config, "stack.frontend") == "swiftui" { found.append("swift") }
+        return found
+    }
+
+    static func hasHTTPAPI(_ config: [String: Any]) -> Bool {
+        string(config, "stack.backend") != "none" || string(config, "stack.frontend") == "nextjs" || list(config, "ui.surfaces").contains("api")
+    }
+
+    static func hasVisualUI(_ config: [String: Any]) -> Bool {
+        list(config, "ui.surfaces").contains { visualSurfaces.contains($0) }
+    }
+
+    static func hasWebUI(_ config: [String: Any]) -> Bool { list(config, "ui.surfaces").contains("web") }
+
+    static func unitFrameworks(_ config: [String: Any]) -> [String] {
+        let unit = string(config, "quality.unit")
+        let map = options["unitByLanguage"] as? [String: String] ?? [:]
+        if unit == "auto" { return languages(config).compactMap { map[$0] } }
+        return unit == "none" || unit.isEmpty ? [] : [unit]
+    }
+
+    static func linters(_ config: [String: Any]) -> [String] {
+        let lint = string(config, "quality.lint")
+        let map = options["lintByLanguage"] as? [String: String] ?? [:]
+        if lint == "auto" { return languages(config).compactMap { map[$0] } }
+        return lint == "none" || lint.isEmpty ? [] : [lint]
+    }
+
+    static func summaries(_ config: [String: Any]) -> [String: String] {
+        let providers = list(config, "auth.providers").map { labelOf("authProviders", $0) }
+        var access = providers.count <= 2 ? providers.joined(separator: ", ") : "\(providers.count) providers"
+        let personaCount = list(config, "personas.presets").count + ((get(config, "personas.custom") as? [Any])?.count ?? 0)
+        if personaCount > 0 && list(config, "auth.providers") != ["none"] {
+            access += " · \(personaCount) persona\(personaCount > 1 ? "s" : "")"
+        }
+        let themeLabel = theme(string(config, "ui.theme"))["label"] as? String ?? ""
+        let interface = hasVisualUI(config) ? themeLabel : list(config, "ui.surfaces").map { labelOf("surfaces", $0) }.joined(separator: ", ")
+        let buildParts = [("backends", string(config, "stack.backend")), ("frontends", string(config, "stack.frontend"))]
+            .filter { $0.1 != "none" }
+            .map { labelOf($0.0, $0.1) }
+        var data = labelOf("dataStores", string(config, "data.store"))
+        if string(config, "data.cache") != "none" { data += " + \(labelOf("caches", string(config, "data.cache")))" }
+        var checks = unitFrameworks(config).map { labelOf("unitTests", $0) }
+        if hasWebUI(config) && string(config, "quality.browser") != "none" { checks.append(labelOf("browserTests", string(config, "quality.browser"))) }
+        let envVars = get(config, "env.vars") as? [Any] ?? []
+        return [
+            "model": string(config, "model.model_id").isEmpty ? "none" : string(config, "model.model_id"),
+            "scm": labelOf("scmProviders", string(config, "scm.provider")) + (bool(config, "scm.ci") && string(config, "scm.provider") != "local" ? " + CI" : ""),
+            "auth": access,
+            "ui": interface,
+            "data": data,
+            "quality": checks.isEmpty ? "none" : checks.joined(separator: " + "),
+            "ship": "\(buildParts.isEmpty ? "none" : buildParts.joined(separator: " + ")) · \(labelOf("targets", string(config, "target.kind")))",
+            "integrations": list(config, "stack.integrations").map { labelOf("integrations", $0) }.joined(separator: ", ").ifEmpty("none"),
+            "dns": string(config, "stack.domain_name").trimmingCharacters(in: .whitespaces).ifEmpty(string(config, "target.aws.domain").trimmingCharacters(in: .whitespaces).ifEmpty("none")),
+            "logs": list(config, "logs.destinations").map { labelOf("logDestinations", $0) }.joined(separator: ", ").ifEmpty("none"),
+            "docs": "\(list(config, "docs.files").count) files",
+            "env": envVars.isEmpty ? "none" : "\(envVars.count) vars",
+        ]
+    }
+}
+
+private final class BundleToken {}
+
+private extension String {
+    func ifEmpty(_ fallback: String) -> String { isEmpty ? fallback : self }
+}

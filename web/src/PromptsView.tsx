@@ -1,60 +1,42 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Clip } from './clipboard.ts';
 import type { Note } from './library.ts';
-import { clipFor, fillPrompt, promptResults, promptVariables, readPrompt, resultCandidate, untitledPrompt } from './prompts.ts';
-
-/** A filled-in prompt that was just copied, so the answer copied next can be saved under it. */
-export type PromptCopy = { noteId: string; names: string[]; values: Record<string, string>; text: string; at: number };
-
-/** How many recent copies a prompt field offers. */
-const fillChoices = 5;
+import { RenderedEditor } from './RenderedEditor.tsx';
+import { SourceEditor } from './SourceEditor.tsx';
+import {
+  catalogFor, emptyIdentities, evaluate, getPath, mergeConfig, missingRequired, promptCatalog, promptThemes, setPath, summaries,
+  type CatalogField, type Json, type PromptConfig, type PromptIdentities,
+} from './promptCatalog.ts';
+import { compilePrompt, promptNoteBody, readPromptNote, type PromptContext } from './promptProject.ts';
+import { promptConfig, promptHasSecrets, promptSecret, savePromptConfig, savePromptSecret, subscribePrompts } from './promptStore.ts';
+import { untitledPrompt } from './prompts.ts';
 
 type Props = {
   notes: Note[];
-  /** Clipboard history, newest first. */
-  clips: Clip[];
-  promptCopy: PromptCopy | null;
-  onSave: (note: Note, title: string, template: string) => void;
+  identities?: PromptIdentities;
+  onSave: (note: Note, title: string, instructions: string, context: PromptContext[]) => void;
   onCreate: () => void;
   onDelete: (note: Note) => void;
-  /** Puts the text on the clipboard and in clipboard history. False when the browser refused. */
-  onCopy: (text: string, copy: PromptCopy) => Promise<boolean>;
-  onSaveResult: (copy: PromptCopy, result: string) => void;
-  onDismissResult: () => void;
-  /** Reads the clipboard after a click, for browsers that only allow it then. */
-  onPasteResult: () => void;
+  onCopy: (text: string) => Promise<boolean>;
+  onConfig: (noteId: string, config: PromptConfig) => void;
+  onSecret: (noteId: string, path: string, value: string) => void;
 };
 
-function menuLabel(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > 60 ? `${line.slice(0, 59)}…` : line;
-}
-
-export function PromptsView({ notes, clips, promptCopy, onSave, onCreate, onDelete, onCopy, onSaveResult, onDismissResult, onPasteResult }: Props) {
-  const ordered = useMemo(() => [...notes].sort((a, b) => readPrompt(a).title.localeCompare(readPrompt(b).title)), [notes]);
+export function PromptsView({ notes, identities = emptyIdentities, onSave, onCreate, onDelete, onCopy, onConfig, onSecret }: Props) {
+  const ordered = useMemo(() => [...notes].sort((a, b) => readPromptNote(a).title.localeCompare(readPromptNote(b).title)), [notes]);
   const [selectedID, setSelectedID] = useState(ordered[0]?.id ?? '');
   const selected = ordered.find(note => note.id === selectedID) ?? ordered[0];
   const [title, setTitle] = useState('');
-  const [template, setTemplate] = useState('');
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [instructions, setInstructions] = useState('');
+  const [context, setContext] = useState<PromptContext[]>([]);
+  const [source, setSource] = useState(() => localStorage.getItem('dear.renderMarkdown') === '0');
+  const [open, setOpen] = useState('');
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const [clipMenu, setClipMenu] = useState('');
+  const [tick, setTick] = useState(0);
   const loaded = useRef('');
   const knownIDs = useRef<string[] | null>(null);
-  const copyTimer = useRef(0);
-  const recent = useMemo(() => {
-    const seen = new Set<string>();
-    const texts: string[] = [];
-    for (const clip of clips) {
-      const text = clip.text.trim();
-      if (!text || seen.has(text)) continue;
-      seen.add(text);
-      texts.push(text);
-    }
-    return texts;
-  }, [clips]);
-  const recentRef = useRef(recent);
-  recentRef.current = recent;
+  const catalog = useMemo(() => catalogFor(identities), [identities]);
+
+  useEffect(() => subscribePrompts(() => setTick(value => value + 1)), []);
 
   useEffect(() => {
     const ids = ordered.map(note => note.id);
@@ -70,126 +52,232 @@ export function PromptsView({ notes, clips, promptCopy, onSave, onCreate, onDele
     if (!selected || selected.partial) return;
     const stamp = `${selected.id}\0${selected.body}`;
     if (loaded.current === stamp) return;
-    const sameNote = loaded.current.startsWith(`${selected.id}\0`);
-    const prompt = readPrompt(selected);
+    const note = readPromptNote(selected);
     loaded.current = stamp;
-    setTitle(prompt.title);
-    setTemplate(prompt.template);
-    if (!sameNote) {
-      const next: Record<string, string> = {};
-      for (const name of promptVariables(prompt.template)) {
-        const text = clipFor(name, recentRef.current);
-        if (text) next[name] = text;
-      }
-      setValues(next);
-    }
+    setTitle(note.title);
+    setInstructions(note.instructions);
+    setContext(note.context);
   }, [selected]);
 
-  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
-
   useEffect(() => {
-    if (!clipMenu) return;
-    const close = (event: PointerEvent) => {
-      if (!(event.target instanceof Element) || !event.target.closest('.prompts-clip')) setClipMenu('');
-    };
-    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setClipMenu(''); };
-    document.addEventListener('pointerdown', close);
-    document.addEventListener('keydown', escape);
-    return () => { document.removeEventListener('pointerdown', close); document.removeEventListener('keydown', escape); };
-  }, [clipMenu]);
+    if (selected && !ordered.some(note => note.id === selected.id)) setSelectedID(ordered[0]?.id ?? '');
+  }, [ordered, selected]);
 
-  const names = useMemo(() => promptVariables(template), [template]);
-  const filled = useMemo(() => fillPrompt(template, values), [template, values]);
-  const pending = promptCopy && selected && promptCopy.noteId === selected.id ? promptCopy : null;
-  const result = pending ? resultCandidate(pending, clips) : undefined;
-  const results = selected && !selected.partial ? promptResults(selected.body) : '';
-  const resultCount = results.split('\n').filter(line => line.startsWith('### ')).length;
+  const config = selected ? promptConfig(selected.id) : mergeConfig({});
+  const hasSecret = selected ? promptHasSecrets(selected.id) : {};
+  const missing = missingRequired(config, hasSecret, catalog);
+  const lines = summaries(config);
+  const compiled = selected ? compilePrompt(config, title || untitledPrompt, instructions, context, identities) : '';
+  void tick;
 
-  function save() {
-    if (!selected || selected.partial) return;
-    onSave(selected, title, template);
-  }
-
-  async function copyFilled() {
+  const saveNote = () => {
     if (!selected) return;
-    const ok = await onCopy(filled, { noteId: selected.id, names, values, text: filled, at: Date.now() });
-    setCopy(ok ? 'copied' : 'failed');
-    window.clearTimeout(copyTimer.current);
-    copyTimer.current = window.setTimeout(() => setCopy('idle'), 1200);
-  }
+    const body = promptNoteBody(title, instructions, context);
+    loaded.current = `${selected.id}\0${body}`;
+    onSave(selected, title, instructions, context);
+  };
 
-  return <div className="prompts">
-    <section className="prompts-list panel" aria-label="Prompts">
-      <div className="prompts-list-head">
-        <p className="prompts-kicker">Prompts</p>
-        <button type="button" className="prompts-button" onClick={onCreate}>New prompt</button>
-      </div>
-      {ordered.length === 0 ? <p className="prompts-muted">No prompts yet. Create one and write {'{{name}}'} where a value goes.</p> : <ul>
-        {ordered.map(note => {
-          const prompt = readPrompt(note);
-          const count = promptVariables(prompt.template).length;
-          return <li key={note.id}>
-            <button type="button" className={note.id === selected?.id ? 'prompts-row selected' : 'prompts-row'} onClick={() => { loaded.current = ''; setSelectedID(note.id); }}>
-              <span className="prompts-row-title">{prompt.title}</span>
-              {note.partial ? <span className="prompts-muted">Loading</span> : count > 0 && <span className="prompts-count" aria-label={`${count} ${count === 1 ? 'variable' : 'variables'}`}>{count}</span>}
-            </button>
-          </li>;
-        })}
-      </ul>}
-    </section>
-    <section className="prompts-editor panel">
-      <input className="prompts-title" aria-label="Prompt title" placeholder={untitledPrompt} value={title} disabled={!selected || !!selected.partial} onChange={event => setTitle(event.target.value)} />
-      <p className="prompts-muted prompts-hint">Write {'{{name}}'} where a value goes. Each name becomes a field.</p>
-      <textarea id="prompt-template" aria-label="Prompt" value={template} disabled={!selected || !!selected.partial} onChange={event => setTemplate(event.target.value)} />
-      <div className="prompts-actions">
-        {selected && <button type="button" className="prompts-button danger" onClick={() => onDelete(selected)}>Delete prompt</button>}
-        <button type="button" className="prompts-button" onClick={save} disabled={!selected || selected.partial}>Save prompt</button>
-      </div>
-    </section>
-    <aside className="prompts-fill panel" aria-label="Fill in">
-      <h3>Fill in</h3>
-      {names.length === 0
-        ? <p className="prompts-muted">No {'{{variables}}'} in this prompt. Copy sends it as written.</p>
-        : <div className="prompts-fields">
-          {names.map(name => <div key={name} className="prompts-field">
-            <span>{name}</span>
-            <div className="prompts-input">
-              <input aria-label={name} value={values[name] ?? ''} placeholder={`{{${name}}}`} onChange={event => setValues(current => ({ ...current, [name]: event.target.value }))} />
-              <div className="prompts-clip">
-                <button type="button" className="prompts-clip-button" aria-label={`Fill ${name} from clipboard`} aria-haspopup="menu" aria-expanded={clipMenu === name} onClick={() => setClipMenu(current => current === name ? '' : name)}>⧉</button>
-                {clipMenu === name && <div className="prompts-clip-menu" role="menu">
-                  {recent.length === 0
-                    ? <p className="prompts-muted">Nothing copied yet</p>
-                    : recent.slice(0, fillChoices).map(text => <button key={text} type="button" role="menuitem" onClick={() => { setValues(current => ({ ...current, [name]: text })); setClipMenu(''); }}>{menuLabel(text)}</button>)}
-                </div>}
-              </div>
-            </div>
-          </div>)}
-        </div>}
-      <pre className="prompts-preview" aria-label="Filled prompt">{filled}</pre>
-      <button type="button" className="prompts-button prompts-copy" onClick={() => { void copyFilled(); }} disabled={!selected || !!selected.partial || !filled.trim()}>
-        {copy === 'copied' ? 'Copied' : copy === 'failed' ? 'Could not copy' : 'Copy'}
-      </button>
-      {pending && (result
-        ? <div className="prompts-result" role="group" aria-label="Save as result">
-          <strong>Save as result?</strong>
-          <p className="prompts-muted">{result.length > 280 ? `${result.slice(0, 279)}…` : result}</p>
-          <div className="prompts-actions">
-            <button type="button" className="prompts-button" onClick={onDismissResult}>Dismiss</button>
-            <button type="button" className="prompts-button accent" onClick={() => onSaveResult(pending, result)}>Save result</button>
-          </div>
+  const changeConfig = (next: PromptConfig) => {
+    if (!selected) return;
+    savePromptConfig(selected.id, next);
+    onConfig(selected.id, next);
+  };
+
+  return (
+    <div className="prompts">
+      <section className="panel prompts-list">
+        <div className="prompts-list-head">
+          <p className="prompts-kicker">Prompts</p>
+          <button type="button" className="prompts-button" onClick={onCreate}>New prompt</button>
         </div>
-        : <div className="prompts-result waiting">
-          <p className="prompts-muted">Copy the answer to save it under this prompt.</p>
-          <div className="prompts-actions">
-            <button type="button" className="prompts-button" onClick={onDismissResult}>Dismiss</button>
-            <button type="button" className="prompts-button" onClick={onPasteResult}>Paste result</button>
-          </div>
-        </div>)}
-      {results && <details className="prompts-results">
-        <summary>Results ({resultCount})</summary>
-        <pre>{results}</pre>
-      </details>}
-    </aside>
-  </div>;
+        {ordered.length === 0
+          ? <p className="prompts-muted">No prompts yet. Create one and write the instructions.</p>
+          : <ul>
+            {ordered.map(note => {
+              const name = readPromptNote(note).title;
+              return <li key={note.id}><button type="button" className={`prompts-row${note.id === selected?.id ? ' selected' : ''}`} onClick={() => setSelectedID(note.id)}>{name}</button></li>;
+            })}
+          </ul>}
+      </section>
+      <section className="panel prompts-editor">
+        <input className="prompts-title" aria-label="Prompt title" placeholder={untitledPrompt} value={title} disabled={!selected} onChange={event => setTitle(event.target.value)} onBlur={saveNote} />
+        <div className="prompts-toolbar">
+          {catalog.components.map(component => {
+            const count = missing.filter(key => catalog.components.find(item => item.id === component.id)?.groups.some(group => group.fields.some(field => field.key === key))).length;
+            return <button type="button" key={component.id} className="prompts-chip" onClick={() => setOpen(component.id)}>
+              <strong>{component.label}</strong>
+              <span>{lines[component.id] ?? component.description}</span>
+              {count > 0 && <em>{count}</em>}
+            </button>;
+          })}
+        </div>
+        <div className="prompts-actions">
+          <button type="button" className="prompts-button" onClick={() => setSource(value => !value)}>{source ? 'Show rendered' : 'Show source'}</button>
+          {selected && <button type="button" className="prompts-button danger" onClick={() => onDelete(selected)}>Delete prompt</button>}
+          <button type="button" className="prompts-button" disabled={!selected} onClick={saveNote}>Save prompt</button>
+        </div>
+        <div className="prompts-body" aria-label="Instructions">
+          {source
+            ? <SourceEditor value={instructions} grammarEnabled={false} onChange={setInstructions} />
+            : <RenderedEditor body={instructions} onChange={setInstructions} />}
+        </div>
+        <div className="prompts-context">
+          {context.map((item, index) => <span key={`${item.kind}-${item.value}`} className="prompts-chip">{item.value}<button type="button" aria-label={`Remove ${item.value}`} onClick={() => setContext(rows => rows.filter((_, i) => i !== index))}>×</button></span>)}
+          <button type="button" className="prompts-button" disabled={!selected} onClick={() => {
+            const value = window.prompt('Link or document name');
+            if (!value?.trim()) return;
+            const kind = /^https?:\/\//i.test(value) ? 'link' : 'document';
+            setContext(rows => [...rows, { kind, value: value.trim() }]);
+          }}>Add context</button>
+        </div>
+      </section>
+      <section className="panel prompts-fill" aria-label="Compiled prompt">
+        <h3>Compiled prompt</h3>
+        {missing.length > 0 && <p className="prompts-muted">{missing.length} required {missing.length === 1 ? 'field is' : 'fields are'} still empty.</p>}
+        <pre className="prompts-preview" aria-label="Compiled prompt">{compiled}</pre>
+        <button type="button" className="prompts-button accent" disabled={!selected || !compiled.trim()} onClick={() => {
+          void onCopy(compiled).then(ok => {
+            setCopy(ok ? 'copied' : 'failed');
+            window.setTimeout(() => setCopy('idle'), 1200);
+          });
+        }}>{copy === 'copied' ? 'Copied' : copy === 'failed' ? 'Copy failed' : 'Copy'}</button>
+        <p className="prompts-muted prompts-mac-only">Launch and Optimize run on the Mac.</p>
+      </section>
+      {open && selected && <ComponentSheet
+        componentID={open}
+        config={config}
+        catalog={catalog}
+        noteID={selected.id}
+        onClose={() => setOpen('')}
+        onChange={changeConfig}
+        onSecret={(path, value) => { savePromptSecret(selected.id, path, value); onSecret(selected.id, path, value); }}
+      />}
+    </div>
+  );
+}
+
+function ComponentSheet({ componentID, config, catalog, noteID, onClose, onChange, onSecret }: {
+  componentID: string;
+  config: PromptConfig;
+  catalog: ReturnType<typeof catalogFor>;
+  noteID: string;
+  onClose: () => void;
+  onChange: (config: PromptConfig) => void;
+  onSecret: (path: string, value: string) => void;
+}) {
+  const component = catalog.components.find(item => item.id === componentID) ?? promptCatalog.components[0];
+  const [draft, setDraft] = useState(() => mergeConfig(config));
+  const update = (key: string, value: Json) => {
+    const next = mergeConfig(draft);
+    setPath(next, key, value);
+    setDraft(next);
+  };
+  return (
+    <div className="prompts-sheet" role="dialog" aria-label={component.label} onClick={onClose}>
+      <div className="prompts-sheet-card panel" onClick={event => event.stopPropagation()}>
+        <div className="prompts-list-head">
+          <h3>{component.label}</h3>
+          <button type="button" className="prompts-button" onClick={() => { onChange(draft); onClose(); }}>Done</button>
+        </div>
+        <p className="prompts-muted">{component.description}</p>
+        {component.groups.filter(group => evaluate(group.visible_when, draft)).map(group => (
+          <section key={group.id} className="prompts-group">
+            <h4>{group.title}</h4>
+            {group.fields.filter(field => evaluate(field.visible_when, draft)).map(field => (
+              <Field key={field.key} field={field} config={draft} noteID={noteID} onChange={update} onSecret={onSecret} />
+            ))}
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Field({ field, config, noteID, onChange, onSecret }: {
+  field: CatalogField;
+  config: PromptConfig;
+  noteID: string;
+  onChange: (key: string, value: Json) => void;
+  onSecret: (path: string, value: string) => void;
+}) {
+  const value = getPath(config, field.key);
+  if (field.kind === 'secret') {
+    return <label className="prompts-field"><span>{field.label}</span>
+      <input type="password" aria-label={field.label} defaultValue={promptSecret(noteID, field.key)} onBlur={event => onSecret(field.key, event.target.value)} />
+    </label>;
+  }
+  if (field.kind === 'boolean') {
+    return <label className="prompts-field check"><input type="checkbox" checked={value === true} onChange={event => onChange(field.key, event.target.checked)} />{field.label}</label>;
+  }
+  if (field.kind === 'select') {
+    return <label className="prompts-field"><span>{field.label}</span>
+      <select aria-label={field.label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(field.key, event.target.value)}>
+        {(field.options ?? []).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+      </select>
+    </label>;
+  }
+  if (field.kind === 'multiselect') {
+    const selected = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    return <fieldset className="prompts-field"><legend>{field.label}</legend>
+      {(field.options ?? []).map(option => <label key={option.id} className="check">
+        <input type="checkbox" checked={selected.includes(option.id)} onChange={event => {
+          const exclusive = option.exclusive;
+          let next = event.target.checked ? [...selected.filter(id => id !== option.id), option.id] : selected.filter(id => id !== option.id);
+          if (event.target.checked && exclusive) next = [option.id];
+          else if (event.target.checked) next = next.filter(id => !(field.options ?? []).find(item => item.id === id)?.exclusive);
+          onChange(field.key, next);
+        }} />{option.label}
+      </label>)}
+    </fieldset>;
+  }
+  if (field.kind === 'color') {
+    return <label className="prompts-field"><span>{field.label}</span>
+      <input type="color" aria-label={field.label} value={typeof value === 'string' && value ? value : '#c45c26'} onChange={event => onChange(field.key, event.target.value)} />
+    </label>;
+  }
+  if (field.kind === 'number') {
+    return <label className="prompts-field"><span>{field.label}</span>
+      <input type="number" aria-label={field.label} value={typeof value === 'number' ? value : 0} onChange={event => onChange(field.key, Number(event.target.value))} />
+    </label>;
+  }
+  if (field.kind === 'envlist') {
+    const rows = Array.isArray(value) ? value as { name?: string; value?: string | null; secret?: boolean }[] : [];
+    return <div className="prompts-field"><span>{field.label}</span>
+      {rows.map((row, index) => <div key={index} className="prompts-env">
+        <input aria-label="Env name" value={row.name ?? ''} onChange={event => {
+          const next = rows.map((item, i) => i === index ? { ...item, name: event.target.value } : item);
+          onChange(field.key, next);
+        }} />
+        {row.secret
+          ? <input type="password" aria-label="Env secret" defaultValue={promptSecret(noteID, `env.${row.name ?? ''}`)} onBlur={event => onSecret(`env.${row.name ?? ''}`, event.target.value)} />
+          : <input aria-label="Env value" value={row.value ?? ''} onChange={event => {
+            const next = rows.map((item, i) => i === index ? { ...item, value: event.target.value } : item);
+            onChange(field.key, next);
+          }} />}
+        <label className="check"><input type="checkbox" checked={!!row.secret} onChange={event => {
+          const next = rows.map((item, i) => i === index ? { ...item, secret: event.target.checked, value: event.target.checked ? null : item.value } : item);
+          onChange(field.key, next);
+        }} />Secret</label>
+      </div>)}
+      <button type="button" className="prompts-button" onClick={() => onChange(field.key, [...rows, { name: '', value: '', secret: false }])}>Add variable</button>
+    </div>;
+  }
+  if (field.kind === 'list') {
+    const rows = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
+    return <label className="prompts-field"><span>{field.label}</span>
+      <textarea aria-label={field.label} value={rows.join('\n')} onChange={event => onChange(field.key, event.target.value.split('\n').map(line => line.trim()).filter(Boolean))} />
+    </label>;
+  }
+  if (field.key === 'ui.theme') {
+    const theme = promptThemes.find(item => item.id === value) ?? promptThemes[0];
+    return <div className="prompts-field"><span>{field.label}</span>
+      <select aria-label={field.label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(field.key, event.target.value)}>
+        {(field.options ?? promptThemes).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+      </select>
+      <p className="prompts-muted">{theme?.summary}</p>
+    </div>;
+  }
+  return <label className="prompts-field"><span>{field.label}</span>
+    <input aria-label={field.label} value={typeof value === 'string' ? value : ''} placeholder={field.placeholder ?? ''} onChange={event => onChange(field.key, event.target.value)} />
+  </label>;
 }

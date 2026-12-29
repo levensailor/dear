@@ -19,6 +19,8 @@ final class CloudSync: CKSyncEngineDelegate {
     private static let nodeType = "MindMapNode"
     private static let connectionType = "MindMapConnection"
     private static let statementType = "Statement"
+    private static let promptProjectType = "PromptProject"
+    private static let promptSecretType = "PromptSecret"
 
     struct Persisted: Codable {
         var engine: CKSyncEngine.State.Serialization?
@@ -33,6 +35,8 @@ final class CloudSync: CKSyncEngineDelegate {
         var restoredMindMapNodes = false
         /// Mind map connection records read once. A version before connections skipped them, and the engine will not send them again.
         var restoredMindMapConnections = false
+        /// Prompt project and secret records read once.
+        var restoredPromptRecords = false
 
         init() {}
 
@@ -47,6 +51,7 @@ final class CloudSync: CKSyncEngineDelegate {
             restoredKanbanCards = (try? c.decodeIfPresent(Bool.self, forKey: .restoredKanbanCards)) ?? false
             restoredMindMapNodes = (try? c.decodeIfPresent(Bool.self, forKey: .restoredMindMapNodes)) ?? false
             restoredMindMapConnections = (try? c.decodeIfPresent(Bool.self, forKey: .restoredMindMapConnections)) ?? false
+            restoredPromptRecords = (try? c.decodeIfPresent(Bool.self, forKey: .restoredPromptRecords)) ?? false
         }
     }
 
@@ -116,6 +121,8 @@ final class CloudSync: CKSyncEngineDelegate {
     /// Set when the server refuses MindMapConnection records because Production has not been deployed yet.
     private var linksBlockedUntil: Date?
     private var inflightLinks: [String: Int] = [:]
+    /// Set when the server refuses PromptProject or PromptSecret records because Production has not been deployed yet.
+    private var promptsBlockedUntil: Date?
     private var pendingLinks: [String: (ExternalLink, String)] = [:]
     private static let schemaRetry: TimeInterval = 15 * 60
     /// True while the status line shows an error, so the next clean send can clear it.
@@ -201,6 +208,16 @@ final class CloudSync: CKSyncEngineDelegate {
         engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(id))])
     }
 
+    func promptChanged(_ id: UUID) {
+        if promptsBlocked { return }
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(PromptStore.projectRecordName(id)))])
+    }
+
+    func promptSecretChanged(_ id: UUID, _ path: String) {
+        if promptsBlocked { return }
+        engine.state.add(pendingRecordZoneChanges: [.saveRecord(recordID(PromptStore.secretRecordName(id, path)))])
+    }
+
     func cardDeleted(_ id: String) {
         p.systemFields[id] = nil
         p.digests[id] = nil
@@ -268,6 +285,7 @@ final class CloudSync: CKSyncEngineDelegate {
                 if !p.restoredMindMapNodes { try await restoreMindMapNodes() }
                 if !p.restoredMindMapConnections { try await restoreMindMapConnections() }
                 store?.mindmap.scheduleReconcile()
+                if !p.restoredPromptRecords { try await restorePromptRecords() }
                 #if os(iOS)
                 try Task.checkCancellation()
                 if !p.restoredHistoricalNotes { try await restoreHistoricalNotes() }
@@ -356,6 +374,26 @@ final class CloudSync: CKSyncEngineDelegate {
             token = page.changeToken
         }
         p.restoredMindMapConnections = true
+        save()
+    }
+
+    /// Reads PromptProject and PromptSecret records once so a new device gets every project's menus and secrets.
+    private func restorePromptRecords() async throws {
+        var token: CKServerChangeToken?
+        while true {
+            let page = try await container.privateCloudDatabase.recordZoneChanges(
+                inZoneWith: zoneID, since: token, desiredKeys: ["note", "config", "path", "value", "modified"], resultsLimit: 200)
+            try Task.checkCancellation()
+            guard store != nil else { return }
+            for (_, result) in page.modificationResultsByID {
+                guard let record = try? result.get().record else { continue }
+                if record.recordType == Self.promptProjectType { applyPromptProject(record) }
+                if record.recordType == Self.promptSecretType { applyPromptSecret(record) }
+            }
+            if !page.moreComing { break }
+            token = page.changeToken
+        }
+        p.restoredPromptRecords = true
         save()
     }
 
@@ -474,6 +512,8 @@ final class CloudSync: CKSyncEngineDelegate {
             inflight[rid.recordName] = attachmentDigest(a)
             return rec
         }
+        if rid.recordName.hasPrefix("prompt-secret-") { return promptSecretRecord(rid) }
+        if rid.recordName.hasPrefix("prompt-") { return promptProjectRecord(rid) }
         if rid.recordName.hasPrefix("link-") { return linkRecord(rid) }
         if rid.recordName.contains(":") { return statementRecord(rid) }
         guard let store else { return nil }
@@ -746,6 +786,14 @@ final class CloudSync: CKSyncEngineDelegate {
             applyStatement(rec)
             return
         }
+        if rec.recordType == Self.promptProjectType {
+            applyPromptProject(rec)
+            return
+        }
+        if rec.recordType == Self.promptSecretType {
+            applyPromptSecret(rec)
+            return
+        }
         guard rec.recordType == Self.recordType, let id = UUID(uuidString: name), let path = rec["path"] as? String, let body = rec["body"] as? String else { return }
         // A delete is already queued. Applying this record would write the note back as a new file.
         if isPendingDelete(name) { return }
@@ -792,6 +840,10 @@ final class CloudSync: CKSyncEngineDelegate {
             if failed.record.recordType == Self.connectionType, Self.isMissingSchema(failed.error) {
                 linksBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
                 store?.mindmap.blocked("Mind map connections stay on this device until the MindMapConnection record type is deployed to the CloudKit Production schema. Retrying every 15 minutes.")
+                continue
+            }
+            if [Self.promptProjectType, Self.promptSecretType].contains(failed.record.recordType), Self.isMissingSchema(failed.error) {
+                promptsBlockedUntil = Date().addingTimeInterval(Self.schemaRetry)
                 continue
             }
             if failed.record.recordType != Self.recordType, Self.isMissingSchema(failed.error) { continue }
@@ -865,6 +917,57 @@ final class CloudSync: CKSyncEngineDelegate {
         return false
     }
 
+    private var promptsBlocked: Bool {
+        guard let until = promptsBlockedUntil else { return false }
+        if Date() < until { return true }
+        promptsBlockedUntil = nil
+        return false
+    }
+
+    private func promptProjectRecord(_ rid: CKRecord.ID) -> CKRecord? {
+        guard !promptsBlocked, let id = PromptStore.noteID(fromProjectRecord: rid.recordName),
+              let project = store?.prompts.projects[id],
+              let data = try? JSONSerialization.data(withJSONObject: project.config),
+              let json = String(data: data, encoding: .utf8) else { return nil }
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.promptProjectType, recordID: rid)
+        rec["note"] = CKRecord.Reference(recordID: recordID(id.uuidString), action: .none)
+        rec["config"] = json as CKRecordValue
+        rec["modified"] = Date(timeIntervalSince1970: Double(project.modified) / 1000) as CKRecordValue
+        return rec
+    }
+
+    private func promptSecretRecord(_ rid: CKRecord.ID) -> CKRecord? {
+        guard !promptsBlocked, let store else { return nil }
+        guard let secret = store.prompts.secrets.values.first(where: { PromptStore.secretRecordName($0.noteID, $0.path) == rid.recordName }) else {
+            return nil
+        }
+        let rec = restore(p.systemFields[rid.recordName]) ?? CKRecord(recordType: Self.promptSecretType, recordID: rid)
+        rec["note"] = CKRecord.Reference(recordID: recordID(secret.noteID.uuidString), action: .none)
+        rec["path"] = secret.path as CKRecordValue
+        rec["value"] = secret.value as CKRecordValue
+        rec["modified"] = Date(timeIntervalSince1970: Double(secret.modified) / 1000) as CKRecordValue
+        return rec
+    }
+
+    private func applyPromptProject(_ rec: CKRecord) {
+        p.systemFields[rec.recordID.recordName] = archive(rec)
+        guard let id = PromptStore.noteID(fromProjectRecord: rec.recordID.recordName),
+              let json = rec["config"] as? String,
+              let data = json.data(using: .utf8),
+              let config = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let modified = (rec["modified"] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0
+        store?.prompts.remoteProject(noteID: id, config: config, modified: modified)
+    }
+
+    private func applyPromptSecret(_ rec: CKRecord) {
+        p.systemFields[rec.recordID.recordName] = archive(rec)
+        guard let path = rec["path"] as? String,
+              let note = (rec["note"] as? CKRecord.Reference)?.recordID.recordName,
+              let id = UUID(uuidString: note) else { return }
+        let modified = (rec["modified"] as? Date).map { Int64(($0.timeIntervalSince1970 * 1000).rounded()) } ?? 0
+        store?.prompts.remoteSecret(noteID: id, path: path, value: rec["value"] as? String ?? "", modified: modified)
+    }
+
     private var attachmentsBlocked: Bool {
         guard let until = attachmentsBlockedUntil else { return false }
         if Date() < until { return true }
@@ -897,6 +1000,8 @@ final class CloudSync: CKSyncEngineDelegate {
         engine.state.add(pendingRecordZoneChanges: store.kanban.allIDs.map { .saveRecord(recordID($0)) })
         engine.state.add(pendingRecordZoneChanges: store.mindmap.allIDs.map { .saveRecord(recordID($0)) })
         engine.state.add(pendingRecordZoneChanges: store.mindmap.allLinkIDs.map { .saveRecord(recordID($0)) })
+        engine.state.add(pendingRecordZoneChanges: store.prompts.projects.keys.map { .saveRecord(recordID(PromptStore.projectRecordName($0))) })
+        engine.state.add(pendingRecordZoneChanges: store.prompts.secrets.values.map { .saveRecord(recordID(PromptStore.secretRecordName($0.noteID, $0.path))) })
         store.resyncAttachments()
     }
 

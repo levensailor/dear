@@ -4593,6 +4593,21 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-result p { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; }
 .prompts-result .prompts-actions { display: flex; justify-content: space-between; gap: 8px; }
 .prompts-button.accent { background: var(--dear-accent, #5B6CFF); border-color: var(--dear-accent, #5B6CFF); color: #fff; }
+.prompts-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.prompts-chip { display: grid; gap: 2px; min-width: 92px; padding: 8px 10px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.prompts-chip strong { font-size: 12px; }
+.prompts-chip span { font-size: 11px; font-weight: 500; opacity: 0.72; }
+.prompts-chip em { font-style: normal; font-size: 11px; color: var(--dear-accent, #5B6CFF); }
+.prompts-body { flex: 1 1 auto; min-height: 180px; overflow: auto; }
+.prompts-context { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.prompts-sheet { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: rgb(0 0 0 / 0.28); padding: 24px; }
+.prompts-sheet-card { width: min(640px, 100%); max-height: min(80vh, 720px); overflow: auto; }
+.prompts-group { margin-top: 16px; }
+.prompts-group h4 { margin: 0 0 8px; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.prompts-field select, .prompts-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; color: var(--text); background: transparent; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; font: inherit; font-weight: 500; }
+.prompts-field.check, .prompts-field .check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.prompts-env { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin: 6px 0; }
+.prompts-mac-only { margin-top: 12px; }
 .prompts-results { margin-top: 12px; font-size: 12px; font-weight: 800; }
 .prompts-results summary { cursor: pointer; }
 .prompts-results pre { margin: 6px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 400; }

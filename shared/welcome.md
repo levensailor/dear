@@ -50,7 +50,7 @@ A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, an
 
 ### Prompts
 
-A note for each prompt. Write `{{name}}` where a value goes. Opening a prompt lists each name once as a field. Copy fills them in, puts the text on the clipboard, and keeps it in clipboard history. Adding Prompts turns an existing Prompts folder into the integration.
+A note for each project prompt. Write the instructions, pick Repo, Persona, UI, Data, QA, Ship, Integrations, DNS, Logs, Artifacts, and Env, then Copy the compiled prompt. Launch and Optimize run on the Mac. Adding Prompts turns an existing Prompts folder into the integration.
 
 ### Inspiration
 
@@ -124,7 +124,7 @@ The same lyrics editor as the Mac, with the iPhone stage view on the page. Page 
 
 ### Prompts
 
-The same prompts as the Mac. Write `{{name}}` where a value goes, fill in the fields, and tap Copy. The filled text goes on the clipboard and into clipboard history.
+The same project prompts as the Mac. Write the instructions, pick the menus, and tap Copy. Launch and Optimize run on the Mac.
 
 ### Inspiration
 
@@ -198,7 +198,7 @@ Write a song, page the lyrics, and see an iPhone showing where that page lands. 
 
 ### Prompts
 
-Add Prompts with Add Integration. Write `{{name}}` where a value goes, fill in the fields, and choose Copy. The filled text goes on the clipboard and into clipboard history, and the prompts sync to the Mac and iPhone.
+Add Prompts with Add Integration. Write the instructions, pick the menus, and choose Copy. The compiled prompt goes on the clipboard and into clipboard history, and the prompts sync to the Mac and iPhone. Launch and Optimize run on the Mac.
 
 ### Inspiration
 

@@ -12,7 +12,9 @@ import {
 export const notesZone = 'Notes';
 export const nodeRecordType = 'MindMapNode';
 export const connectionRecordType = 'MindMapConnection';
-export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement', nodeRecordType, connectionRecordType];
+export const promptProjectType = 'PromptProject';
+export const promptSecretType = 'PromptSecret';
+export const noteRecordTypes = ['Note', 'Attachment', 'ExternalLink', 'KanbanCard', 'Statement', nodeRecordType, connectionRecordType, promptProjectType, promptSecretType];
 export const appearanceFieldsID = 'Dear-Appearance-fields-v1';
 export const billFieldsID = 'Dear-Bill-Bridge-fields-v1';
 
@@ -136,6 +138,55 @@ export function linkFromFields(recordName: string, fields: FieldBag | undefined)
 }
 
 export const cardRecordType = 'KanbanCard';
+
+export type CloudPromptProject = { noteId: string; config: Record<string, unknown>; modified: number; tag?: string };
+export type CloudPromptSecret = { noteId: string; path: string; value: string; modified: number; tag?: string };
+
+export function promptProjectName(noteId: string): string {
+  return `prompt-${noteId.toUpperCase()}`;
+}
+
+export function promptSecretName(noteId: string, path: string): string {
+  return `prompt-secret-${noteId.toUpperCase()}-${path.replaceAll('.', '_')}`;
+}
+
+export function promptProjectFields(noteId: string, config: Record<string, unknown>, modified: number): Record<string, CloudValue> {
+  return {
+    note: reference(noteId.toUpperCase()),
+    config: { value: JSON.stringify(config) },
+    modified: { value: modified, type: 'TIMESTAMP' },
+  };
+}
+
+export function promptSecretFields(noteId: string, path: string, value: string, modified: number): Record<string, CloudValue> {
+  return {
+    note: reference(noteId.toUpperCase()),
+    path: { value: path },
+    value: { value },
+    modified: { value: modified, type: 'TIMESTAMP' },
+  };
+}
+
+export function promptProjectFromFields(recordName: string, fields: Record<string, { value: unknown }> | undefined, tag?: string): CloudPromptProject | undefined {
+  if (!recordName.startsWith('prompt-') || recordName.startsWith('prompt-secret-')) return;
+  const note = fields?.note?.value;
+  const noteId = note && typeof note === 'object' && 'recordName' in note ? String((note as { recordName?: string }).recordName ?? '') : recordName.slice('prompt-'.length);
+  const raw = typeof fields?.config?.value === 'string' ? fields.config.value : '';
+  let config: Record<string, unknown> = {};
+  try { config = raw ? JSON.parse(raw) as Record<string, unknown> : {}; } catch { return; }
+  const modified = typeof fields?.modified?.value === 'number' ? fields.modified.value : 0;
+  return { noteId: noteId.toUpperCase(), config, modified, ...(tag ? { tag } : {}) };
+}
+
+export function promptSecretFromFields(recordName: string, fields: Record<string, { value: unknown }> | undefined, tag?: string): CloudPromptSecret | undefined {
+  if (!recordName.startsWith('prompt-secret-')) return;
+  const note = fields?.note?.value;
+  const noteId = note && typeof note === 'object' && 'recordName' in note ? String((note as { recordName?: string }).recordName ?? '') : '';
+  const path = typeof fields?.path?.value === 'string' ? fields.path.value : '';
+  if (!noteId || !path) return;
+  const modified = typeof fields?.modified?.value === 'number' ? fields.modified.value : 0;
+  return { noteId: noteId.toUpperCase(), path, value: typeof fields?.value?.value === 'string' ? fields.value.value : '', modified, ...(tag ? { tag } : {}) };
+}
 
 /** A card record as read from iCloud, with the change tag an update must send. */
 export type CloudCard = Card & { tag?: string };

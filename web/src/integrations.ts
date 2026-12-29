@@ -19,7 +19,7 @@ export const integrationCatalog: CatalogEntry[] = [
   { id: 'songs', kind: 'songs', name: 'Songs', icon: 'music', tagline: 'Write lyrics, page them for an iPhone, and drop chord pills on the screen.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'lightr', kind: 'lightr', name: 'Lightr', icon: 'flame', tagline: 'Design a lighter wrap, preview it in 3D, and print a Letter sheet.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'inspiration', kind: 'inspiration', name: 'Inspiration', icon: 'globe', tagline: 'Add a bubble, name it or fill it with a photo, and drag it on the globe.', platforms: ['Mac', 'iPhone', 'Web'] },
-  { id: 'prompts', kind: 'prompts', name: 'Prompts', icon: 'message-square', tagline: 'Prompt notes with {{variables}} you fill in and copy with one tap.', platforms: ['Mac', 'iPhone', 'Web'] },
+  { id: 'prompts', kind: 'prompts', name: 'Prompts', icon: 'message-square', tagline: 'Project prompts with Repo, Persona, UI, and the other menus, compiled and copied on every device.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'recipes', kind: 'recipes', name: 'Recipes', icon: 'utensils', tagline: 'A photo card for each recipe, with a Paprika importer to bring them all over.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'raindrop', kind: 'raindrop', name: 'Raindrop', icon: 'bookmark', tagline: 'Your Raindrop.io bookmarks as notes, synced both ways.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'skills', kind: 'skills', name: 'Skills', icon: 'file-text', tagline: 'Agent skills from ~/.agents/skills, kept as notes.', platforms: ['Mac', 'iPhone'] },

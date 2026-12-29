@@ -1,0 +1,230 @@
+{
+  "project_slug": null,
+  "model": {
+    "model_id": null,
+    "params": []
+  },
+  "scm": {
+    "provider": "github",
+    "use_saved_identity": true,
+    "pat": null,
+    "repo_visibility": "private",
+    "org_or_namespace": null,
+    "gitlab_host": "gitlab.com",
+    "ci": true
+  },
+  "auth": {
+    "providers": [
+      "none"
+    ],
+    "local": {
+      "session_strategy": "jwt_cookie",
+      "password_hash": "argon2id",
+      "mfa": false,
+      "session_ttl_hours": 24
+    },
+    "google": {
+      "client_id": null,
+      "client_secret": null,
+      "redirect_uri": null,
+      "scopes": "openid email profile",
+      "refresh_token": null
+    },
+    "microsoft": {
+      "client_id": null,
+      "tenant_id": "common",
+      "client_secret": null,
+      "redirect_uri": null,
+      "scopes": "openid profile email offline_access User.Read",
+      "refresh_token": null
+    },
+    "webex": {
+      "client_id": null,
+      "client_secret": null,
+      "scopes": "spark:kms spark:people_read",
+      "redirect_uri": null,
+      "bot_token": null,
+      "refresh_token": null
+    },
+    "apple": {
+      "service_id": null,
+      "team_id": null,
+      "key_id": null,
+      "private_key": null,
+      "redirect_uri": null
+    }
+  },
+  "ui": {
+    "surfaces": [
+      "web"
+    ],
+    "theme": "brutalist",
+    "density": "compact",
+    "accent_override": null,
+    "locale": "single"
+  },
+  "target": {
+    "kind": "local",
+    "health_check": true,
+    "local": {
+      "runtime": "uv",
+      "port": 8000,
+      "hot_reload": true
+    },
+    "vercel": {
+      "framework": "fastapi",
+      "token": null,
+      "org_id": null,
+      "project_id": null,
+      "region": "iad1",
+      "storage": "none"
+    },
+    "aws": {
+      "profile": null,
+      "region": "us-east-1",
+      "compute": "ec2_free_tier",
+      "instance_type": "t4g.micro",
+      "ingress_ports": "22,80,443",
+      "domain": null,
+      "access_key_id": null,
+      "secret_access_key": null
+    },
+    "app_store": {
+      "platform": "ios",
+      "bundle_id": null,
+      "team_id": null,
+      "distribution": "testflight",
+      "asc_key_id": null,
+      "asc_issuer_id": null,
+      "asc_private_key": null,
+      "privacy_policy_url": null,
+      "terms_url": null,
+      "data_deletion_url": null
+    },
+    "systemd": {
+      "host": "localhost",
+      "unit_type": "system",
+      "service_user": null,
+      "working_directory": null,
+      "restart": "on-failure",
+      "hardening": "standard"
+    },
+    "container": {
+      "runtime": "docker",
+      "base_image": "python-slim",
+      "registry": "ghcr.io",
+      "expose_port": 8000,
+      "registry_username": null,
+      "registry_token": null,
+      "multi_arch": "arm64_amd64"
+    }
+  },
+  "personas": {
+    "presets": [],
+    "custom": [],
+    "default_persona": null,
+    "authorization": "single_role"
+  },
+  "stack": {
+    "backend": "python",
+    "frontend": "none",
+    "styling": "none",
+    "integrations": [],
+    "stripe_secret_key": null,
+    "email_provider": "ses",
+    "email_aws_profile": null,
+    "email_aws_region": null,
+    "email_from": null,
+    "email_api_key": null,
+    "domain_source": "none",
+    "domain_name": null,
+    "domain_aws_profile": null
+  },
+  "data": {
+    "store": "sqlite",
+    "cache": "none",
+    "access": "orm",
+    "tenancy": "single",
+    "seed": false
+  },
+  "logs": {
+    "destinations": [
+      "file",
+      "stdout"
+    ],
+    "file": {
+      "path": "logs/app.log",
+      "level": "INFO",
+      "format": "text_est_lineno_func",
+      "rotation_mode": "size",
+      "max_bytes": 1048576,
+      "backup_count": 3,
+      "when": "midnight",
+      "rate_limit_per_sec": null,
+      "burst": null
+    },
+    "stdout": {
+      "level": "INFO",
+      "format": "text_est_lineno_func",
+      "rate_limit_per_sec": null,
+      "burst": null
+    },
+    "syslog": {
+      "address": "localhost:514",
+      "socktype": "udp",
+      "facility": "user",
+      "level": "WARNING",
+      "format": "syslog_rfc5424",
+      "rate_limit_per_sec": null,
+      "burst": null
+    },
+    "rest_api": {
+      "endpoint": null,
+      "batch_size": 50,
+      "flush_interval_sec": 5,
+      "max_queue": 10000,
+      "max_payload_bytes": 1048576,
+      "api_token": null,
+      "level": "WARNING",
+      "format": "json_structured",
+      "rate_limit_per_sec": null,
+      "burst": null
+    },
+    "database": {
+      "engine": "sqlite",
+      "table": "app_logs",
+      "retention_days": 30,
+      "max_rows": null,
+      "level": "INFO",
+      "rate_limit_per_sec": null,
+      "burst": null
+    },
+    "traces": false
+  },
+  "quality": {
+    "unit": "auto",
+    "browser": "playwright",
+    "lint": "auto",
+    "typecheck": true,
+    "coverage_percent": null
+  },
+  "docs": {
+    "files": [
+      "README.md",
+      "CONTRIBUTING.md",
+      "CHANGELOG.md"
+    ],
+    "output_formats": [
+      "markdown"
+    ],
+    "diagram_language": "mermaid",
+    "docs_site": "none",
+    "pagination": "cursor",
+    "api_versioning": "none",
+    "license": "proprietary",
+    "releases": "none"
+  },
+  "env": {
+    "vars": []
+  }
+}

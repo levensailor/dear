@@ -253,7 +253,7 @@ private struct IntegrationSetup: View {
             }
         case .prompts:
             Section {
-                Label("A note for each prompt. Opening one lists each {{name}} as a field; Copy fills them in, puts the text on the clipboard, and keeps it in clipboard history.", systemImage: "text.bubble")
+                Label("A note for each project prompt. Write the instructions, pick the eleven menus, and Copy the compiled prompt. Launch and Optimize run on the Mac.", systemImage: "text.bubble")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .recipes:

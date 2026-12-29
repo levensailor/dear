@@ -1,7 +1,7 @@
 import { changedFields, mergeCard, type Card, type CardField } from './kanban/model.ts';
 import { mergeBodies } from './kanban/model.ts';
 import { catalogNote, noteFromFields, repoFromNote, splitTitleHeading, type Note } from './library.ts';
-import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, connectionFields, connectionFromFields, connectionRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, nodeFields, nodeFromFields, nodeRecordType, noteKind, noteRecordTypes, noteSaveFields, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudConnection, type CloudLink, type CloudNode, type CloudStatement, type CloudValue } from './cloudSchema.ts';
+import { appearanceRecord, applyStatements, cardFields, cardFromFields, cardRecordType, connectionFields, connectionFromFields, connectionRecordType, folderRecords, linkFields, linkFromFields, linkRecordName, listedNote, nodeFields, nodeFromFields, nodeRecordType, noteKind, noteRecordTypes, noteSaveFields, promptProjectFromFields, promptProjectType, promptSecretFromFields, promptSecretType, statementFields, statementFromFields, statementsFromBody, notesZone, type CloudCard, type CloudConnection, type CloudLink, type CloudNode, type CloudPromptProject, type CloudPromptSecret, type CloudStatement, type CloudValue } from './cloudSchema.ts';
 import { changedFields as changedNodeFields, changedLinkFields, mergeLink, mergeNode, type ConnectionField, type MapConnection, type MapNode, type NodeField } from './mindmap/model.ts';
 import { appearanceID, appearanceType, parseAppearance, type Appearance } from './appearance.ts';
 import { readwiseID } from './readwise.ts';
@@ -136,8 +136,9 @@ export function signInAttemptFinished(error: unknown): boolean {
 export type Snapshot = {
   notes: Map<string, Note>; token?: string; complete?: boolean; links?: Map<string, CloudLink>; cards?: Map<string, CloudCard>;
   nodes?: Map<string, CloudNode>; connections?: Map<string, CloudConnection>; statements?: Map<string, CloudStatement>;
+  promptProjects?: Map<string, CloudPromptProject>; promptSecrets?: Map<string, CloudPromptSecret>;
 };
-export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), nodes: new Map(), connections: new Map(), statements: new Map() });
+export const emptySnapshot = (): Snapshot => ({ notes: new Map(), links: new Map(), cards: new Map(), nodes: new Map(), connections: new Map(), statements: new Map(), promptProjects: new Map(), promptSecrets: new Map() });
 export type FetchOptions = { onPage?: (snapshot: Snapshot) => void | Promise<void>; onReset?: () => void; desiredKeys?: string[]; allowPartial?: boolean };
 
 const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName'];
@@ -148,13 +149,13 @@ const noteShellKeys = ['path', 'modified', 'pinned', 'title', 'folder', 'kind', 
 const companionKeys = [
   'note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'parent', 'collapsed',
   'color', 'offsetX', 'offsetY', 'floating', 'fromNode', 'toNode', 'curveX', 'curveY', 'startMarker', 'endMarker', 'lineWidth', 'dashed',
-  'account', 'period', 'amount', 'source',
+  'account', 'period', 'amount', 'source', 'config', 'path', 'value', 'modified',
 ];
 /**
  * Record types an environment may not have yet, because the schema reaches Production only when it is deployed. A
  * zone read refused for one of them is read again without it, so notes keep loading.
  */
-const optionalRecordTypes = new Set([nodeRecordType, connectionRecordType]);
+const optionalRecordTypes = new Set([nodeRecordType, connectionRecordType, promptProjectType, promptSecretType]);
 const refusedTypeCodes = new Set(['BAD_REQUEST', 'INVALID_ARGUMENTS']);
 const skippedTypes = new Set<string>();
 
@@ -779,6 +780,8 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const nodes = new Map(previous.nodes);
   const connections = new Map(previous.connections);
   const statements = new Map(previous.statements);
+  const promptProjects = new Map(previous.promptProjects ?? []);
+  const promptSecrets = new Map(previous.promptSecrets ?? []);
   let token = previous.token;
   const allowPartial = options?.allowPartial === true;
   const applyExtras = () => {
@@ -792,7 +795,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
   const publish = async (complete: boolean, pageToken = token) => {
     applyExtras();
     collapseRepoCopies(notes);
-    await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), connections: new Map(connections), statements: new Map(statements), token: pageToken, complete });
+    await options?.onPage?.({ notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), connections: new Map(connections), statements: new Map(statements), promptProjects: new Map(promptProjects), promptSecrets: new Map(promptSecrets), token: pageToken, complete });
   };
   for (;;) {
     signal.throwIfAborted();
@@ -823,6 +826,8 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
         nodes.delete(record.recordName);
         connections.delete(record.recordName);
         statements.delete(record.recordName);
+        promptProjects.delete(record.recordName);
+        promptSecrets.delete(record.recordName);
         continue;
       }
       if (record.recordType === nodeRecordType) {
@@ -850,6 +855,16 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
         if (row) statements.set(record.recordName, row);
         continue;
       }
+      if (record.recordType === promptProjectType) {
+        const row = promptProjectFromFields(record.recordName, record.fields, record.recordChangeTag);
+        if (row) promptProjects.set(record.recordName, row);
+        continue;
+      }
+      if (record.recordType === promptSecretType) {
+        const row = promptSecretFromFields(record.recordName, record.fields, record.recordChangeTag);
+        if (row) promptSecrets.set(record.recordName, row);
+        continue;
+      }
       if (record.recordType !== 'Note') continue;
       const incoming = fieldsToNote(record, allowPartial);
       absorbNote(notes, incoming, (existing, incoming) => (
@@ -867,7 +882,7 @@ export async function fetchNotes(database: Database, previous: Snapshot, signal:
     if (!zone.moreComing) {
       applyExtras();
       collapseRepoCopies(notes);
-      const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), connections: new Map(connections), statements: new Map(statements), token: zone.syncToken, complete: true };
+      const done = { notes: new Map(notes), links: new Map(links), cards: new Map(cards), nodes: new Map(nodes), connections: new Map(connections), statements: new Map(statements), promptProjects: new Map(promptProjects), promptSecrets: new Map(promptSecrets), token: zone.syncToken, complete: true };
       await options?.onPage?.(done);
       return done;
     }

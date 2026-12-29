@@ -141,6 +141,8 @@ final class NoteStore {
     let kanban = KanbanStore()
     /// Mind map nodes, which are their own records rather than text in the map note.
     let mindmap = MindMapStore()
+    /// Project prompt configs and secrets, stored as their own CloudKit records.
+    let prompts = PromptStore()
 
     func cloudLinkChanged(_ id: UUID, _ link: ExternalLink?, kind: String) {
         sync?.linkChanged(id, link, kind: kind)
@@ -202,6 +204,8 @@ final class NoteStore {
         mindmap.onSave = { [weak self] id in self?.sync?.nodeChanged(id) }
         mindmap.onDelete = { [weak self] id in self?.sync?.cardDeleted(id) }
         mindmap.onSaveLink = { [weak self] id in self?.sync?.connectionChanged(id) }
+        prompts.onSaveProject = { [weak self] id in self?.sync?.promptChanged(id) }
+        prompts.onSaveSecret = { [weak self] id, path in self?.sync?.promptSecretChanged(id, path) }
         let fm = FileManager.default
         let root = Self.demoLibrary ?? fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Dear", isDirectory: true)
         try? fm.createDirectory(at: root, withIntermediateDirectories: true)

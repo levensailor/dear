@@ -71,7 +71,7 @@ test('cold sync publishes shells before the rest of a large page', async () => {
   const snap = await refreshNotes(db, emptySnapshot(), signal(), { onPage: page => { sizes.push(page.notes.size); } });
   assert.deepEqual(keys, [['path', 'modified', 'pinned', 'title', 'folder', 'kind', 'tags', 'trashed', 'snippet', 'repoHost', 'repoFullName',
     'note', 'fullName', 'host', 'hidden', 'externalID', 'created', 'updated', 'board', 'lane', 'rank', 'text', 'rev', 'parent', 'collapsed', 'color', 'offsetX', 'offsetY', 'floating',
-    'fromNode', 'toNode', 'curveX', 'curveY', 'startMarker', 'endMarker', 'lineWidth', 'dashed', 'account', 'period', 'amount', 'source']]);
+    'fromNode', 'toNode', 'curveX', 'curveY', 'startMarker', 'endMarker', 'lineWidth', 'dashed', 'account', 'period', 'amount', 'source', 'config', 'value']]);
   assert.equal(sizes[0], 40);
   assert.equal(sizes.at(-1), 45);
   assert.equal(snap.complete, true);

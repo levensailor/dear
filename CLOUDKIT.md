@@ -23,7 +23,7 @@ CloudKit JS `saveRecords` resolves with `hasErrors` and `errors`, and Swift `mod
 
 | Zone | Database | Sync |
 |---|---|---|
-| `Notes` | Private | `CKSyncEngine` in `Dear/Model/CloudSync.swift`. Web uses `fetchRecordZoneChanges` with the `noteRecordTypes` in `web/src/cloudSchema.ts`: `Note`, `Attachment`, `ExternalLink`, `KanbanCard`, `Statement`, `MindMapNode`, and `MindMapConnection`. |
+| `Notes` | Private | `CKSyncEngine` in `Dear/Model/CloudSync.swift`. Web uses `fetchRecordZoneChanges` with the `noteRecordTypes` in `web/src/cloudSchema.ts`: `Note`, `Attachment`, `ExternalLink`, `KanbanCard`, `Statement`, `MindMapNode`, `MindMapConnection`, `PromptProject`, and `PromptSecret`. |
 | Default | Private | Direct fetch and save by record name. Appearance, tokens, clipboard, and the bill bridge. |
 | Default | Public | `DearShare`, `DearTopTenChallenge`, `DearTopTenResponse`. |
 
@@ -242,6 +242,29 @@ The card record is the only copy of a card. A move writes `lane` and `rank` on t
 The board note keeps the lanes: `{"deleted":[{id,rev}],"lanes":[{id,name,rank,rev}],"v":2}` with sorted keys, so every client writes the same bytes. A note from an older client, with cards inside it, is moved to card records by the first client that reads it; a record with a higher `rev` is kept and a tombstone keeps a deleted card deleted. `shared/kanban-fixtures.json` holds the keys, note text, and merges every client must reproduce.
 
 `rank`, `trashed`, and `modified` are in `cloudkit/Schema.ckdb` and the Production snapshot `cloudkit/Schema.production.ckdb`. In an environment where they are missing, a card save is refused; the Mac and iPhone keep the change in `kanban-cards.json` and the web keeps it in the tab, and both retry every 15 minutes.
+
+### PromptProject
+
+Zone `Notes`. Record name is `prompt-` plus the note UUID.
+
+| Field | Type | Index |
+|---|---|---|
+| `note` | Reference to the prompt `Note` | Queryable |
+| `config` | String JSON of the eleven menus. Secret values are empty. | |
+| `modified` | Timestamp of the last change | Sortable |
+
+### PromptSecret
+
+Zone `Notes`. Record name is `prompt-secret-` plus the note UUID and the secret path with dots replaced by underscores.
+
+| Field | Type | Index |
+|---|---|---|
+| `note` | Reference to the prompt `Note` | Queryable |
+| `path` | String, such as `scm.pat` | Queryable |
+| `value` | String | |
+| `modified` | Timestamp of the last change | Sortable |
+
+Compiled prompts list env names only. Secret values never go in the note body.
 
 ### MindMapNode
 

@@ -29,6 +29,8 @@ targets:
       - path: Dear/Integrations/Kanban/FractionalIndex.swift
       - path: Dear/Integrations/Kanban/KanbanMigration.swift
       - path: Dear/Integrations/PromptTemplate.swift
+      - path: Dear/Integrations/PromptCatalog.swift
+      - path: Dear/Integrations/PromptProject.swift
       - path: Dear/Integrations/CalendarModel.swift
       - path: Dear/Integrations/TopTenModel.swift
       - path: Dear/Integrations/TopTenPairwise.swift
@@ -101,6 +103,21 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/prompt-fixtures.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-catalog.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-defaults.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-themes.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-options.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-compile-fixtures.json
         type: file
         buildPhase: resources
       - path: shared/top10.json
@@ -242,6 +259,18 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/mindmap-starter.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-catalog.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-defaults.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-themes.json
+        type: file
+        buildPhase: resources
+      - path: shared/prompt-options.json
         type: file
         buildPhase: resources
       - path: shared/inspiration

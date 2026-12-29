@@ -1,0 +1,1261 @@
+{
+  "scmProviders": [
+    {
+      "id": "github",
+      "label": "GitHub",
+      "description": "Private repo on github.com, managed with the gh CLI; CI with GitHub Actions."
+    },
+    {
+      "id": "gitlab",
+      "label": "GitLab",
+      "description": "Private project on gitlab.com or self-hosted GitLab, managed with glab; CI with .gitlab-ci.yml."
+    },
+    {
+      "id": "local",
+      "label": "Local",
+      "description": "Git repository on this Mac only. No remote, no token."
+    }
+  ],
+  "repoVisibility": [
+    {
+      "id": "private",
+      "label": "Private",
+      "description": "Only you and invited collaborators can see it."
+    },
+    {
+      "id": "internal",
+      "label": "Internal",
+      "description": "Visible to members of the organization or GitLab instance."
+    },
+    {
+      "id": "public",
+      "label": "Public",
+      "description": "Anyone can see the code."
+    }
+  ],
+  "authProviders": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "Public app. Selecting this clears every other provider."
+    },
+    {
+      "id": "local",
+      "label": "Local",
+      "description": "Email + password accounts stored by the app itself."
+    },
+    {
+      "id": "google",
+      "label": "Google",
+      "description": "Sign in with Google (OAuth 2.0 / OpenID Connect)."
+    },
+    {
+      "id": "microsoft",
+      "label": "Microsoft",
+      "description": "Sign in with Microsoft Entra ID (work, school, or personal accounts)."
+    },
+    {
+      "id": "webex",
+      "label": "Webex",
+      "description": "Sign in with Webex through a Webex Integration (OAuth 2.0)."
+    },
+    {
+      "id": "apple",
+      "label": "Apple",
+      "description": "Sign in with Apple. Needs an HTTPS redirect URI; Apple rejects localhost."
+    }
+  ],
+  "sessionStrategies": [
+    {
+      "id": "jwt_cookie",
+      "label": "JWT in HttpOnly cookie",
+      "description": "Stateless; short-lived access token plus rotating refresh token."
+    },
+    {
+      "id": "opaque_session",
+      "label": "Server session",
+      "description": "Random session id in an HttpOnly cookie, session rows in the database; easy revocation."
+    }
+  ],
+  "passwordHashes": [
+    {
+      "id": "argon2id",
+      "label": "Argon2id",
+      "description": "OWASP first choice. Use argon2-cffi with library defaults."
+    },
+    {
+      "id": "bcrypt",
+      "label": "bcrypt",
+      "description": "Widely supported fallback; cost factor 12 or higher."
+    }
+  ],
+  "personas": [
+    {
+      "id": "owner",
+      "label": "Owner",
+      "description": "Full control including billing, deleting the workspace, and transferring ownership. Usually the first account."
+    },
+    {
+      "id": "admin",
+      "label": "Admin",
+      "description": "Manages users, personas, and settings; can read and change all data."
+    },
+    {
+      "id": "user",
+      "label": "Standard user",
+      "description": "Creates, edits, and deletes their own data; reads shared data."
+    },
+    {
+      "id": "read_only",
+      "label": "Read-only",
+      "description": "Views everything they are allowed to see; cannot create, edit, or delete."
+    },
+    {
+      "id": "guest",
+      "label": "Guest",
+      "description": "Limited access to specific shared items, often via invite link; no settings."
+    },
+    {
+      "id": "moderator",
+      "label": "Moderator",
+      "description": "Reviews, hides, or removes other users' content; no settings or billing."
+    },
+    {
+      "id": "support",
+      "label": "Support agent",
+      "description": "Reads user accounts and data to help them; actions are audited; no billing."
+    },
+    {
+      "id": "billing",
+      "label": "Billing manager",
+      "description": "Manages plans, invoices, and payment methods only."
+    },
+    {
+      "id": "service_account",
+      "label": "Service account",
+      "description": "Non-human API client with a token and narrowly scoped permissions."
+    }
+  ],
+  "authzModels": [
+    {
+      "id": "single_role",
+      "label": "One persona per user",
+      "description": "Each account has exactly one persona; simplest checks."
+    },
+    {
+      "id": "multi_role",
+      "label": "Multiple personas per user",
+      "description": "Accounts can hold several personas; permissions are the union."
+    },
+    {
+      "id": "scoped",
+      "label": "Personas per workspace",
+      "description": "A user's persona is set per organization, team, or project they belong to."
+    }
+  ],
+  "density": [
+    {
+      "id": "compact",
+      "label": "Compact",
+      "description": "Tight padding, more on screen. Good for tools and dashboards."
+    },
+    {
+      "id": "comfortable",
+      "label": "Comfortable",
+      "description": "Default spacing for consumer apps."
+    },
+    {
+      "id": "spacious",
+      "label": "Spacious",
+      "description": "Generous whitespace for marketing and reading."
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "web",
+      "label": "Web",
+      "description": "Browser UI."
+    },
+    {
+      "id": "ios",
+      "label": "iOS",
+      "description": "iPhone and iPad app."
+    },
+    {
+      "id": "macos",
+      "label": "macOS",
+      "description": "Native Mac app."
+    },
+    {
+      "id": "cli",
+      "label": "CLI",
+      "description": "Command-line tool with --help and exit codes."
+    },
+    {
+      "id": "api",
+      "label": "API only",
+      "description": "Headless service; no user interface. Selecting this clears the others."
+    }
+  ],
+  "accentSwatches": [
+    {
+      "id": "#FFDC00",
+      "label": "Signal yellow",
+      "description": ""
+    },
+    {
+      "id": "#FF3B30",
+      "label": "Alarm red",
+      "description": ""
+    },
+    {
+      "id": "#F97316",
+      "label": "Orange",
+      "description": ""
+    },
+    {
+      "id": "#FF4F81",
+      "label": "Hot pink",
+      "description": ""
+    },
+    {
+      "id": "#FF71CE",
+      "label": "Neon pink",
+      "description": ""
+    },
+    {
+      "id": "#7C3AED",
+      "label": "Violet",
+      "description": ""
+    },
+    {
+      "id": "#6E56CF",
+      "label": "Iris",
+      "description": ""
+    },
+    {
+      "id": "#0052CC",
+      "label": "Cobalt",
+      "description": ""
+    },
+    {
+      "id": "#5B8DEF",
+      "label": "Periwinkle",
+      "description": ""
+    },
+    {
+      "id": "#38BDF8",
+      "label": "Sky",
+      "description": ""
+    },
+    {
+      "id": "#2EC4B6",
+      "label": "Teal",
+      "description": ""
+    },
+    {
+      "id": "#10B981",
+      "label": "Emerald",
+      "description": ""
+    },
+    {
+      "id": "#A3FF12",
+      "label": "Acid green",
+      "description": ""
+    },
+    {
+      "id": "#2F4F4F",
+      "label": "Slate",
+      "description": ""
+    }
+  ],
+  "locales": [
+    {
+      "id": "single",
+      "label": "Single language",
+      "description": "User-facing text written inline in one language."
+    },
+    {
+      "id": "externalized",
+      "label": "Externalized strings",
+      "description": "Every user-facing string lives in locale files, so a second language is translation only."
+    }
+  ],
+  "targets": [
+    {
+      "id": "local",
+      "label": "Local",
+      "description": "Runs on this Mac only. No deploy step."
+    },
+    {
+      "id": "vercel",
+      "label": "Vercel",
+      "description": "Serverless deploys with preview URLs per branch."
+    },
+    {
+      "id": "aws",
+      "label": "AWS",
+      "description": "EC2, Lambda, ECS Fargate, or App Runner using your ~/.aws profile."
+    },
+    {
+      "id": "app_store",
+      "label": "App Store",
+      "description": "iOS or macOS app distributed through App Store Connect, TestFlight, or notarized download."
+    },
+    {
+      "id": "systemd",
+      "label": "Systemd",
+      "description": "Long-running service on a Linux host managed by a systemd unit."
+    },
+    {
+      "id": "container",
+      "label": "Container",
+      "description": "OCI image pushed to a registry and run with Docker, OrbStack, Podman, or Kubernetes."
+    }
+  ],
+  "localRuntimes": [
+    {
+      "id": "uv",
+      "label": "uv (Python)",
+      "description": "uv run for Python apps."
+    },
+    {
+      "id": "npm",
+      "label": "npm (Node)",
+      "description": "npm run dev for Node apps."
+    },
+    {
+      "id": "swift",
+      "label": "Swift",
+      "description": "swift run / Xcode for Swift apps."
+    },
+    {
+      "id": "docker_compose",
+      "label": "Docker Compose",
+      "description": "docker compose up for multi-service apps."
+    }
+  ],
+  "vercelFrameworks": [
+    {
+      "id": "nextjs",
+      "label": "Next.js",
+      "description": "App Router project; best-supported Vercel framework."
+    },
+    {
+      "id": "fastapi",
+      "label": "FastAPI",
+      "description": "Python serverless functions; app exported from api/index.py."
+    },
+    {
+      "id": "vite",
+      "label": "Vite",
+      "description": "Static SPA build served from the CDN."
+    },
+    {
+      "id": "remix",
+      "label": "Remix / React Router",
+      "description": "Full-stack React with server rendering."
+    },
+    {
+      "id": "other",
+      "label": "Other",
+      "description": "Let the agent pick and set vercel.json by hand."
+    }
+  ],
+  "vercelRegions": [
+    {
+      "id": "iad1",
+      "label": "iad1 Washington, D.C.",
+      "description": "Default region; closest to most US-East databases."
+    },
+    {
+      "id": "cle1",
+      "label": "cle1 Cleveland",
+      "description": ""
+    },
+    {
+      "id": "pdx1",
+      "label": "pdx1 Portland",
+      "description": ""
+    },
+    {
+      "id": "sfo1",
+      "label": "sfo1 San Francisco",
+      "description": ""
+    },
+    {
+      "id": "fra1",
+      "label": "fra1 Frankfurt",
+      "description": ""
+    },
+    {
+      "id": "lhr1",
+      "label": "lhr1 London",
+      "description": ""
+    },
+    {
+      "id": "hnd1",
+      "label": "hnd1 Tokyo",
+      "description": ""
+    },
+    {
+      "id": "syd1",
+      "label": "syd1 Sydney",
+      "description": ""
+    }
+  ],
+  "vercelStorage": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": ""
+    },
+    {
+      "id": "supabase",
+      "label": "Supabase",
+      "description": "Postgres + auth + storage through the Vercel Marketplace integration."
+    },
+    {
+      "id": "neon",
+      "label": "Neon",
+      "description": "Serverless Postgres with branch-per-preview."
+    },
+    {
+      "id": "vercel_blob",
+      "label": "Vercel Blob",
+      "description": "Object storage for uploads."
+    }
+  ],
+  "awsRegions": [
+    {
+      "id": "us-east-1",
+      "label": "us-east-1 N. Virginia",
+      "description": ""
+    },
+    {
+      "id": "us-east-2",
+      "label": "us-east-2 Ohio",
+      "description": ""
+    },
+    {
+      "id": "us-west-1",
+      "label": "us-west-1 N. California",
+      "description": ""
+    },
+    {
+      "id": "us-west-2",
+      "label": "us-west-2 Oregon",
+      "description": ""
+    },
+    {
+      "id": "ca-central-1",
+      "label": "ca-central-1 Canada",
+      "description": ""
+    },
+    {
+      "id": "eu-west-1",
+      "label": "eu-west-1 Ireland",
+      "description": ""
+    },
+    {
+      "id": "eu-central-1",
+      "label": "eu-central-1 Frankfurt",
+      "description": ""
+    },
+    {
+      "id": "ap-northeast-1",
+      "label": "ap-northeast-1 Tokyo",
+      "description": ""
+    },
+    {
+      "id": "ap-southeast-2",
+      "label": "ap-southeast-2 Sydney",
+      "description": ""
+    }
+  ],
+  "awsCompute": [
+    {
+      "id": "ec2_free_tier",
+      "label": "EC2 free tier",
+      "description": "One small instance with a public IP and a security group; cheapest for always-on apps."
+    },
+    {
+      "id": "lambda",
+      "label": "Lambda",
+      "description": "Pay per request; pair with API Gateway or a function URL."
+    },
+    {
+      "id": "ecs_fargate",
+      "label": "ECS Fargate",
+      "description": "Containers without managing servers."
+    },
+    {
+      "id": "apprunner",
+      "label": "App Runner",
+      "description": "Container or source deploys with managed HTTPS and autoscaling."
+    }
+  ],
+  "awsInstanceTypes": [
+    {
+      "id": "t4g.micro",
+      "label": "t4g.micro",
+      "description": "Graviton (arm64), free-tier eligible in many accounts."
+    },
+    {
+      "id": "t3.micro",
+      "label": "t3.micro",
+      "description": "x86_64, free-tier eligible."
+    },
+    {
+      "id": "t3.small",
+      "label": "t3.small",
+      "description": "2 GiB RAM for heavier apps."
+    }
+  ],
+  "appPlatforms": [
+    {
+      "id": "ios",
+      "label": "iOS",
+      "description": ""
+    },
+    {
+      "id": "macos",
+      "label": "macOS",
+      "description": ""
+    },
+    {
+      "id": "universal",
+      "label": "Universal",
+      "description": "One purchase across iOS, iPadOS, and macOS."
+    }
+  ],
+  "appDistribution": [
+    {
+      "id": "app_store_connect",
+      "label": "App Store",
+      "description": "Public App Store listing; needs privacy, terms, and account-deletion URLs."
+    },
+    {
+      "id": "testflight",
+      "label": "TestFlight",
+      "description": "Beta testers through App Store Connect."
+    },
+    {
+      "id": "direct_notarized",
+      "label": "Direct (notarized)",
+      "description": "Developer ID signed and notarized download outside the store (macOS)."
+    }
+  ],
+  "systemdUnitTypes": [
+    {
+      "id": "system",
+      "label": "System unit",
+      "description": "/etc/systemd/system; starts at boot; needs sudo."
+    },
+    {
+      "id": "user",
+      "label": "User unit",
+      "description": "~/.config/systemd/user; runs as the login user; enable lingering to start at boot."
+    }
+  ],
+  "systemdRestart": [
+    {
+      "id": "on-failure",
+      "label": "on-failure",
+      "description": "Restart on non-zero exit or crash."
+    },
+    {
+      "id": "always",
+      "label": "always",
+      "description": "Restart no matter how it exits."
+    },
+    {
+      "id": "no",
+      "label": "no",
+      "description": "Never restart automatically."
+    }
+  ],
+  "systemdHardening": [
+    {
+      "id": "standard",
+      "label": "Standard",
+      "description": "NoNewPrivileges, PrivateTmp, ProtectSystem=full."
+    },
+    {
+      "id": "strict_sandbox",
+      "label": "Strict sandbox",
+      "description": "Adds ProtectSystem=strict, ProtectHome, ReadWritePaths for data only, CapabilityBoundingSet empty."
+    },
+    {
+      "id": "minimal",
+      "label": "Minimal",
+      "description": "No sandboxing options; easiest to debug."
+    }
+  ],
+  "containerRuntimes": [
+    {
+      "id": "docker",
+      "label": "Docker",
+      "description": ""
+    },
+    {
+      "id": "orbstack",
+      "label": "OrbStack",
+      "description": "Docker-compatible, fast on Apple silicon."
+    },
+    {
+      "id": "podman",
+      "label": "Podman",
+      "description": "Daemonless, rootless containers."
+    },
+    {
+      "id": "kubernetes",
+      "label": "Kubernetes",
+      "description": "Deploy with a Deployment, Service, and Ingress manifest."
+    }
+  ],
+  "containerBaseImages": [
+    {
+      "id": "python-slim",
+      "label": "python:3.12-slim",
+      "description": "Debian slim with Python; good default for FastAPI."
+    },
+    {
+      "id": "node-alpine",
+      "label": "node:22-alpine",
+      "description": "Small Node image."
+    },
+    {
+      "id": "distroless",
+      "label": "Distroless",
+      "description": "No shell or package manager; smallest attack surface."
+    },
+    {
+      "id": "ubuntu",
+      "label": "ubuntu:24.04",
+      "description": "Full userland when native deps are needed."
+    }
+  ],
+  "containerRegistries": [
+    {
+      "id": "ghcr.io",
+      "label": "GitHub Container Registry",
+      "description": ""
+    },
+    {
+      "id": "ecr",
+      "label": "Amazon ECR",
+      "description": ""
+    },
+    {
+      "id": "docker.io",
+      "label": "Docker Hub",
+      "description": ""
+    },
+    {
+      "id": "gitlab",
+      "label": "GitLab Container Registry",
+      "description": ""
+    },
+    {
+      "id": "local_only",
+      "label": "Local only",
+      "description": "Build and run locally; no push."
+    }
+  ],
+  "multiArch": [
+    {
+      "id": "arm64_amd64",
+      "label": "arm64 + amd64",
+      "description": "docker buildx --platform linux/arm64,linux/amd64."
+    },
+    {
+      "id": "native_only",
+      "label": "Native only",
+      "description": "Build for the host architecture."
+    }
+  ],
+  "backends": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No server code of its own."
+    },
+    {
+      "id": "python",
+      "label": "Python",
+      "description": "Python 3.12+ with uv, FastAPI served by Uvicorn, and Pydantic v2 models."
+    },
+    {
+      "id": "node",
+      "label": "Node + TypeScript",
+      "description": "Node 22 LTS with strict-mode TypeScript."
+    }
+  ],
+  "frontends": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No separate frontend; any pages are served by the backend."
+    },
+    {
+      "id": "react",
+      "label": "React",
+      "description": "React + TypeScript single-page app built with Vite."
+    },
+    {
+      "id": "nextjs",
+      "label": "Next.js",
+      "description": "App Router with server components and route handlers."
+    },
+    {
+      "id": "swiftui",
+      "label": "SwiftUI",
+      "description": "Native Apple UI with Swift 6 concurrency."
+    }
+  ],
+  "styling": [
+    {
+      "id": "none",
+      "label": "Plain CSS",
+      "description": "CSS variables carry the theme tokens."
+    },
+    {
+      "id": "tailwind",
+      "label": "Tailwind CSS",
+      "description": "Utility-first styling; theme tokens in the Tailwind theme."
+    }
+  ],
+  "integrations": [
+    {
+      "id": "stripe",
+      "label": "Stripe",
+      "description": "Payments with Checkout and verified webhooks."
+    },
+    {
+      "id": "email",
+      "label": "Email",
+      "description": "Transactional email through one provider's HTTP API."
+    },
+    {
+      "id": "uploads",
+      "label": "File uploads",
+      "description": "Size- and type-checked uploads to object storage."
+    },
+    {
+      "id": "jobs",
+      "label": "Background jobs",
+      "description": "Work that runs outside the request, with retries."
+    },
+    {
+      "id": "realtime",
+      "label": "Realtime",
+      "description": "Server-pushed updates over WebSockets or server-sent events."
+    }
+  ],
+  "emailProviders": [
+    {
+      "id": "ses",
+      "label": "Amazon SES",
+      "description": "Creates the sender with your local AWS profile; no API key to paste."
+    },
+    {
+      "id": "resend",
+      "label": "Resend",
+      "description": "Hosted HTTP API with a sending key."
+    }
+  ],
+  "domainSources": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "Use the default *.vercel.app URL."
+    },
+    {
+      "id": "vercel",
+      "label": "Existing Vercel domain",
+      "description": "A domain already in your Vercel account; Vercel DNS is updated for you."
+    },
+    {
+      "id": "route53",
+      "label": "Route 53 domain",
+      "description": "A domain hosted in Route 53; the agent writes the DNS records that point at Vercel."
+    }
+  ],
+  "dataStores": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No database; state lives in files or memory."
+    },
+    {
+      "id": "sqlite",
+      "label": "SQLite",
+      "description": "Single-file database; ideal for local apps and prototypes."
+    },
+    {
+      "id": "postgres",
+      "label": "PostgreSQL",
+      "description": "Relational database reached through DATABASE_URL."
+    },
+    {
+      "id": "supabase",
+      "label": "Supabase",
+      "description": "Hosted Postgres with auth, storage, and row-level security."
+    }
+  ],
+  "caches": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No cache."
+    },
+    {
+      "id": "redis",
+      "label": "Redis",
+      "description": "Cache, rate limiting, and job queues through REDIS_URL."
+    }
+  ],
+  "dataAccess": [
+    {
+      "id": "orm",
+      "label": "ORM",
+      "description": "SQLAlchemy 2.0 on Python, Prisma on TypeScript; typed models and generated migrations."
+    },
+    {
+      "id": "sql",
+      "label": "Plain SQL",
+      "description": "Parameterized queries in a small repository layer; schema lives in SQL migration files."
+    }
+  ],
+  "tenancy": [
+    {
+      "id": "single",
+      "label": "Single tenant",
+      "description": "One shared dataset; rows belong to users."
+    },
+    {
+      "id": "workspace",
+      "label": "Workspace per tenant",
+      "description": "Every row carries a workspace id and every query is scoped to the caller's workspace."
+    }
+  ],
+  "unitTests": [
+    {
+      "id": "auto",
+      "label": "Match the stack",
+      "description": "Pytest for Python, Vitest for TypeScript, Swift Testing for Swift."
+    },
+    {
+      "id": "pytest",
+      "label": "Pytest",
+      "description": ""
+    },
+    {
+      "id": "vitest",
+      "label": "Vitest",
+      "description": ""
+    },
+    {
+      "id": "swift_testing",
+      "label": "Swift Testing",
+      "description": ""
+    },
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No unit tests."
+    }
+  ],
+  "browserTests": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No browser tests."
+    },
+    {
+      "id": "playwright",
+      "label": "Playwright",
+      "description": "End-to-end tests that drive the web UI like a user."
+    }
+  ],
+  "linters": [
+    {
+      "id": "auto",
+      "label": "Match the stack",
+      "description": "Ruff for Python, ESLint + Prettier for TypeScript, SwiftFormat for Swift."
+    },
+    {
+      "id": "ruff",
+      "label": "Ruff",
+      "description": "Lint and format Python."
+    },
+    {
+      "id": "eslint_prettier",
+      "label": "ESLint + Prettier",
+      "description": "Lint and format TypeScript."
+    },
+    {
+      "id": "swiftformat",
+      "label": "SwiftFormat",
+      "description": "Format Swift."
+    },
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No lint or format gate."
+    }
+  ],
+  "unitByLanguage": {
+    "python": "pytest",
+    "typescript": "vitest",
+    "swift": "swift_testing"
+  },
+  "lintByLanguage": {
+    "python": "ruff",
+    "typescript": "eslint_prettier",
+    "swift": "swiftformat"
+  },
+  "logDestinations": [
+    {
+      "id": "file",
+      "label": "To File",
+      "description": "logging.handlers.RotatingFileHandler (size) or TimedRotatingFileHandler (time)."
+    },
+    {
+      "id": "stdout",
+      "label": "Stdout",
+      "description": "logging.StreamHandler(sys.stdout); what containers, systemd, and Vercel collect."
+    },
+    {
+      "id": "syslog",
+      "label": "Syslog",
+      "description": "logging.handlers.SysLogHandler to the local socket or a remote collector (UDP/TCP 514)."
+    },
+    {
+      "id": "rest_api",
+      "label": "REST API",
+      "description": "QueueHandler + QueueListener batching records to an HTTP endpoint so requests never block."
+    },
+    {
+      "id": "database",
+      "label": "Database",
+      "description": "Custom handler writing structured rows to a log table with retention."
+    }
+  ],
+  "logLevels": [
+    {
+      "id": "DEBUG",
+      "label": "DEBUG",
+      "description": "Everything, including request payload summaries. Development only."
+    },
+    {
+      "id": "INFO",
+      "label": "INFO",
+      "description": "Normal operations: startup, requests, jobs."
+    },
+    {
+      "id": "WARNING",
+      "label": "WARNING",
+      "description": "Unexpected but handled conditions."
+    },
+    {
+      "id": "ERROR",
+      "label": "ERROR",
+      "description": "Failures that need attention."
+    },
+    {
+      "id": "CRITICAL",
+      "label": "CRITICAL",
+      "description": "The app cannot continue."
+    }
+  ],
+  "logFormats": [
+    {
+      "id": "text_est_lineno_func",
+      "label": "Text (EST, file:line, function)",
+      "description": "'%(asctime)s [%(levelname)s] %(filename)s:%(lineno)d %(funcName)s - %(message)s' with America/New_York time."
+    },
+    {
+      "id": "json_structured",
+      "label": "JSON lines",
+      "description": "One JSON object per line: ts, level, logger, file, line, func, msg, extra fields."
+    },
+    {
+      "id": "syslog_rfc5424",
+      "label": "Syslog RFC 5424",
+      "description": "Structured syslog with app name and msgid."
+    }
+  ],
+  "rotationModes": [
+    {
+      "id": "size",
+      "label": "By size",
+      "description": "RotatingFileHandler(maxBytes, backupCount)."
+    },
+    {
+      "id": "timed",
+      "label": "By time",
+      "description": "TimedRotatingFileHandler(when, backupCount)."
+    },
+    {
+      "id": "none",
+      "label": "No rotation",
+      "description": "Plain FileHandler; use only with external logrotate."
+    }
+  ],
+  "rotationWhen": [
+    {
+      "id": "midnight",
+      "label": "midnight",
+      "description": "Roll over at local midnight."
+    },
+    {
+      "id": "H",
+      "label": "Hourly",
+      "description": "Roll over every hour."
+    },
+    {
+      "id": "D",
+      "label": "Daily",
+      "description": "Roll over every 24 hours from start."
+    },
+    {
+      "id": "W0",
+      "label": "Weekly (Monday)",
+      "description": "Roll over every Monday."
+    }
+  ],
+  "syslogFacilities": [
+    {
+      "id": "user",
+      "label": "user",
+      "description": ""
+    },
+    {
+      "id": "daemon",
+      "label": "daemon",
+      "description": ""
+    },
+    {
+      "id": "local0",
+      "label": "local0",
+      "description": ""
+    },
+    {
+      "id": "local1",
+      "label": "local1",
+      "description": ""
+    },
+    {
+      "id": "local7",
+      "label": "local7",
+      "description": ""
+    }
+  ],
+  "syslogSocktypes": [
+    {
+      "id": "udp",
+      "label": "UDP",
+      "description": "Fire and forget; SysLogHandler default."
+    },
+    {
+      "id": "tcp",
+      "label": "TCP",
+      "description": "Reliable delivery to remote collectors."
+    },
+    {
+      "id": "unix",
+      "label": "Unix socket",
+      "description": "Local daemon socket (/var/run/syslog on macOS, /dev/log on Linux)."
+    }
+  ],
+  "dbLogEngines": [
+    {
+      "id": "sqlite",
+      "label": "SQLite",
+      "description": "logs table in a local .db file."
+    },
+    {
+      "id": "postgres",
+      "label": "PostgreSQL",
+      "description": "logs table in the app database; index on ts and level."
+    }
+  ],
+  "docFiles": [
+    {
+      "id": "README.md",
+      "label": "README",
+      "description": "What it does, quick start, deploy steps, URLs, login steps, author."
+    },
+    {
+      "id": "CONTRIBUTING.md",
+      "label": "CONTRIBUTING",
+      "description": "Feature-branch and pull-request workflow."
+    },
+    {
+      "id": "CHANGELOG.md",
+      "label": "CHANGELOG",
+      "description": "Timestamped list of features."
+    },
+    {
+      "id": "API.md",
+      "label": "API",
+      "description": "Every endpoint: method, path, auth, request and response examples."
+    },
+    {
+      "id": "ARCHITECTURE.md",
+      "label": "ARCHITECTURE",
+      "description": "Components, data flow, and diagrams."
+    },
+    {
+      "id": "RUNBOOK.md",
+      "label": "RUNBOOK",
+      "description": "Deploy, rollback, rotate secrets, read logs."
+    },
+    {
+      "id": "SECURITY.md",
+      "label": "SECURITY",
+      "description": "How to report vulnerabilities; secret handling."
+    }
+  ],
+  "docFormats": [
+    {
+      "id": "markdown",
+      "label": "Markdown",
+      "description": "Plain .md files in the repo."
+    },
+    {
+      "id": "webpage",
+      "label": "Webpage",
+      "description": "Static HTML docs site generated from the markdown."
+    },
+    {
+      "id": "swagger_ui",
+      "label": "Swagger UI",
+      "description": "Interactive OpenAPI browser (FastAPI serves it at /docs)."
+    },
+    {
+      "id": "redoc",
+      "label": "ReDoc",
+      "description": "Three-panel OpenAPI reference (FastAPI serves it at /redoc)."
+    },
+    {
+      "id": "scalar",
+      "label": "Scalar",
+      "description": "Modern OpenAPI reference with a built-in request client."
+    }
+  ],
+  "diagramLanguages": [
+    {
+      "id": "mermaid",
+      "label": "Mermaid",
+      "description": "Renders natively on GitHub, GitLab, and most docs sites. Best default."
+    },
+    {
+      "id": "d2",
+      "label": "D2",
+      "description": "Cleaner auto-layout and themes for architecture diagrams; render to SVG with the d2 CLI."
+    },
+    {
+      "id": "plantuml",
+      "label": "PlantUML",
+      "description": "Deepest UML coverage (sequence, class, state); needs Java or a render server."
+    },
+    {
+      "id": "graphviz_dot",
+      "label": "Graphviz DOT",
+      "description": "Precise graph layout for dependency and state graphs."
+    },
+    {
+      "id": "structurizr_dsl",
+      "label": "Structurizr DSL",
+      "description": "C4 model (context, container, component) from one model file."
+    }
+  ],
+  "docSites": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "Markdown in the repo only."
+    },
+    {
+      "id": "fumadocs",
+      "label": "Fumadocs",
+      "description": "Next.js docs framework with MDX, search, and OpenAPI pages."
+    },
+    {
+      "id": "readthedocs",
+      "label": "Read the Docs",
+      "description": "Hosted Sphinx or MkDocs builds with versioning per git tag."
+    },
+    {
+      "id": "mkdocs_material",
+      "label": "MkDocs Material",
+      "description": "Python-native static docs with search; deploy to GitHub Pages."
+    },
+    {
+      "id": "docusaurus",
+      "label": "Docusaurus",
+      "description": "React docs site with versioning and blog."
+    },
+    {
+      "id": "mintlify",
+      "label": "Mintlify",
+      "description": "Hosted docs with an API playground from OpenAPI."
+    }
+  ],
+  "pagination": [
+    {
+      "id": "cursor",
+      "label": "Cursor",
+      "description": "Opaque next-cursor token; stable under inserts."
+    },
+    {
+      "id": "offset",
+      "label": "Offset",
+      "description": "limit + offset; simple, drifts when rows change."
+    }
+  ],
+  "apiVersioning": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "Unversioned paths."
+    },
+    {
+      "id": "url_v1",
+      "label": "/v1 prefix",
+      "description": "Every route lives under /v1 so a breaking change ships as /v2."
+    }
+  ],
+  "licenses": [
+    {
+      "id": "proprietary",
+      "label": "Proprietary",
+      "description": "All rights reserved; no LICENSE grant."
+    },
+    {
+      "id": "mit",
+      "label": "MIT",
+      "description": "Permissive; keep the copyright notice."
+    },
+    {
+      "id": "apache_2_0",
+      "label": "Apache-2.0",
+      "description": "Permissive with an explicit patent grant."
+    }
+  ],
+  "releases": [
+    {
+      "id": "none",
+      "label": "None",
+      "description": "No version tags."
+    },
+    {
+      "id": "semver",
+      "label": "Semver tags",
+      "description": "vMAJOR.MINOR.PATCH tags with release notes from CHANGELOG."
+    }
+  ]
+}

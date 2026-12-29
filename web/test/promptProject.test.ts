@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { catalogFor, mergeConfig, missingRequired, summaries } from '../src/promptCatalog.ts';
+import { compilePrompt, readPromptNote, promptNoteBody } from '../src/promptProject.ts';
+
+const fixtures = JSON.parse(readFileSync(new URL('../../shared/prompt-compile-fixtures.json', import.meta.url), 'utf8')) as {
+  cases: {
+    name: string;
+    title: string;
+    body: string;
+    context: { kind: 'link' | 'document' | 'api-doc'; value: string }[];
+    identities: Parameters<typeof compilePrompt>[4];
+    config: Record<string, unknown>;
+    prompt: string;
+    summaries: Record<string, string>;
+    missingRequired: string[];
+  }[];
+};
+
+test('compiled prompts match the /tmp oracle', () => {
+  for (const row of fixtures.cases) {
+    const config = mergeConfig(row.config);
+    assert.equal(compilePrompt(config, row.title, row.body, row.context, row.identities), row.prompt, row.name);
+    assert.deepEqual(summaries(config), row.summaries, `${row.name} summaries`);
+    assert.deepEqual(missingRequired(config, {}, catalogFor(row.identities)), row.missingRequired, `${row.name} missing`);
+  }
+});
+
+test('prompt notes keep title, instructions, and context', () => {
+  const body = promptNoteBody('Harbor', 'Build a notes inbox.', [{ kind: 'link', value: 'https://example.com' }]);
+  assert.deepEqual(readPromptNote({ title: 'Harbor', body }), {
+    title: 'Harbor',
+    instructions: 'Build a notes inbox.',
+    context: [{ kind: 'link', value: 'https://example.com' }],
+  });
+});

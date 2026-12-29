@@ -150,6 +150,7 @@ struct CalendarPane: View {
         store.notes
             .filter { !$0.isTrashed && PromptTemplate.isTree($0.folder) }
             .map { ($0.id, PromptTemplate.read(title: $0.title, body: $0.body)) }
+            .filter { !PromptTemplate.variables($0.1.template).isEmpty }
             .sorted { $0.prompt.title.localizedCaseInsensitiveCompare($1.prompt.title) == .orderedAscending }
     }
 

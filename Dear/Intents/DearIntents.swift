@@ -209,7 +209,7 @@ struct AddCardToBoardIntent: AppIntent {
 struct CopyPromptIntent: AppIntent {
     static var title: LocalizedStringResource { "Copy Prompt" }
     static var description: IntentDescription {
-        IntentDescription("Fills a prompt and copies it. Give values as one \"name: value\" per line; a variable without one stays as written.")
+        IntentDescription("Copies a compiled project prompt. A leftover note that still has {{variables}} and no project menus is filled from values given as one \"name: value\" per line.")
     }
 
     @Parameter(title: "Prompt")
@@ -226,18 +226,25 @@ struct CopyPromptIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let store = try await IntentLibrary.ready()
         guard let note = store.note(prompt.id), !note.isTrashed else { throw DearIntentError.missing }
-        let read = PromptTemplate.read(title: note.title, body: store.currentBody(note.id))
+        let body = store.currentBody(note.id)
+        let read = PromptTemplate.read(title: note.title, body: body)
         let names = PromptTemplate.variables(read.template)
-        var filled: [String: String] = [:]
-        for line in (values ?? "").split(whereSeparator: \.isNewline) {
-            let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            guard parts.count == 2, names.contains(parts[0]), !parts[1].isEmpty else { continue }
-            filled[parts[0]] = parts[1]
+        let text: String
+        if names.isEmpty || store.prompts.projects[note.id] != nil {
+            let noteRead = PromptProject.read(title: note.title, body: body)
+            text = PromptProject.compile(config: store.prompts.config(for: note.id), title: noteRead.title, body: noteRead.instructions, context: noteRead.context)
+        } else {
+            var filled: [String: String] = [:]
+            for line in (values ?? "").split(whereSeparator: \.isNewline) {
+                let parts = line.split(separator: ":", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+                guard parts.count == 2, names.contains(parts[0]), !parts[1].isEmpty else { continue }
+                filled[parts[0]] = parts[1]
+            }
+            text = PromptTemplate.fill(read.template, values: filled)
+            DearRuntime.clipboard.promptCopy = PromptCopy(note: note.id, names: names, values: filled, text: text, date: Date())
         }
-        let text = PromptTemplate.fill(read.template, values: filled)
         let clipboard = DearRuntime.clipboard
         clipboard.copy(ClipboardEntry(id: UUID(), text: text, image: nil, date: Date()))
-        clipboard.promptCopy = PromptCopy(note: note.id, names: names, values: filled, text: text, date: Date())
         return .result(value: text, dialog: "Copied \(read.title).")
     }
 }

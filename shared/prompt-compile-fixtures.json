@@ -1,0 +1,1633 @@
+{
+  "note": "Compiled prompts from tools/prompt-engine. The web (web/src/promptProject.ts) and Swift (Dear/Integrations/PromptProject.swift) compilers must match these texts.",
+  "cases": [
+    {
+      "name": "defaults",
+      "title": "Harbor",
+      "body": "Build a notes inbox.",
+      "context": [],
+      "identities": {
+        "github_user": null,
+        "gitlab_user": null,
+        "git_name": null,
+        "git_email": null,
+        "ssh_keys": [],
+        "aws_profiles": [],
+        "aws_default_region": null,
+        "vercel_cli_linked": false,
+        "cursor_mcp_servers": [],
+        "apple_team_ids": [],
+        "container_runtimes": []
+      },
+      "config": {
+        "project_slug": null,
+        "model": {
+          "model_id": null,
+          "params": []
+        },
+        "scm": {
+          "provider": "github",
+          "use_saved_identity": true,
+          "pat": null,
+          "repo_visibility": "private",
+          "org_or_namespace": null,
+          "gitlab_host": "gitlab.com",
+          "ci": true
+        },
+        "auth": {
+          "providers": [
+            "none"
+          ],
+          "local": {
+            "session_strategy": "jwt_cookie",
+            "password_hash": "argon2id",
+            "mfa": false,
+            "session_ttl_hours": 24
+          },
+          "google": {
+            "client_id": null,
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid email profile",
+            "refresh_token": null
+          },
+          "microsoft": {
+            "client_id": null,
+            "tenant_id": "common",
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid profile email offline_access User.Read",
+            "refresh_token": null
+          },
+          "webex": {
+            "client_id": null,
+            "client_secret": null,
+            "scopes": "spark:kms spark:people_read",
+            "redirect_uri": null,
+            "bot_token": null,
+            "refresh_token": null
+          },
+          "apple": {
+            "service_id": null,
+            "team_id": null,
+            "key_id": null,
+            "private_key": null,
+            "redirect_uri": null
+          }
+        },
+        "ui": {
+          "surfaces": [
+            "web"
+          ],
+          "theme": "brutalist",
+          "density": "compact",
+          "accent_override": null,
+          "locale": "single"
+        },
+        "target": {
+          "kind": "local",
+          "health_check": true,
+          "local": {
+            "runtime": "uv",
+            "port": 8000,
+            "hot_reload": true
+          },
+          "vercel": {
+            "framework": "fastapi",
+            "token": null,
+            "org_id": null,
+            "project_id": null,
+            "region": "iad1",
+            "storage": "none"
+          },
+          "aws": {
+            "profile": null,
+            "region": "us-east-1",
+            "compute": "ec2_free_tier",
+            "instance_type": "t4g.micro",
+            "ingress_ports": "22,80,443",
+            "domain": null,
+            "access_key_id": null,
+            "secret_access_key": null
+          },
+          "app_store": {
+            "platform": "ios",
+            "bundle_id": null,
+            "team_id": null,
+            "distribution": "testflight",
+            "asc_key_id": null,
+            "asc_issuer_id": null,
+            "asc_private_key": null,
+            "privacy_policy_url": null,
+            "terms_url": null,
+            "data_deletion_url": null
+          },
+          "systemd": {
+            "host": "localhost",
+            "unit_type": "system",
+            "service_user": null,
+            "working_directory": null,
+            "restart": "on-failure",
+            "hardening": "standard"
+          },
+          "container": {
+            "runtime": "docker",
+            "base_image": "python-slim",
+            "registry": "ghcr.io",
+            "expose_port": 8000,
+            "registry_username": null,
+            "registry_token": null,
+            "multi_arch": "arm64_amd64"
+          }
+        },
+        "personas": {
+          "presets": [],
+          "custom": [],
+          "default_persona": null,
+          "authorization": "single_role"
+        },
+        "stack": {
+          "backend": "python",
+          "frontend": "none",
+          "styling": "none",
+          "integrations": [],
+          "stripe_secret_key": null,
+          "email_provider": "ses",
+          "email_aws_profile": null,
+          "email_aws_region": null,
+          "email_from": null,
+          "email_api_key": null,
+          "domain_source": "none",
+          "domain_name": null,
+          "domain_aws_profile": null
+        },
+        "data": {
+          "store": "sqlite",
+          "cache": "none",
+          "access": "orm",
+          "tenancy": "single",
+          "seed": false
+        },
+        "logs": {
+          "destinations": [
+            "file",
+            "stdout"
+          ],
+          "file": {
+            "path": "logs/app.log",
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rotation_mode": "size",
+            "max_bytes": 1048576,
+            "backup_count": 3,
+            "when": "midnight",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "stdout": {
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "syslog": {
+            "address": "localhost:514",
+            "socktype": "udp",
+            "facility": "user",
+            "level": "WARNING",
+            "format": "syslog_rfc5424",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "rest_api": {
+            "endpoint": null,
+            "batch_size": 50,
+            "flush_interval_sec": 5,
+            "max_queue": 10000,
+            "max_payload_bytes": 1048576,
+            "api_token": null,
+            "level": "WARNING",
+            "format": "json_structured",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "database": {
+            "engine": "sqlite",
+            "table": "app_logs",
+            "retention_days": 30,
+            "max_rows": null,
+            "level": "INFO",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "traces": false
+        },
+        "quality": {
+          "unit": "auto",
+          "browser": "playwright",
+          "lint": "auto",
+          "typecheck": true,
+          "coverage_percent": null
+        },
+        "docs": {
+          "files": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "CHANGELOG.md"
+          ],
+          "output_formats": [
+            "markdown"
+          ],
+          "diagram_language": "mermaid",
+          "docs_site": "none",
+          "pagination": "cursor",
+          "api_versioning": "none",
+          "license": "proprietary",
+          "releases": "none"
+        },
+        "env": {
+          "vars": []
+        }
+      },
+      "prompt": "# Harbor\n\n## Project configuration\n\n- Source control: GitHub, private repository. Create it with `gh repo create` and push `main`. Add a GitHub Actions workflow that runs the quality gates on every push and pull request. Later changes go through a feature branch and a pull or merge request. Authenticate with `GITHUB_TOKEN` from `.env` (`gh auth login --with-token`).\n- Authentication: none. Every page is public.\n- Surfaces: Web.\n- Language: one language; user-facing text may be written inline.\n- Accessibility: every control has an accessible label, everything works from the keyboard, and text meets WCAG AA contrast.\n- Data: SQLite through a file path from `DATABASE_PATH` (default `data/app.db`), accessed with SQLAlchemy 2.0 models and Alembic migrations.\n- Migrations: every schema change is a numbered migration in `migrations/`. Also write each one as a plain SQL file the user runs by hand; never change the schema at startup.\n- Quality gates (new behavior ships with a test; CI runs every gate on each push and a failing gate blocks the merge):\n  - Unit and API tests with Pytest.\n  - Playwright end-to-end tests that walk every main user flow in a real browser.\n  - Lint and format with Ruff.\n  - Type check with mypy for Python.\n- Backend: Python (Python 3.12+ with uv, FastAPI served by Uvicorn, and Pydantic v2 models.)\n- Frontend: None (No separate frontend; any pages are served by the backend.)\n- Target: run locally with uv (Python) on port 8000 with hot reload. No deployment.\n- Health: `GET /health` returns 200 with the app version and a database check; deploy probes and container HEALTHCHECKs use it.\n- Logging (Python `logging` module, one handler per destination on the root logger; timestamps in America/New_York):\n  - File `logs/app.log`: RotatingFileHandler maxBytes=1048576 backupCount=3, level INFO, format Text (EST, file:line, function).\n  - Stdout: StreamHandler(sys.stdout), level INFO, format Text (EST, file:line, function).\n- Documentation files: README.md, CONTRIBUTING.md, CHANGELOG.md.\n- Docs delivered as: Markdown.\n- Draw application flows and architecture in Mermaid.\n- API: JSON routes; list endpoints use cursor pagination (Opaque next-cursor token; stable under inserts.)\n- License: proprietary, all rights reserved; add no open-source LICENSE file.\n- Secrets and settings are provided in a gitignored `.env` (never hardcode or commit them; read them with python-dotenv or the platform's env store): `GITHUB_TOKEN`, `PORT`\n- Engineering rules:\n  - Validate every input at the boundary and reject what does not parse.\n  - Errors return JSON `{\"code\": ..., \"message\": ...}` with the matching HTTP status; never leak stack traces.\n  - CORS allows only the origins listed in `CORS_ORIGINS`.\n  - Read secrets only from the environment; never hardcode names or commit credentials.\n  - Add no infrastructure beyond what Data and Ship above describe.\n  - Commit and push after each change.\n\n## UI design\n\n**Brutalist** — raw, honest, high-contrast UI that shows its structure.\n\n- **Palette:** Paper #FFFFFF, ink #000000, one loud accent #FFDC00 for primary actions and selection, danger #FF3B30. Dark mode inverts paper and ink; keep the accent. Contrast at least 7:1 for text.\n- **Typography:** Monospace everywhere: 'JetBrains Mono', 'SF Mono', ui-monospace. Weights 400 and 800 only. Scale 12/14/18/28/44 px. Labels and buttons UPPERCASE with 0.02em tracking.\n- **Layout:** Visible grid with 1–2 px rules between regions. 4 px spacing unit; padding 4–8 px. Dense, left-aligned, no centered hero blocks. Tables over cards.\n- **Shapes and shadows:** Square corners (radius 0). Borders 2 px solid ink. Hard offset shadow 4px 4px 0 #000 on raised elements; no blur.\n- **Motion:** Almost none. Press = translate(2px, 2px) and drop the shadow, 60 ms linear. No fades or springs.\n\nDensity: Compact.\nGenerate a custom favicon that matches the theme and the app's purpose.\n\n## Instructions\n\nBuild a notes inbox.\n",
+      "summaries": {
+        "model": "none",
+        "scm": "GitHub + CI",
+        "auth": "None",
+        "ui": "Brutalist",
+        "data": "SQLite",
+        "quality": "Pytest + Playwright",
+        "ship": "Python · Local",
+        "integrations": "none",
+        "dns": "none",
+        "logs": "To File, Stdout",
+        "docs": "3 files",
+        "env": "none"
+      },
+      "missingRequired": [
+        "scm.pat",
+        "model.model_id"
+      ]
+    },
+    {
+      "name": "github-identity",
+      "title": "Harbor",
+      "body": "Build a notes inbox.",
+      "context": [],
+      "identities": {
+        "github_user": "octocat",
+        "gitlab_user": null,
+        "git_name": "Octo Cat",
+        "git_email": "octo@example.com",
+        "ssh_keys": [],
+        "aws_profiles": [],
+        "aws_default_region": null,
+        "vercel_cli_linked": false,
+        "cursor_mcp_servers": [],
+        "apple_team_ids": [],
+        "container_runtimes": []
+      },
+      "config": {
+        "project_slug": null,
+        "model": {
+          "model_id": null,
+          "params": []
+        },
+        "scm": {
+          "provider": "github",
+          "use_saved_identity": true,
+          "pat": null,
+          "repo_visibility": "private",
+          "org_or_namespace": null,
+          "gitlab_host": "gitlab.com",
+          "ci": true
+        },
+        "auth": {
+          "providers": [
+            "none"
+          ],
+          "local": {
+            "session_strategy": "jwt_cookie",
+            "password_hash": "argon2id",
+            "mfa": false,
+            "session_ttl_hours": 24
+          },
+          "google": {
+            "client_id": null,
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid email profile",
+            "refresh_token": null
+          },
+          "microsoft": {
+            "client_id": null,
+            "tenant_id": "common",
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid profile email offline_access User.Read",
+            "refresh_token": null
+          },
+          "webex": {
+            "client_id": null,
+            "client_secret": null,
+            "scopes": "spark:kms spark:people_read",
+            "redirect_uri": null,
+            "bot_token": null,
+            "refresh_token": null
+          },
+          "apple": {
+            "service_id": null,
+            "team_id": null,
+            "key_id": null,
+            "private_key": null,
+            "redirect_uri": null
+          }
+        },
+        "ui": {
+          "surfaces": [
+            "web"
+          ],
+          "theme": "brutalist",
+          "density": "compact",
+          "accent_override": null,
+          "locale": "single"
+        },
+        "target": {
+          "kind": "local",
+          "health_check": true,
+          "local": {
+            "runtime": "uv",
+            "port": 8000,
+            "hot_reload": true
+          },
+          "vercel": {
+            "framework": "fastapi",
+            "token": null,
+            "org_id": null,
+            "project_id": null,
+            "region": "iad1",
+            "storage": "none"
+          },
+          "aws": {
+            "profile": null,
+            "region": "us-east-1",
+            "compute": "ec2_free_tier",
+            "instance_type": "t4g.micro",
+            "ingress_ports": "22,80,443",
+            "domain": null,
+            "access_key_id": null,
+            "secret_access_key": null
+          },
+          "app_store": {
+            "platform": "ios",
+            "bundle_id": null,
+            "team_id": null,
+            "distribution": "testflight",
+            "asc_key_id": null,
+            "asc_issuer_id": null,
+            "asc_private_key": null,
+            "privacy_policy_url": null,
+            "terms_url": null,
+            "data_deletion_url": null
+          },
+          "systemd": {
+            "host": "localhost",
+            "unit_type": "system",
+            "service_user": null,
+            "working_directory": null,
+            "restart": "on-failure",
+            "hardening": "standard"
+          },
+          "container": {
+            "runtime": "docker",
+            "base_image": "python-slim",
+            "registry": "ghcr.io",
+            "expose_port": 8000,
+            "registry_username": null,
+            "registry_token": null,
+            "multi_arch": "arm64_amd64"
+          }
+        },
+        "personas": {
+          "presets": [],
+          "custom": [],
+          "default_persona": null,
+          "authorization": "single_role"
+        },
+        "stack": {
+          "backend": "python",
+          "frontend": "none",
+          "styling": "none",
+          "integrations": [],
+          "stripe_secret_key": null,
+          "email_provider": "ses",
+          "email_aws_profile": null,
+          "email_aws_region": null,
+          "email_from": null,
+          "email_api_key": null,
+          "domain_source": "none",
+          "domain_name": null,
+          "domain_aws_profile": null
+        },
+        "data": {
+          "store": "sqlite",
+          "cache": "none",
+          "access": "orm",
+          "tenancy": "single",
+          "seed": false
+        },
+        "logs": {
+          "destinations": [
+            "file",
+            "stdout"
+          ],
+          "file": {
+            "path": "logs/app.log",
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rotation_mode": "size",
+            "max_bytes": 1048576,
+            "backup_count": 3,
+            "when": "midnight",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "stdout": {
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "syslog": {
+            "address": "localhost:514",
+            "socktype": "udp",
+            "facility": "user",
+            "level": "WARNING",
+            "format": "syslog_rfc5424",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "rest_api": {
+            "endpoint": null,
+            "batch_size": 50,
+            "flush_interval_sec": 5,
+            "max_queue": 10000,
+            "max_payload_bytes": 1048576,
+            "api_token": null,
+            "level": "WARNING",
+            "format": "json_structured",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "database": {
+            "engine": "sqlite",
+            "table": "app_logs",
+            "retention_days": 30,
+            "max_rows": null,
+            "level": "INFO",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "traces": false
+        },
+        "quality": {
+          "unit": "auto",
+          "browser": "playwright",
+          "lint": "auto",
+          "typecheck": true,
+          "coverage_percent": null
+        },
+        "docs": {
+          "files": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "CHANGELOG.md"
+          ],
+          "output_formats": [
+            "markdown"
+          ],
+          "diagram_language": "mermaid",
+          "docs_site": "none",
+          "pagination": "cursor",
+          "api_versioning": "none",
+          "license": "proprietary",
+          "releases": "none"
+        },
+        "env": {
+          "vars": []
+        }
+      },
+      "prompt": "# Harbor\n\n## Project configuration\n\n- Source control: GitHub, private repository. Create it with `gh repo create` and push `main`. Add a GitHub Actions workflow that runs the quality gates on every push and pull request. Later changes go through a feature branch and a pull or merge request. Authenticate with the existing `gh` CLI login (octocat).\n- Authentication: none. Every page is public.\n- Surfaces: Web.\n- Language: one language; user-facing text may be written inline.\n- Accessibility: every control has an accessible label, everything works from the keyboard, and text meets WCAG AA contrast.\n- Data: SQLite through a file path from `DATABASE_PATH` (default `data/app.db`), accessed with SQLAlchemy 2.0 models and Alembic migrations.\n- Migrations: every schema change is a numbered migration in `migrations/`. Also write each one as a plain SQL file the user runs by hand; never change the schema at startup.\n- Quality gates (new behavior ships with a test; CI runs every gate on each push and a failing gate blocks the merge):\n  - Unit and API tests with Pytest.\n  - Playwright end-to-end tests that walk every main user flow in a real browser.\n  - Lint and format with Ruff.\n  - Type check with mypy for Python.\n- Backend: Python (Python 3.12+ with uv, FastAPI served by Uvicorn, and Pydantic v2 models.)\n- Frontend: None (No separate frontend; any pages are served by the backend.)\n- Target: run locally with uv (Python) on port 8000 with hot reload. No deployment.\n- Health: `GET /health` returns 200 with the app version and a database check; deploy probes and container HEALTHCHECKs use it.\n- Logging (Python `logging` module, one handler per destination on the root logger; timestamps in America/New_York):\n  - File `logs/app.log`: RotatingFileHandler maxBytes=1048576 backupCount=3, level INFO, format Text (EST, file:line, function).\n  - Stdout: StreamHandler(sys.stdout), level INFO, format Text (EST, file:line, function).\n- Documentation files: README.md, CONTRIBUTING.md, CHANGELOG.md.\n- Docs delivered as: Markdown.\n- Draw application flows and architecture in Mermaid.\n- API: JSON routes; list endpoints use cursor pagination (Opaque next-cursor token; stable under inserts.)\n- License: proprietary, all rights reserved; add no open-source LICENSE file.\n- Secrets and settings are provided in a gitignored `.env` (never hardcode or commit them; read them with python-dotenv or the platform's env store): `PORT`\n- Engineering rules:\n  - Validate every input at the boundary and reject what does not parse.\n  - Errors return JSON `{\"code\": ..., \"message\": ...}` with the matching HTTP status; never leak stack traces.\n  - CORS allows only the origins listed in `CORS_ORIGINS`.\n  - Read secrets only from the environment; never hardcode names or commit credentials.\n  - Add no infrastructure beyond what Data and Ship above describe.\n  - Commit and push after each change.\n\n## UI design\n\n**Brutalist** — raw, honest, high-contrast UI that shows its structure.\n\n- **Palette:** Paper #FFFFFF, ink #000000, one loud accent #FFDC00 for primary actions and selection, danger #FF3B30. Dark mode inverts paper and ink; keep the accent. Contrast at least 7:1 for text.\n- **Typography:** Monospace everywhere: 'JetBrains Mono', 'SF Mono', ui-monospace. Weights 400 and 800 only. Scale 12/14/18/28/44 px. Labels and buttons UPPERCASE with 0.02em tracking.\n- **Layout:** Visible grid with 1–2 px rules between regions. 4 px spacing unit; padding 4–8 px. Dense, left-aligned, no centered hero blocks. Tables over cards.\n- **Shapes and shadows:** Square corners (radius 0). Borders 2 px solid ink. Hard offset shadow 4px 4px 0 #000 on raised elements; no blur.\n- **Motion:** Almost none. Press = translate(2px, 2px) and drop the shadow, 60 ms linear. No fades or springs.\n\nDensity: Compact.\nGenerate a custom favicon that matches the theme and the app's purpose.\n\n## Instructions\n\nBuild a notes inbox.\n",
+      "summaries": {
+        "model": "none",
+        "scm": "GitHub + CI",
+        "auth": "None",
+        "ui": "Brutalist",
+        "data": "SQLite",
+        "quality": "Pytest + Playwright",
+        "ship": "Python · Local",
+        "integrations": "none",
+        "dns": "none",
+        "logs": "To File, Stdout",
+        "docs": "3 files",
+        "env": "none"
+      },
+      "missingRequired": [
+        "model.model_id"
+      ]
+    },
+    {
+      "name": "api-only-local-git",
+      "title": "Ledger",
+      "body": "Expose a JSON API for invoices.",
+      "context": [],
+      "identities": {
+        "github_user": null,
+        "gitlab_user": null,
+        "git_name": null,
+        "git_email": null,
+        "ssh_keys": [],
+        "aws_profiles": [],
+        "aws_default_region": null,
+        "vercel_cli_linked": false,
+        "cursor_mcp_servers": [],
+        "apple_team_ids": [],
+        "container_runtimes": []
+      },
+      "config": {
+        "project_slug": null,
+        "model": {
+          "model_id": null,
+          "params": []
+        },
+        "scm": {
+          "provider": "local",
+          "use_saved_identity": true,
+          "pat": null,
+          "repo_visibility": "private",
+          "org_or_namespace": null,
+          "gitlab_host": "gitlab.com",
+          "ci": true
+        },
+        "auth": {
+          "providers": [
+            "none"
+          ],
+          "local": {
+            "session_strategy": "jwt_cookie",
+            "password_hash": "argon2id",
+            "mfa": false,
+            "session_ttl_hours": 24
+          },
+          "google": {
+            "client_id": null,
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid email profile",
+            "refresh_token": null
+          },
+          "microsoft": {
+            "client_id": null,
+            "tenant_id": "common",
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid profile email offline_access User.Read",
+            "refresh_token": null
+          },
+          "webex": {
+            "client_id": null,
+            "client_secret": null,
+            "scopes": "spark:kms spark:people_read",
+            "redirect_uri": null,
+            "bot_token": null,
+            "refresh_token": null
+          },
+          "apple": {
+            "service_id": null,
+            "team_id": null,
+            "key_id": null,
+            "private_key": null,
+            "redirect_uri": null
+          }
+        },
+        "ui": {
+          "surfaces": [
+            "api"
+          ],
+          "theme": "brutalist",
+          "density": "compact",
+          "accent_override": null,
+          "locale": "single"
+        },
+        "target": {
+          "kind": "local",
+          "health_check": true,
+          "local": {
+            "runtime": "uv",
+            "port": 8000,
+            "hot_reload": true
+          },
+          "vercel": {
+            "framework": "fastapi",
+            "token": null,
+            "org_id": null,
+            "project_id": null,
+            "region": "iad1",
+            "storage": "none"
+          },
+          "aws": {
+            "profile": null,
+            "region": "us-east-1",
+            "compute": "ec2_free_tier",
+            "instance_type": "t4g.micro",
+            "ingress_ports": "22,80,443",
+            "domain": null,
+            "access_key_id": null,
+            "secret_access_key": null
+          },
+          "app_store": {
+            "platform": "ios",
+            "bundle_id": null,
+            "team_id": null,
+            "distribution": "testflight",
+            "asc_key_id": null,
+            "asc_issuer_id": null,
+            "asc_private_key": null,
+            "privacy_policy_url": null,
+            "terms_url": null,
+            "data_deletion_url": null
+          },
+          "systemd": {
+            "host": "localhost",
+            "unit_type": "system",
+            "service_user": null,
+            "working_directory": null,
+            "restart": "on-failure",
+            "hardening": "standard"
+          },
+          "container": {
+            "runtime": "docker",
+            "base_image": "python-slim",
+            "registry": "ghcr.io",
+            "expose_port": 8000,
+            "registry_username": null,
+            "registry_token": null,
+            "multi_arch": "arm64_amd64"
+          }
+        },
+        "personas": {
+          "presets": [],
+          "custom": [],
+          "default_persona": null,
+          "authorization": "single_role"
+        },
+        "stack": {
+          "backend": "python",
+          "frontend": "none",
+          "styling": "none",
+          "integrations": [],
+          "stripe_secret_key": null,
+          "email_provider": "ses",
+          "email_aws_profile": null,
+          "email_aws_region": null,
+          "email_from": null,
+          "email_api_key": null,
+          "domain_source": "none",
+          "domain_name": null,
+          "domain_aws_profile": null
+        },
+        "data": {
+          "store": "sqlite",
+          "cache": "none",
+          "access": "orm",
+          "tenancy": "single",
+          "seed": false
+        },
+        "logs": {
+          "destinations": [
+            "file",
+            "stdout"
+          ],
+          "file": {
+            "path": "logs/app.log",
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rotation_mode": "size",
+            "max_bytes": 1048576,
+            "backup_count": 3,
+            "when": "midnight",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "stdout": {
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "syslog": {
+            "address": "localhost:514",
+            "socktype": "udp",
+            "facility": "user",
+            "level": "WARNING",
+            "format": "syslog_rfc5424",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "rest_api": {
+            "endpoint": null,
+            "batch_size": 50,
+            "flush_interval_sec": 5,
+            "max_queue": 10000,
+            "max_payload_bytes": 1048576,
+            "api_token": null,
+            "level": "WARNING",
+            "format": "json_structured",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "database": {
+            "engine": "sqlite",
+            "table": "app_logs",
+            "retention_days": 30,
+            "max_rows": null,
+            "level": "INFO",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "traces": false
+        },
+        "quality": {
+          "unit": "auto",
+          "browser": "none",
+          "lint": "auto",
+          "typecheck": true,
+          "coverage_percent": null
+        },
+        "docs": {
+          "files": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "CHANGELOG.md"
+          ],
+          "output_formats": [
+            "markdown"
+          ],
+          "diagram_language": "mermaid",
+          "docs_site": "none",
+          "pagination": "cursor",
+          "api_versioning": "none",
+          "license": "proprietary",
+          "releases": "none"
+        },
+        "env": {
+          "vars": []
+        }
+      },
+      "prompt": "# Ledger\n\n## Project configuration\n\n- Source control: local git repository only, branch `main`. Do not create a remote.\n- Authentication: none. Every page is public.\n- Surfaces: API only. Build no user interface.\n- Language: one language; user-facing text may be written inline.\n- Data: SQLite through a file path from `DATABASE_PATH` (default `data/app.db`), accessed with SQLAlchemy 2.0 models and Alembic migrations.\n- Migrations: every schema change is a numbered migration in `migrations/`. Also write each one as a plain SQL file the user runs by hand; never change the schema at startup.\n- Quality gates (new behavior ships with a test; run every gate locally before each commit):\n  - Unit and API tests with Pytest.\n  - Lint and format with Ruff.\n  - Type check with mypy for Python.\n- Backend: Python (Python 3.12+ with uv, FastAPI served by Uvicorn, and Pydantic v2 models.)\n- Target: run locally with uv (Python) on port 8000 with hot reload. No deployment.\n- Health: `GET /health` returns 200 with the app version and a database check; deploy probes and container HEALTHCHECKs use it.\n- Logging (Python `logging` module, one handler per destination on the root logger; timestamps in America/New_York):\n  - File `logs/app.log`: RotatingFileHandler maxBytes=1048576 backupCount=3, level INFO, format Text (EST, file:line, function).\n  - Stdout: StreamHandler(sys.stdout), level INFO, format Text (EST, file:line, function).\n- Documentation files: README.md, CONTRIBUTING.md, CHANGELOG.md.\n- Docs delivered as: Markdown.\n- Draw application flows and architecture in Mermaid.\n- API: JSON routes; list endpoints use cursor pagination (Opaque next-cursor token; stable under inserts.)\n- License: proprietary, all rights reserved; add no open-source LICENSE file.\n- Secrets and settings are provided in a gitignored `.env` (never hardcode or commit them; read them with python-dotenv or the platform's env store): `PORT`\n- Engineering rules:\n  - Validate every input at the boundary and reject what does not parse.\n  - Errors return JSON `{\"code\": ..., \"message\": ...}` with the matching HTTP status; never leak stack traces.\n  - CORS allows only the origins listed in `CORS_ORIGINS`.\n  - Read secrets only from the environment; never hardcode names or commit credentials.\n  - Add no infrastructure beyond what Data and Ship above describe.\n  - Commit and push after each change.\n\n## Instructions\n\nExpose a JSON API for invoices.\n",
+      "summaries": {
+        "model": "none",
+        "scm": "Local",
+        "auth": "None",
+        "ui": "API only",
+        "data": "SQLite",
+        "quality": "Pytest",
+        "ship": "Python · Local",
+        "integrations": "none",
+        "dns": "none",
+        "logs": "To File, Stdout",
+        "docs": "3 files",
+        "env": "none"
+      },
+      "missingRequired": [
+        "model.model_id"
+      ]
+    },
+    {
+      "name": "vercel-next-stripe",
+      "title": "Checkout",
+      "body": "Sell a monthly plan.",
+      "context": [
+        {
+          "kind": "link",
+          "value": "https://stripe.com/docs"
+        }
+      ],
+      "identities": {
+        "github_user": null,
+        "gitlab_user": null,
+        "git_name": null,
+        "git_email": null,
+        "ssh_keys": [],
+        "aws_profiles": [],
+        "aws_default_region": null,
+        "vercel_cli_linked": false,
+        "cursor_mcp_servers": [],
+        "apple_team_ids": [],
+        "container_runtimes": []
+      },
+      "config": {
+        "project_slug": null,
+        "model": {
+          "model_id": null,
+          "params": []
+        },
+        "scm": {
+          "provider": "github",
+          "use_saved_identity": true,
+          "pat": null,
+          "repo_visibility": "private",
+          "org_or_namespace": null,
+          "gitlab_host": "gitlab.com",
+          "ci": true
+        },
+        "auth": {
+          "providers": [
+            "google"
+          ],
+          "local": {
+            "session_strategy": "jwt_cookie",
+            "password_hash": "argon2id",
+            "mfa": false,
+            "session_ttl_hours": 24
+          },
+          "google": {
+            "client_id": null,
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid email profile",
+            "refresh_token": null
+          },
+          "microsoft": {
+            "client_id": null,
+            "tenant_id": "common",
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid profile email offline_access User.Read",
+            "refresh_token": null
+          },
+          "webex": {
+            "client_id": null,
+            "client_secret": null,
+            "scopes": "spark:kms spark:people_read",
+            "redirect_uri": null,
+            "bot_token": null,
+            "refresh_token": null
+          },
+          "apple": {
+            "service_id": null,
+            "team_id": null,
+            "key_id": null,
+            "private_key": null,
+            "redirect_uri": null
+          }
+        },
+        "ui": {
+          "surfaces": [
+            "web"
+          ],
+          "theme": "memphis",
+          "density": "compact",
+          "accent_override": "#0052CC",
+          "locale": "single"
+        },
+        "target": {
+          "kind": "vercel",
+          "health_check": true,
+          "local": {
+            "runtime": "uv",
+            "port": 8000,
+            "hot_reload": true
+          },
+          "vercel": {
+            "framework": "fastapi",
+            "token": null,
+            "org_id": null,
+            "project_id": null,
+            "region": "iad1",
+            "storage": "none"
+          },
+          "aws": {
+            "profile": null,
+            "region": "us-east-1",
+            "compute": "ec2_free_tier",
+            "instance_type": "t4g.micro",
+            "ingress_ports": "22,80,443",
+            "domain": null,
+            "access_key_id": null,
+            "secret_access_key": null
+          },
+          "app_store": {
+            "platform": "ios",
+            "bundle_id": null,
+            "team_id": null,
+            "distribution": "testflight",
+            "asc_key_id": null,
+            "asc_issuer_id": null,
+            "asc_private_key": null,
+            "privacy_policy_url": null,
+            "terms_url": null,
+            "data_deletion_url": null
+          },
+          "systemd": {
+            "host": "localhost",
+            "unit_type": "system",
+            "service_user": null,
+            "working_directory": null,
+            "restart": "on-failure",
+            "hardening": "standard"
+          },
+          "container": {
+            "runtime": "docker",
+            "base_image": "python-slim",
+            "registry": "ghcr.io",
+            "expose_port": 8000,
+            "registry_username": null,
+            "registry_token": null,
+            "multi_arch": "arm64_amd64"
+          }
+        },
+        "personas": {
+          "presets": [
+            "owner",
+            "user"
+          ],
+          "custom": [],
+          "default_persona": "user",
+          "authorization": "single_role"
+        },
+        "stack": {
+          "backend": "python",
+          "frontend": "nextjs",
+          "styling": "tailwind",
+          "integrations": [
+            "stripe",
+            "email"
+          ],
+          "stripe_secret_key": null,
+          "email_provider": "ses",
+          "email_aws_profile": null,
+          "email_aws_region": null,
+          "email_from": null,
+          "email_api_key": null,
+          "domain_source": "vercel",
+          "domain_name": "notes.example.com",
+          "domain_aws_profile": null
+        },
+        "data": {
+          "store": "postgres",
+          "cache": "none",
+          "access": "orm",
+          "tenancy": "single",
+          "seed": false
+        },
+        "logs": {
+          "destinations": [
+            "file",
+            "stdout"
+          ],
+          "file": {
+            "path": "logs/app.log",
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rotation_mode": "size",
+            "max_bytes": 1048576,
+            "backup_count": 3,
+            "when": "midnight",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "stdout": {
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "syslog": {
+            "address": "localhost:514",
+            "socktype": "udp",
+            "facility": "user",
+            "level": "WARNING",
+            "format": "syslog_rfc5424",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "rest_api": {
+            "endpoint": null,
+            "batch_size": 50,
+            "flush_interval_sec": 5,
+            "max_queue": 10000,
+            "max_payload_bytes": 1048576,
+            "api_token": null,
+            "level": "WARNING",
+            "format": "json_structured",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "database": {
+            "engine": "sqlite",
+            "table": "app_logs",
+            "retention_days": 30,
+            "max_rows": null,
+            "level": "INFO",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "traces": false
+        },
+        "quality": {
+          "unit": "auto",
+          "browser": "playwright",
+          "lint": "auto",
+          "typecheck": true,
+          "coverage_percent": null
+        },
+        "docs": {
+          "files": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "CHANGELOG.md"
+          ],
+          "output_formats": [
+            "markdown"
+          ],
+          "diagram_language": "mermaid",
+          "docs_site": "none",
+          "pagination": "cursor",
+          "api_versioning": "none",
+          "license": "proprietary",
+          "releases": "none"
+        },
+        "env": {
+          "vars": []
+        }
+      },
+      "prompt": "# Checkout\n\n## Project configuration\n\n- Source control: GitHub, private repository. Create it with `gh repo create` and push `main`. Add a GitHub Actions workflow that runs the quality gates on every push and pull request. Later changes go through a feature branch and a pull or merge request. Authenticate with `GITHUB_TOKEN` from `.env` (`gh auth login --with-token`).\n- Authentication: show the signed-in user's name and avatar at the top right with a dropdown that includes Log out.\n- Google sign-in: OpenID Connect authorization-code flow with PKCE using GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, GOOGLE_SCOPES.\n- User personas (one persona per user). Store the persona on the account, enforce it on every API route with a single authorization dependency, hide UI the persona cannot use, and add tests proving each persona is denied what it should not do:\n  - Owner: Full control including billing, deleting the workspace, and transferring ownership. Usually the first account.\n  - Standard user: Creates, edits, and deletes their own data; reads shared data.\n  - New sign-ups get Standard user. The first account becomes Owner.\n- Surfaces: Web.\n- Language: one language; user-facing text may be written inline.\n- Accessibility: every control has an accessible label, everything works from the keyboard, and text meets WCAG AA contrast.\n- Data: PostgreSQL through `DATABASE_URL`, accessed with SQLAlchemy 2.0 models and Alembic migrations.\n- Migrations: every schema change is a numbered migration in `migrations/`. Apply them through the Supabase or Neon integration and keep a matching rollback.\n- Quality gates (new behavior ships with a test; CI runs every gate on each push and a failing gate blocks the merge):\n  - Unit and API tests with Pytest and Vitest.\n  - Playwright end-to-end tests that walk every main user flow in a real browser.\n  - Lint and format with Ruff and ESLint + Prettier.\n  - Type check with mypy for Python and `tsc --noEmit` for TypeScript.\n- Backend: Python (Python 3.12+ with uv, FastAPI served by Uvicorn, and Pydantic v2 models.)\n- Frontend: Next.js (App Router with server components and route handlers.)\n- Styling: Tailwind CSS (Utility-first styling; theme tokens in the Tailwind theme.)\n- Stripe: create Checkout sessions server-side with STRIPE_SECRET_KEY and fulfil orders only from a signature-verified webhook (add STRIPE_WEBHOOK_SECRET to `.env` once the endpoint exists).\n- Email: send transactional mail through Amazon SES v2 behind one `send_email` function, using AWS profile `default` locally (no keys in `.env`). Create the sender yourself with `aws sesv2 create-email-identity --email-identity notes.example.com --profile default` (Easy DKIM), publish the three DKIM CNAME records it returns in the same DNS zone as the domain, and send from `no-reply@notes.example.com`. New SES accounts start in the sandbox: check `aws sesv2 get-account --profile default` and tell the user how to request production access if needed. On Vercel, create an IAM user limited to `ses:SendEmail` and set its keys with `vercel env add`; the local profile does not exist there. Templates live in the repo.\n- Domain: `notes.example.com` is already in the user's Vercel account (check `vercel domains ls`). Vercel DNS is authoritative, so no records need hand-editing. Do this last, after the first production deploy succeeds: run `vercel domains add notes.example.com`, then confirm `vercel domains inspect notes.example.com` reports a valid configuration and `curl -sI https://notes.example.com` answers from the app.\n- Target: Vercel, framework preset FastAPI, functions in iad1. Link with `vercel link`, set env vars with `vercel env add`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys.\n- Health: `GET /health` returns 200 with the app version and a database check; deploy probes and container HEALTHCHECKs use it.\n- Logging (Python `logging` module, one handler per destination on the root logger; timestamps in America/New_York):\n  - File `logs/app.log`: RotatingFileHandler maxBytes=1048576 backupCount=3, level INFO, format Text (EST, file:line, function).\n  - Stdout: StreamHandler(sys.stdout), level INFO, format Text (EST, file:line, function).\n- Documentation files: README.md, CONTRIBUTING.md, CHANGELOG.md.\n- Docs delivered as: Markdown.\n- Draw application flows and architecture in Mermaid.\n- API: JSON routes; list endpoints use cursor pagination (Opaque next-cursor token; stable under inserts.)\n- License: proprietary, all rights reserved; add no open-source LICENSE file.\n- Secrets and settings are provided in a gitignored `.env` (never hardcode or commit them; read them with python-dotenv or the platform's env store): `GITHUB_TOKEN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `GOOGLE_SCOPES`, `GOOGLE_REFRESH_TOKEN`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`, `STRIPE_SECRET_KEY`, `AWS_PROFILE`, `AWS_REGION`\n- Engineering rules:\n  - Validate every input at the boundary and reject what does not parse.\n  - Errors return JSON `{\"code\": ..., \"message\": ...}` with the matching HTTP status; never leak stack traces.\n  - CORS allows only the origins listed in `CORS_ORIGINS`.\n  - Read secrets only from the environment; never hardcode names or commit credentials.\n  - Add no infrastructure beyond what Data and Ship above describe.\n  - Commit and push after each change.\n\n## UI design\n\n**Memphis** — 1980s Memphis Group: playful clashing color and geometric confetti.\n\n- **Palette:** Background #FFF8E7; primaries #FF4F81 (pink), #2EC4B6 (teal), #FFBF00 (yellow), #3D5AFE (blue); ink #1A1A1A. Use 3 colors max per component; patterns (squiggles, dots, zigzags) in two-tone.\n- **Typography:** Display: 'Bungee', 'Archivo Black'; body: 'Inter', system-ui at 16 px. Headlines 40–64 px, tight 1.0 line height, slight rotation (-2deg) allowed on hero text.\n- **Layout:** Asymmetric grid with overlapping decorative shapes behind content. Spacing unit 8 px; generous 24–32 px section padding. Keep reading areas calm; decoration lives in margins.\n- **Shapes and shadows:** Mix circles, triangles, and pill shapes. Radius 0 or full. 3 px ink outlines; flat offset shadows 6px 6px 0 in a contrasting primary.\n- **Motion:** Bouncy: cubic-bezier(.34,1.56,.64,1), 250–350 ms. Shapes wobble on hover (rotate ±4deg). Respect prefers-reduced-motion.\n\nDensity: Compact.\nReplace the theme accent with #0052CC.\nGenerate a custom favicon that matches the theme and the app's purpose.\n\n## Instructions\n\nSell a monthly plan.\n\n## Context\n\n- Link: <https://stripe.com/docs>\n",
+      "summaries": {
+        "model": "none",
+        "scm": "GitHub + CI",
+        "auth": "Google · 2 personas",
+        "ui": "Memphis",
+        "data": "PostgreSQL",
+        "quality": "Pytest + Vitest + Playwright",
+        "ship": "Python + Next.js · Vercel",
+        "integrations": "Stripe, Email",
+        "dns": "notes.example.com",
+        "logs": "To File, Stdout",
+        "docs": "3 files",
+        "env": "none"
+      },
+      "missingRequired": [
+        "scm.pat",
+        "auth.google.client_id",
+        "auth.google.client_secret",
+        "auth.google.redirect_uri",
+        "target.vercel.token",
+        "model.model_id"
+      ]
+    },
+    {
+      "name": "aws-workspace-redis",
+      "title": "Tenants",
+      "body": "Isolate every query by workspace.",
+      "context": [],
+      "identities": {
+        "github_user": null,
+        "gitlab_user": null,
+        "git_name": null,
+        "git_email": null,
+        "ssh_keys": [],
+        "aws_profiles": [],
+        "aws_default_region": null,
+        "vercel_cli_linked": false,
+        "cursor_mcp_servers": [],
+        "apple_team_ids": [],
+        "container_runtimes": []
+      },
+      "config": {
+        "project_slug": null,
+        "model": {
+          "model_id": null,
+          "params": []
+        },
+        "scm": {
+          "provider": "github",
+          "use_saved_identity": true,
+          "pat": null,
+          "repo_visibility": "private",
+          "org_or_namespace": null,
+          "gitlab_host": "gitlab.com",
+          "ci": true
+        },
+        "auth": {
+          "providers": [
+            "none"
+          ],
+          "local": {
+            "session_strategy": "jwt_cookie",
+            "password_hash": "argon2id",
+            "mfa": false,
+            "session_ttl_hours": 24
+          },
+          "google": {
+            "client_id": null,
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid email profile",
+            "refresh_token": null
+          },
+          "microsoft": {
+            "client_id": null,
+            "tenant_id": "common",
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid profile email offline_access User.Read",
+            "refresh_token": null
+          },
+          "webex": {
+            "client_id": null,
+            "client_secret": null,
+            "scopes": "spark:kms spark:people_read",
+            "redirect_uri": null,
+            "bot_token": null,
+            "refresh_token": null
+          },
+          "apple": {
+            "service_id": null,
+            "team_id": null,
+            "key_id": null,
+            "private_key": null,
+            "redirect_uri": null
+          }
+        },
+        "ui": {
+          "surfaces": [
+            "web"
+          ],
+          "theme": "brutalist",
+          "density": "compact",
+          "accent_override": null,
+          "locale": "single"
+        },
+        "target": {
+          "kind": "aws",
+          "health_check": true,
+          "local": {
+            "runtime": "uv",
+            "port": 8000,
+            "hot_reload": true
+          },
+          "vercel": {
+            "framework": "fastapi",
+            "token": null,
+            "org_id": null,
+            "project_id": null,
+            "region": "iad1",
+            "storage": "none"
+          },
+          "aws": {
+            "profile": null,
+            "region": "us-east-1",
+            "compute": "ec2_free_tier",
+            "instance_type": "t4g.micro",
+            "ingress_ports": "22,80,443",
+            "domain": "app.example.com",
+            "access_key_id": null,
+            "secret_access_key": null
+          },
+          "app_store": {
+            "platform": "ios",
+            "bundle_id": null,
+            "team_id": null,
+            "distribution": "testflight",
+            "asc_key_id": null,
+            "asc_issuer_id": null,
+            "asc_private_key": null,
+            "privacy_policy_url": null,
+            "terms_url": null,
+            "data_deletion_url": null
+          },
+          "systemd": {
+            "host": "localhost",
+            "unit_type": "system",
+            "service_user": null,
+            "working_directory": null,
+            "restart": "on-failure",
+            "hardening": "standard"
+          },
+          "container": {
+            "runtime": "docker",
+            "base_image": "python-slim",
+            "registry": "ghcr.io",
+            "expose_port": 8000,
+            "registry_username": null,
+            "registry_token": null,
+            "multi_arch": "arm64_amd64"
+          }
+        },
+        "personas": {
+          "presets": [],
+          "custom": [],
+          "default_persona": null,
+          "authorization": "single_role"
+        },
+        "stack": {
+          "backend": "python",
+          "frontend": "none",
+          "styling": "none",
+          "integrations": [],
+          "stripe_secret_key": null,
+          "email_provider": "ses",
+          "email_aws_profile": null,
+          "email_aws_region": null,
+          "email_from": null,
+          "email_api_key": null,
+          "domain_source": "none",
+          "domain_name": null,
+          "domain_aws_profile": null
+        },
+        "data": {
+          "store": "postgres",
+          "cache": "redis",
+          "access": "orm",
+          "tenancy": "workspace",
+          "seed": true
+        },
+        "logs": {
+          "destinations": [
+            "file",
+            "stdout"
+          ],
+          "file": {
+            "path": "logs/app.log",
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rotation_mode": "size",
+            "max_bytes": 1048576,
+            "backup_count": 3,
+            "when": "midnight",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "stdout": {
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "syslog": {
+            "address": "localhost:514",
+            "socktype": "udp",
+            "facility": "user",
+            "level": "WARNING",
+            "format": "syslog_rfc5424",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "rest_api": {
+            "endpoint": null,
+            "batch_size": 50,
+            "flush_interval_sec": 5,
+            "max_queue": 10000,
+            "max_payload_bytes": 1048576,
+            "api_token": null,
+            "level": "WARNING",
+            "format": "json_structured",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "database": {
+            "engine": "sqlite",
+            "table": "app_logs",
+            "retention_days": 30,
+            "max_rows": null,
+            "level": "INFO",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "traces": true
+        },
+        "quality": {
+          "unit": "auto",
+          "browser": "playwright",
+          "lint": "auto",
+          "typecheck": true,
+          "coverage_percent": 80
+        },
+        "docs": {
+          "files": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "CHANGELOG.md"
+          ],
+          "output_formats": [
+            "markdown"
+          ],
+          "diagram_language": "mermaid",
+          "docs_site": "none",
+          "pagination": "cursor",
+          "api_versioning": "none",
+          "license": "mit",
+          "releases": "semver"
+        },
+        "env": {
+          "vars": [
+            {
+              "name": "FEATURE_FLAG",
+              "value": "on",
+              "secret": false
+            }
+          ]
+        }
+      },
+      "prompt": "# Tenants\n\n## Project configuration\n\n- Source control: GitHub, private repository. Create it with `gh repo create` and push `main`. Add a GitHub Actions workflow that runs the quality gates on every push and pull request. Later changes go through a feature branch and a pull or merge request. Authenticate with `GITHUB_TOKEN` from `.env` (`gh auth login --with-token`).\n- Authentication: none. Every page is public.\n- Surfaces: Web.\n- Language: one language; user-facing text may be written inline.\n- Accessibility: every control has an accessible label, everything works from the keyboard, and text meets WCAG AA contrast.\n- Data: PostgreSQL through `DATABASE_URL`, accessed with SQLAlchemy 2.0 models and Alembic migrations.\n- Migrations: every schema change is a numbered migration in `migrations/`. Also write each one as a plain SQL file the user runs by hand; never change the schema at startup.\n- Tenancy: every table carries `workspace_id`, every query filters by the caller's workspace, and a test proves one workspace cannot read another's rows.\n- Seed: a `seed` script fills a fresh database with realistic sample data for development.\n- Cache: Redis through `REDIS_URL` for caching and rate limits.\n- Quality gates (new behavior ships with a test; CI runs every gate on each push and a failing gate blocks the merge):\n  - Unit and API tests with Pytest.\n  - Playwright end-to-end tests that walk every main user flow in a real browser.\n  - Lint and format with Ruff.\n  - Type check with mypy for Python.\n  - Line coverage of at least 80%.\n- Backend: Python (Python 3.12+ with uv, FastAPI served by Uvicorn, and Pydantic v2 models.)\n- Frontend: None (No separate frontend; any pages are served by the backend.)\n- Target: AWS EC2 free tier (t4g.micro) in us-east-1 using profile `default` (verify with `aws sts get-caller-identity`). Open ports 22,80,443 to 0.0.0.0/0 in a dedicated security group, get it running first and harden later. Serve it at app.example.com through Route 53 with TLS.\n- Health: `GET /health` returns 200 with the app version and a database check; deploy probes and container HEALTHCHECKs use it.\n- Tracing: OpenTelemetry auto-instrumentation exports traces and metrics over OTLP to `OTEL_EXPORTER_OTLP_ENDPOINT`.\n- Logging (Python `logging` module, one handler per destination on the root logger; timestamps in America/New_York):\n  - File `logs/app.log`: RotatingFileHandler maxBytes=1048576 backupCount=3, level INFO, format Text (EST, file:line, function).\n  - Stdout: StreamHandler(sys.stdout), level INFO, format Text (EST, file:line, function).\n- Documentation files: README.md, CONTRIBUTING.md, CHANGELOG.md.\n- Docs delivered as: Markdown.\n- Draw application flows and architecture in Mermaid.\n- API: JSON routes; list endpoints use cursor pagination (Opaque next-cursor token; stable under inserts.)\n- License: MIT; add the LICENSE file and set it in the package metadata.\n- Releases: tag `vMAJOR.MINOR.PATCH`, publish release notes from CHANGELOG.md, and attach any built binaries.\n- Secrets and settings are provided in a gitignored `.env` (never hardcode or commit them; read them with python-dotenv or the platform's env store): `GITHUB_TOKEN`, `AWS_PROFILE`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `FEATURE_FLAG`\n- Engineering rules:\n  - Validate every input at the boundary and reject what does not parse.\n  - Errors return JSON `{\"code\": ..., \"message\": ...}` with the matching HTTP status; never leak stack traces.\n  - CORS allows only the origins listed in `CORS_ORIGINS`.\n  - Read secrets only from the environment; never hardcode names or commit credentials.\n  - Add no infrastructure beyond what Data and Ship above describe.\n  - Commit and push after each change.\n\n## UI design\n\n**Brutalist** — raw, honest, high-contrast UI that shows its structure.\n\n- **Palette:** Paper #FFFFFF, ink #000000, one loud accent #FFDC00 for primary actions and selection, danger #FF3B30. Dark mode inverts paper and ink; keep the accent. Contrast at least 7:1 for text.\n- **Typography:** Monospace everywhere: 'JetBrains Mono', 'SF Mono', ui-monospace. Weights 400 and 800 only. Scale 12/14/18/28/44 px. Labels and buttons UPPERCASE with 0.02em tracking.\n- **Layout:** Visible grid with 1–2 px rules between regions. 4 px spacing unit; padding 4–8 px. Dense, left-aligned, no centered hero blocks. Tables over cards.\n- **Shapes and shadows:** Square corners (radius 0). Borders 2 px solid ink. Hard offset shadow 4px 4px 0 #000 on raised elements; no blur.\n- **Motion:** Almost none. Press = translate(2px, 2px) and drop the shadow, 60 ms linear. No fades or springs.\n\nDensity: Compact.\nGenerate a custom favicon that matches the theme and the app's purpose.\n\n## Instructions\n\nIsolate every query by workspace.\n",
+      "summaries": {
+        "model": "none",
+        "scm": "GitHub + CI",
+        "auth": "None",
+        "ui": "Brutalist",
+        "data": "PostgreSQL + Redis",
+        "quality": "Pytest + Playwright",
+        "ship": "Python · AWS",
+        "integrations": "none",
+        "dns": "app.example.com",
+        "logs": "To File, Stdout",
+        "docs": "3 files",
+        "env": "1 vars"
+      },
+      "missingRequired": [
+        "scm.pat",
+        "target.aws.profile",
+        "model.model_id"
+      ]
+    },
+    {
+      "name": "empty-instructions",
+      "title": "Blank",
+      "body": "   ",
+      "context": [],
+      "identities": {
+        "github_user": null,
+        "gitlab_user": null,
+        "git_name": null,
+        "git_email": null,
+        "ssh_keys": [],
+        "aws_profiles": [],
+        "aws_default_region": null,
+        "vercel_cli_linked": false,
+        "cursor_mcp_servers": [],
+        "apple_team_ids": [],
+        "container_runtimes": []
+      },
+      "config": {
+        "project_slug": null,
+        "model": {
+          "model_id": null,
+          "params": []
+        },
+        "scm": {
+          "provider": "github",
+          "use_saved_identity": true,
+          "pat": null,
+          "repo_visibility": "private",
+          "org_or_namespace": null,
+          "gitlab_host": "gitlab.com",
+          "ci": true
+        },
+        "auth": {
+          "providers": [
+            "none"
+          ],
+          "local": {
+            "session_strategy": "jwt_cookie",
+            "password_hash": "argon2id",
+            "mfa": false,
+            "session_ttl_hours": 24
+          },
+          "google": {
+            "client_id": null,
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid email profile",
+            "refresh_token": null
+          },
+          "microsoft": {
+            "client_id": null,
+            "tenant_id": "common",
+            "client_secret": null,
+            "redirect_uri": null,
+            "scopes": "openid profile email offline_access User.Read",
+            "refresh_token": null
+          },
+          "webex": {
+            "client_id": null,
+            "client_secret": null,
+            "scopes": "spark:kms spark:people_read",
+            "redirect_uri": null,
+            "bot_token": null,
+            "refresh_token": null
+          },
+          "apple": {
+            "service_id": null,
+            "team_id": null,
+            "key_id": null,
+            "private_key": null,
+            "redirect_uri": null
+          }
+        },
+        "ui": {
+          "surfaces": [
+            "web"
+          ],
+          "theme": "brutalist",
+          "density": "compact",
+          "accent_override": null,
+          "locale": "single"
+        },
+        "target": {
+          "kind": "local",
+          "health_check": true,
+          "local": {
+            "runtime": "uv",
+            "port": 8000,
+            "hot_reload": true
+          },
+          "vercel": {
+            "framework": "fastapi",
+            "token": null,
+            "org_id": null,
+            "project_id": null,
+            "region": "iad1",
+            "storage": "none"
+          },
+          "aws": {
+            "profile": null,
+            "region": "us-east-1",
+            "compute": "ec2_free_tier",
+            "instance_type": "t4g.micro",
+            "ingress_ports": "22,80,443",
+            "domain": null,
+            "access_key_id": null,
+            "secret_access_key": null
+          },
+          "app_store": {
+            "platform": "ios",
+            "bundle_id": null,
+            "team_id": null,
+            "distribution": "testflight",
+            "asc_key_id": null,
+            "asc_issuer_id": null,
+            "asc_private_key": null,
+            "privacy_policy_url": null,
+            "terms_url": null,
+            "data_deletion_url": null
+          },
+          "systemd": {
+            "host": "localhost",
+            "unit_type": "system",
+            "service_user": null,
+            "working_directory": null,
+            "restart": "on-failure",
+            "hardening": "standard"
+          },
+          "container": {
+            "runtime": "docker",
+            "base_image": "python-slim",
+            "registry": "ghcr.io",
+            "expose_port": 8000,
+            "registry_username": null,
+            "registry_token": null,
+            "multi_arch": "arm64_amd64"
+          }
+        },
+        "personas": {
+          "presets": [],
+          "custom": [],
+          "default_persona": null,
+          "authorization": "single_role"
+        },
+        "stack": {
+          "backend": "python",
+          "frontend": "none",
+          "styling": "none",
+          "integrations": [],
+          "stripe_secret_key": null,
+          "email_provider": "ses",
+          "email_aws_profile": null,
+          "email_aws_region": null,
+          "email_from": null,
+          "email_api_key": null,
+          "domain_source": "none",
+          "domain_name": null,
+          "domain_aws_profile": null
+        },
+        "data": {
+          "store": "sqlite",
+          "cache": "none",
+          "access": "orm",
+          "tenancy": "single",
+          "seed": false
+        },
+        "logs": {
+          "destinations": [
+            "file",
+            "stdout"
+          ],
+          "file": {
+            "path": "logs/app.log",
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rotation_mode": "size",
+            "max_bytes": 1048576,
+            "backup_count": 3,
+            "when": "midnight",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "stdout": {
+            "level": "INFO",
+            "format": "text_est_lineno_func",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "syslog": {
+            "address": "localhost:514",
+            "socktype": "udp",
+            "facility": "user",
+            "level": "WARNING",
+            "format": "syslog_rfc5424",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "rest_api": {
+            "endpoint": null,
+            "batch_size": 50,
+            "flush_interval_sec": 5,
+            "max_queue": 10000,
+            "max_payload_bytes": 1048576,
+            "api_token": null,
+            "level": "WARNING",
+            "format": "json_structured",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "database": {
+            "engine": "sqlite",
+            "table": "app_logs",
+            "retention_days": 30,
+            "max_rows": null,
+            "level": "INFO",
+            "rate_limit_per_sec": null,
+            "burst": null
+          },
+          "traces": false
+        },
+        "quality": {
+          "unit": "auto",
+          "browser": "playwright",
+          "lint": "auto",
+          "typecheck": true,
+          "coverage_percent": null
+        },
+        "docs": {
+          "files": [
+            "README.md",
+            "CONTRIBUTING.md",
+            "CHANGELOG.md"
+          ],
+          "output_formats": [
+            "markdown"
+          ],
+          "diagram_language": "mermaid",
+          "docs_site": "none",
+          "pagination": "cursor",
+          "api_versioning": "none",
+          "license": "proprietary",
+          "releases": "none"
+        },
+        "env": {
+          "vars": []
+        }
+      },
+      "prompt": "# Blank\n\n## Project configuration\n\n- Source control: GitHub, private repository. Create it with `gh repo create` and push `main`. Add a GitHub Actions workflow that runs the quality gates on every push and pull request. Later changes go through a feature branch and a pull or merge request. Authenticate with `GITHUB_TOKEN` from `.env` (`gh auth login --with-token`).\n- Authentication: none. Every page is public.\n- Surfaces: Web.\n- Language: one language; user-facing text may be written inline.\n- Accessibility: every control has an accessible label, everything works from the keyboard, and text meets WCAG AA contrast.\n- Data: SQLite through a file path from `DATABASE_PATH` (default `data/app.db`), accessed with SQLAlchemy 2.0 models and Alembic migrations.\n- Migrations: every schema change is a numbered migration in `migrations/`. Also write each one as a plain SQL file the user runs by hand; never change the schema at startup.\n- Quality gates (new behavior ships with a test; CI runs every gate on each push and a failing gate blocks the merge):\n  - Unit and API tests with Pytest.\n  - Playwright end-to-end tests that walk every main user flow in a real browser.\n  - Lint and format with Ruff.\n  - Type check with mypy for Python.\n- Backend: Python (Python 3.12+ with uv, FastAPI served by Uvicorn, and Pydantic v2 models.)\n- Frontend: None (No separate frontend; any pages are served by the backend.)\n- Target: run locally with uv (Python) on port 8000 with hot reload. No deployment.\n- Health: `GET /health` returns 200 with the app version and a database check; deploy probes and container HEALTHCHECKs use it.\n- Logging (Python `logging` module, one handler per destination on the root logger; timestamps in America/New_York):\n  - File `logs/app.log`: RotatingFileHandler maxBytes=1048576 backupCount=3, level INFO, format Text (EST, file:line, function).\n  - Stdout: StreamHandler(sys.stdout), level INFO, format Text (EST, file:line, function).\n- Documentation files: README.md, CONTRIBUTING.md, CHANGELOG.md.\n- Docs delivered as: Markdown.\n- Draw application flows and architecture in Mermaid.\n- API: JSON routes; list endpoints use cursor pagination (Opaque next-cursor token; stable under inserts.)\n- License: proprietary, all rights reserved; add no open-source LICENSE file.\n- Secrets and settings are provided in a gitignored `.env` (never hardcode or commit them; read them with python-dotenv or the platform's env store): `GITHUB_TOKEN`, `PORT`\n- Engineering rules:\n  - Validate every input at the boundary and reject what does not parse.\n  - Errors return JSON `{\"code\": ..., \"message\": ...}` with the matching HTTP status; never leak stack traces.\n  - CORS allows only the origins listed in `CORS_ORIGINS`.\n  - Read secrets only from the environment; never hardcode names or commit credentials.\n  - Add no infrastructure beyond what Data and Ship above describe.\n  - Commit and push after each change.\n\n## UI design\n\n**Brutalist** — raw, honest, high-contrast UI that shows its structure.\n\n- **Palette:** Paper #FFFFFF, ink #000000, one loud accent #FFDC00 for primary actions and selection, danger #FF3B30. Dark mode inverts paper and ink; keep the accent. Contrast at least 7:1 for text.\n- **Typography:** Monospace everywhere: 'JetBrains Mono', 'SF Mono', ui-monospace. Weights 400 and 800 only. Scale 12/14/18/28/44 px. Labels and buttons UPPERCASE with 0.02em tracking.\n- **Layout:** Visible grid with 1–2 px rules between regions. 4 px spacing unit; padding 4–8 px. Dense, left-aligned, no centered hero blocks. Tables over cards.\n- **Shapes and shadows:** Square corners (radius 0). Borders 2 px solid ink. Hard offset shadow 4px 4px 0 #000 on raised elements; no blur.\n- **Motion:** Almost none. Press = translate(2px, 2px) and drop the shadow, 60 ms linear. No fades or springs.\n\nDensity: Compact.\nGenerate a custom favicon that matches the theme and the app's purpose.\n\n## Instructions\n\n_No instructions yet._\n",
+      "summaries": {
+        "model": "none",
+        "scm": "GitHub + CI",
+        "auth": "None",
+        "ui": "Brutalist",
+        "data": "SQLite",
+        "quality": "Pytest + Playwright",
+        "ship": "Python · Local",
+        "integrations": "none",
+        "dns": "none",
+        "logs": "To File, Stdout",
+        "docs": "3 files",
+        "env": "none"
+      },
+      "missingRequired": [
+        "scm.pat",
+        "model.model_id"
+      ]
+    }
+  ]
+}

@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
-import { promptBody } from '../src/prompts.ts';
+import { promptNoteBody } from '../src/promptProject.ts';
 
-const email = promptBody('Follow-up email', 'Write a {{tone}} follow-up to {{person}} about {{topic}}.\nKeep it {{tone}}.');
-const plain = promptBody('Summarize', 'Summarize the text above in three bullets.');
+const follow = promptNoteBody('Follow-up email', 'Write a follow-up about the launch.');
+const plain = promptNoteBody('Summarize', 'Summarize the text above in three bullets.');
 
 async function openPrompts(page: Page) {
   const records = [
     { recordName: 'P1', recordType: 'Note', recordChangeTag: 't1', fields: {
-      path: { value: 'Prompts/Follow-up email.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: email },
+      path: { value: 'Prompts/Follow-up email.md' }, modified: { value: 1000 }, pinned: { value: 0 }, body: { value: follow },
     } },
     { recordName: 'P2', recordType: 'Note', recordChangeTag: 't1', fields: {
       path: { value: 'Prompts/Summarize.md' }, modified: { value: 1001 }, pinned: { value: 0 }, body: { value: plain },
@@ -35,7 +35,7 @@ async function openPrompts(page: Page) {
       privateCloudDatabase: {
         fetchRecords: async () => ({ records: [appearance] }),
         saveRecords: async record => {
-          if (record.recordType === 'Note') (window.saved ??= []).push(record);
+          if (record.recordType === 'Note' || record.recordType === 'PromptProject') (window.saved ??= []).push(record);
           return { records: [{ ...record, recordChangeTag: 't2' }] };
         },
         fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: notes }] }),
@@ -47,42 +47,28 @@ async function openPrompts(page: Page) {
   await page.goto('/');
 }
 
-test('a prompt lists its variables, fills them in, and copies with one tap', async ({ page }) => {
+test('a prompt compiles the project menus and copies with one tap', async ({ page }) => {
   await openPrompts(page);
   const nav = page.getByRole('navigation', { name: 'Note collections' });
   await nav.getByRole('button', { name: /^All notes/ }).click();
   await expect(page.locator('.note-row', { hasText: 'Ideas' })).toBeVisible();
   await expect(page.locator('.note-row', { hasText: 'Follow-up email' })).toHaveCount(0);
-  await expect(page.locator('.note-row', { hasText: 'Summarize' })).toHaveCount(0);
 
   await nav.getByRole('button', { name: 'Prompts', exact: true }).click();
   await expect(page.locator('.list')).toBeHidden();
   const board = page.locator('.prompts');
   await expect(board.locator('.prompts-row')).toHaveCount(2);
-  await expect(board.locator('.prompts-row').first()).toContainText('Follow-up email');
   await expect(board.getByLabel('Prompt title')).toHaveValue('Follow-up email');
+  await expect(board.getByRole('button', { name: /Repo/ })).toBeVisible();
+  await expect(board.locator('.prompts-preview')).toContainText('Write a follow-up about the launch.');
+  await expect(board.locator('.prompts-preview')).toContainText('Source control:');
 
-  const fill = board.getByRole('complementary', { name: 'Fill in' });
-  await expect(fill.locator('.prompts-field')).toHaveCount(3);
-  await expect(fill.locator('.prompts-field span')).toHaveText(['tone', 'person', 'topic']);
-  await fill.getByLabel('tone', { exact: true }).fill('friendly');
-  await fill.getByLabel('person', { exact: true }).fill('Sam');
-  await fill.getByLabel('topic', { exact: true }).fill('the launch');
-  const filled = 'Write a friendly follow-up to Sam about the launch.\nKeep it friendly.';
-  await expect(fill.getByLabel('Filled prompt')).toHaveText(filled);
-
-  await fill.getByRole('button', { name: 'Copy' }).click();
-  await expect(fill.getByRole('button', { name: 'Copied' })).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as { copies: string[] }).copies)).toEqual([filled]);
+  await board.getByRole('button', { name: 'Copy' }).first().click();
+  await expect(board.getByRole('button', { name: 'Copied' }).first()).toBeVisible();
+  const copies = await page.evaluate(() => (window as unknown as { copies: string[] }).copies);
+  expect(copies[0]).toContain('Write a follow-up about the launch.');
   const history = await page.evaluate(() => JSON.parse(localStorage.getItem('dear.clipboard') ?? '{}') as { items?: { text: string }[] });
-  expect(history.items?.[0]?.text).toBe(filled);
-
-  await board.locator('.prompts-row', { hasText: 'Summarize' }).click();
-  await expect(fill.locator('.prompts-field')).toHaveCount(0);
-  await expect(fill.getByText(/No \{\{variables\}\} in this prompt/)).toBeVisible();
-
-  await nav.getByRole('button', { name: 'Clipboard', exact: true }).click();
-  await expect(page.locator('.clip-tile').first()).toContainText('Keep it friendly.');
+  expect(history.items?.[0]?.text).toContain('Write a follow-up about the launch.');
 });
 
 test('a new prompt is saved as a note in the Prompts folder', async ({ page }) => {
@@ -92,13 +78,13 @@ test('a new prompt is saved as a note in the Prompts folder', async ({ page }) =
   await board.getByRole('button', { name: 'New prompt' }).click();
   await expect(board.getByLabel('Prompt title')).toHaveValue('Untitled prompt');
   await board.getByLabel('Prompt title').fill('Standup');
-  await board.getByLabel('Prompt', { exact: true }).fill('Yesterday {{done}}. Today {{next}}.');
-  await expect(board.locator('.prompts-field span')).toHaveText(['done', 'next']);
+  await board.getByRole('button', { name: 'Show source' }).click();
+  await board.locator('.prompts-body textarea').fill('Yesterday and today.');
   await board.getByRole('button', { name: 'Save prompt' }).click();
   await expect.poll(async () => page.evaluate(() => {
     const saved = (window as unknown as { saved?: { fields: { path: { value: string }; body: { value: string } } }[] }).saved ?? [];
     return saved.at(-1)?.fields.path.value;
   })).toBe('Prompts/Standup.md');
   const body = await page.evaluate(() => (window as unknown as { saved: { fields: { body: { value: string } } }[] }).saved.at(-1)!.fields.body.value);
-  expect(body).toBe('# Standup\n\nYesterday {{done}}. Today {{next}}.');
+  expect(body).toBe('# Standup\n\nYesterday and today.\n');
 });
