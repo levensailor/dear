@@ -198,12 +198,45 @@ function caretAtEnd(block: HTMLElement, range: Range): boolean {
   return tail.toString().replace(/\u00a0/g, ' ').trim() === '';
 }
 
+function insertPastedCodeBlock(root: HTMLElement, code: string, lang: string) {
+  const pre = document.createElement('pre');
+  pre.dataset.codeLang = lang;
+  const toolbar = document.createElement('span');
+  toolbar.className = 'code-toolbar';
+  toolbar.contentEditable = 'false';
+  const pill = document.createElement('span');
+  pill.className = 'code-lang-pill';
+  pill.textContent = languageShortForm(lang);
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.className = 'code-copy-btn';
+  copy.setAttribute('aria-label', 'Copy code');
+  copy.innerHTML = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-1A1.5 1.5 0 0 1 1 9V2.5A1.5 1.5 0 0 1 2.5 1H9a1.5 1.5 0 0 1 1.5 1.5v1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
+  toolbar.append(pill, copy);
+  const codeEl = document.createElement('code');
+  if (lang) codeEl.className = `language-${lang}`;
+  const canonical = canonicalLanguage(lang);
+  if (isCodeHighlightEnabled() && canonical && canonical !== 'plaintext') codeEl.innerHTML = highlightToHTML(code, canonical);
+  else codeEl.textContent = code;
+  pre.append(toolbar, codeEl);
+  const selection = getSelection();
+  if (selection?.rangeCount && root.contains(selection.anchorNode)) {
+    const range = selection.getRangeAt(0);
+    range.deleteContents();
+    range.insertNode(pre);
+  } else {
+    root.append(pre);
+  }
+  placeCaretAfterCode(root, pre);
+}
+
 function placeCaretAfterCode(root: HTMLElement, known?: HTMLElement | null) {
   const selection = getSelection();
   const node = selection?.anchorNode;
   const pre = known ?? (node instanceof Element ? node : node?.parentElement)?.closest('pre')
     ?? root.querySelector('pre:last-of-type');
   if (!(pre instanceof HTMLElement) || !root.contains(pre)) return;
+  if (pre.parentElement && pre.parentElement !== root) pre.parentElement.after(pre);
   let next = pre.nextElementSibling;
   if (!(next instanceof HTMLElement) || next.localName !== 'p') {
     next = document.createElement('p');
@@ -298,8 +331,7 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
         if (wrapped) {
           const lang = markdownFenceLanguage(detectCodeLanguage(text));
           const code = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
-          document.execCommand('insertHTML', false, `<pre data-code-lang="${escapeHTML(lang)}"><code${lang ? ` class="language-${escapeHTML(lang)}"` : ''}>${escapeHTML(code)}</code></pre>`);
-          placeCaretAfterCode(root);
+          insertPastedCodeBlock(root, code, lang);
         } else {
           document.execCommand('insertText', false, text);
         }

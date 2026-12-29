@@ -266,11 +266,23 @@ enum RenderedEditing {
         if (language === null || language === undefined) {
           document.execCommand('insertText', false, text);
         } else {
-          const escape = value => value.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
           const lang = String(language);
           const code = String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
-          document.execCommand('insertHTML', false, '<pre data-code-lang="' + escape(lang) + '"><code' + (lang ? ' class="language-' + escape(lang) + '"' : '') + '>' + escape(code) + '</code></pre>');
-          placeCaretAfterCode();
+          const pre = document.createElement('pre');
+          pre.dataset.codeLang = lang;
+          const codeEl = document.createElement('code');
+          if (lang) codeEl.className = 'language-' + lang;
+          codeEl.textContent = code;
+          pre.append(codeEl);
+          const selection = getSelection();
+          if (selection && selection.rangeCount && doc.contains(selection.anchorNode)) {
+            const range = selection.getRangeAt(0);
+            range.deleteContents();
+            range.insertNode(pre);
+          } else {
+            doc.append(pre);
+          }
+          placeCaretAfterCode(pre);
         }
         commit();
       };
@@ -287,6 +299,7 @@ enum RenderedEditing {
         const pre = known || (node && (node.nodeType === 1 ? node : node.parentElement) && (node.nodeType === 1 ? node : node.parentElement).closest('pre'))
           || doc.querySelector('pre:last-of-type');
         if (!pre || !doc.contains(pre)) return;
+        if (pre.parentElement && pre.parentElement !== doc) pre.parentElement.after(pre);
         let next = pre.nextElementSibling;
         if (!next || next.localName !== 'p') {
           next = document.createElement('p');
