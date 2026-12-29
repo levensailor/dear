@@ -1,7 +1,9 @@
 import { common, createLowlight } from 'lowlight';
 import type { Root, RootContent } from 'hast';
 import languagesData from '../../shared/code-languages.json' with { type: 'json' };
+import fenceData from '../../shared/markdown-fence-languages.json' with { type: 'json' };
 import rolesData from '../../shared/code-roles.json' with { type: 'json' };
+import { detectLang } from './langDetect.ts';
 import type { Theme } from './appearance.ts';
 
 export type CodeRole = 'keyword' | 'string' | 'number' | 'comment' | 'title' | 'type' | 'attribute' | 'meta';
@@ -44,6 +46,19 @@ export function languageDisplayName(id: string): string {
   const canonical = canonicalLanguage(id);
   if (!canonical) return 'Plain Text';
   return idToLang.get(canonical)?.name ?? canonical;
+}
+
+const markdownFences = new Set(fenceData.languages);
+const catalogFence = fenceData.fromCatalog as Record<string, string>;
+
+/** Fence tag from the Markdown supported-language list, such as js or rb. */
+export function markdownFenceLanguage(raw: string | null | undefined): string {
+  const token = (raw ?? '').trim().split(/\s+/)[0] ?? '';
+  if (!token) return '';
+  const lower = token.toLowerCase();
+  if (markdownFences.has(lower)) return lower;
+  const canonical = canonicalLanguage(lower);
+  return catalogFence[canonical] ?? (markdownFences.has(canonical) ? canonical : canonical);
 }
 
 export function scopeToRole(className: string): CodeRole | null {
@@ -246,6 +261,9 @@ export function isLikelyCode(text: string): boolean {
   const proseLines = lines.filter(l => /^[A-Z][a-z]+(\s+[a-zA-Z0-9,'"-]+){5,}[.!?]$/.test(l.trim())).length;
   if (proseLines >= 1 && braceLines === 0 && keywordLines === 0) score -= 3;
 
+  const detected = detectLang(trimmed);
+  if (detected.language !== 'Unknown' && detected.points >= 6) score += 2;
+
   return score >= 3;
 }
 
@@ -281,17 +299,31 @@ export function detectCodeLanguage(text: string): string | null {
   if (/^\s*def\s+\w+\s*\([^)]*\)\s*:/m.test(trimmed)) return 'python';
   if (/^\s*set\s+-[euo]+/m.test(trimmed) || /\b(fi|done|esac)\s*$/m.test(trimmed)) return 'bash';
 
-  // 4. highlightAuto fallback
+  // 4. lang-detector pattern scores
+  const detected = detectLang(trimmed);
+  if (detected.language !== 'Unknown' && detected.points > 1) return detected.fence;
+
+  // 5. highlightAuto fallback
   const auto = lowlight.highlightAuto(trimmed);
   const lang = auto.data?.language;
   return lang ? canonicalLanguage(lang) : null;
+}
+
+/** Markdown for a paste that is code, or null when the paste should stay plain text. */
+export function pastedCodeMarkdown(text: string): string | null {
+  if (!isLikelyCode(text)) return null;
+  return wrapInFence(text, detectCodeLanguage(text));
+}
+
+export function caretInsideFence(text: string, caret: number): boolean {
+  return parseFencedBlocks(text).some(block => caret >= block.contentStartOffset && caret <= block.endOffset);
 }
 
 export function wrapInFence(code: string, language?: string | null): string {
   const clean = code.replace(/\r\n/g, '\n').replace(/\n$/, '');
   const longest = Math.max(2, ...Array.from(clean.matchAll(/`+/g), m => m[0].length));
   const fence = '`'.repeat(longest + 1);
-  const lang = language ? canonicalLanguage(language) : '';
+  const lang = language ? markdownFenceLanguage(language) : '';
   return `${fence}${lang}\n${clean}\n${fence}`;
 }
 

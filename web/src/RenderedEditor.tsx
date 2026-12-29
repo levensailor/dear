@@ -1,8 +1,8 @@
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { canonicalLanguage, codeLanguages, detectCodeLanguage, highlightToHTML, isCodeHighlightEnabled, isLikelyCode, languageDisplayName, wrapInFence } from './code.ts';
+import { canonicalLanguage, codeLanguages, highlightToHTML, isCodeHighlightEnabled, markdownFenceLanguage, pastedCodeMarkdown, detectCodeLanguage } from './code.ts';
 import { noteURL, remarkHardBreaks } from './exportNote.ts';
 import type { Format } from './format.ts';
 import { frontMatterProperties, frontMatterStrip, splitFrontMatter, underHeading } from './frontMatter.ts';
@@ -196,7 +196,6 @@ export type RenderedHandle = { perform(action: Format): void; focus(): void };
 export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChange(text: string): void }>(function RenderedEditor({ body, onChange }, ref) {
   const doc = useRef<HTMLDivElement>(null);
   const state = useRef({ last: '', prefix: '', originals: new Map<string, Original>(), trailing: '', composing: false, onChange });
-  const [pastePrompt, setPastePrompt] = useState<{ text: string; language: string | null } | null>(null);
   state.current.onChange = onChange;
 
   const source = () => {
@@ -269,10 +268,15 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
       if (imagePasteWins(text, files)) { placeImages(files); return; }
       if (text) {
         const insideCode = !!getSelection()?.anchorNode?.parentElement?.closest('pre, code');
-        document.execCommand('insertText', false, text);
-        if (!insideCode && isLikelyCode(text)) {
-          setPastePrompt({ text, language: detectCodeLanguage(text) });
+        const wrapped = !insideCode && pastedCodeMarkdown(text);
+        if (wrapped) {
+          const lang = markdownFenceLanguage(detectCodeLanguage(text));
+          const code = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
+          document.execCommand('insertHTML', false, `<pre data-code-lang="${escapeHTML(lang)}"><code${lang ? ` class="language-${escapeHTML(lang)}"` : ''}>${escapeHTML(code)}</code></pre>`);
+        } else {
+          document.execCommand('insertText', false, text);
         }
+        commit();
       }
     };
     const onDrop = (event: DragEvent) => {
@@ -538,28 +542,10 @@ export const RenderedEditor = forwardRef<RenderedHandle, { body: string; onChang
     },
   }), []);
 
-  const wrapPastedAsCode = () => {
-    if (!pastePrompt) return;
-    const fenced = wrapInFence(pastePrompt.text, pastePrompt.language);
-    const current = state.current.last || body;
-    const idx = current.lastIndexOf(pastePrompt.text);
-    const next = idx >= 0 ? current.slice(0, idx) + fenced + current.slice(idx + pastePrompt.text.length) : `${current}\n\n${fenced}`;
-    setPastePrompt(null);
-    state.current.last = '';
-    onChange(next);
-  };
-
   return (
     <div className="rendered-editor-wrap">
       <PropertyStrip body={body} />
       <div ref={doc} className="markdown-body rendered-editor" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label="Rendered note" spellCheck />
-      {pastePrompt && (
-        <div className="code-paste-toast" role="status" aria-live="polite">
-          <span>Code detected ({languageDisplayName(pastePrompt.language ?? '')})</span>
-          <button type="button" onClick={wrapPastedAsCode}>Wrap as code</button>
-          <button type="button" onClick={() => setPastePrompt(null)}>Dismiss</button>
-        </div>
-      )}
     </div>
   );
 });

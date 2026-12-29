@@ -4,7 +4,8 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import fixtures from '../../shared/code-fixtures.json' with { type: 'json' };
 import { chromeStyles, defaults, resolveTheme, resolveFlat } from '../src/appearance.ts';
-import { canonicalLanguage, codeLanguages, contrastRatio, detectCodeLanguage, highlightToHTML, isLikelyCode, parseFencedBlocks, themeSyntaxColors, tokenizeRoles, wrapInFence } from '../src/code.ts';
+import { canonicalLanguage, codeLanguages, contrastRatio, detectCodeLanguage, highlightToHTML, isLikelyCode, markdownFenceLanguage, parseFencedBlocks, pastedCodeMarkdown, themeSyntaxColors, tokenizeRoles, wrapInFence } from '../src/code.ts';
+import { detectLang } from '../src/langDetect.ts';
 
 test('code language catalog has all 37 common languages and resolves aliases', () => {
   assert.equal(codeLanguages.length, 37);
@@ -76,4 +77,16 @@ test('wrapInFence uses a longer fence when code contains triple backticks', () =
   const wrapped = wrapInFence('```js\n1\n```', 'markdown');
   assert.ok(wrapped.startsWith('````markdown\n'));
   assert.ok(wrapped.endsWith('\n````'));
+});
+
+test('pasted code is wrapped with a Markdown fence language', () => {
+  assert.equal(markdownFenceLanguage('javascript'), 'js');
+  assert.equal(markdownFenceLanguage('ruby'), 'rb');
+  assert.equal(markdownFenceLanguage('html'), 'html');
+  const js = 'const greet = (name) => {\n  console.log(name);\n};\n';
+  assert.equal(detectLang(js).fence, 'js');
+  assert.equal(isLikelyCode(js), true);
+  const wrapped = pastedCodeMarkdown(js);
+  assert.ok(wrapped?.startsWith('```js\n'));
+  assert.equal(pastedCodeMarkdown('Remember to call the dentist tomorrow at 2:30 PM before the flight.'), null);
 });

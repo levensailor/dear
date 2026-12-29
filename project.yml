@@ -40,6 +40,7 @@ targets:
       - path: Dear/Integrations/SkillCheck.swift
       - path: Dear/Editor/CodeBlocks.swift
       - path: Dear/Editor/CodeDetect.swift
+      - path: Dear/Editor/LangDetector.swift
       - path: Dear/Editor/CodeTokenizer.swift
       - path: Dear/Editor/CodeThemeColors.swift
       - path: Dear/Integrations/BillSchedule.swift
@@ -117,6 +118,12 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/code-languages.json
+        type: file
+        buildPhase: resources
+      - path: shared/lang-detector.json
+        type: file
+        buildPhase: resources
+      - path: shared/markdown-fence-languages.json
         type: file
         buildPhase: resources
       - path: shared/code-roles.json
@@ -210,6 +217,12 @@ targets:
         type: file
         buildPhase: resources
       - path: shared/code-languages.json
+        type: file
+        buildPhase: resources
+      - path: shared/lang-detector.json
+        type: file
+        buildPhase: resources
+      - path: shared/markdown-fence-languages.json
         type: file
         buildPhase: resources
       - path: shared/code-roles.json

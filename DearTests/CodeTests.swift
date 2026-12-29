@@ -104,4 +104,15 @@ final class CodeTests: XCTestCase {
         XCTAssertTrue(wrapped.hasPrefix("````markdown\n"))
         XCTAssertTrue(wrapped.hasSuffix("\n````"))
     }
+
+    func testPastedCodeUsesMarkdownFenceLanguage() {
+        XCTAssertEqual(MarkdownFence.language("javascript"), "js")
+        XCTAssertEqual(MarkdownFence.language("ruby"), "rb")
+        XCTAssertEqual(MarkdownFence.language("html"), "html")
+        let js = "const greet = (name) => {\n  console.log(name);\n};\n"
+        XCTAssertEqual(LangDetector.detect(js).fence, "js")
+        XCTAssertTrue(CodeDetect.isLikelyCode(js))
+        XCTAssertEqual(CodeDetect.pastedMarkdown(js)?.hasPrefix("```js\n"), true)
+        XCTAssertNil(CodeDetect.pastedMarkdown("Remember to call the dentist tomorrow at 2:30 PM before the flight."))
+    }
 }

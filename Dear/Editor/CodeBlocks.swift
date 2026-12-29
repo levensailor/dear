@@ -229,8 +229,14 @@ enum CodeBlocks {
             }
         }
         let fence = String(repeating: "`", count: longest + 1)
-        let lang = language.map { catalog.canonicalLanguage($0) } ?? ""
+        let lang = language.map { MarkdownFence.language($0, catalog: catalog) } ?? ""
         return "\(fence)\(lang)\n\(clean)\n\(fence)"
+    }
+
+    static func caretInsideFence(_ markdown: String, at location: Int, catalog: CodeCatalog = .shared) -> Bool {
+        parse(markdown, catalog: catalog).contains { block in
+            location >= block.contentRange.location && location <= NSMaxRange(block.blockRange)
+        }
     }
 
     private static func matchOpeningFence(_ line: String) -> (indent: Int, char: Character, length: Int, info: String)? {

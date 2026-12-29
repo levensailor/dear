@@ -439,7 +439,21 @@ final class DearTextView: NSTextView {
 
     override func paste(_ sender: Any?) {
         if let onAttach, let items = Self.attachments(from: .general) { onAttach(items); return }
+        if pasteDetectedCode(NSPasteboard.general.string(forType: .string), into: string, at: selectedRange()) { return }
         super.paste(sender)
+    }
+
+    /// Wraps a pasted snippet in a language fence when the detector says it is code.
+    private func pasteDetectedCode(_ text: String?, into note: String, at selection: NSRange) -> Bool {
+        guard let text, !text.isEmpty else { return false }
+        if CodeBlocks.caretInsideFence(note, at: selection.location) { return false }
+        guard let wrapped = CodeDetect.pastedMarkdown(text) else { return false }
+        let ns = note as NSString
+        let prefix = selection.location > 0 && ns.character(at: selection.location - 1) != 10 ? "\n" : ""
+        let end = NSMaxRange(selection)
+        let suffix = end < ns.length && ns.character(at: end) != 10 ? "\n" : ""
+        insertText(prefix + wrapped + suffix, replacementRange: selection)
+        return true
     }
 
     override func dragOperation(for dragInfo: NSDraggingInfo, type: NSPasteboard.PasteboardType) -> NSDragOperation {
@@ -731,7 +745,25 @@ final class DearUITextView: UITextView {
 
     override func paste(_ sender: Any?) {
         if let onAttach, let p = Self.pastedPicture() { onAttach([p]); return }
+        if pasteDetectedCode(UIPasteboard.general.string, into: text, at: selectedRange) { return }
         super.paste(sender)
+    }
+
+    /// Wraps a pasted snippet in a language fence when the detector says it is code.
+    private func pasteDetectedCode(_ text: String?, into note: String, at selection: NSRange) -> Bool {
+        guard let text, !text.isEmpty else { return false }
+        if CodeBlocks.caretInsideFence(note, at: selection.location) { return false }
+        guard let wrapped = CodeDetect.pastedMarkdown(text) else { return false }
+        let ns = note as NSString
+        let prefix = selection.location > 0 && ns.character(at: selection.location - 1) != 10 ? "\n" : ""
+        let end = NSMaxRange(selection)
+        let suffix = end < ns.length && ns.character(at: end) != 10 ? "\n" : ""
+        let inserted = prefix + wrapped + suffix
+        guard let start = position(from: beginningOfDocument, offset: selection.location),
+              let stop = position(from: start, offset: selection.length),
+              let range = textRange(from: start, to: stop) else { return false }
+        replace(range, withText: inserted)
+        return true
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {

@@ -109,6 +109,15 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
             webView?.callAsyncJavaScript(script, arguments: arguments, in: nil, in: Self.world, completionHandler: nil)
         }
 
+        private func insertPasted(_ text: String, insideCode: Bool) {
+            if !insideCode, CodeDetect.pastedMarkdown(text) != nil {
+                let language = MarkdownFence.language(CodeDetect.detectLanguage(text))
+                run("window.dearInsertPaste?.(text, language, generation)", arguments: ["text": text, "language": language, "generation": generation])
+                return
+            }
+            edit("insertText", text)
+        }
+
         private func edit(_ command: String, _ value: String = "") {
             guard let wv = webView else { return }
             if let window = wv.window, (window.firstResponder as? NSView)?.isDescendant(of: wv) != true {
@@ -162,8 +171,14 @@ struct RenderedMarkdownEditor: NSViewRepresentable {
                 incoming[id] = image
                 return
             }
+            if let text = payload["pasteText"], !text.isEmpty {
+                insertPasted(text, insideCode: payload["insideCode"] == "1")
+                return
+            }
             if payload["readPasteboard"] != nil {
-                if !acceptGeneralPasteboard(), let text = payload["fallback"], !text.isEmpty { edit("insertText", text) }
+                if !acceptGeneralPasteboard(), let text = payload["fallback"], !text.isEmpty {
+                    insertPasted(text, insideCode: payload["insideCode"] == "1")
+                }
                 return
             }
             if let id = payload["imageEnd"], let image = incoming.removeValue(forKey: id) {

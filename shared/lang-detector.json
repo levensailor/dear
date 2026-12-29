@@ -1,0 +1,188 @@
+{
+  "source": "https://github.com/ts95/lang-detector/blob/master/index.js",
+  "languages": [
+    {
+      "name": "JavaScript",
+      "fence": "js",
+      "checkers": [
+        { "pattern": "undefined", "points": 2 },
+        { "pattern": "console\\.log( )*\\(", "points": 2 },
+        { "pattern": "(var|const|let)( )+\\w+( )*=?", "points": 2 },
+        { "pattern": "(('|\").+('|\")( )*|\\w+):( )*[{\\[]", "points": 2 },
+        { "pattern": "===", "points": 1 },
+        { "pattern": "!==", "points": 1 },
+        { "pattern": "function\\*?(( )+[$\\w]+( )*\\(.*\\)|( )*\\(.*\\))", "points": 1 },
+        { "pattern": "null", "points": 1 },
+        { "pattern": "\\(.*\\)( )*=>( )*.+", "points": 1 },
+        { "pattern": "(else )?if( )+\\(.+\\)", "points": 1 },
+        { "pattern": "while( )+\\(.+\\)", "points": 1 },
+        { "pattern": "(^|\\s)(char|long|int|float|double)( )+\\w+( )*=?", "points": -1 },
+        { "pattern": "(\\w+)( )*\\*( )*\\w+", "points": -1 },
+        { "pattern": "<(\\/)?script( type=('|\")text\\/javascript('|\"))?>", "points": -50 }
+      ]
+    },
+    {
+      "name": "C",
+      "fence": "c",
+      "checkers": [
+        { "pattern": "(char|long|int|float|double)( )+\\w+( )*=?", "points": 2 },
+        { "pattern": "malloc\\(.+\\)", "points": 2 },
+        { "pattern": "#include (<|\")\\w+\\.h(>|\")", "points": 2, "nearTop": true },
+        { "pattern": "(\\w+)( )*\\*( )*\\w+", "points": 2 },
+        { "pattern": "(\\w+)( )+\\w+(;|( )*=)", "points": 1 },
+        { "pattern": "(\\w+)( )+\\w+\\[.+\\]", "points": 1 },
+        { "pattern": "#define( )+.+", "points": 1 },
+        { "pattern": "NULL", "points": 1 },
+        { "pattern": "void", "points": 1 },
+        { "pattern": "(else )?if( )*\\(.+\\)", "points": 1 },
+        { "pattern": "while( )+\\(.+\\)", "points": 1 },
+        { "pattern": "(printf|puts)( )*\\(.+\\)", "points": 1 },
+        { "pattern": "new \\w+", "points": -1 },
+        { "pattern": "new [A-Z]\\w*( )*\\(.+\\)", "points": 2 },
+        { "pattern": "'.{2,}'", "points": -1 },
+        { "pattern": "var( )+\\w+( )*=?", "points": -1 }
+      ]
+    },
+    {
+      "name": "C++",
+      "fence": "cpp",
+      "checkers": [
+        { "pattern": "(char|long|int|float|double)( )+\\w+( )*=?", "points": 2 },
+        { "pattern": "#include( )*(<|\")\\w+(\\.h)?(>|\")", "points": 2, "nearTop": true },
+        { "pattern": "using( )+namespace( )+.+( )*;", "points": 2 },
+        { "pattern": "template( )*<.*>", "points": 2 },
+        { "pattern": "std::\\w+", "points": 2 },
+        { "pattern": "(cout|cin|endl)", "points": 2 },
+        { "pattern": "(public|protected|private):", "points": 2 },
+        { "pattern": "nullptr", "points": 2 },
+        { "pattern": "new \\w+(\\(.*\\))?", "points": 1 },
+        { "pattern": "#define( )+.+", "points": 1 },
+        { "pattern": "\\w+<\\w+>", "points": 1 },
+        { "pattern": "class( )+\\w+", "points": 1 },
+        { "pattern": "void", "points": 1 },
+        { "pattern": "(else )?if( )*\\(.+\\)", "points": 1 },
+        { "pattern": "while( )+\\(.+\\)", "points": 1 },
+        { "pattern": "\\w*::\\w+", "points": 1 },
+        { "pattern": "'.{2,}'", "points": -1 },
+        { "pattern": "(List<\\w+>|ArrayList<\\w*>( )*\\(.*\\))(( )+[\\w]+|;)", "points": -1 }
+      ]
+    },
+    {
+      "name": "Python",
+      "fence": "python",
+      "checkers": [
+        { "pattern": "def( )+\\w+\\(.*\\)( )*:", "points": 2 },
+        { "pattern": "while (.+):", "points": 2 },
+        { "pattern": "from [\\w\\.]+ import (\\w+|\\*)", "points": 2 },
+        { "pattern": "class( )*\\w+(\\(( )*\\w+( )*\\))?( )*:", "points": 2 },
+        { "pattern": "if( )+(.+)( )*:", "points": 2 },
+        { "pattern": "elif( )+(.+)( )*:", "points": 2 },
+        { "pattern": "else:", "points": 2 },
+        { "pattern": "for (\\w+|\\(?\\w+,( )*\\w+\\)?) in (.+):", "points": 2 },
+        { "pattern": "\\w+( )*=( )*\\w+(?!;)(\\n|$)", "points": 1 },
+        { "pattern": "import ([[^\\.]\\w])+", "points": 1, "nearTop": true },
+        { "pattern": "print((( )*\\(.+\\))|( )+.+)", "points": 1 },
+        { "pattern": "(&{2}|\\|{2})", "points": -1 }
+      ]
+    },
+    {
+      "name": "Java",
+      "fence": "java",
+      "checkers": [
+        { "pattern": "System\\.(in|out)\\.\\w+", "points": 2 },
+        { "pattern": "(private|protected|public)( )*\\w+( )*\\w+(( )*=( )*[\\w])?", "points": 2 },
+        { "pattern": "(private|protected|public)( )*\\w+( )*[\\w]+\\(.+\\)", "points": 2 },
+        { "pattern": "(^|\\s)(String)( )+[\\w]+( )*=?", "points": 2 },
+        { "pattern": "(List<\\w+>|ArrayList<\\w*>( )*\\(.*\\))(( )+[\\w]+|;)", "points": 2 },
+        { "pattern": "(public( )*)?class( )*\\w+", "points": 2 },
+        { "pattern": "(\\w+)(\\[( )*\\])+( )+\\w+", "points": 2 },
+        { "pattern": "final( )*\\w+", "points": 2 },
+        { "pattern": "\\w+\\.(get|set)\\(.+\\)", "points": 2 },
+        { "pattern": "new [A-Z]\\w*( )*\\(.+\\)", "points": 2 },
+        { "pattern": "(^|\\s)(char|long|int|float|double)( )+[\\w]+( )*=?", "points": 1 },
+        { "pattern": "(extends|implements)", "points": 2, "nearTop": true },
+        { "pattern": "null", "points": 1 },
+        { "pattern": "(else )?if( )*\\(.+\\)", "points": 1 },
+        { "pattern": "while( )+\\(.+\\)", "points": 1 },
+        { "pattern": "void", "points": 1 },
+        { "pattern": "const( )*\\w+", "points": -1 },
+        { "pattern": "(\\w+)( )*\\*( )*\\w+", "points": -1 },
+        { "pattern": "'.{2,}'", "points": -1 },
+        { "pattern": "#include( )*(<|\")\\w+(\\.h)?(>|\")", "points": -1, "nearTop": true }
+      ]
+    },
+    {
+      "name": "HTML",
+      "fence": "html",
+      "checkers": [
+        { "pattern": "<[a-z0-9]+(( )*[\\w]+=('|\").+('|\")( )*)?>.*<\\/[a-z0-9]+>", "points": 2 },
+        { "pattern": "[a-z\\-]+=(\"|').+(\"|')", "points": 2 },
+        { "pattern": "<\\?php", "points": -50 }
+      ]
+    },
+    {
+      "name": "CSS",
+      "fence": "css",
+      "checkers": [
+        { "pattern": "[a-z\\-]+:(?!:).+;", "points": 2 },
+        { "pattern": "<(\\/)?style>", "points": -50 }
+      ]
+    },
+    {
+      "name": "Ruby",
+      "fence": "rb",
+      "checkers": [
+        { "pattern": "(require|include)( )+'\\w+(\\.rb)?'", "points": 2, "nearTop": true },
+        { "pattern": "def( )+\\w+( )*(\\(.+\\))?( )*\\n", "points": 2 },
+        { "pattern": "@\\w+", "points": 2 },
+        { "pattern": "\\.\\w+\\?", "points": 2 },
+        { "pattern": "puts( )+('|\").+('|\")", "points": 2 },
+        { "pattern": "class [A-Z]\\w*( )*<( )*([A-Z]\\w*(::)?)+", "points": 2 },
+        { "pattern": "attr_accessor( )+(:\\w+(,( )*)?)+", "points": 2 },
+        { "pattern": "\\w+\\.new( )+", "points": 2 },
+        { "pattern": "elsif", "points": 2 },
+        { "pattern": "do( )*\\|(\\w+(,( )*\\w+)?)\\|", "points": 2 },
+        { "pattern": "for (\\w+|\\(?\\w+,( )*\\w+\\)?) in (.+)", "points": 1 },
+        { "pattern": "nil", "points": 1 },
+        { "pattern": "[A-Z]\\w*::[A-Z]\\w*", "points": 1 }
+      ]
+    },
+    {
+      "name": "Go",
+      "fence": "go",
+      "checkers": [
+        { "pattern": "package( )+[a-z]+\\n", "points": 2, "nearTop": true },
+        { "pattern": "(import( )*\\(( )*\\n)|(import( )+\"[a-z0-9\\/\\.]+\")", "points": 2, "nearTop": true },
+        { "pattern": "if.+err( )*!=( )*nil.+{", "points": 2 },
+        { "pattern": "fmt\\.Print(f|ln)?\\(.*\\)", "points": 2 },
+        { "pattern": "func(( )+\\w+( )*)?\\(.*\\).*{", "points": 2 },
+        { "pattern": "\\w+( )*:=( )*.+[^;\\n]", "points": 2 },
+        { "pattern": "(}( )*else( )*)?if[^\\(\\)]+{", "points": 2 },
+        { "pattern": "(var|const)( )+\\w+( )+[\\w\\*]+(\\n|( )*=|$)", "points": 2 },
+        { "pattern": "[a-z]+\\.[A-Z]\\w*", "points": 1 },
+        { "pattern": "nil", "points": 1 },
+        { "pattern": "'.{2,}'", "points": -1 }
+      ]
+    },
+    {
+      "name": "PHP",
+      "fence": "php",
+      "checkers": [
+        { "pattern": "<\\?php", "points": 2 },
+        { "pattern": "\\$\\w+", "points": 2 },
+        { "pattern": "use( )+\\w+(\\\\\\w+)+( )*;", "points": 2, "nearTop": true },
+        { "pattern": "\\$\\w+\\->\\w+", "points": 2 },
+        { "pattern": "(require|include)(_once)?( )*\\(?( )*('|\").+\\.php('|\")( )*\\)?( )*;", "points": 2 },
+        { "pattern": "echo( )+('|\").+('|\")( )*;", "points": 1 },
+        { "pattern": "NULL", "points": 1 },
+        { "pattern": "new( )+((\\\\\\w+)+|\\w+)(\\(.*\\))?", "points": 1 },
+        { "pattern": "function(( )+[$\\w]+\\(.*\\)|( )*\\(.*\\))", "points": 1 },
+        { "pattern": "(else)?if( )+\\(.+\\)", "points": 1 },
+        { "pattern": "\\w+::\\w+", "points": 1 },
+        { "pattern": "===", "points": 1 },
+        { "pattern": "!==", "points": 1 },
+        { "pattern": "(^|\\s)(var|char|long|int|float|double)( )+\\w+( )*=?", "points": -1 }
+      ]
+    }
+  ]
+}

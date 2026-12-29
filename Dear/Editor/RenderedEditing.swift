@@ -217,11 +217,12 @@ enum RenderedEditing {
         if (pictureWins(text, files)) { sendFiles(files); return; }
         // A screenshot has no file the page can read. A paragraph of text still wins.
         const trimmed = text.trim();
+        const insideCode = getSelection()?.anchorNode?.parentElement?.closest('pre, code') ? '1' : '0';
         if (trimmed.indexOf('\n') !== -1 || trimmed.length > 300) {
-          if (text) document.execCommand('insertText', false, text);
+          if (text) bridge.postMessage({generation, pasteText: text, insideCode});
           return;
         }
-        bridge.postMessage({generation, readPasteboard: '1', fallback: text});
+        bridge.postMessage({generation, readPasteboard: '1', fallback: text, insideCode});
       });
       doc.addEventListener('drop', event => {
         const files = imageFiles(event.dataTransfer);
@@ -259,6 +260,19 @@ enum RenderedEditing {
       }, true);
 
       // Publish formatting through the same input and undo path as typing.
+      window.dearInsertPaste = (text, language, expectedGeneration) => {
+        if (expectedGeneration !== generation) return;
+        doc.focus();
+        if (language === null || language === undefined) {
+          document.execCommand('insertText', false, text);
+        } else {
+          const escape = value => value.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+          const lang = String(language);
+          const code = String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
+          document.execCommand('insertHTML', false, '<pre data-code-lang="' + escape(lang) + '"><code' + (lang ? ' class="language-' + escape(lang) + '"' : '') + '>' + escape(code) + '</code></pre>');
+        }
+        commit();
+      };
       window.dearEdit = (command, value, expectedGeneration) => {
         if (expectedGeneration !== generation) return;
         doc.focus();

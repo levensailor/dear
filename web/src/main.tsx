@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
-import { adjustForContrast, themeSyntaxColors } from './code.ts';
+import { adjustForContrast, caretInsideFence, pastedCodeMarkdown, themeSyntaxColors } from './code.ts';
 import { cacheAppearance, chromeKeys, chromeStyle, colors, defaults, flatChrome, onColor, opacityScope, readCachedAppearance, resolveFlat, resolveTheme, sectionOpacity, type Appearance } from './appearance.ts';
 import { AppearancePanel } from './AppearancePanel.tsx';
 import { readGrammarEnabled, saveGrammarEnabled } from './grammar.ts';
@@ -1734,16 +1734,29 @@ function App() {
     });
   };
   const pasteImages = (data: DataTransfer | null, event: { preventDefault(): void; currentTarget: HTMLTextAreaElement }) => {
+    const text = data?.getData('text/plain') ?? '';
     const files = imageFiles(data);
-    if (!imagePasteWins(data?.getData('text/plain') ?? '', files)) return;
-    event.preventDefault();
     const field = event.currentTarget;
+    if (imagePasteWins(text, files)) {
+      event.preventDefault();
+      const start = field.selectionStart ?? field.value.length;
+      const end = field.selectionEnd ?? start;
+      const currentBody = field.value;
+      void markdownForImageFiles(files).then(markdown => {
+        if (markdown) editSource(currentBody.slice(0, start) + markdown + currentBody.slice(end));
+      });
+      return;
+    }
+    if (openRepo || openDev || !text) return;
     const start = field.selectionStart ?? field.value.length;
+    if (caretInsideFence(field.value, start)) return;
+    const wrapped = pastedCodeMarkdown(text);
+    if (!wrapped) return;
+    event.preventDefault();
     const end = field.selectionEnd ?? start;
-    const currentBody = field.value;
-    void markdownForImageFiles(files).then(markdown => {
-      if (markdown) editSource(currentBody.slice(0, start) + markdown + currentBody.slice(end));
-    });
+    const prefix = start > 0 && field.value[start - 1] !== '\n' ? '\n' : '';
+    const suffix = end < field.value.length && field.value[end] !== '\n' ? '\n' : '';
+    editSource(field.value.slice(0, start) + prefix + wrapped + suffix + field.value.slice(end));
   };
   const editDraft = (value: string) => {
     if (!current || current.partial) return;

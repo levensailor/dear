@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-29
+
+### Added
+
+- 10:15 EST — Pasting code into a note wraps it in a language fence, using lang-detector patterns and Markdown language tags.
+
 ## 2026-12-28
 
 ### Added

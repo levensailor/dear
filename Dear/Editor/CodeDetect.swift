@@ -54,7 +54,16 @@ enum CodeDetect {
         let proseCount = lines.filter { matches(proseSentence, $0.trimmingCharacters(in: .whitespaces)) }.count
         if proseCount >= 1 && braceCount == 0 && keywordCount == 0 { score -= 3 }
 
+        let detected = LangDetector.detect(trimmed)
+        if detected.language != "Unknown" && detected.points >= 6 { score += 2 }
+
         return score >= 3
+    }
+
+    /// Markdown for a paste that is code, or nil when the paste should stay plain text.
+    static func pastedMarkdown(_ text: String, catalog: CodeCatalog = .shared) -> String? {
+        guard isLikelyCode(text) else { return nil }
+        return CodeBlocks.wrapInFence(text, language: detectLanguage(text, catalog: catalog), catalog: catalog)
     }
 
     static func detectLanguage(_ text: String, catalog: CodeCatalog = .shared) -> String? {
@@ -90,6 +99,11 @@ enum CodeDetect {
         if matches(re("^\\s*def\\s+\\w+\\s*\\([^)]*\\)\\s*:", [.anchorsMatchLines]), trimmed) { return "python" }
         if matches(re("^\\s*set\\s+-[euo]+", [.anchorsMatchLines]), trimmed)
             || matches(re("\\b(fi|done|esac)\\s*$", [.anchorsMatchLines]), trimmed) { return "bash" }
+
+        let detected = LangDetector.detect(trimmed)
+        if detected.language != "Unknown" && detected.points > 1 {
+            return detected.fence
+        }
 
         if let auto = CodeTokenizer.shared.highlightAuto(trimmed) {
             return catalog.canonicalLanguage(auto)

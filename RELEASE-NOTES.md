@@ -1,4 +1,5 @@
-Clicking a checkbox in a rendered note on the Mac now fills the box.
-The click keeps the tick whether the box toggles on its own or stays put.
-The Markdown source saves the checked task after the click.
-Clicking the box again clears the tick.
+Pasting code into a note now wraps it in a fenced block.
+The fence uses the detected language, such as js, python, or cpp.
+Language detection uses the lang-detector pattern scores.
+Prose, links, and text already inside a code block stay as pasted.
+This works in notes on the Mac, iPhone, and web.
