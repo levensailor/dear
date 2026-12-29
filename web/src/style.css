@@ -3649,6 +3649,13 @@ textarea::placeholder { color: var(--subtle); }
   cursor: pointer;
 }
 
+.code-copy-btn svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
 .code-copy-btn:hover,
 .code-copy-btn.is-copied {
   background: color-mix(in srgb, var(--dear-text) 24%, var(--dear-codeBackground));

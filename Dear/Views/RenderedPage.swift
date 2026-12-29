@@ -298,6 +298,7 @@ enum RenderedPage {
                background: color-mix(in srgb, var(--text) 14%, var(--code-bg)); color: var(--text); }
         .code-copy-btn { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
                border: 0; border-radius: 999px; background: color-mix(in srgb, var(--text) 14%, var(--code-bg)); color: var(--text); cursor: pointer; }
+        .code-copy-btn svg { display: block; width: 13px; height: 13px; flex: none; }
         .code-copy-btn:hover, .code-copy-btn.is-copied { background: color-mix(in srgb, var(--text) 24%, var(--code-bg)); }
         pre, code { caret-color: var(--code); }
         pre code { padding: 0; background: none; }
