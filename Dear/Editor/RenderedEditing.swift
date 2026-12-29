@@ -84,7 +84,8 @@ enum RenderedEditing {
         if (name === 'pre') {
           const code = node.querySelector('code') || node.firstElementChild;
           const lang = code?.className.match(/^language-([\w+#.-]+)$/)?.[1] || '';
-          const value = plain(code ? code.innerText : node.innerText);
+          let value = plain(code ? code.innerText : node.innerText);
+          if (code && code.firstChild && code.firstChild.localName === 'br') value = value.replace(/^\n/, '');
           const fence = '`'.repeat(1 + Math.max(2, ...Array.from(value.matchAll(/`+/g), m => m[0].length)));
           return `${fence}${lang}\n${value}\n${fence}`;
         }
@@ -269,7 +270,7 @@ enum RenderedEditing {
           const lang = String(language);
           const code = String(text).replace(/\r\n/g, '\n').replace(/\n$/, '');
           const escape = value => value.replace(/[&<>"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
-          const body = escape(code).replace(/\n/g, '<br>');
+          const body = '<br>' + escape(code).replace(/\n/g, '<br>');
           const html = '<pre data-code-lang="' + escape(lang) + '"><code' + (lang ? ' class="language-' + escape(lang) + '"' : '') + '>' + body + '</code></pre><p><br></p>';
           if (!document.execCommand('insertHTML', false, html)) {
             const pre = document.createElement('pre');

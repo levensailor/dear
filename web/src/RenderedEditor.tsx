@@ -199,17 +199,23 @@ function caretAtEnd(block: HTMLElement, range: Range): boolean {
 }
 
 function codePlain(node: Node): string {
+  const text = codePlainWalk(node);
+  return node.firstChild instanceof Element && node.firstChild.localName === 'br' ? text.replace(/^\n/, '') : text;
+}
+
+function codePlainWalk(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return (node as Text).data.replace(/\u00a0/g, ' ');
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   if ((node as Element).localName === 'br') return '\n';
-  return Array.from(node.childNodes).map(codePlain).join('');
+  return Array.from(node.childNodes).map(codePlainWalk).join('');
 }
 
 const copyIcon = '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M3.5 10.5h-1A1.5 1.5 0 0 1 1 9V2.5A1.5 1.5 0 0 1 2.5 1H9a1.5 1.5 0 0 1 1.5 1.5v1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>';
 
 function insertPastedCodeBlock(root: HTMLElement, code: string, lang: string) {
   const canonical = canonicalLanguage(lang);
-  const body = (isCodeHighlightEnabled() && canonical && canonical !== 'plaintext' ? highlightToHTML(code, canonical) : escapeHTML(code)).replace(/\n/g, '<br>');
+  // A leading <br> keeps insertHTML from pulling the first line out of the block.
+  const body = '<br>' + (isCodeHighlightEnabled() && canonical && canonical !== 'plaintext' ? highlightToHTML(code, canonical) : escapeHTML(code)).replace(/\n/g, '<br>');
   const html = `<pre data-code-lang="${escapeHTML(lang)}"><span class="code-toolbar" contenteditable="false"><span class="code-lang-pill">${escapeHTML(languageShortForm(lang))}</span><button type="button" class="code-copy-btn" aria-label="Copy code">${copyIcon}</button></span><code${lang ? ` class="language-${escapeHTML(lang)}"` : ''}>${body}</code></pre><p><br></p>`;
   // insertHTML keeps the paste on the browser undo stack. Newlines become <br> so the first line stays in the block.
   if (!document.execCommand('insertHTML', false, html)) {
