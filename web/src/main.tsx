@@ -150,11 +150,10 @@ function clampPane(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), Math.max(min, max));
 }
 
-function paneMax(shellWidth: number, listOpen: boolean, other: number, blood: boolean, detailOpen = true) {
+function paneMax(shellWidth: number, listOpen: boolean, other: number, blood: boolean) {
   const inset = blood ? 0 : 20;
-  const gaps = blood ? 0 : (listOpen && detailOpen ? 20 : 10);
-  const reserve = detailOpen ? editorPaneMin : (listOpen ? listPaneMin : editorPaneMin);
-  return shellWidth - inset - gaps - other - reserve;
+  const gaps = blood ? 0 : (listOpen ? 20 : 10);
+  return shellWidth - inset - gaps - other - editorPaneMin;
 }
 
 const iconPaths = {
@@ -3394,18 +3393,14 @@ function App() {
   };
   const pathParts = current ? current.path.split('/') : [];
   const listOpen = active && !accounts && !house && !countdown && !topten && !gifts && !songs && !lightr && !prompts && !recipes && !inspiration && !clipboard && !marketplace && !kanban && !mindmap;
-  /** GitHub, Skills, and the other list integrations keep the last note until one of their own items is open. */
-  const listIntegration = skills || github || gitlab || dev || raindrop || readwise;
-  const selectionInList = !!current && inView(current, filter, '', integrationFolders);
-  const detailOpen = !listIntegration || selectionInList;
   const resizePane = (which: 'sidebar' | 'list', event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
     const startX = event.clientX;
     const origin = which === 'sidebar' ? sidebarWidth : listWidth;
     const shellWidth = shellRef.current?.clientWidth ?? 0;
-    const other = which === 'sidebar' ? (listOpen && detailOpen ? listWidth : 0) : sidebarWidth;
-    const max = paneMax(shellWidth, listOpen, other, look === 'blood', detailOpen);
+    const other = which === 'sidebar' ? (listOpen ? listWidth : 0) : sidebarWidth;
+    const max = paneMax(shellWidth, listOpen, other, look === 'blood');
     const min = which === 'sidebar' ? sidebarPaneMin : listPaneMin;
     const handle = event.currentTarget;
     handle.setPointerCapture(event.pointerId);
@@ -3442,8 +3437,8 @@ function App() {
   };
   const nudgePane = (which: 'sidebar' | 'list', delta: number) => {
     const shellWidth = shellRef.current?.clientWidth ?? 0;
-    const other = which === 'sidebar' ? (listOpen && detailOpen ? listWidth : 0) : sidebarWidth;
-    const max = paneMax(shellWidth, listOpen, other, look === 'blood', detailOpen);
+    const other = which === 'sidebar' ? (listOpen ? listWidth : 0) : sidebarWidth;
+    const max = paneMax(shellWidth, listOpen, other, look === 'blood');
     const min = which === 'sidebar' ? sidebarPaneMin : listPaneMin;
     const current = which === 'sidebar' ? sidebarWidth : listWidth;
     const next = clampPane(current + delta, min, max);
@@ -3453,7 +3448,7 @@ function App() {
     localStorage.setItem('dear.paneWidths', JSON.stringify(widths));
   };
 
-  return <div ref={shellRef} className="shell" data-page={page} data-detail={detailOpen ? 'open' : 'closed'} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} data-chrome={look} data-opacity-scope={opacityScope(appearance)} data-reduce-transparency={reduceTransparency ? 'true' : 'false'} data-translucent={!reduceTransparency && sectionOpacity(appearance) < 100 ? 'true' : 'false'} style={style}>
+  return <div ref={shellRef} className="shell" data-page={page} data-active={active ? 'true' : 'false'} data-gate={showGate ? 'true' : 'false'} data-scheme={theme.isDark ? 'dark' : 'light'} data-chrome={look} data-opacity-scope={opacityScope(appearance)} data-reduce-transparency={reduceTransparency ? 'true' : 'false'} data-translucent={!reduceTransparency && sectionOpacity(appearance) < 100 ? 'true' : 'false'} style={style}>
     <aside className="sidebar" inert={showGate}>
       <div className="brand">
         <div className="brand-mark">
@@ -3557,7 +3552,7 @@ function App() {
         </div>}
       </div>
     </div>
-    {listOpen && detailOpen && <div className="pane-sash" role="separator" aria-orientation="vertical" aria-label="Resize note list" aria-valuemin={listPaneMin} aria-valuenow={Math.round(listWidth)} tabIndex={0} onPointerDown={event => resizePane('list', event)} onKeyDown={event => {
+    {listOpen && <div className="pane-sash" role="separator" aria-orientation="vertical" aria-label="Resize note list" aria-valuemin={listPaneMin} aria-valuenow={Math.round(listWidth)} tabIndex={0} onPointerDown={event => resizePane('list', event)} onKeyDown={event => {
       if (event.key === 'ArrowLeft') { event.preventDefault(); nudgePane('list', -16); }
       if (event.key === 'ArrowRight') { event.preventDefault(); nudgePane('list', 16); }
     }} />}

@@ -453,66 +453,13 @@ struct ContentView: View {
 
     private var boardOpen: Bool { accountsOpen || houseOpen || countdownOpen || topTenOpen || giftsOpen || songsOpen || lightrOpen || promptsOpen || recipesOpen || inspirationOpen || kanbanOpen || mindMapOpen || clipboardOpen || marketplaceOpen }
 
-    /// GitHub, Skills, Raindrop, and the other integrations that still use a note list beside the editor.
-    private var listIntegrationOpen: Bool {
-        if boardOpen { return false }
-        if skillsOpen || reposOpen || devOpen { return true }
-        switch sidebar {
-        case .integration(let id):
-            guard let kind = integrations.config(id)?.kind else { return false }
-            return kind == .raindrop || kind == .readwise || kind == .calendar || kind == .vault || kind == .wordpress
-        case .folder(let folder):
-            let top = folder.split(separator: "/").first.map(String.init) ?? folder
-            return Raindrop.isRoot(top) || ReadwiseModel.isRoot(top)
-        default:
-            return false
-        }
-    }
-
-    private var listIntegrationFolder: String? {
-        if let folder = skillFolder { return folder }
-        switch sidebar {
-        case .integration(let id):
-            guard let config = integrations.config(id), !config.folder.isEmpty else { return nil }
-            return config.folder
-        case .folder(let folder):
-            return folder
-        default:
-            return nil
-        }
-    }
-
-    private func noteBelongsToOpenList(_ note: Note) -> Bool {
-        guard listIntegrationOpen, let folder = listIntegrationFolder else { return false }
-        return note.folder == folder || note.folder.hasPrefix(folder + "/")
-    }
-
-    /// True when the open selection is an item of the current list integration, so the editor can sit beside that list.
-    private var listIntegrationHasSelection: Bool {
-        detailSelection.contains { id in store.note(id).map(noteBelongsToOpenList) ?? false }
-    }
-
-    /// A list integration with no item of its own open fills the space beside the menu.
-    private var listSpansRemaining: Bool {
-        listIntegrationOpen && accountsUseDetail && !listIntegrationHasSelection
-    }
-
-    /// On a phone the list is already the page; keep the last unrelated note from covering it.
-    private var compactListIntegration: Bool {
-        listIntegrationOpen && !accountsUseDetail && !listIntegrationHasSelection
-    }
-
-    private var shownDetailSelection: [UUID] {
-        listIntegrationOpen ? detailSelection.filter { id in store.note(id).map(noteBelongsToOpenList) ?? false } : detailSelection
-    }
-
     private func addFromMarketplace(_ kind: IntegrationKind) {
         addIntegration = AddIntegrationRequest(kind: kind)
     }
 
-    /// A board on a wide iPhone or iPad hides the note list column. A list integration does the same until one of its items is open.
+    /// A board on a wide iPhone or iPad hides the note list column.
     private var splitColumns: Binding<NavigationSplitViewVisibility> {
-        Binding(get: { (boardOpen || listSpansRemaining) && accountsUseDetail ? .doubleColumn : splitVisibility }, set: { splitVisibility = $0 })
+        Binding(get: { boardOpen && accountsUseDetail ? .doubleColumn : splitVisibility }, set: { splitVisibility = $0 })
     }
 
     /// On a phone the tiles replace the list. On a wider screen they fill the pane beside the sidebar.
@@ -600,21 +547,15 @@ struct ContentView: View {
                 ClipboardBoard()
             } else if marketplaceOpen && !accountsUseDetail {
                 MarketplaceBoard(onAdd: addFromMarketplace, onOpen: { sidebar = .integration($0) })
-            } else if !boardOpen && !listSpansRemaining {
+            } else if !boardOpen {
                 contentColumn
                     .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
             }
             }
-            .dearSectionBackground(theme.backgroundColor, pane: (boardOpen || listSpansRemaining) && !accountsUseDetail ? .editor : .list)
+            .dearSectionBackground(theme.backgroundColor, pane: boardOpen && !accountsUseDetail ? .editor : .list)
             .edgeToEdgePage()
         } detail: {
-            Group {
-                if listSpansRemaining || compactListIntegration {
-                    contentColumn
-                } else {
-                    detail
-                }
-            }
+            detail
                 .dearSectionBackground(theme.backgroundColor, pane: .editor)
                 .edgeToEdgePage()
         }
@@ -672,21 +613,15 @@ struct ContentView: View {
                     ClipboardBoard()
                 } else if marketplaceOpen && !accountsUseDetail {
                     MarketplaceBoard(onAdd: addFromMarketplace, onOpen: { sidebar = .integration($0) })
-                } else if !boardOpen && !listSpansRemaining {
+                } else if !boardOpen {
                     contentColumn
                         .navigationSplitViewColumnWidth(min: 260, ideal: 320, max: 460)
                 }
                 }
-                .designPane((boardOpen || listSpansRemaining) && !accountsUseDetail ? .editor : .list)
+                .designPane(boardOpen && !accountsUseDetail ? .editor : .list)
                 .edgeToEdgePage()
             } detail: {
-                Group {
-                    if listSpansRemaining || compactListIntegration {
-                        contentColumn
-                    } else {
-                        detail
-                    }
-                }
+                detail
                     .designPane(.editor)
                     .edgeToEdgePage()
             }
@@ -708,8 +643,7 @@ struct ContentView: View {
             listOpen: !boardOpen,
             sidebar: sidebarColumn(glass: glass),
             list: listColumn(glass: glass),
-            detail: detailColumn(glass: glass),
-            detailOpen: !listSpansRemaining
+            detail: detailColumn(glass: glass)
         )
     }
 
@@ -782,7 +716,7 @@ struct ContentView: View {
                 }
                 #endif
                 if grouped { Divider().frame(height: 24) }
-                Text(shownDetailSelection.first.flatMap { store.note($0)?.title } ?? (sidebar ?? .all).title)
+                Text(detailSelection.first.flatMap { store.note($0)?.title } ?? (sidebar ?? .all).title)
                     .font(.system(size: 13.5, weight: chrome == .te ? .regular : .semibold))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
@@ -821,7 +755,7 @@ struct ContentView: View {
         HStack {
             Text((sidebar ?? .all).title)
             Spacer()
-            if let id = shownDetailSelection.first { BloodWordCount(noteID: id) }
+            if let id = detailSelection.first { BloodWordCount(noteID: id) }
             Spacer()
             syncLabel
         }
@@ -884,12 +818,12 @@ struct ContentView: View {
             KanbanBoardView(folder: folder)
         } else if let folder = mindMapFolder, accountsUseDetail {
             MindMapTabsView(folder: folder)
-        } else if shownDetailSelection.count > 1 {
-            MultiNoteSelection(count: shownDetailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: shownDetailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
-                store.deleteNotes(shownDetailSelection)
+        } else if detailSelection.count > 1 {
+            MultiNoteSelection(count: detailSelection.count, item: openRepoKind == .gitlab || devOpen ? "projects" : reposOpen ? "repos" : skillsOpen ? "skills" : "notes", permanent: detailSelection.allSatisfy { store.note($0)?.isTrashed == true }) {
+                store.deleteNotes(detailSelection)
                 selection = []
             }
-        } else if let id = shownDetailSelection.first {
+        } else if let id = detailSelection.first {
             if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .github || kind == .gitlab {
                 RepoDetailView(noteID: id).id(id)
             } else if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .dev {
@@ -3355,10 +3289,9 @@ private enum PaneWidths {
     }
 
     /// Room left after the other column, the gaps, and a readable editor.
-    static func maximum(total: Double, spacing: Double, other: Double, listOpen: Bool, detailOpen: Bool = true) -> Double {
-        let gaps = listOpen && detailOpen ? spacing * 2 : spacing
-        let reserve = detailOpen ? editorMin : (listOpen ? listMin : editorMin)
-        return total - gaps - other - reserve
+    static func maximum(total: Double, spacing: Double, other: Double, listOpen: Bool) -> Double {
+        let gaps = listOpen ? spacing * 2 : spacing
+        return total - gaps - other - editorMin
     }
 
     static func save(sidebar: Double, list: Double) {
@@ -3381,39 +3314,31 @@ private struct MacPaneLayout<Sidebar: View, List: View, Detail: View>: View {
     var sidebar: Sidebar
     var list: List
     var detail: Detail
-    var detailOpen: Bool = true
     @State private var sidebarWidth = PaneWidths.storedSidebar()
     @State private var listWidth = PaneWidths.storedList()
 
     var body: some View {
         GeometryReader { geo in
-            let sidebarMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: listOpen && detailOpen ? listWidth : 0, listOpen: listOpen, detailOpen: detailOpen)
-            let listMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: sidebarWidth, listOpen: listOpen, detailOpen: detailOpen)
+            let sidebarMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: listOpen ? listWidth : 0, listOpen: listOpen)
+            let listMax = PaneWidths.maximum(total: geo.size.width, spacing: spacing, other: sidebarWidth, listOpen: listOpen)
             let sidebarWidth = PaneWidths.clamp(self.sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax)
             let listWidth = PaneWidths.clamp(self.listWidth, min: PaneWidths.listMin, max: listMax)
             HStack(spacing: spacing) {
                 sidebar
                     .frame(width: sidebarWidth, alignment: .leading)
                 if listOpen {
-                    if detailOpen {
-                        list
-                            .frame(width: listWidth, alignment: .leading)
-                    } else {
-                        list
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    }
+                    list
+                        .frame(width: listWidth, alignment: .leading)
                 }
-                if detailOpen {
-                    detail
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
+                detail
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .overlay(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     handle("Resize sidebar", value: sidebarWidth, min: PaneWidths.sidebarMin, max: sidebarMax, set: setSidebar)
                         .offset(x: sidebarWidth + spacing / 2 - 5)
-                    if listOpen && detailOpen {
+                    if listOpen {
                         handle("Resize note list", value: listWidth, min: PaneWidths.listMin, max: listMax, set: setList)
                             .offset(x: sidebarWidth + spacing + listWidth + spacing / 2 - 5)
                     }
