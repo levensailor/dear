@@ -1849,9 +1849,13 @@ article .skill-review {
 .account-grid.accounts .account-tile { min-height: 20rem; }
 .account-grid.accounts .account-corner {
   position: static;
-  align-self: flex-end;
-  margin: -0.2rem -0.2rem 0.15rem 0;
+  align-self: stretch;
+  justify-content: space-between;
+  width: 100%;
+  margin: -0.28rem -0.2rem 0 0;
 }
+.account-corner-actions { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; }
+.account-grid.accounts .account-body { gap: 0.55rem; margin-top: 0.12rem; }
 .bill-foot { display: flex; align-items: flex-end; justify-content: flex-end; gap: 0.5rem; margin-top: auto; padding-top: 0.6rem; }
 .shell .bill-foot button.bill-spark-button,
 .shell .bill-foot button.bill-spark-button:hover:not(:disabled) { margin-top: 0; margin-left: auto; }
@@ -6558,7 +6562,7 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
     & .skill-name-dialog { padding: 0.65rem; align-items: end; }
     & .skill-name-card { padding: 1rem; max-height: calc(100dvh - 1.3rem); }
     & .account-grid.toptens { grid-template-columns: minmax(0, 1fr); }
-    & .account-grid.accounts .account-corner { position: static; align-self: flex-end; }
+    & .account-grid.accounts .account-corner { position: static; align-self: stretch; }
     & .kanban-undo { width: max-content; max-width: calc(100% - 1rem); }
   }
   @media (prefers-reduced-transparency: reduce) {

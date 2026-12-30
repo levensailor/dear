@@ -292,31 +292,40 @@ private struct AccountTile: View {
         let paid = Accounts.lastPayment(in: body)
         let chart = Accounts.chartValues(in: body)
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Spacer(minLength: 0)
-                Button("Edit", action: onEdit)
-                    .font(.system(size: 11, weight: .bold, design: .monospaced))
-                    .textCase(.uppercase)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(autopay ? "Autopay" : "No autopay")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(autopay ? theme.accentInk : theme.secondaryColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(theme.backgroundColor.opacity(0.8)))
+                        .overlay(Capsule().stroke((autopay ? theme.accentInk : theme.textColor).opacity(0.2), lineWidth: 1))
+                    Spacer(minLength: 0)
+                    Button("Edit", action: onEdit)
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .textCase(.uppercase)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Edit \(note.title)")
+                    Button(action: onRemove) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(theme.textColor)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
+                    }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Edit \(note.title)")
-                Button(action: onRemove) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(theme.textColor)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Rectangle())
+                    .accessibilityLabel("Remove \(note.title)")
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove \(note.title)")
+                Text(note.title)
+                    .font(.system(size: 28, weight: .black))
+                    .textCase(nil)
+                    .tracking(-0.4)
+                    .foregroundStyle(theme.textColor)
+                    .lineLimit(1)
+                    .minimumScaleFactor(12.0 / 28.0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(note.title)
-                .font(.system(size: 28, weight: .black))
-                .textCase(nil)
-                .tracking(-0.4)
-                .foregroundStyle(theme.textColor)
-                .lineLimit(1)
-                .minimumScaleFactor(12.0 / 28.0)
-                .frame(maxWidth: .infinity, alignment: .leading)
             row("Provider", provider)
             row("Account", account)
             VStack(alignment: .leading, spacing: 2) {
@@ -329,13 +338,6 @@ private struct AccountTile: View {
                     Text("—").font(.system(size: 17)).foregroundStyle(theme.textColor)
                 }
             }
-            Text(autopay ? "Autopay" : "No autopay")
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .foregroundStyle(autopay ? theme.accentInk : theme.secondaryColor)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(theme.backgroundColor.opacity(0.8)))
-                .overlay(Capsule().stroke((autopay ? theme.accentInk : theme.textColor).opacity(0.2), lineWidth: 1))
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 8) {
                     label("Last payment")

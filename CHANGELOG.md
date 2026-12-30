@@ -9,6 +9,7 @@
 
 ### Fixed
 
+- 11:14 EST — Accounts tiles put the autopay pill at the top left and tighten the space between Edit, close, and the title, on the Mac, iPhone, and web.
 - 11:28 EST — Clipboard tiles copy again when you click them.
 - 11:20 EST — Accounts tiles stay on the front, show autopay as a pill, put the last-payment month next to Last payment, drop Paid and the countdown badge, and let the utility name span the tile and shrink to fit, on the Mac, iPhone, and web.
 

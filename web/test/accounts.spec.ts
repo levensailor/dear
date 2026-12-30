@@ -50,6 +50,13 @@ test('account tiles show the last payment with its month beside the amount, and 
   await expect(power.locator('.house-badge')).toHaveCount(0);
   await expect(power.locator('.account-autopay-pill')).toHaveText('Autopay');
   await expect(grid.locator('.account-tile', { hasText: 'Water' }).locator('.account-autopay-pill')).toHaveText('No autopay');
+  const autopay = (await power.locator('.account-autopay-pill').boundingBox())!;
+  const tileTop = (await power.boundingBox())!;
+  const editTop = (await power.getByRole('button', { name: 'Edit Power' }).boundingBox())!;
+  expect(autopay.x - tileTop.x).toBeLessThan(20);
+  expect(autopay.y - tileTop.y).toBeLessThan(20);
+  expect(Math.abs(autopay.y - editTop.y)).toBeLessThan(10);
+  expect(autopay.x + autopay.width).toBeLessThan(editTop.x);
 
   const month = power.locator('.account-last-label .account-paid');
   await expect(month).toHaveText('Dec 2026');
@@ -68,6 +75,7 @@ test('account tiles show the last payment with its month beside the amount, and 
   const close = (await power.getByRole('button', { name: 'Remove Power' }).boundingBox())!;
   expect(name.width).toBeGreaterThan(tile.width * 0.8);
   expect(name.y).toBeGreaterThan(edit.y);
+  expect(name.y - (edit.y + edit.height)).toBeLessThan(12);
   expect(edit.x + edit.width).toBeLessThanOrEqual(close.x);
   expect(tile.x + tile.width - (close.x + close.width)).toBeLessThan(16);
   const mortgage = grid.locator('.account-tile', { hasText: 'Mortgage/Rent' }).locator('.account-name');

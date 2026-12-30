@@ -140,8 +140,11 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
       const show = (value: string) => value || '—';
       return <article key={note.id} className="account-tile" aria-label={note.title}>
         <div className="account-corner">
-          <button type="button" className="account-edit-name" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)}>Edit</button>
-          <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
+          <span className="account-autopay-pill" data-on={fields.autopay ? 'yes' : 'no'}>{fields.autopay ? 'Autopay' : 'No autopay'}</span>
+          <div className="account-corner-actions">
+            <button type="button" className="account-edit-name" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)}>Edit</button>
+            <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
+          </div>
         </div>
         <div className="account-body">
           <AccountName text={note.title} />
@@ -150,7 +153,6 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
             <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
             <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
           </dl>
-          <span className="account-autopay-pill" data-on={fields.autopay ? 'yes' : 'no'}>{fields.autopay ? 'Autopay' : 'No autopay'}</span>
           <dl>
             <div>
               <dt className="account-last-label">Last payment{paid && <span className="account-paid">{paymentMonth(paid.period)}</span>}</dt>
