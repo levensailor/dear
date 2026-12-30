@@ -87,13 +87,17 @@
       "destination": "/api/share"
     },
     {
+      "source": "/api/prompts/:path*",
+      "destination": "/api/share"
+    },
+    {
       "source": "/api/topten/:path*",
       "destination": "/api/topten"
     }
   ],
   "functions": {
     "api/share.py": {
-      "maxDuration": 30,
+      "maxDuration": 180,
       "excludeFiles": "{node_modules/**,dist/**,src/**,test/**,test-results/**,public/**}"
     },
     "api/topten.py": {

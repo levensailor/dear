@@ -21,6 +21,9 @@ struct PromptsBoard: View {
     @State private var identities = PromptCatalog.Identities.empty
     @State private var status = ""
     @State private var memo = NoteMemo<Row>()
+    @State private var modelOptions: [PromptAI.Option] = []
+    @State private var installedCLIs: Set<String> = []
+    @State private var providerModels: [String: [String]] = [:]
 
     private struct Row: Identifiable {
         let id: UUID
@@ -89,7 +92,9 @@ struct PromptsBoard: View {
             loadSelected()
             #if os(macOS)
             identities = PromptIdentities.detect()
+            installedCLIs = Set(PromptAI.cliRoutes.map(\.binary).filter { PromptIdentities.which($0) != nil })
             #endif
+            Task { await refreshModels() }
         }
         .onChange(of: selected) { _, _ in loadSelected() }
         .onChange(of: selectedBody) { _, body in
@@ -121,13 +126,19 @@ struct PromptsBoard: View {
                     .disabled(selected == nil || compiled.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 #if os(macOS)
                 Button("Launch", action: launch).buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
-                Button("Optimize", action: optimize).buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
-                TextField("claude:sonnet", text: modelBinding)
-                    .textFieldStyle(.plain)
-                    .frame(width: 140)
-                    .accessibilityLabel("Optimize model")
-                #else
-                Text("Launch and Optimize run on the Mac.").font(.system(size: 12)).foregroundStyle(muted)
+                #endif
+                Button("Optimize", action: optimize).buttonStyle(PromptsButtonStyle()).disabled(selected == nil || modelOptions.isEmpty)
+                Picker("Optimize model", selection: modelBinding) {
+                    Text(modelOptions.isEmpty ? "Connect AI in Settings" : "Choose a model").tag("")
+                    ForEach(modelOptions) { option in
+                        Text(option.label).tag(option.id)
+                    }
+                }
+                .labelsHidden()
+                .frame(minWidth: 180)
+                .accessibilityLabel("Optimize model")
+                #if os(iOS)
+                Text("Launch runs on the Mac.").font(.system(size: 12)).foregroundStyle(muted)
                 #endif
                 Spacer()
                 if !status.isEmpty { Text(status).font(.system(size: 12)).foregroundStyle(muted) }
@@ -394,6 +405,24 @@ struct PromptsBoard: View {
             status = error.localizedDescription
         }
     }
+    #endif
+
+    private func refreshModels() async {
+        var keys: [String: String] = [:]
+        var models: [String: [String]] = [:]
+        for provider in AICredentialSync.providers {
+            let key = AICredentialSync.key(provider)
+            keys[provider] = key
+            if !key.isEmpty { models[provider] = await PromptOptimize.listModels(provider: provider, key: key) }
+        }
+        providerModels = models
+        modelOptions = PromptAI.options(installed: installedCLIs, keys: keys, models: models)
+        if PromptCatalog.string(config, "model.model_id").isEmpty, let first = modelOptions.first {
+            var next = config
+            PromptCatalog.set(&next, "model.model_id", first.id)
+            if let selected { store.prompts.saveConfig(selected, next) }
+        }
+    }
 
     private func optimize() {
         save()
@@ -413,7 +442,6 @@ struct PromptsBoard: View {
             }
         }
     }
-    #endif
 }
 
 private struct ComponentID: Identifiable {

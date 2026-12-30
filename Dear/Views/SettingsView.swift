@@ -119,6 +119,11 @@ struct SettingsView: View {
                 Text("Empty notes go to the Trash. Notes you haven't opened or edited in that long move to the \(NoteStore.archiveFolder) folder. Pinned notes and integration folders are left alone.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            Section("AI providers") {
+                Text("Optimize uses a saved key, or a command-line tool already signed in on this Mac. Keys stay out of notes and sync through your private iCloud database.")
+                    .font(.caption).foregroundStyle(.secondary)
+                AIProviderSettings()
+            }
             Section("Statements") {
                 StatementSettingsForm()
             }

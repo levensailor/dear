@@ -71,7 +71,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .songs: "A lyrics editor with an iPhone stage view. Page breaks, pink and green cues, and chord pills land where you place them."
         case .lightr: "A lighter-wrap studio: collage, 3D preview, background removal, and a Letter print sheet."
         case .inspiration: "A plus adds a bubble. Click it to name it or fill it with a photo, then drag it. Click the globe to save its place."
-        case .prompts: "A note for each project prompt. Write the instructions, pick the eleven menus, and Copy the compiled prompt. Launch and Optimize run on the Mac."
+        case .prompts: "A note for each project prompt. Write the instructions, pick the eleven menus, and Copy the compiled prompt. Optimize rewrites the instructions with a connected AI provider. Launch runs on the Mac."
         case .recipes: "A photo card for each recipe. Opening one shows its note: the photo, times and stars, ingredients, and instructions. Import from Paprika on the board reads a Paprika export (.paprikarecipes), and importing it again updates changed recipes instead of adding copies. A recipe without a photo gets a matching picture when one can be found."
         case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last payment, and a twelve-month line."

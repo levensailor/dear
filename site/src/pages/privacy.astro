@@ -70,6 +70,7 @@ const sections = [
       Personal access tokens you save for GitHub or GitLab, kept out of your notes so your other devices can use them.
     </li>
     <li>If you connect a bill service in Settings, its address and the token Dear uses to reach it.</li>
+    <li>AI provider keys you save for Optimize, kept out of your notes so your other devices can use them.</li>
   </ul>
   <p>
     {DEAR.productName} does not collect your name, email address, contacts, location, or device identifiers, and it does not
@@ -201,6 +202,12 @@ const sections = [
       statement mail through the Gmail API and stores your Gmail authorization (encrypted), your Gmail address, the accounts
       it matches (title, provider, and last four digits), and the monthly amounts it finds. {DEAR.productName} does not read
       your bank.
+    </li>
+    <li>
+      <strong>Optimize</strong> sends the compiled prompt to the AI provider you chose, using the key you saved. On the Mac,
+      iPhone, and iPad that request goes from the device to the provider. In the web app it goes through our endpoint, which
+      uses the key for that one request and keeps neither the key nor the prompt. The provider’s privacy policy applies to
+      that request.
     </li>
     <li>
       <strong>Vercel</strong> hosts this website, the marketplace, the web app, and the share endpoint. In the web app, Vercel

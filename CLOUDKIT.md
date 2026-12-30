@@ -348,6 +348,10 @@ Private default zone. Record name `Dear-Appearance-fields-v1`. The payload recor
 
 `integrationFolders` and `userFolders` move to `Folder`.
 
+### AI credentials
+
+Private `DearAppearance` record `Dear-AI-Credentials-v1`. The payload is a JSON object of Anthropic, OpenAI, Google, xAI, and Cursor keys. The keys are never written into a note. `AICredential` is declared for the same fields if a later client stores one record per provider.
+
 ### HostToken
 
 Private default zone. Record name is `github`, `readwise`, or `gitlab:<origin>`. Readwise is stored with the host `readwise.io` and an empty origin.

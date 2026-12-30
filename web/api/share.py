@@ -321,8 +321,8 @@ def bubble_title(raw: str) -> str:
     return out[0].upper() + out[1:]
 
 
-def ticket_state(record: dict[str, Any], now_ms: int) -> str:
-    if field(record, "note") != TICKET_NOTE:
+def ticket_state(record: dict[str, Any], now_ms: int, note: str = TICKET_NOTE) -> str:
+    if field(record, "note") != note:
         return "denied"
     expires = field(record, "expires")
     if not isinstance(expires, (int, float)) or expires <= now_ms:
@@ -480,3 +480,212 @@ def sweep(authorization: str | None = Header(default=None)) -> JSONResponse:
         return JSONResponse({"state": "error", "found": found, "deleted": deleted}, status_code=502)
     log.info("sweep: found %d, deleted %d", found, deleted)
     return JSONResponse({"state": "done", "found": found, "deleted": deleted})
+
+
+OPTIMIZE_NOTE = "prompt-optimize"
+MODELS_NOTE = "prompt-models"
+PROVIDERS = {"anthropic", "openai", "google", "xai", "cursor"}
+KEY_PATTERN = re.compile(r"^[\x21-\x7E]{1,4096}$")
+MODEL_PATTERN = re.compile(r"^[A-Za-z0-9._:/-]{1,120}$")
+
+
+class OptimizeRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    ticket: str = Field(min_length=36, max_length=36)
+    provider: str = Field(min_length=2, max_length=20)
+    model: str = Field(min_length=1, max_length=120)
+    key: str = Field(min_length=1, max_length=4096)
+    message: str = Field(min_length=1, max_length=200_000)
+
+
+class ModelsRequest(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    ticket: str = Field(min_length=36, max_length=36)
+    provider: str = Field(min_length=2, max_length=20)
+    key: str = Field(min_length=1, max_length=4096)
+
+
+def spend_ticket(ticket: str, note: str) -> JSONResponse | None:
+    if not TOKEN_PATTERN.match(ticket):
+        return JSONResponse({"error": "denied"}, status_code=403)
+    settings = Settings.from_env()
+    if not settings:
+        log.error("optimize: CloudKit is not configured")
+        return JSONResponse({"error": "unavailable"}, status_code=503)
+    try:
+        database = database_factory(settings)
+        record = database.lookup(ticket)
+        if record is None:
+            return JSONResponse({"error": "denied"}, status_code=403)
+        state = ticket_state(record, int(time.time() * 1000), note)
+        if state == "denied":
+            return JSONResponse({"error": "denied"}, status_code=403)
+        removed = ticket in database.delete([ticket], missing_ok=False)
+        if state != "ok" or not removed:
+            return JSONResponse({"error": "denied"}, status_code=403)
+    except (CloudKitError, httpx.HTTPError, ValueError):
+        log.error("optimize: ticket lookup failed")
+        return JSONResponse({"error": "unavailable"}, status_code=503)
+    return None
+
+
+def provider_text(provider: str, payload: dict[str, Any]) -> str:
+    if provider == "anthropic":
+        blocks = payload.get("content") if isinstance(payload.get("content"), list) else []
+        return "".join(block.get("text", "") for block in blocks if isinstance(block, dict) and block.get("type") == "text")
+    if provider == "google":
+        candidates = payload.get("candidates") if isinstance(payload.get("candidates"), list) else []
+        first = candidates[0] if candidates and isinstance(candidates[0], dict) else {}
+        content = first.get("content") if isinstance(first.get("content"), dict) else {}
+        parts = content.get("parts") if isinstance(content.get("parts"), list) else []
+        return "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+    if provider == "cursor":
+        result = payload.get("result")
+        return result if isinstance(result, str) else ""
+    output = payload.get("output") if isinstance(payload.get("output"), list) else []
+    text = "".join(
+        item.get("text", "")
+        for block in output if isinstance(block, dict)
+        for item in (block.get("content") if isinstance(block.get("content"), list) else [])
+        if isinstance(item, dict)
+    )
+    return text or (payload.get("output_text") if isinstance(payload.get("output_text"), str) else "")
+
+
+def call_provider(provider: str, model: str, key: str, message: str) -> str:
+    headers = {"Content-Type": "application/json"}
+    timeout = 120
+    if provider == "anthropic":
+        url = "https://api.anthropic.com/v1/messages"
+        headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+        body: dict[str, Any] = {"model": model, "max_tokens": 8192, "messages": [{"role": "user", "content": message}]}
+    elif provider == "openai":
+        url = "https://api.openai.com/v1/responses"
+        headers["Authorization"] = f"Bearer {key}"
+        body = {"model": model, "input": message}
+    elif provider == "google":
+        name = model[7:] if model.startswith("models/") else model
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{name}:generateContent"
+        headers["x-goog-api-key"] = key
+        body = {"contents": [{"parts": [{"text": message}]}]}
+    elif provider == "xai":
+        url = "https://api.grok.com/v1/responses"
+        headers["Authorization"] = f"Bearer {key}"
+        body = {"model": model, "input": message}
+    elif provider == "cursor":
+        url = "https://api.cursor.com/v1/agents"
+        headers["Authorization"] = f"Bearer {key}"
+        body = {"prompt": {"text": message}, "mode": "plan", "name": "Dear Optimize"}
+        if model != "default":
+            body["model"] = {"id": model}
+    else:
+        raise ValueError("unknown provider")
+    with httpx.Client(timeout=timeout) as client:
+        response = client.post(url, headers=headers, json=body)
+        if response.status_code >= 400:
+            raise httpx.HTTPStatusError("provider", request=response.request, response=response)
+        payload = response.json()
+        if provider != "cursor":
+            return provider_text(provider, payload if isinstance(payload, dict) else {})
+        agent = payload.get("agent") if isinstance(payload, dict) else None
+        run = payload.get("run") if isinstance(payload, dict) else None
+        agent_id = agent.get("id") if isinstance(agent, dict) else None
+        run_id = (run.get("id") if isinstance(run, dict) else None) or (agent.get("latestRunId") if isinstance(agent, dict) else None)
+        if not isinstance(agent_id, str) or not isinstance(run_id, str):
+            return ""
+        deadline = time.time() + 180
+        while time.time() < deadline:
+            poll = client.get(f"https://api.cursor.com/v1/agents/{agent_id}/runs/{run_id}", headers={"Authorization": f"Bearer {key}"})
+            data = poll.json() if poll.status_code < 400 else {}
+            text = provider_text("cursor", data if isinstance(data, dict) else {})
+            state = str(data.get("status") or "").upper() if isinstance(data, dict) else ""
+            if text and state in {"", "FINISHED", "COMPLETED", "DONE"}:
+                return text
+            if state in {"FAILED", "CANCELLED", "ERROR"}:
+                return ""
+            time.sleep(2)
+    return ""
+
+
+def list_provider_models(provider: str, key: str) -> list[str]:
+    headers: dict[str, str] = {}
+    if provider == "anthropic":
+        url = "https://api.anthropic.com/v1/models?limit=50"
+        headers = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    elif provider == "openai":
+        url = "https://api.openai.com/v1/models"
+        headers = {"Authorization": f"Bearer {key}"}
+    elif provider == "google":
+        url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=50"
+        headers = {"x-goog-api-key": key}
+    elif provider == "xai":
+        url = "https://api.grok.com/v1/models"
+        headers = {"Authorization": f"Bearer {key}"}
+    elif provider == "cursor":
+        url = "https://api.cursor.com/v1/models"
+        headers = {"Authorization": f"Bearer {key}"}
+    else:
+        return []
+    with httpx.Client(timeout=20) as client:
+        response = client.get(url, headers=headers)
+        if response.status_code >= 400:
+            return []
+        payload = response.json()
+    if not isinstance(payload, dict):
+        return []
+    if provider == "google":
+        rows = payload.get("models") if isinstance(payload.get("models"), list) else []
+        ids = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            methods = row.get("supportedGenerationMethods") if isinstance(row.get("supportedGenerationMethods"), list) else []
+            name = row.get("name")
+            if "generateContent" in methods and isinstance(name, str):
+                ids.append(name[7:] if name.startswith("models/") else name)
+        return [item for item in ids if "gemini" in item][:12]
+    if provider == "cursor":
+        rows = payload.get("items") if isinstance(payload.get("items"), list) else []
+        return [row.get("id") for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)][:12]
+    rows = payload.get("data") if isinstance(payload.get("data"), list) else []
+    ids = [row.get("id") for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)]
+    if provider == "openai":
+        ids = [item for item in ids if item.startswith("gpt-")]
+    if provider == "xai":
+        ids = [item for item in ids if "imagine" not in item]
+    return ids[:12]
+
+
+@app.post("/api/prompts/optimize")
+def optimize_prompt(request: OptimizeRequest) -> JSONResponse:
+    if request.provider not in PROVIDERS or not KEY_PATTERN.match(request.key) or not MODEL_PATTERN.match(request.model):
+        return JSONResponse({"error": "invalid"}, status_code=422)
+    denied = spend_ticket(request.ticket, OPTIMIZE_NOTE)
+    if denied:
+        return denied
+    try:
+        text = call_provider(request.provider, request.model, request.key, request.message).strip()
+    except (httpx.HTTPError, ValueError):
+        log.error("optimize: provider %s failed", request.provider)
+        return JSONResponse({"error": "The model request failed."}, status_code=502)
+    if not text:
+        return JSONResponse({"error": "The model returned an empty reply."}, status_code=502)
+    log.info("optimize: %s replied with %d chars", request.provider, len(text))
+    return JSONResponse({"text": text}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/prompts/models")
+def prompt_models(request: ModelsRequest) -> JSONResponse:
+    if request.provider not in PROVIDERS or not KEY_PATTERN.match(request.key):
+        return JSONResponse({"error": "invalid"}, status_code=422)
+    denied = spend_ticket(request.ticket, MODELS_NOTE)
+    if denied:
+        return denied
+    try:
+        models = list_provider_models(request.provider, request.key)
+    except (httpx.HTTPError, ValueError):
+        models = []
+    log.info("optimize: listed %d models for %s", len(models), request.provider)
+    return JSONResponse({"models": models}, headers={"Cache-Control": "no-store"})

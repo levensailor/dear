@@ -4,6 +4,7 @@ import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folder
 import { sortDirections, type SortDirection } from './integrationSort.ts';
 import { SEMANTIC_MODEL_SIZE } from './semantic.ts';
 import type { BridgeSettings } from './statements.ts';
+import { AIProvidersPanel } from './AIProvidersPanel.tsx';
 
 export function AppearancePanel({ value, theme, status, activeFolder, change, sortDirection, changeSortDirection, grammarEnabled, changeGrammarEnabled, statements, statementStatus, saveStatements, connectStatements, semanticEnabled, semanticStatus, onToggleSemantic, onClearSemantic }: {
   value: Appearance; theme: Theme; status: string; activeFolder?: string; change: (value: Appearance) => void;
@@ -145,6 +146,7 @@ export function AppearancePanel({ value, theme, status, activeFolder, change, so
         <button type="button" className="btn-subtle" onClick={() => connectStatements(draft)}>Connect Gmail</button>
         {statementStatus && <p role="status">{statementStatus}</p>}
       </div>
+      <AIProvidersPanel />
       <div className="statement-block">
         <strong>Semantic Search</strong>
         <label className="checkbox-field">

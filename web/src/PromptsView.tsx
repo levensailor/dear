@@ -9,19 +9,24 @@ import {
 import { compilePrompt, promptNoteBody, readPromptNote, type PromptContext } from './promptProject.ts';
 import { promptConfig, promptHasSecrets, promptSecret, savePromptConfig, savePromptSecret, subscribePrompts } from './promptStore.ts';
 import { untitledPrompt } from './prompts.ts';
+import { subscribeAICredentials, type AIProvider } from './aiCredentials.ts';
+import { apiOptions, savedKeys, type PromptAIOption } from './promptAI.ts';
+import { listProviderModels, optimizePrompt } from './promptOptimize.ts';
+import type { TicketDB } from './describe.ts';
 
 type Props = {
   notes: Note[];
   identities?: PromptIdentities;
+  ticketDB?: TicketDB | null;
   onSave: (note: Note, title: string, instructions: string, context: PromptContext[]) => void;
-  onCreate: (title?: string) => void | Promise<void>;
+  onCreate: (title?: string, body?: string, config?: PromptConfig) => void | Promise<void>;
   onDelete: (note: Note) => void;
   onCopy: (text: string) => Promise<boolean>;
   onConfig: (noteId: string, config: PromptConfig) => void;
   onSecret: (noteId: string, path: string, value: string) => void;
 };
 
-export function PromptsView({ notes, identities = emptyIdentities, onSave, onCreate, onDelete, onCopy, onConfig, onSecret }: Props) {
+export function PromptsView({ notes, identities = emptyIdentities, ticketDB = null, onSave, onCreate, onDelete, onCopy, onConfig, onSecret }: Props) {
   const ordered = useMemo(() => [...notes].sort((a, b) => readPromptNote(a).title.localeCompare(readPromptNote(b).title)), [notes]);
   const [selectedID, setSelectedID] = useState(ordered[0]?.id ?? '');
   const selected = ordered.find(note => note.id === selectedID) ?? ordered[0];
@@ -32,12 +37,32 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
   const [open, setOpen] = useState('');
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [tick, setTick] = useState(0);
+  const [models, setModels] = useState<PromptAIOption[]>([]);
+  const [optimizeStatus, setOptimizeStatus] = useState('');
   const loaded = useRef('');
   const knownIDs = useRef<string[] | null>(null);
   const creating = useRef(false);
   const catalog = useMemo(() => catalogFor(identities), [identities]);
 
   useEffect(() => subscribePrompts(() => setTick(value => value + 1)), []);
+  useEffect(() => subscribeAICredentials(() => setTick(value => value + 1)), []);
+  useEffect(() => {
+    const keys = savedKeys();
+    const next = apiOptions(keys, {});
+    setModels(next);
+    if (!ticketDB) return;
+    let stop = false;
+    void Promise.all((Object.keys(keys) as AIProvider[]).map(async provider => {
+      try { return [provider, await listProviderModels(ticketDB, provider)] as const; }
+      catch { return [provider, []] as const; }
+    })).then(rows => {
+      if (stop) return;
+      const live: Partial<Record<AIProvider, string[]>> = {};
+      for (const [provider, ids] of rows) if (ids.length) live[provider] = ids;
+      setModels(apiOptions(keys, live));
+    });
+    return () => { stop = true; };
+  }, [ticketDB, tick]);
 
   useEffect(() => {
     const ids = ordered.map(note => note.id);
@@ -181,7 +206,31 @@ export function PromptsView({ notes, identities = emptyIdentities, onSave, onCre
             window.setTimeout(() => setCopy('idle'), 1200);
           });
         }}>{copy === 'copied' ? 'Copied' : copy === 'failed' ? 'Copy failed' : 'Copy'}</button>
-        <p className="prompts-muted prompts-mac-only">Launch and Optimize run on the Mac.</p>
+        <div className="prompts-optimize">
+          <button type="button" className="prompts-button" disabled={!selected || !ticketDB || models.length === 0 || optimizeStatus === 'Optimizing…'} onClick={() => {
+            if (!selected || !ticketDB) return;
+            const modelID = String(getPath(config, 'model.model_id') ?? models[0]?.id ?? '');
+            if (!modelID) { setOptimizeStatus('Connect an AI provider in Settings.'); return; }
+            setOptimizeStatus('Optimizing…');
+            void optimizePrompt(ticketDB, modelID, compiled).then(async rewritten => {
+              const name = `${title || 'Untitled prompt'} optimized`;
+              const body = `${promptNoteBody(name, rewritten, [{ kind: 'document', value: 'Reference context' }])}\n## Reference context\n\n${compiled}\n`;
+              await onCreate(name, body, config);
+              setOptimizeStatus('Opened the optimized prompt');
+            }).catch(error => setOptimizeStatus(error instanceof Error ? error.message : 'Optimize failed.'));
+          }}>Optimize</button>
+          <select aria-label="Optimize model" value={String(getPath(config, 'model.model_id') ?? '')} onChange={event => {
+            if (!selected) return;
+            const next = mergeConfig(config);
+            setPath(next, 'model.model_id', event.target.value);
+            onConfig(selected.id, next);
+          }}>
+            <option value="">{models.length ? 'Choose a model' : 'Connect AI in Settings'}</option>
+            {models.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+          {optimizeStatus && <span className="prompts-muted" role="status">{optimizeStatus}</span>}
+        </div>
+        <p className="prompts-muted prompts-mac-only">Launch runs on the Mac.</p>
       </section>
       {open && selected && <ComponentSheet
         componentID={open}

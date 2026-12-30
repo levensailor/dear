@@ -31,6 +31,7 @@ targets:
       - path: Dear/Integrations/PromptTemplate.swift
       - path: Dear/Integrations/PromptCatalog.swift
       - path: Dear/Integrations/PromptProject.swift
+      - path: Dear/Integrations/PromptAI.swift
       - path: Dear/Integrations/CalendarModel.swift
       - path: Dear/Integrations/TopTenModel.swift
       - path: Dear/Integrations/TopTenPairwise.swift

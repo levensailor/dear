@@ -27,6 +27,7 @@ import { gitlabTokenOrigins, hasHostToken, normalizeOrigin, savedToken, subscrib
 import { browserDeps, isReadwiseFolder, isReadwiseRoot, mergeReadwiseBody, readReadwiseState, readwiseBody, readwiseDue, readwiseFileBase, readwiseFolder, readwiseIcon, readwiseNoteID, readwiseRoots, readwiseTitle, runReadwiseSync, stateForKey, tokenKey, writeReadwiseState, type ReadwiseBook } from './readwise.ts';
 import { ReadwisePanel } from './ReadwisePanel.tsx';
 import { syncHostTokens } from './hostTokenSync.ts';
+import { syncAICredentials } from './aiCredentialSync.ts';
 import { hasRaindropStamp, isRaindropFolder, isRaindropRoot, parseRaindrop, RaindropClient, raindropPollMs, raindropRoots } from './raindrop.ts';
 import { freshState as freshRaindropState, syncRaindrop, type PendingDelete as RaindropPending, type SyncNote as RaindropSyncNote, type SyncState as RaindropSyncState } from './raindropSync.ts';
 import { raindropToken, subscribeRaindropToken, syncRaindropToken } from './raindropToken.ts';
@@ -1012,6 +1013,7 @@ function App() {
         if (!navigator.onLine) { setStatus('Offline. Reconnect to refresh iCloud notes.'); return; }
         void syncAppearance();
         void syncHostTokens(database).catch(() => {});
+        void syncAICredentials(database).catch(() => {});
         void syncRaindropToken(database).catch(() => {});
         const selectionSession = session;
         void readRepoSelection(database).then(book => { if (!stopped && session === selectionSession) takeRepoSelection(book); }).catch(() => {});
@@ -2639,15 +2641,15 @@ function App() {
       setStatus('Could not save the prompt in iCloud. Try again.');
     } finally { setSaving(false); }
   };
-  const createPrompt = async (name = untitledPrompt) => {
+  const createPrompt = async (name = untitledPrompt, body?: string, config?: PromptConfig) => {
     if (demo || !persist.current || !activeFolder || !isPromptsFolder(activeFolder, integrationFolders)) return;
     const title = name.replace(/[\r\n]+/g, ' ').trim() || untitledPrompt;
-    const text = promptNoteBody(title, '');
+    const text = body ?? promptNoteBody(title, '');
     const path = uniquePath(library, activeFolder, noteFileBase(title));
     const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
     try {
       await persist.current(note, text);
-      savePromptConfig(note.id, mergeConfig({}));
+      savePromptConfig(note.id, mergeConfig(config ?? {}));
       if (bridgeDB.current) await pushPromptConfig(bridgeDB.current, note.id);
     } catch { setStatus('Could not create the prompt in iCloud. Try again.'); }
   };
@@ -3613,7 +3615,7 @@ function App() {
           render={(tab, editRoot, doneEditingRoot) => tab.note.partial
             ? <p className="kanban-wait">Loading map…</p>
             : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
-        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : countdown ? <CountdownView notes={countdownNotes} canEdit={!demo && !!persist.current} onAdd={() => { setCountdownError(''); setCountdownForm(blankCountdown()); }} onEdit={editCountdown} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} onSave={(note, promptTitle, instructions, context) => { void savePrompt(note, promptTitle, instructions, context); }} onCreate={name => { void createPrompt(name); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onConfig={savePromptMenus} onSecret={savePromptSecretValue} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
+        /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : countdown ? <CountdownView notes={countdownNotes} canEdit={!demo && !!persist.current} onAdd={() => { setCountdownError(''); setCountdownForm(blankCountdown()); }} onEdit={editCountdown} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} ticketDB={demo ? null : shareDB.current} onSave={(note, promptTitle, instructions, context) => { void savePrompt(note, promptTitle, instructions, context); }} onCreate={(name, body, config) => { void createPrompt(name, body, config); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onConfig={savePromptMenus} onSecret={savePromptSecretValue} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
         : inspiration ? (inspirationNote && !inspirationNote.partial
           ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />
           : <p className="kanban-wait">Loading board…</p>)
