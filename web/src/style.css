@@ -940,6 +940,7 @@ kbd {
   text-align: left;
   box-shadow: 0 8px 18px rgba(40, 24, 72, 0.06);
   overflow: hidden;
+  cursor: pointer;
 }
 
 .shell .skill-icon-button,

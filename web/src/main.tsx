@@ -358,9 +358,9 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
   return <div className="skill-grid">{cards.map(({ note, card }) => {
     const swatch = skillSwatch(card.name);
     const review = note.partial ? 0 : card.review;
-    return <div className="skill-tile" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
+    return <div className="skill-tile" key={note.id} role="button" tabIndex={0} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onPointerDown={event => { if (event.button === 0) onOpen(note.id, event); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(note.id, event); } }}>
       {review > 0 && <span className="skill-review-badge" role="img" aria-label={linesToReview(review)} title={linesToReview(review)}><span aria-hidden="true">!</span>{review}</span>}
-      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${card.name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} style={{ '--skill-ink': swatch.ink, '--skill-plate': swatch.plate } as CSSProperties} onClick={event => {
+      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${card.name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} style={{ '--skill-ink': swatch.ink, '--skill-plate': swatch.plate } as CSSProperties} onPointerDown={event => event.stopPropagation()} onClick={event => {
         event.stopPropagation();
         if (menu?.id === note.id) { setMenu(null); return; }
         const box = event.currentTarget.getBoundingClientRect();
@@ -2443,6 +2443,10 @@ function App() {
   const loadingLibrary = syncing || (!demo && library.some(note => note.partial));
   const activeFolder = filter.startsWith('folder:') ? filter.slice(7) : undefined;
   const skills = isSkillsFolder(activeFolder, integrationFolders);
+  useEffect(() => {
+    if (!skills) return;
+    watchRows.current(visible.map(note => note.id));
+  }, [skills, visible]);
   const accounts = isAccountsFolder(activeFolder, integrationFolders);
   const accountSyncKey = library.filter(note => !note.partial && isAccountsFolder(note.folder, integrationFolders)).map(note => `${note.id}|${accountFields(note.title, note.body).provider}|${accountFields(note.title, note.body).account}`).join('\n');
   useEffect(() => subscribeBridge(() => setBridge(bridgeSettings())), []);

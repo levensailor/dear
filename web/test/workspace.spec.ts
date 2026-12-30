@@ -475,6 +475,8 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   expect(fitted?.ink).not.toBe('rgb(17, 17, 17)');
   await tiles.nth(0).click();
   await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/name: review/);
+  await tiles.nth(1).click();
+  await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/name: field-guide|icon: lightbulb/);
   await expect(page.getByRole('button', { name: 'Copy', exact: true })).toHaveAttribute('title', 'Copy skill');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(() => iconContrast(tiles.nth(1).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);

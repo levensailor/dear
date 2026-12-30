@@ -838,7 +838,7 @@ struct ContentView: View {
             } else if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .dev {
                 DevProjectView(noteID: id).id(id)
             } else {
-                EditorPane(noteID: id)
+                EditorPane(noteID: id).id(id)
             }
         } else {
             EmptyState(
@@ -2335,12 +2335,8 @@ struct SkillTile: View {
             }
             Spacer(minLength: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(theme.textColor).lineLimit(2).minimumScaleFactor(0.65).multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onOpen)
         }
         .padding(7)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -2360,7 +2356,10 @@ struct SkillTile: View {
             if review > 0 { SkillReviewBadge(count: review).padding(7).allowsHitTesting(false) }
         }
         .contentShape(Rectangle())
+        // A tap selects at once. Scroll views otherwise wait to see whether the press is a scroll.
+        .simultaneousGesture(TapGesture().onEnded { onOpen() })
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction { onOpen() }
     }
 }
 
