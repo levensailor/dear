@@ -1852,9 +1852,10 @@ article .skill-review {
   align-self: stretch;
   justify-content: space-between;
   width: 100%;
-  margin: -0.28rem -0.75rem 0 0;
+  margin: -0.28rem 0 0;
 }
-.account-corner-actions { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; }
+.account-corner-actions { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; margin-right: -0.45rem; }
+.account-grid.accounts .account-corner button.account-remove { position: static; inset: auto; }
 .account-grid.accounts .account-body { gap: 0.55rem; margin-top: 0.12rem; }
 .bill-foot { display: flex; align-items: flex-end; justify-content: flex-end; gap: 0.5rem; margin-top: auto; padding-top: 0.6rem; }
 .shell .bill-foot button.bill-spark-button,
