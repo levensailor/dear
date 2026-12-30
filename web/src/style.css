@@ -1245,7 +1245,8 @@ article .skill-review {
   box-shadow: 0 10px 24px rgba(40, 24, 72, 0.08);
 }
 
-.account-body { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.7rem; }
+.account-body { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 0.7rem; pointer-events: none; }
+.account-grid.accounts .account-body { pointer-events: auto; }
 
 .account-tile h3,
 .account-name {
