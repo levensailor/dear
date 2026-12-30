@@ -416,6 +416,22 @@ test('font awesome icons are choices for a folder and a skill', async ({ page })
   await expect(page.locator('.skill-tile').nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'fa-gitlab');
 });
 
+test('a list integration fills the space beside the menu until one of its items opens', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/?sample=1');
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toHaveValue('Field Notes');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
+  await expect(page.getByPlaceholder('Search skills')).toBeVisible();
+  await expect(page.locator('.main-scroll')).toBeHidden();
+  await expect(page.getByRole('textbox', { name: 'Note title' })).toBeHidden();
+  const spanned = await page.locator('.list').evaluate(node => node.getBoundingClientRect().width);
+  expect(spanned).toBeGreaterThan(500);
+  await page.locator('.skill-tile', { hasText: 'review' }).click();
+  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toBeVisible();
+  await expect(page.locator('.list')).toBeVisible();
+});
+
 test('skills are tall tiles with the skill name and an optional icon', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/?sample=1');
