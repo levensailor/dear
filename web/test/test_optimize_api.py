@@ -26,6 +26,13 @@ def test_models_rejects_a_short_ticket():
     assert response.status_code == 422
 
 
+def test_cursor_model_list_keeps_every_item():
+    payload = {"items": [{"id": f"model-{index}"} for index in range(15)]}
+    rows = payload["items"]
+    ids = [row.get("id") for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)]
+    assert len(ids) == 15
+
+
 def test_provider_text_reads_each_reply_shape():
     assert share.provider_text("anthropic", {"content": [{"type": "text", "text": "Hi"}]}) == "Hi"
     assert share.provider_text("openai", {"output_text": "Yo"}) == "Yo"

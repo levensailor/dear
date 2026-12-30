@@ -4767,6 +4767,7 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-mac-only { margin-top: 12px; }
 .prompts-optimize { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
 .prompts-optimize select { min-width: 180px; }
+.prompts-settings-link { background: none; border: 0; padding: 0; color: var(--dear-link, var(--accent)); text-decoration: underline; cursor: pointer; }
 .prompts-results { margin-top: 12px; font-size: 12px; font-weight: 800; }
 .prompts-results summary { cursor: pointer; }
 .prompts-results pre { margin: 6px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 400; }

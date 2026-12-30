@@ -13,6 +13,7 @@
 - 11:48 EST — Accounts close buttons sit at the top right of the tile again after the autopay pill moved to the top left.
 - 11:52 EST — Accounts close buttons sit within the tile's right edge so the name can use the tile width.
 - 12:00 EST — Accounts Edit and close sit at the top right of the tile after the autopay pill moved to the top left.
+- 12:05 EST — Prompts links to AI providers in Settings when nothing is connected, lists every Cursor model the key can use, and shows the chosen model after selection.
 - 11:20 EST — Accounts has Configure Gmail beside Sync Gmail, and both are buttons, on the Mac, iPhone, and web.
 - 10:16 EST — Accounts tiles flip to the Gmail payment months on the back, on the Mac, iPhone, and web.
 

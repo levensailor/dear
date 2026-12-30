@@ -29,7 +29,7 @@ enum PromptAI {
         "openai": ["gpt-5.5", "gpt-5.4"],
         "google": ["gemini-2.5-pro", "gemini-2.5-flash"],
         "xai": ["grok-4.7", "grok-4"],
-        "cursor": ["composer-2.5"],
+        "cursor": ["composer-2.5", "composer-2", "claude-4.6-sonnet-thinking", "gpt-5.4"],
     ]
 
     static func split(_ modelID: String) -> (route: String, model: String) {
@@ -52,7 +52,7 @@ enum PromptAI {
         apiProviders.flatMap { provider -> [Option] in
             guard !(keys[provider.id] ?? "").isEmpty else { return [] }
             let ids = models[provider.id]?.isEmpty == false ? models[provider.id]! : (fallbackModels[provider.id] ?? [])
-            return ids.prefix(12).map { model in
+            return ids.map { model in
                 Option(id: "\(provider.id):\(model)", label: "\(provider.label) · \(model)", source: provider.label)
             }
         }

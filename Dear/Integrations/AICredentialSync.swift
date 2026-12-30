@@ -33,6 +33,7 @@ enum AICredentialSync {
         map[provider] = Date().timeIntervalSince1970 * 1000
         saveModified(map)
         revision += 1
+        NotificationCenter.default.post(name: Notification.Name("dearAICredentialsChanged"), object: nil)
         Task { await refresh() }
     }
 
@@ -114,7 +115,10 @@ enum AICredentialSync {
             modified[provider] = slot.modified
         }
         saveModified(modified)
-        if changed { revision += 1 }
+        if changed {
+            revision += 1
+            NotificationCenter.default.post(name: Notification.Name("dearAICredentialsChanged"), object: nil)
+        }
     }
 
     private static func modifiedMap() -> [String: Double] {

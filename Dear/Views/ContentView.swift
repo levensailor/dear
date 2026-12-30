@@ -216,6 +216,9 @@ struct ContentView: View {
         .modifier(BookmarkAlerts(store: store, integrations: integrations, addIntegration: $addIntegration))
         #if os(iOS)
         .sheet(isPresented: $showSettings) { NavigationStack { ThemedRoot { SettingsView() }.environment(store).environment(settings).environment(integrations) } }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("dearOpenSettings"))) { _ in
+            showSettings = true
+        }
         #endif
     }
 

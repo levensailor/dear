@@ -184,6 +184,20 @@ enum PromptOptimize {
         ["Authorization": "Bearer \(key)", "Content-Type": "application/json"]
     }
 
+    /// Cursor's List Models docs authenticate with the API key as the Basic username and an empty password.
+    private static func cursorBasic(_ key: String) -> [String: String] {
+        let token = Data("\(key):".utf8).base64EncodedString()
+        return ["Authorization": "Basic \(token)", "Accept": "application/json"]
+    }
+
+    private static func cursorModels(_ key: String) async throws -> [String: Any] {
+        do {
+            return try await json("https://api.cursor.com/v1/models", method: "GET", headers: cursorBasic(key), body: nil)
+        } catch {
+            return try await json("https://api.cursor.com/v1/models", method: "GET", headers: bearer(key), body: nil)
+        }
+    }
+
     private static func post(_ url: String, headers: [String: String], body: [String: Any], kind: ReplyKind) async throws -> String {
         let json = try await json(url, method: "POST", headers: headers, body: body)
         switch kind {
@@ -238,7 +252,7 @@ enum PromptOptimize {
                 let json = try await json("https://api.grok.com/v1/models", method: "GET", headers: bearer(key), body: nil)
                 return ((json["data"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }.filter { !$0.contains("imagine") }
             case "cursor":
-                let json = try await json("https://api.cursor.com/v1/models", method: "GET", headers: bearer(key), body: nil)
+                let json = try await cursorModels(key)
                 return ((json["items"] as? [[String: Any]]) ?? []).compactMap { $0["id"] as? String }
             default:
                 return []

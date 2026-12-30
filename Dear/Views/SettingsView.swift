@@ -124,6 +124,7 @@ struct SettingsView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 AIProviderSettings()
             }
+            .id("ai-providers")
             Section("Statements") {
                 StatementSettingsForm()
             }

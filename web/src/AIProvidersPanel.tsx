@@ -24,7 +24,7 @@ export function AIProvidersPanel() {
   const [note, setNote] = useState('');
   useEffect(() => subscribeAICredentials(() => setTick(value => value + 1)), []);
 
-  return <div className="statement-block">
+  return <div className="statement-block" id="ai-providers">
     <strong>AI providers</strong>
     <p className="semantic-meta">Optimize uses a saved key. Keys stay out of notes and sync through your private iCloud database. Command-line sign-in runs on the Mac.</p>
     {aiProviders.map(provider => {

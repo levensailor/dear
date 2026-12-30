@@ -21,4 +21,10 @@ final class PromptAITests: XCTestCase {
         XCTAssertFalse(options.contains { $0.id.hasPrefix("gemini:") })
         XCTAssertFalse(options.contains { $0.id.hasPrefix("anthropic:") })
     }
+
+    func testCursorDropdownKeepsEveryReturnedModel() {
+        let models = (1...15).map { "model-\($0)" }
+        let options = PromptAI.options(installed: [], keys: ["cursor": "crsr-test"], models: ["cursor": models])
+        XCTAssertEqual(options.map(\.id), models.map { "cursor:\($0)" })
+    }
 }

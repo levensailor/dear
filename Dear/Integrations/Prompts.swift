@@ -52,6 +52,27 @@ struct PromptsBoard: View {
         guard let selected else { return [] }
         return PromptCatalog.missingRequired(config, hasSecret: store.prompts.hasSecrets(for: selected), catalog: PromptCatalog.catalog(for: identities))
     }
+    private var visibleModelOptions: [PromptAI.Option] {
+        let current = PromptCatalog.string(config, "model.model_id")
+        if current.isEmpty || modelOptions.contains(where: { $0.id == current }) { return modelOptions }
+        return modelOptions + [PromptAI.Option(id: current, label: current, source: "Saved")]
+    }
+
+    @ViewBuilder
+    private var connectAIControl: some View {
+        #if os(macOS)
+        SettingsLink {
+            Text("Connect AI in Settings")
+        }
+        .accessibilityLabel("Connect AI in Settings")
+        #else
+        Button("Connect AI in Settings") {
+            NotificationCenter.default.post(name: Notification.Name("dearOpenSettings"), object: "ai")
+        }
+        .accessibilityLabel("Connect AI in Settings")
+        #endif
+    }
+
     private var modelBinding: Binding<String> {
         Binding(get: { PromptCatalog.string(config, "model.model_id") }, set: { value in
             guard let selected else { return }
@@ -96,6 +117,9 @@ struct PromptsBoard: View {
             #endif
             Task { await refreshModels() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Notification.Name("dearAICredentialsChanged"))) { _ in
+            Task { await refreshModels() }
+        }
         .onChange(of: selected) { _, _ in loadSelected() }
         .onChange(of: selectedBody) { _, body in
             guard body != loadedBody else { return }
@@ -128,15 +152,21 @@ struct PromptsBoard: View {
                 Button("Launch", action: launch).buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
                 #endif
                 Button("Optimize", action: optimize).buttonStyle(PromptsButtonStyle()).disabled(selected == nil || modelOptions.isEmpty)
-                Picker("Optimize model", selection: modelBinding) {
-                    Text(modelOptions.isEmpty ? "Connect AI in Settings" : "Choose a model").tag("")
-                    ForEach(modelOptions) { option in
-                        Text(option.label).tag(option.id)
+                if modelOptions.isEmpty {
+                    connectAIControl
+                } else {
+                    Picker("Optimize model", selection: modelBinding) {
+                        if PromptCatalog.string(config, "model.model_id").isEmpty {
+                            Text("Choose a model").tag("")
+                        }
+                        ForEach(visibleModelOptions) { option in
+                            Text(option.label).tag(option.id)
+                        }
                     }
+                    .labelsHidden()
+                    .frame(minWidth: 180)
+                    .accessibilityLabel("Optimize model")
                 }
-                .labelsHidden()
-                .frame(minWidth: 180)
-                .accessibilityLabel("Optimize model")
                 #if os(iOS)
                 Text("Launch runs on the Mac.").font(.system(size: 12)).foregroundStyle(muted)
                 #endif

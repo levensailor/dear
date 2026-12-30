@@ -10,7 +10,7 @@ import { compilePrompt, promptNoteBody, readPromptNote, type PromptContext } fro
 import { promptConfig, promptHasSecrets, promptSecret, savePromptConfig, savePromptSecret, subscribePrompts } from './promptStore.ts';
 import { untitledPrompt } from './prompts.ts';
 import { subscribeAICredentials, type AIProvider } from './aiCredentials.ts';
-import { apiOptions, savedKeys, type PromptAIOption } from './promptAI.ts';
+import { apiOptions, openAISettings, savedKeys, withSelectedOption, type PromptAIOption } from './promptAI.ts';
 import { listProviderModels, optimizePrompt } from './promptOptimize.ts';
 import type { TicketDB } from './describe.ts';
 
@@ -219,15 +219,17 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
               setOptimizeStatus('Opened the optimized prompt');
             }).catch(error => setOptimizeStatus(error instanceof Error ? error.message : 'Optimize failed.'));
           }}>Optimize</button>
-          <select aria-label="Optimize model" value={String(getPath(config, 'model.model_id') ?? '')} onChange={event => {
-            if (!selected) return;
-            const next = mergeConfig(config);
-            setPath(next, 'model.model_id', event.target.value);
-            onConfig(selected.id, next);
-          }}>
-            <option value="">{models.length ? 'Choose a model' : 'Connect AI in Settings'}</option>
-            {models.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
+          {models.length === 0
+            ? <button type="button" className="prompts-settings-link" onClick={openAISettings}>Connect AI in Settings</button>
+            : <select aria-label="Optimize model" value={String(getPath(config, 'model.model_id') ?? '')} onChange={event => {
+              if (!selected) return;
+              const next = mergeConfig(config);
+              setPath(next, 'model.model_id', event.target.value);
+              onConfig(selected.id, next);
+            }}>
+              {!getPath(config, 'model.model_id') && <option value="">Choose a model</option>}
+              {withSelectedOption(models, String(getPath(config, 'model.model_id') ?? '')).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+            </select>}
           {optimizeStatus && <span className="prompts-muted" role="status">{optimizeStatus}</span>}
         </div>
         <p className="prompts-muted prompts-mac-only">Launch runs on the Mac.</p>

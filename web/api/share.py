@@ -625,11 +625,14 @@ def list_provider_models(provider: str, key: str) -> list[str]:
         headers = {"Authorization": f"Bearer {key}"}
     elif provider == "cursor":
         url = "https://api.cursor.com/v1/models"
-        headers = {"Authorization": f"Bearer {key}"}
+        token = base64.b64encode(f"{key}:".encode("ascii")).decode("ascii")
+        headers = {"Authorization": f"Basic {token}", "Accept": "application/json"}
     else:
         return []
     with httpx.Client(timeout=20) as client:
         response = client.get(url, headers=headers)
+        if provider == "cursor" and response.status_code >= 400:
+            response = client.get(url, headers={"Authorization": f"Bearer {key}", "Accept": "application/json"})
         if response.status_code >= 400:
             return []
         payload = response.json()
@@ -645,17 +648,17 @@ def list_provider_models(provider: str, key: str) -> list[str]:
             name = row.get("name")
             if "generateContent" in methods and isinstance(name, str):
                 ids.append(name[7:] if name.startswith("models/") else name)
-        return [item for item in ids if "gemini" in item][:12]
+        return [item for item in ids if "gemini" in item]
     if provider == "cursor":
         rows = payload.get("items") if isinstance(payload.get("items"), list) else []
-        return [row.get("id") for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)][:12]
+        return [row.get("id") for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)]
     rows = payload.get("data") if isinstance(payload.get("data"), list) else []
     ids = [row.get("id") for row in rows if isinstance(row, dict) and isinstance(row.get("id"), str)]
     if provider == "openai":
         ids = [item for item in ids if item.startswith("gpt-")]
     if provider == "xai":
         ids = [item for item in ids if "imagine" not in item]
-    return ids[:12]
+    return ids
 
 
 @app.post("/api/prompts/optimize")
