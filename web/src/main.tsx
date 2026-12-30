@@ -42,7 +42,7 @@ import { countdownBody, countdownFields, countdownFileBase, countdownFolderName,
 import { CountdownIconPicker, CountdownView } from './CountdownView.tsx';
 import { configBody, configFileBase, freshConfig, giftBody, giftsConfigID, giftsDisplayName, giftsRoots, isGiftsFolder, isGiftsRoot, readGift, wishListName, type GiftFields, type GiftsConfig } from './gifts.ts';
 import { GiftsView } from './GiftsView.tsx';
-import { billDefaults, billSchedule, withBillSchedule, type BillSchedule } from './bills.ts';
+import { billSchedule } from './bills.ts';
 import { AccountTiles } from './AccountTiles.tsx';
 import { TopTenTiles } from './TopTenTiles.tsx';
 import { TopTenSocialPage } from './TopTenSocialPage.tsx';
@@ -2350,21 +2350,6 @@ function App() {
   };
   const resetHouse = (note: Note) => saveHouseChange(note, { done: todayISO() });
   const saveHouseFrequency = (note: Note, every: number, unit: HouseUnit) => saveHouseChange(note, { every, unit });
-  const saveBillSchedule = async (note: Note, change: (schedule: BillSchedule | undefined) => BillSchedule) => {
-    if (demo || !persist.current || note.partial) return;
-    const text = draftsRef.current[note.id] ?? note.body;
-    const next = withBillSchedule(text, change(billSchedule(text)));
-    if (next === text) return;
-    setSaving(true);
-    try {
-      await persist.current(note, next);
-      setStatus('Account updated in iCloud');
-    } catch {
-      setStatus('Could not save the account in iCloud. Try again.');
-    } finally { setSaving(false); }
-  };
-  const markBillPaid = (note: Note) => saveBillSchedule(note, schedule => ({ ...(schedule ?? billDefaults), paid: todayISO() }));
-  const saveBillFrequency = (note: Note, every: number, unit: HouseUnit) => saveBillSchedule(note, schedule => ({ paid: schedule?.paid ?? todayISO(), every, unit }));
   const chooseSkillIcon = (note: Note, iconID: string) => {
     if (note.partial) return;
     const text = draftsRef.current[note.id] ?? note.body;
@@ -3627,7 +3612,32 @@ function App() {
         : inspiration ? (inspirationNote && !inspirationNote.partial
           ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />
           : <p className="kanban-wait">Loading board…</p>)
-        : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} onPaid={note => { void markBillPaid(note); }} onBillFrequency={(note, every, unit) => { void saveBillFrequency(note, every, unit); }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+        : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} statements={bridge} statementStatus={statementStatus} onSaveStatements={next => {
+            const url = normalizeBridge(next.url);
+            const token = next.token.trim();
+            if (next.url.trim() && !url) { setStatementStatus('The bridge address must be https.'); return; }
+            if (token && token.length < 32) { setStatementStatus('The read token must be at least 32 characters.'); return; }
+            if (next.enabled && (!url || token.length < 32)) { setStatementStatus('Add the bridge address and read token before finding statements.'); return; }
+            saveBridge({ url, token, enabled: next.enabled });
+            setBridge(bridgeSettings());
+            setStatementStatus('Saved');
+            const database = bridgeDB.current;
+            if (database) void syncBridge(database).catch(() => {});
+            void pushScan().catch(() => {});
+          }} onConnectGmail={next => {
+            const url = normalizeBridge(next.url);
+            const token = next.token.trim();
+            if (!url || token.length < 32) { setStatementStatus('Add the bridge address and read token first.'); return; }
+            saveBridge({ url, token, enabled: next.enabled });
+            setBridge(bridgeSettings());
+            setStatementStatus('Saved');
+            const database = bridgeDB.current;
+            if (database) void syncBridge(database).catch(() => {});
+            void pushScan().then(async () => {
+              const link = await connectGmail();
+              if (link) window.open(link, '_blank', 'noopener');
+            }).catch(() => {});
+          }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
           <div className="document-header">
             {recipeShown && <button type="button" className="recipe-back" onClick={() => setRecipeOpen('')}>‹ Recipes</button>}
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
