@@ -52,9 +52,9 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
     setModels(next);
     if (!ticketDB) return;
     let stop = false;
-    void Promise.all((Object.keys(keys) as AIProvider[]).map(async provider => {
-      try { return [provider, await listProviderModels(ticketDB, provider)] as const; }
-      catch { return [provider, []] as const; }
+    void Promise.all((Object.keys(keys) as AIProvider[]).map(async (provider): Promise<[AIProvider, string[]]> => {
+      try { return [provider, await listProviderModels(ticketDB, provider)]; }
+      catch { return [provider, []]; }
     })).then(rows => {
       if (stop) return;
       const live: Partial<Record<AIProvider, string[]>> = {};

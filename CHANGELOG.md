@@ -5,6 +5,10 @@
 ### Added
 
 - 11:40 EST — Settings has AI providers for Anthropic, OpenAI, Google, xAI, and Cursor. Prompts lists available CLIs, providers, and models, and Optimize rewrites the instructions on the Mac, iPhone, and web.
+
+### Fixed
+
+- 11:42 EST — The web Prompts board builds after the Optimize model list is typed as a mutable list of model ids.
 - 11:20 EST — Accounts has Configure Gmail beside Sync Gmail, and both are buttons, on the Mac, iPhone, and web.
 - 10:16 EST — Accounts tiles flip to the Gmail payment months on the back, on the Mac, iPhone, and web.
 
