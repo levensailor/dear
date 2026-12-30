@@ -353,7 +353,7 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
   const openMark = skillMark(openText);
   const cards = useMemo(() => notes.map(note => {
     const text = note.partial ? '' : (drafts[note.id] ?? note.body);
-    return { note, card: skillCard(note.id, text, note.title, skillName, skillMark) };
+    return { note, card: skillCard(note.id, text, note.title, body => skillName(body) ?? '', skillMark) };
   }), [notes, drafts]);
   return <div className="skill-grid">{cards.map(({ note, card }) => {
     const swatch = skillSwatch(card.name);
