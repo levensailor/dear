@@ -1852,7 +1852,7 @@ article .skill-review {
   align-self: stretch;
   justify-content: space-between;
   width: 100%;
-  margin: -0.28rem -0.4rem 0 0;
+  margin: -0.28rem -0.75rem 0 0;
 }
 .account-corner-actions { display: flex; align-items: center; gap: 0.35rem; margin-left: auto; }
 .account-grid.accounts .account-body { gap: 0.55rem; margin-top: 0.12rem; }
