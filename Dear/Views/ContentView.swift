@@ -2068,7 +2068,7 @@ struct NoteListView: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(items) { n in
                     let card = SkillCheck.card(id: n.id, title: n.title, body: store.currentBody(n.id), linkName: integrations.links[n.id]?.externalID)
-                    SkillTile(title: card.title, selected: selection.contains(n.id), mark: card.mark, review: card.review, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
+                    SkillTile(title: card.title, selected: selection.contains(n.id), mark: skillMark(card.icon), review: card.review, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
                         store.flush(n.id)
                         store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
                     })
@@ -2079,6 +2079,13 @@ struct NoteListView: View {
         }
         .onDeleteKey { discard(selection) }
         .dearSectionBackground(theme.backgroundColor, pane: .list)
+    }
+
+    private func skillMark(_ icon: String?) -> SkillsSync.Mark? {
+        guard let icon else { return nil }
+        if FolderIcons.byID[icon] != nil { return .icon(icon) }
+        if icon.count <= 2 { return .glyph(icon) }
+        return nil
     }
 
     private func choose(_ id: UUID, in items: [Note]) {

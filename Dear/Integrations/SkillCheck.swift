@@ -88,7 +88,7 @@ enum SkillCheck {
     /// Tile and review-panel data for one skill. Rebuilt only when that skill's text changes.
     struct Card: Equatable {
         var title: String
-        var mark: SkillsSync.Mark?
+        var icon: String?
         var review: Int
         var lines: [ReviewLine]
         var body: String
@@ -101,14 +101,32 @@ enum SkillCheck {
         if let known = cards[id], known.body == body { return known }
         let lines = review(body)
         let card = Card(
-            title: SkillsSync.field("name", in: body) ?? linkName ?? title,
-            mark: SkillsSync.mark(in: body),
+            title: frontMatter("name", in: body) ?? linkName ?? title,
+            icon: frontMatter("icon", in: body),
             review: lines.count,
             lines: lines,
             body: body
         )
         cards[id] = card
         return card
+    }
+
+    /// Reads one front-matter field. Skill tiles use this so a click does not reparse every SKILL.md.
+    private static func frontMatter(_ key: String, in body: String) -> String? {
+        guard let block = body.range(of: #"\A---\r?\n([\s\S]*?)\r?\n---"#, options: .regularExpression) else { return nil }
+        let start = body.index(block.lowerBound, offsetBy: body[block.lowerBound...].hasPrefix("---\r\n") ? 5 : 4)
+        let prefix = key + ":"
+        for line in body[start..<block.upperBound].split(whereSeparator: \.isNewline).dropLast() {
+            let text = String(line)
+            guard text.hasPrefix(prefix) else { continue }
+            var value = text.dropFirst(prefix.count).trimmingCharacters(in: .whitespaces)
+            if (value.hasPrefix("\"") && value.hasSuffix("\"") && value.count >= 2) || (value.hasPrefix("'") && value.hasSuffix("'") && value.count >= 2) {
+                value = String(value.dropFirst().dropLast())
+            }
+            if value.isEmpty || value == ">" || value == "|" { return nil }
+            return String(value)
+        }
+        return nil
     }
 
     private static func findings(in text: String, compiled: [Compiled]) -> [Finding] {
