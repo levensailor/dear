@@ -239,7 +239,7 @@ enum SkillsSync {
         var modified: Date
     }
 
-    /// Every SKILL.md under `root`, by skill name. This runs twice a minute, so it stays off the main thread.
+    /// Every SKILL.md under `root`, by skill name. This runs while Skills is open, so it stays off the main thread.
     nonisolated private static func installed(in root: URL) throws -> [String: Installed] {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         var found: [String: Installed] = [:]

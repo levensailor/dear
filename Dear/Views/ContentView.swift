@@ -151,6 +151,15 @@ struct ContentView: View {
         .onChange(of: selection) { _, ids in
             if ids.count == 1, let id = ids.first { UserDefaults.standard.set(id.uuidString, forKey: "lastOpenedNote") }
         }
+        .onChange(of: skillsOpen, initial: true) { wasOpen, open in
+            integrations.skillsPaneOpen = open
+            #if os(macOS)
+            // Load the skill files when Skills opens, and write them once more when leaving so an edit is not left only in the note.
+            if open || wasOpen {
+                for config in integrations.configs where config.kind == .skills { integrations.sync(config.id) }
+            }
+            #endif
+        }
         .task { await restoreLastNote() }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             if let id = SpotlightIndex.noteID(activity) { AppRequest.send(.open(id)) }
@@ -2058,7 +2067,8 @@ struct NoteListView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
                 ForEach(items) { n in
-                    SkillTile(title: SkillsSync.field("name", in: store.currentBody(n.id)) ?? integrations.links[n.id]?.externalID ?? n.title, selected: selection.contains(n.id), mark: SkillsSync.mark(in: store.currentBody(n.id)), review: SkillCheck.review(store.currentBody(n.id)).count, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
+                    let card = SkillCheck.card(id: n.id, title: n.title, body: store.currentBody(n.id), linkName: integrations.links[n.id]?.externalID)
+                    SkillTile(title: card.title, selected: selection.contains(n.id), mark: card.mark, review: card.review, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
                         store.flush(n.id)
                         store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
                     })
@@ -2549,11 +2559,14 @@ struct EditorPane: View {
             macEditorBar
             #endif
             if showsTitleField { titleField }
-            if isSkillDocument { SkillReviewPanel(lines: SkillCheck.review(store.currentBody(id))) }
+            if isSkillDocument {
+                let card = SkillCheck.card(id: id, title: store.note(id)?.title ?? "", body: store.currentBody(id), linkName: integrations.links[id]?.externalID)
+                SkillReviewPanel(lines: card.lines)
+            }
             #if os(macOS)
             editor(style: style)
                 .overlay(alignment: .topLeading) {
-                    if !showRendered && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
+                    if !isSkillDocument && !showRendered && controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
                         GeometryReader { geo in
                             let r = controller.caretRect
                             WikiSuggestionList(controller: controller)
@@ -2571,7 +2584,7 @@ struct EditorPane: View {
             VStack(spacing: 0) {
                 #if os(iOS)
                 // Sits above the keyboard while typing; the navigation bar is too narrow for these.
-                if !showRendered {
+                if !showRendered && !isSkillDocument {
                     ScrollView(.horizontal, showsIndicators: false) {
                         if controller.wikiQuery != nil && !controller.wikiSuggestions.isEmpty {
                             HStack(spacing: 8) {
@@ -2589,7 +2602,7 @@ struct EditorPane: View {
                     .dearSectionBackground(theme.sidebarColor, pane: .editor)
                 }
                 #endif
-                SemanticNotePanel(noteID: noteID)
+                if !isSkillDocument { SemanticNotePanel(noteID: noteID) }
                 BacklinksBar(noteID: noteID)
                 AttachmentBar(noteID: noteID)
                 EditorFooter(noteID: noteID, stats: stats)
@@ -2813,7 +2826,7 @@ struct EditorPane: View {
             .font(.system(size: 12, weight: .medium))
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            if !showingWelcomeGuide {
+            if !showingWelcomeGuide && !isSkillDocument {
                 HStack(spacing: 10) { FormatButtons(perform: controller.perform) }
                     .labelStyle(.iconOnly)
                     .padding(.horizontal, 12)
@@ -2870,8 +2883,8 @@ struct EditorPane: View {
         let hidesHeading = showsTitleField
         let images = Dictionary((store.attachments[id] ?? []).filter(\.isImage).map { ($0.name.lowercased(), $0.url) }, uniquingKeysWith: { a, _ in a })
         return MarkdownEditor(noteID: id, text: hidesHeading ? FrontMatter.sourceText(full) : full, revision: store.externalRevision[id] ?? 0, style: style, controller: controller,
-                              onOpenLink: follow, titleCompletions: { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
-                              images: images, onAttach: attach, onChange: { edited in
+                              onOpenLink: follow, titleCompletions: isSkillDocument ? nil : { q in store.titleMatches(q, limit: 12).filter { $0.id != id }.map(\.title) },
+                              images: isSkillDocument ? [:] : images, onAttach: attach, plain: isSkillDocument, onChange: { edited in
                                   changed(hidesHeading ? FrontMatter.fromSourceText(full, edited) : edited)
                               })
     }

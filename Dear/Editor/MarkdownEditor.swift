@@ -487,6 +487,8 @@ struct MarkdownEditor: NSViewRepresentable {
     /// The note's image files by lowercased name, drawn under their `![](…)` lines.
     var images: [String: URL] = [:]
     var onAttach: (([AttachmentSource]) -> Void)? = nil
+    /// Skills stay plain text: no Markdown styling, code highlighting, or inline pictures.
+    var plain = false
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -559,7 +561,7 @@ struct MarkdownEditor: NSViewRepresentable {
             }
         }
         c.restyle(force: false)
-        if images != c.inline.files {
+        if !plain && images != c.inline.files {
             c.inline.files = images
             c.applyImages(nil)
             c.invalidateImages()
@@ -572,6 +574,7 @@ struct MarkdownEditor: NSViewRepresentable {
         var noteID: UUID?
         var revision = 0
         private var lastStyle: EditorStyle?
+        private var lastPlain = false
         private let tracker = RestyleTracker()
         let inline = InlineImages()
         init(_ p: MarkdownEditor) { parent = p }
@@ -604,16 +607,33 @@ struct MarkdownEditor: NSViewRepresentable {
         /// Full restyle when forced or when the style changed; otherwise nothing.
         func restyle(force: Bool) {
             guard let tv = textView, let storage = tv.textStorage else { return }
-            if !force && lastStyle == parent.style { return }
+            if !force && lastStyle == parent.style && lastPlain == parent.plain { return }
             lastStyle = parent.style
+            lastPlain = parent.plain
             let s = parent.style
             let accent = s.accentInk
             tv.insertionPointColor = accent
             tv.selectedTextAttributes = [.backgroundColor: accent, .foregroundColor: PlatformColor(hex: s.theme.background)]
             tv.typingAttributes = [.font: s.baseFont, .foregroundColor: PlatformColor(hex: s.theme.text)]
             tracker.reset(storage.string as NSString)
+            if parent.plain {
+                applyPlain(to: storage, style: s)
+                return
+            }
             MarkdownHighlighter.apply(to: storage, style: s)
             applyImages(nil)
+        }
+
+        private func applyPlain(to storage: NSTextStorage, style: EditorStyle) {
+            let para = NSMutableParagraphStyle()
+            para.lineSpacing = CGFloat(style.lineSpacing)
+            storage.beginEditing()
+            storage.setAttributes([
+                .font: style.baseFont,
+                .foregroundColor: PlatformColor(hex: style.theme.text),
+                .paragraphStyle: para,
+            ], range: NSRange(location: 0, length: storage.length))
+            storage.endEditing()
         }
 
         @MainActor func toggleTask(_ box: NSRange) {
@@ -780,6 +800,8 @@ struct MarkdownEditor: UIViewRepresentable {
     var titleCompletions: ((String) -> [String])? = nil
     var images: [String: URL] = [:]
     var onAttach: (([AttachmentSource]) -> Void)? = nil
+    /// Skills stay plain text: no Markdown styling, code highlighting, or inline pictures.
+    var plain = false
     var onChange: (String) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -836,7 +858,7 @@ struct MarkdownEditor: UIViewRepresentable {
             }
         }
         c.restyle(force: false)
-        if images != c.inline.files {
+        if !plain && images != c.inline.files {
             c.inline.files = images
             c.applyImages(nil)
             c.invalidateImages()
@@ -849,6 +871,7 @@ struct MarkdownEditor: UIViewRepresentable {
         var noteID: UUID?
         var revision = 0
         private var lastStyle: EditorStyle?
+        private var lastPlain = false
         private let tracker = RestyleTracker()
         let inline = InlineImages()
         init(_ p: MarkdownEditor) { parent = p }
@@ -879,12 +902,25 @@ struct MarkdownEditor: UIViewRepresentable {
 
         func restyle(force: Bool) {
             guard let tv = textView else { return }
-            if !force && lastStyle == parent.style { return }
+            if !force && lastStyle == parent.style && lastPlain == parent.plain { return }
             lastStyle = parent.style
+            lastPlain = parent.plain
             let s = parent.style
             tv.tintColor = s.accentInk
             tv.typingAttributes = [.font: s.baseFont, .foregroundColor: PlatformColor(hex: s.theme.text)]
             tracker.reset(tv.textStorage.string as NSString)
+            if parent.plain {
+                let para = NSMutableParagraphStyle()
+                para.lineSpacing = CGFloat(s.lineSpacing)
+                tv.textStorage.beginEditing()
+                tv.textStorage.setAttributes([
+                    .font: s.baseFont,
+                    .foregroundColor: PlatformColor(hex: s.theme.text),
+                    .paragraphStyle: para,
+                ], range: NSRange(location: 0, length: tv.textStorage.length))
+                tv.textStorage.endEditing()
+                return
+            }
             MarkdownHighlighter.apply(to: tv.textStorage, style: s)
             applyImages(nil)
         }

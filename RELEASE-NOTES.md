@@ -1,5 +1,4 @@
-List integrations such as Skills and GitHub keep the note list beside the last opened note.
-Opening an integration no longer hides the note that was already on screen.
-The Mac, iPhone, and web all keep this three-pane layout.
-The Prompts model dropdown compiles again after the last model change.
-Choosing a skill or repository still opens it in the pane on the right.
+Skills open as plain text, without Markdown formatting or rendering.
+The Skills list loads when you open Skills, and clicking another skill reuses that cached list.
+Skill names, icons, and review badges are kept until that skill’s text changes.
+The Mac reads skill files while Skills is open, and writes them once more when you leave.

@@ -358,6 +358,8 @@ final class IntegrationStore {
     var pendingDeletes: PendingDeletes?
     /// A Skills integration whose folder the sandbox could not read. The sidebar asks the user to choose it.
     var skillsGrant: UUID?
+    /// True while Skills is the open sidebar item. Disk sync runs then, and once more when leaving so edits reach the files.
+    var skillsPaneOpen = false
     @ObservationIgnored private var askedSkillsAccess: Set<UUID> = []
 
     @ObservationIgnored private weak var notes: NoteStore?
@@ -453,11 +455,12 @@ final class IntegrationStore {
         mergeMindMaps()
         for c in configs {
             if c.kind == .accounts || c.kind == .calendar || c.kind == .house || c.kind == .countdown || c.kind == .topten || c.kind == .gifts || c.kind == .kanban || c.kind == .mindmap || c.kind == .songs || c.kind == .lightr || c.kind == .inspiration || c.kind == .prompts || c.kind == .recipes || c.kind == .vault || c.kind == .wordpress { continue }
+            if c.kind == .skills && !skillsPaneOpen { continue }
             let every: TimeInterval = switch c.kind {
             case .dev: 5 * 60
             case .github, .gitlab: 30 * 60
             case .readwise: ReadwiseModel.syncEvery
-            case .skills: 15
+            case .skills: skillsPaneOpen ? 15 : 24 * 60 * 60
             case .accounts, .calendar, .house, .countdown, .topten, .gifts, .kanban, .mindmap, .songs, .lightr, .inspiration, .prompts, .recipes, .vault, .wordpress: 24 * 60 * 60
             case .raindrop: Raindrop.pollInterval - 5
             }

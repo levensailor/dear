@@ -437,7 +437,8 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'lightbulb');
   await tiles.nth(1).click();
   await expect(page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ })).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/icon: lightbulb/);
+  await expect(page.getByRole('group', { name: 'Markdown formatting' })).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/icon: lightbulb/);
   await page.keyboard.press('ControlOrMeta+Shift+p');
   await expect(page.getByRole('textbox', { name: 'Rendered note' })).toHaveCount(0);
   const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
@@ -473,7 +474,7 @@ test('skills are tall tiles with the skill name and an optional icon', async ({ 
   expect(fitted?.icon).toBeLessThan(24);
   expect(fitted?.ink).not.toBe('rgb(17, 17, 17)');
   await tiles.nth(0).click();
-  await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveValue(/name: review/);
+  await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/name: review/);
   await expect(page.getByRole('button', { name: 'Copy', exact: true })).toHaveAttribute('title', 'Copy skill');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect.poll(() => iconContrast(tiles.nth(1).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);
@@ -509,7 +510,7 @@ test('a new skill starts from the SKILL.md template', async ({ page }) => {
   await dialog.getByLabel('Skill name').fill('research and analysis');
   await expect(dialog.getByText('~/.agents/skills/research_and_analysis/SKILL.md')).toBeVisible();
   await dialog.getByRole('button', { name: 'Create skill' }).click();
-  const editor = page.getByRole('textbox', { name: 'Markdown source' });
+  const editor = page.getByRole('textbox', { name: 'Skill source' });
   await expect(editor).toHaveValue(/^---\nname: research_and_analysis\n/);
   await expect(editor).toHaveValue(/# research_and_analysis\n\n## Objective/);
   await expect(page.locator('.skill-tile')).toContainText('research_and_analysis');

@@ -79,7 +79,7 @@ import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts
 import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
 import { SortMenu } from './SortMenu.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
-import { linesToReview, skillReview } from './skillChecks.ts';
+import { linesToReview, skillCard, skillReview } from './skillChecks.ts';
 import { exportFileName, exportHTML } from './exportNote.ts';
 import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts';
 import { describeImage, type ImageHints } from './describe.ts';
@@ -351,23 +351,24 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
   const openMenu = menu ? notes.find(note => note.id === menu.id) : undefined;
   const openText = openMenu ? drafts[openMenu.id] ?? openMenu.body : '';
   const openMark = skillMark(openText);
-  return <div className="skill-grid">{notes.map(note => {
-    const text = drafts[note.id] ?? note.body;
-    const name = skillName(text) || note.title;
-    const mark = skillMark(text);
-    const swatch = skillSwatch(name);
-    const review = note.partial ? 0 : skillReview(text).length;
+  const cards = useMemo(() => notes.map(note => {
+    const text = note.partial ? '' : (drafts[note.id] ?? note.body);
+    return { note, card: skillCard(note.id, text, note.title, skillName, skillMark) };
+  }), [notes, drafts]);
+  return <div className="skill-grid">{cards.map(({ note, card }) => {
+    const swatch = skillSwatch(card.name);
+    const review = note.partial ? 0 : card.review;
     return <div className="skill-tile" key={note.id} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onClick={event => onOpen(note.id, event)}>
       {review > 0 && <span className="skill-review-badge" role="img" aria-label={linesToReview(review)} title={linesToReview(review)}><span aria-hidden="true">!</span>{review}</span>}
-      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} style={{ '--skill-ink': swatch.ink, '--skill-plate': swatch.plate } as CSSProperties} onClick={event => {
+      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${card.name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} style={{ '--skill-ink': swatch.ink, '--skill-plate': swatch.plate } as CSSProperties} onClick={event => {
         event.stopPropagation();
         if (menu?.id === note.id) { setMenu(null); return; }
         const box = event.currentTarget.getBoundingClientRect();
         setMenu({ id: note.id, top: box.bottom + 6, left: Math.max(8, Math.min(box.left, window.innerWidth - 248)) });
       }}>
-        {mark.glyph ? <span className="skill-glyph" aria-hidden="true">{mark.glyph}</span> : <FolderIcon iconID={mark.iconID} className="skill-icon" />}
+        {card.glyph ? <span className="skill-glyph" aria-hidden="true">{card.glyph}</span> : <FolderIcon iconID={card.iconID} className="skill-icon" />}
       </button>
-      <FitSkillName name={name} />
+      <FitSkillName name={card.name} />
     </div>;
   })}
   {menu && openMenu && createPortal(<div className="skill-icon-menu" role="menu" aria-label="Skill icons" style={{ ...themeStyle, top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
@@ -379,7 +380,7 @@ function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIco
 }
 
 function SkillReviewPanel({ text }: { text: string }) {
-  const lines = skillReview(text);
+  const lines = useMemo(() => skillReview(text), [text]);
   return <section className="skill-review" aria-label="SKILL.md lines to review">
     <h2 className={lines.length ? 'has-lines' : undefined}>{lines.length ? <><span className="skill-review-mark" aria-hidden="true">!</span>{linesToReview(lines.length)}</> : 'No lines to review'}</h2>
     {lines.length > 0 && <ol className="skill-review-list">{lines.map(row => <li key={row.line}>
@@ -3648,7 +3649,7 @@ function App() {
                 {pathParts.slice(0, -1).map((part, i) => <span key={i} className="path-seg">{part} <span aria-hidden="true">/</span> </span>)}
                 <span className="path-file">{pathParts.at(-1)}</span>
               </span>
-              {!openRepo && !openDev && !(rendered && isWelcomeNote(current)) && <div className="format-toolbar" role="group" aria-label="Markdown formatting">
+              {!openSkill && !openRepo && !openDev && !(rendered && isWelcomeNote(current)) && <div className="format-toolbar" role="group" aria-label="Markdown formatting">
                 <select aria-label="Heading" value="" onChange={event => format(event.target.value as Format)}>
                   <option value="" disabled>Heading</option><option value="0">Body text</option>
                   {[1, 2, 3, 4, 5, 6].map(level => <option key={level} value={level}>Heading {level}</option>)}
@@ -3718,7 +3719,7 @@ function App() {
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
                 ? <RenderedEditor ref={renderedEditor} body={body} onChange={editDraft} />
-                : <SourceEditor ref={editor} value={rawSource ? body : sourceText(body)} grammarEnabled={grammarEnabled && !openSkill && !openRepo && !openDev} onChange={editSource} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
+                : <SourceEditor ref={editor} value={rawSource ? body : sourceText(body)} grammarEnabled={grammarEnabled && !openSkill && !openRepo && !openDev} plain={openSkill} onChange={editSource} onKeyDown={onSourceKey} onContextMenu={onSourceMenu} onPaste={event => pasteImages(event.clipboardData, event)} onDrop={event => pasteImages(event.dataTransfer, event)} />}
           </div>
           {!current.partial && current.links.length > 0 && <div className="related"><h2>Wiki links</h2><div className="related-list">{[...new Set([...body.matchAll(wikiPattern())].map(match => match[1]))].map(target => {
             const note = library.find(candidate => !isTrashed(candidate) && titleKey(candidate.title) === titleKey(target));

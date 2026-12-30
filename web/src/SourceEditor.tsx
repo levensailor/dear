@@ -4,6 +4,8 @@ import { applyGrammarFix, checkGrammar, issueAtOffset, type GrammarIssue, type G
 type Props = {
   value: string;
   grammarEnabled: boolean;
+  /** Skills are plain text. The field stays a source editor, with no Markdown rendering. */
+  plain?: boolean;
   onChange: (value: string) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
   onContextMenu?: (event: MouseEvent<HTMLTextAreaElement>) => void;
@@ -18,7 +20,7 @@ type ActivePopover = {
 };
 
 export const SourceEditor = forwardRef<HTMLTextAreaElement, Props>(function SourceEditor(
-  { value, grammarEnabled, onChange, onKeyDown, onContextMenu, onPaste, onDrop },
+  { value, grammarEnabled, plain, onChange, onKeyDown, onContextMenu, onPaste, onDrop },
   forwardedRef,
 ) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -142,7 +144,7 @@ export const SourceEditor = forwardRef<HTMLTextAreaElement, Props>(function Sour
   };
 
   return (
-    <div ref={wrapRef} className="source-editor-wrap">
+    <div ref={wrapRef} className={plain ? 'source-editor-wrap skill-plain' : 'source-editor-wrap'}>
       {grammarEnabled && (
         <div ref={backdropRef} className="grammar-backdrop" aria-hidden="true">
           {backdropNodes}
@@ -150,7 +152,7 @@ export const SourceEditor = forwardRef<HTMLTextAreaElement, Props>(function Sour
       )}
       <textarea
         ref={textareaRef}
-        aria-label="Markdown source"
+        aria-label={plain ? 'Skill source' : 'Markdown source'}
         value={value}
         spellCheck={false}
         placeholder="Start writing..."

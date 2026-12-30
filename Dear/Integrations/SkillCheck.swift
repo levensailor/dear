@@ -85,6 +85,32 @@ enum SkillCheck {
         count == 1 ? "1 line to review" : "\(count) lines to review"
     }
 
+    /// Tile and review-panel data for one skill. Rebuilt only when that skill's text changes.
+    struct Card: Equatable {
+        var title: String
+        var mark: SkillsSync.Mark?
+        var review: Int
+        var lines: [ReviewLine]
+        var body: String
+    }
+
+    @MainActor private static var cards: [UUID: Card] = [:]
+
+    /// Name, icon, and lines to review for a skill tile. A click that does not change the text reuses the last card.
+    @MainActor static func card(id: UUID, title: String, body: String, linkName: String?) -> Card {
+        if let known = cards[id], known.body == body { return known }
+        let lines = review(body)
+        let card = Card(
+            title: SkillsSync.field("name", in: body) ?? linkName ?? title,
+            mark: SkillsSync.mark(in: body),
+            review: lines.count,
+            lines: lines,
+            body: body
+        )
+        cards[id] = card
+        return card
+    }
+
     private static func findings(in text: String, compiled: [Compiled]) -> [Finding] {
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n").components(separatedBy: "\n")
         var out: [Finding] = []

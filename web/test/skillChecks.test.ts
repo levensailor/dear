@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { skillScaffold } from '../src/share.ts';
-import { linesToReview, skillFindings, skillReview, skillRules } from '../src/skillChecks.ts';
+import { linesToReview, skillCard, skillFindings, skillReview, skillRules } from '../src/skillChecks.ts';
 
 type Fixtures = {
   rules: { id: string; reason: string; patterns: string[] }[];
@@ -35,4 +35,14 @@ test('the review groups reasons by line and keeps the line text', () => {
   assert.deepEqual(review[0].reasons, ['Pipes a download straight into a shell', 'Fetches from a throwaway host or a raw IP address']);
   assert.equal(linesToReview(1), '1 line to review');
   assert.equal(linesToReview(3), '3 lines to review');
+});
+
+test('a skill card is reused until that skill text changes', () => {
+  const mark = () => ({ iconID: 'file-text' });
+  const name = () => 'review';
+  const first = skillCard('skill-1', '---\nname: review\n---\n', 'review', name, mark);
+  const again = skillCard('skill-1', '---\nname: review\n---\n', 'review', name, mark);
+  assert.equal(again, first);
+  const changed = skillCard('skill-1', '---\nname: review\nicon: music\n---\n', 'review', name, mark);
+  assert.notEqual(changed, first);
 });
