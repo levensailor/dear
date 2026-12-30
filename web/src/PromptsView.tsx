@@ -64,6 +64,8 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
     });
     return () => { stop = true; };
   }, [ticketDB, tick]);
+  const config = selected ? promptConfig(selected.id) : mergeConfig({});
+  const savedModel = String(getPath(config, 'model.model_id') ?? '');
   useEffect(() => {
     if (savedModel) setPickedModel(savedModel);
     else if (!pickedModel && models[0] && selected) {
@@ -107,8 +109,6 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
     setContext([]);
   }, [ordered.length, selected]);
 
-  const config = selected ? promptConfig(selected.id) : mergeConfig({});
-  const savedModel = String(getPath(config, 'model.model_id') ?? '');
   const hasSecret = selected ? promptHasSecrets(selected.id) : {};
   const missing = missingRequired(config, hasSecret, catalog);
   const lines = summaries(config);
