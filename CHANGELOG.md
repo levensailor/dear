@@ -9,6 +9,7 @@
 ### Fixed
 
 - 11:42 EST — The web Prompts board builds after the Optimize model list is typed as a mutable list of model ids.
+- 11:48 EST — Accounts close buttons sit at the top right of the tile again after the autopay pill moved to the top left.
 - 11:20 EST — Accounts has Configure Gmail beside Sync Gmail, and both are buttons, on the Mac, iPhone, and web.
 - 10:16 EST — Accounts tiles flip to the Gmail payment months on the back, on the Mac, iPhone, and web.
 

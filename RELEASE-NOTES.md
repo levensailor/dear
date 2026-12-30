@@ -1,5 +1,4 @@
-Settings has AI providers for Anthropic, OpenAI, Google, xAI, and Cursor.
-You can paste a token, or on the Mac sign in through that provider's command-line tool.
-Prompts lists every available CLI, provider, and model in a dropdown.
-Optimize rewrites the instructions with the chosen model on the Mac, iPhone, and web.
-The web Prompts build accepts the live model list from each saved provider.
+Accounts tiles show the autopay pill at the top left.
+Edit and close sit closer to the utility name.
+The close button stays at the top right of the tile.
+The Mac, iPhone, and web all use this Accounts layout.
