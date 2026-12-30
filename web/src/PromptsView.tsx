@@ -38,6 +38,7 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
   const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
   const [tick, setTick] = useState(0);
   const [models, setModels] = useState<PromptAIOption[]>([]);
+  const [pickedModel, setPickedModel] = useState('');
   const [optimizeStatus, setOptimizeStatus] = useState('');
   const loaded = useRef('');
   const knownIDs = useRef<string[] | null>(null);
@@ -63,6 +64,15 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
     });
     return () => { stop = true; };
   }, [ticketDB, tick]);
+  useEffect(() => {
+    if (savedModel) setPickedModel(savedModel);
+    else if (!pickedModel && models[0] && selected) {
+      setPickedModel(models[0].id);
+      const next = mergeConfig(config);
+      setPath(next, 'model.model_id', models[0].id);
+      onConfig(selected.id, next);
+    }
+  }, [savedModel, models, selected?.id]);
 
   useEffect(() => {
     const ids = ordered.map(note => note.id);
@@ -98,6 +108,7 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
   }, [ordered.length, selected]);
 
   const config = selected ? promptConfig(selected.id) : mergeConfig({});
+  const savedModel = String(getPath(config, 'model.model_id') ?? '');
   const hasSecret = selected ? promptHasSecrets(selected.id) : {};
   const missing = missingRequired(config, hasSecret, catalog);
   const lines = summaries(config);
@@ -209,7 +220,7 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
         <div className="prompts-optimize">
           <button type="button" className="prompts-button" disabled={!selected || !ticketDB || models.length === 0 || optimizeStatus === 'Optimizing…'} onClick={() => {
             if (!selected || !ticketDB) return;
-            const modelID = String(getPath(config, 'model.model_id') ?? models[0]?.id ?? '');
+            const modelID = pickedModel || savedModel || models[0]?.id || '';
             if (!modelID) { setOptimizeStatus('Connect an AI provider in Settings.'); return; }
             setOptimizeStatus('Optimizing…');
             void optimizePrompt(ticketDB, modelID, compiled).then(async rewritten => {
@@ -221,14 +232,16 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
           }}>Optimize</button>
           {models.length === 0
             ? <button type="button" className="prompts-settings-link" onClick={openAISettings}>Connect AI in Settings</button>
-            : <select aria-label="Optimize model" value={String(getPath(config, 'model.model_id') ?? '')} onChange={event => {
+            : <select aria-label="Optimize model" value={pickedModel || savedModel} onChange={event => {
               if (!selected) return;
+              const value = event.target.value;
+              setPickedModel(value);
               const next = mergeConfig(config);
-              setPath(next, 'model.model_id', event.target.value);
+              setPath(next, 'model.model_id', value);
+              savePromptConfig(selected.id, next);
               onConfig(selected.id, next);
             }}>
-              {!getPath(config, 'model.model_id') && <option value="">Choose a model</option>}
-              {withSelectedOption(models, String(getPath(config, 'model.model_id') ?? '')).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+              {withSelectedOption(models, pickedModel || savedModel).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
             </select>}
           {optimizeStatus && <span className="prompts-muted" role="status">{optimizeStatus}</span>}
         </div>

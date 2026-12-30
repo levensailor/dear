@@ -24,6 +24,7 @@ struct PromptsBoard: View {
     @State private var modelOptions: [PromptAI.Option] = []
     @State private var installedCLIs: Set<String> = []
     @State private var providerModels: [String: [String]] = [:]
+    @State private var pickedModel = ""
 
     private struct Row: Identifiable {
         let id: UUID
@@ -53,7 +54,7 @@ struct PromptsBoard: View {
         return PromptCatalog.missingRequired(config, hasSecret: store.prompts.hasSecrets(for: selected), catalog: PromptCatalog.catalog(for: identities))
     }
     private var visibleModelOptions: [PromptAI.Option] {
-        let current = PromptCatalog.string(config, "model.model_id")
+        let current = pickedModel.isEmpty ? PromptCatalog.string(config, "model.model_id") : pickedModel
         if current.isEmpty || modelOptions.contains(where: { $0.id == current }) { return modelOptions }
         return modelOptions + [PromptAI.Option(id: current, label: current, source: "Saved")]
     }
@@ -73,13 +74,18 @@ struct PromptsBoard: View {
         #endif
     }
 
-    private var modelBinding: Binding<String> {
-        Binding(get: { PromptCatalog.string(config, "model.model_id") }, set: { value in
-            guard let selected else { return }
-            var next = config
-            PromptCatalog.set(&next, "model.model_id", value)
-            store.prompts.saveConfig(selected, next)
-        })
+    private func rememberPickedModel(_ value: String) {
+        pickedModel = value
+        guard let selected, !value.isEmpty else { return }
+        var next = config
+        PromptCatalog.set(&next, "model.model_id", value)
+        store.prompts.saveConfig(selected, next)
+    }
+
+    private func syncPickedModel() {
+        let saved = PromptCatalog.string(config, "model.model_id")
+        if !saved.isEmpty { pickedModel = saved }
+        else if pickedModel.isEmpty, let first = visibleModelOptions.first { rememberPickedModel(first.id) }
     }
     private var line: Color { theme.textColor.opacity(0.22) }
     private var muted: Color { theme.textColor.opacity(0.72) }
@@ -116,11 +122,16 @@ struct PromptsBoard: View {
             installedCLIs = Set(PromptAI.cliRoutes.map(\.binary).filter { PromptIdentities.which($0) != nil })
             #endif
             Task { await refreshModels() }
+            syncPickedModel()
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("dearAICredentialsChanged"))) { _ in
             Task { await refreshModels() }
         }
-        .onChange(of: selected) { _, _ in loadSelected() }
+        .onChange(of: selected) { _, _ in
+            loadSelected()
+            pickedModel = PromptCatalog.string(config, "model.model_id")
+            syncPickedModel()
+        }
         .onChange(of: selectedBody) { _, body in
             guard body != loadedBody else { return }
             loadSelected()
@@ -155,10 +166,7 @@ struct PromptsBoard: View {
                 if modelOptions.isEmpty {
                     connectAIControl
                 } else {
-                    Picker("Optimize model", selection: modelBinding) {
-                        if PromptCatalog.string(config, "model.model_id").isEmpty {
-                            Text("Choose a model").tag("")
-                        }
+                    Picker("Optimize model", selection: $pickedModel) {
                         ForEach(visibleModelOptions) { option in
                             Text(option.label).tag(option.id)
                         }
@@ -166,6 +174,9 @@ struct PromptsBoard: View {
                     .labelsHidden()
                     .frame(minWidth: 180)
                     .accessibilityLabel("Optimize model")
+                    .onChange(of: pickedModel) { _, value in
+                        rememberPickedModel(value)
+                    }
                 }
                 #if os(iOS)
                 Text("Launch runs on the Mac.").font(.system(size: 12)).foregroundStyle(muted)
@@ -447,11 +458,7 @@ struct PromptsBoard: View {
         }
         providerModels = models
         modelOptions = PromptAI.options(installed: installedCLIs, keys: keys, models: models)
-        if PromptCatalog.string(config, "model.model_id").isEmpty, let first = modelOptions.first {
-            var next = config
-            PromptCatalog.set(&next, "model.model_id", first.id)
-            if let selected { store.prompts.saveConfig(selected, next) }
-        }
+        syncPickedModel()
     }
 
     private func optimize() {
