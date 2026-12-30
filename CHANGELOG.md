@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-30
+
+### Added
+
+- 10:16 EST — Accounts tiles flip to the Gmail payment months on the back, on the Mac, iPhone, and web.
+
 ## 2026-12-29
 
 ### Added

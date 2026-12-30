@@ -1,5 +1,4 @@
-An empty Prompts board lets you name Untitled prompt, and that name creates the prompt.
-Repo, Persona, UI, and the other settings windows show every field in a row.
-Those settings windows fit without scrolling on the Mac, iPhone, and web.
-Each prompt still opens from its tab above the editor.
-Copy still puts the compiled prompt on the clipboard.
+Accounts tiles flip over to show the Gmail payments on the back.
+Click, drag, or press Enter or Space to turn an account card.
+Edit, Paid, Sign in, and the payment graph still work on the front.
+The Mac, iPhone, and web all use the same flip for Accounts.

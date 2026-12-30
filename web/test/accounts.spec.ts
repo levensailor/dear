@@ -37,22 +37,25 @@ async function openAccounts(page: Page) {
 test('account tiles show the last payment with its month, in larger type, beside a matching add tile', async ({ page }) => {
   const grid = await openAccounts(page);
   const power = grid.locator('.account-tile', { hasText: 'Power' });
-  await expect(power).toContainText('Progress Energy');
-  await expect(power).toContainText('123456');
+  const front = power.locator('.account-body').first();
+  await expect(front).toContainText('Progress Energy');
+  await expect(front).toContainText('123456');
   await expect(power.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', 'https://example.com/power');
-  await expect(power).toContainText('Last payment');
+  await expect(front).toContainText('Last payment');
   await expect(power.locator('dd.gmail-amount')).toHaveText('97.30');
-  await expect(power).not.toContainText('Entered');
-  await expect(power).not.toContainText('142.18');
-  await expect(power).not.toContainText('Gmail');
+  await expect(front).not.toContainText('Entered');
+  await expect(front).not.toContainText('142.18');
+  await expect(front).not.toContainText('Gmail');
 
   const pill = power.getByRole('img', { name: 'Last payment Dec 2026' });
   await expect(pill).toHaveText('Dec 2026');
   const tile = (await power.boundingBox())!;
   const box = (await pill.boundingBox())!;
+  const edit = (await power.getByRole('button', { name: 'Edit Power' }).boundingBox())!;
   const close = (await power.getByRole('button', { name: 'Remove Power' }).boundingBox())!;
   expect(box.y - tile.y).toBeLessThan(16);
-  expect(box.x + box.width).toBeLessThanOrEqual(close.x);
+  expect(box.x + box.width).toBeLessThanOrEqual(edit.x);
+  expect(edit.x + edit.width).toBeLessThanOrEqual(close.x);
   expect(tile.x + tile.width - (close.x + close.width)).toBeLessThan(16);
   await expect(grid.locator('.account-tile', { hasText: 'Water' }).locator('.account-paid')).toHaveCount(0);
 
@@ -102,4 +105,16 @@ test('adding an account still saves its fields', async ({ page }) => {
   await dialog.getByLabel('Provider').fill('Carrier');
   await dialog.getByRole('button', { name: 'Save account' }).click();
   await expect(grid.getByRole('button', { name: 'Edit Phone' })).toBeVisible();
+});
+
+test('an account card flips to the Gmail payments on its back', async ({ page }) => {
+  const grid = await openAccounts(page);
+  const power = grid.locator('.account-tile', { hasText: 'Power' });
+  await expect(power.locator('.account-body').first()).toContainText('Progress Energy');
+  await power.click({ position: { x: 28, y: 88 } });
+  await expect(power.getByText('Payments found in Gmail, by month.')).toBeVisible();
+  await expect(power.locator('.account-back')).toContainText('Dec 2026');
+  await expect(power.locator('.account-back')).toContainText('97.30');
+  await power.locator('.account-back').locator('p').first().click();
+  await expect(power.locator('.account-body').first().getByText('Progress Energy')).toBeVisible();
 });

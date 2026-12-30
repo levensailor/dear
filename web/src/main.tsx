@@ -89,6 +89,7 @@ import { MarketplaceView } from './MarketplaceView.tsx';
 import { Skeleton, SkulletProvider } from 'skullet/react';
 import { TextMorph } from 'torph/react';
 import 'skullet/styles.css';
+import './tailwind.css';
 import './style.css';
 
 const apiToken = import.meta.env.VITE_CLOUDKIT_API_TOKEN?.trim();

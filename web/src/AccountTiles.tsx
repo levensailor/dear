@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import CardFlip from '@/components/kokonutui/card-flip';
 import { billDefaults, billSchedule, billStatus } from './bills.ts';
 import { houseBadge, houseEveryChoices, houseUnits, type HouseUnit } from './house.ts';
 import { Wheel } from './HouseTiles.tsx';
@@ -82,6 +83,21 @@ function BillBadge({ note }: { note: Note }) {
   return <span className="house-badge" data-tone={status.tone} role="img" aria-label={label} title={status.label}>{houseBadge(status.days)}</span>;
 }
 
+function AccountBack({ note, onOpen }: { note: Note; onOpen: () => void }) {
+  const points = parseBillHistory(billHistoryText(note.body));
+  return <div className="account-body account-back">
+    <h3>{note.title}</h3>
+    <p>Payments found in Gmail, by month.</p>
+    {points.length ? <table className="payment-table">
+      <thead><tr><th scope="col">Month</th><th scope="col">Payment</th></tr></thead>
+      <tbody>
+        {[...points].reverse().map(point => <tr key={point.period}><th scope="row">{paymentMonth(point.period)}</th><td>{point.amount}</td></tr>)}
+      </tbody>
+    </table> : <p>No payments found in Gmail yet.</p>}
+    {points.length > 0 && <button type="button" className="btn-primary-soft" onClick={onOpen}>Payment history</button>}
+  </div>;
+}
+
 export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, onPaid, onBillFrequency }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
@@ -108,28 +124,35 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, on
       const link = accountSignInURL(fields.signin);
       const paid = lastPayment(note.body);
       const show = (value: string) => value || '—';
-      return <div className="account-tile" key={note.id}>
-        <button type="button" className="account-edit" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)} />
-        <div className="account-corner">
-          <BillBadge note={note} />
-          {paid && <span className="account-paid" role="img" aria-label={`Last payment ${paymentMonth(paid.period)}`}>{paymentMonth(paid.period)}</span>}
-          <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
-        </div>
-        <div className="account-body">
-          <h3>{note.title}</h3>
-          <dl>
-            <div><dt>Provider</dt><dd>{show(fields.provider)}</dd></div>
-            <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
-            <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
-            <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
-            <div><dt>Last payment</dt><dd className={paid ? 'gmail-amount' : undefined}>{show(paid?.amount ?? '')}</dd></div>
-          </dl>
-        </div>
-        <div className="bill-foot">
-          {!note.partial && <BillDue note={note} onPaid={onPaid} onFrequency={onBillFrequency} />}
-          <BillSparkline body={note.body} title={note.title} onOpen={() => setHistory(note)} />
-        </div>
-      </div>;
+      return <CardFlip
+        key={note.id}
+        className="account-tile account-flip"
+        faceClassName="account-flip-face"
+        label={note.title}
+        front={<>
+          <div className="account-corner">
+            <BillBadge note={note} />
+            {paid && <span className="account-paid" role="img" aria-label={`Last payment ${paymentMonth(paid.period)}`}>{paymentMonth(paid.period)}</span>}
+            <button type="button" className="account-edit-name" aria-label={`Edit ${note.title}`} onClick={() => onEdit(note)}>Edit</button>
+            <button type="button" className="account-remove" aria-label={`Remove ${note.title}`} onClick={() => onRemove(note)}>×</button>
+          </div>
+          <div className="account-body">
+            <h3>{note.title}</h3>
+            <dl>
+              <div><dt>Provider</dt><dd>{show(fields.provider)}</dd></div>
+              <div><dt>Account</dt><dd>{show(fields.account)}</dd></div>
+              <div><dt>Sign in</dt><dd>{link ? <a href={link} target="_blank" rel="noreferrer">Sign in</a> : '—'}</dd></div>
+              <div><dt>Autopay</dt><dd>{fields.autopay ? 'Yes' : 'No'}</dd></div>
+              <div><dt>Last payment</dt><dd className={paid ? 'gmail-amount' : undefined}>{show(paid?.amount ?? '')}</dd></div>
+            </dl>
+          </div>
+          <div className="bill-foot">
+            {!note.partial && <BillDue note={note} onPaid={onPaid} onFrequency={onBillFrequency} />}
+            <BillSparkline body={note.body} title={note.title} onOpen={() => setHistory(note)} />
+          </div>
+        </>}
+        back={<AccountBack note={note} onOpen={() => setHistory(note)} />}
+      />;
     })}
     <button type="button" className="account-add" aria-label="Add account" onClick={onAdd}>+</button>
     {shown && <PaymentHistory note={shown} onClose={() => setHistory(null)} />}

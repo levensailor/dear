@@ -1872,6 +1872,66 @@ article .skill-review {
   box-shadow: 6px 6px 0 #111111;
 }
 
+.account-grid.accounts .account-flip {
+  width: 100%;
+  height: 100%;
+  min-height: 26rem;
+  aspect-ratio: auto;
+  padding: 0;
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.shell .account-grid.accounts button.account-add { min-height: 26rem; }
+
+.account-grid.accounts .account-flip:hover,
+.account-grid.accounts .account-flip:focus-visible {
+  background: transparent;
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
+}
+
+.account-flip-face {
+  display: flex;
+  flex-direction: column;
+  padding: 1.05rem;
+  border: 1px solid color-mix(in srgb, var(--dear-text) 12%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--surface-canvas) 88%, transparent);
+  color: var(--text);
+  box-shadow: 0 10px 24px rgba(40, 24, 72, 0.08);
+}
+
+.account-back { flex: 1; min-height: 0; overflow: auto; pointer-events: auto; }
+.account-back p { margin: 0; color: var(--muted); }
+.account-back .payment-table { margin-top: 0.4rem; }
+.account-back .btn-primary-soft { align-self: flex-start; margin-top: auto; }
+
+.shell button.account-edit-name,
+.shell button.account-edit-name:hover:not(:disabled) {
+  position: static;
+  min-height: 0;
+  padding: 0.18rem 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--dear-text) 12%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-canvas) 80%, transparent);
+  color: var(--text);
+  box-shadow: none;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.account-grid.accounts .account-flip h3 { padding-right: 5.2rem; font-size: 1.45rem; }
+.account-grid.accounts .account-flip:has(.account-paid) h3 { padding-right: 10.5rem; }
+.account-grid.accounts .account-flip:has(.account-corner .house-badge) h3 { padding-right: 13.5rem; }
+.account-grid.accounts .account-flip:has(.account-corner .house-badge):not(:has(.account-paid)) h3 { padding-right: 8.5rem; }
+
 .skill-name-card label {
   display: grid;
   gap: 0.3rem;
@@ -5989,6 +6049,19 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
         .gifts-card, .recipe-card, .kanban-card, .topten-pairwise-choice):hover {
     border-color: var(--card-hover, var(--boundary));
     background: color-mix(in srgb, var(--text) 4%, var(--card-fill));
+  }
+  & .account-tile.account-flip,
+  & .account-tile.account-flip:hover {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    transform: none;
+  }
+  & .account-flip-face {
+    background: var(--card-fill);
+    border: var(--stroke) solid var(--card-line);
+    border-radius: var(--card-radius);
+    box-shadow: none;
   }
   & :is(.repo-card, .gitlab-row, .skill-tile):is([aria-current="true"], [aria-selected="true"]),
   & :is(.kanban-card.kanban-card-open, .gifts-card.gifts-card-drop) {

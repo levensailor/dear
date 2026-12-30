@@ -226,7 +226,7 @@ struct AccountBoard: View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(notes) { note in
-                    AccountTile(
+                    AccountFlipCard(
                         note: note,
                         onEdit: { editing = note },
                         onRemove: { store.trash(note.id) },
@@ -238,7 +238,7 @@ struct AccountBoard: View {
                 Text("+")
                     .font(.system(size: 64 * (wide ? 0.75 : 1), weight: .medium))
                     .foregroundStyle(theme.textColor)
-                    .frame(maxWidth: .infinity, minHeight: 300)
+                    .frame(maxWidth: .infinity, minHeight: 360)
                     .paperPlate()
                 }
                 .buttonStyle(.plain)
@@ -266,6 +266,111 @@ struct AccountBoard: View {
     }
 }
 
+/// Front is the bill tile; back lists the Gmail months. A tap or a sideways drag turns the card.
+private struct AccountFlipCard: View {
+    let note: Note
+    let onEdit: () -> Void
+    let onRemove: () -> Void
+    let onPaid: () -> Void
+    let onFrequency: (Int, BillSchedule.Unit) -> Void
+    @State private var angle = 0.0
+    @State private var drag = 0.0
+
+    private var shown: Double { angle + drag }
+    private var showingBack: Bool {
+        let turn = shown.truncatingRemainder(dividingBy: 360)
+        let wrapped = turn < 0 ? turn + 360 : turn
+        return wrapped > 90 && wrapped < 270
+    }
+
+    var body: some View {
+        ZStack {
+            AccountTile(note: note, onEdit: onEdit, onRemove: onRemove, onPaid: onPaid, onFrequency: onFrequency, onFlip: flip)
+                .opacity(showingBack ? 0 : 1)
+                .allowsHitTesting(!showingBack)
+            AccountBack(note: note, onFlip: flip)
+                .opacity(showingBack ? 1 : 0)
+                .allowsHitTesting(showingBack)
+                .rotation3DEffect(.degrees(180), axis: (x: 0, y: 1, z: 0))
+        }
+        .rotation3DEffect(.degrees(shown), axis: (x: 0, y: 1, z: 0), perspective: 0.7)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12)
+                .onChanged { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    drag = value.translation.width * 0.6
+                }
+                .onEnded { value in
+                    let next = angle + value.translation.width * 0.6
+                    let flicked = abs(value.predictedEndTranslation.width) > 80
+                    withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+                        if flicked || abs(value.translation.width) > 70 {
+                            angle = (angle == 0) ? 180 : 0
+                        } else {
+                            angle = abs(next.truncatingRemainder(dividingBy: 360)) > 90 ? 180 : 0
+                        }
+                        drag = 0
+                    }
+                }
+        )
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: showingBack ? "Show \(note.title) details" : "Show \(note.title) payments") { flip() }
+    }
+
+    private func flip() {
+        withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
+            angle = showingBack ? 0 : 180
+            drag = 0
+        }
+    }
+}
+
+private struct AccountBack: View {
+    @Environment(\.dearTheme) private var theme
+    let note: Note
+    let onFlip: () -> Void
+
+    var body: some View {
+        let rows = Accounts.history(in: note.body).reversed()
+        VStack(alignment: .leading, spacing: 10) {
+            Text(note.title)
+                .font(.system(size: 28, weight: .black))
+                .tracking(-0.4)
+                .foregroundStyle(theme.textColor)
+                .lineLimit(2)
+                .minimumScaleFactor(0.6)
+            Text("Payments found in Gmail, by month.")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(theme.secondaryColor)
+            if rows.isEmpty {
+                Text("No payments found in Gmail yet.")
+                    .foregroundStyle(theme.secondaryColor)
+            } else {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(rows), id: \.period) { row in
+                            HStack {
+                                Text(Accounts.paymentMonth(row.period)).fontWeight(.semibold)
+                                Spacer()
+                                Text(String(format: "%.2f", row.amount)).monospacedDigit()
+                            }
+                            .foregroundStyle(theme.textColor)
+                        }
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 360, alignment: .topLeading)
+        .paperPlate()
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onFlip)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(note.title) payments")
+    }
+}
+
 private struct AccountTile: View {
     @Environment(\.dearTheme) private var theme
     let note: Note
@@ -273,16 +378,18 @@ private struct AccountTile: View {
     let onRemove: () -> Void
     let onPaid: () -> Void
     let onFrequency: (Int, BillSchedule.Unit) -> Void
+    let onFlip: () -> Void
     @State private var showingHistory = false
     @State private var every: Int
     @State private var unit: BillSchedule.Unit
 
-    init(note: Note, onEdit: @escaping () -> Void, onRemove: @escaping () -> Void, onPaid: @escaping () -> Void, onFrequency: @escaping (Int, BillSchedule.Unit) -> Void) {
+    init(note: Note, onEdit: @escaping () -> Void, onRemove: @escaping () -> Void, onPaid: @escaping () -> Void, onFrequency: @escaping (Int, BillSchedule.Unit) -> Void, onFlip: @escaping () -> Void) {
         self.note = note
         self.onEdit = onEdit
         self.onRemove = onRemove
         self.onPaid = onPaid
         self.onFrequency = onFrequency
+        self.onFlip = onFlip
         let schedule = Accounts.schedule(in: note.body)
         _every = State(initialValue: schedule?.every ?? BillSchedule.defaultEvery)
         _unit = State(initialValue: schedule?.unit ?? BillSchedule.defaultUnit)
@@ -306,9 +413,9 @@ private struct AccountTile: View {
                 .lineLimit(2)
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.trailing, (paid == nil ? 28 : 112) + (schedule == nil ? 0 : 64))
+                .padding(.trailing, (paid == nil ? 84 : 168) + (schedule == nil ? 0 : 64))
                 .contentShape(Rectangle())
-                .onTapGesture(perform: onEdit)
+                .onTapGesture(perform: onFlip)
             row("Provider", provider)
             row("Account", account)
             VStack(alignment: .leading, spacing: 2) {
@@ -326,7 +433,7 @@ private struct AccountTile: View {
             Spacer(minLength: 0)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .contentShape(Rectangle())
-                .onTapGesture(perform: onEdit)
+                .onTapGesture(perform: onFlip)
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 4) {
                     Button("Paid", action: onPaid)
@@ -359,7 +466,7 @@ private struct AccountTile: View {
             }
         }
         .padding(16)
-        .frame(maxWidth: .infinity, minHeight: 300, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 360, alignment: .topLeading)
         .paperPlate()
         .overlay(alignment: .topTrailing) {
             HStack(spacing: 6) {
@@ -381,6 +488,11 @@ private struct AccountTile: View {
                         .overlay(Capsule().stroke(theme.textColor.opacity(0.15), lineWidth: 1))
                         .accessibilityLabel("Last payment \(Accounts.paymentMonth(paid.period))")
                 }
+                Button("Edit", action: onEdit)
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .textCase(.uppercase)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Edit \(note.title)")
                 Button(action: onRemove) {
                     Image(systemName: "xmark")
                         .font(.system(size: 13, weight: .bold))
@@ -428,7 +540,7 @@ private struct AccountTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onEdit)
+        .onTapGesture(perform: onFlip)
     }
 }
 
