@@ -460,7 +460,7 @@ struct ContentView: View {
             return kind == .raindrop || kind == .readwise || kind == .calendar || kind == .vault || kind == .wordpress
         case .folder(let folder):
             let top = folder.split(separator: "/").first.map(String.init) ?? folder
-            return RaindropModel.isRoot(top) || ReadwiseModel.isRoot(top)
+            return Raindrop.isRoot(top) || ReadwiseModel.isRoot(top)
         default:
             return false
         }
