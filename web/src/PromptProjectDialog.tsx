@@ -220,6 +220,7 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
           </button>
         ))}
       </div>,
+      true,
     );
   }
 
@@ -347,7 +348,7 @@ function ThemeSample({ theme, density, accentOverride }: { theme: PromptTheme; d
   const preview = asPreview(theme);
   const accent = accentOverride || previewColor(preview, 'accent', '#5B6CFF');
   const onAccent = previewColor(preview, 'on_accent', '#ffffff');
-  const pad = density === 'spacious' ? 14 : density === 'comfortable' ? 10 : 6;
+  const pad = density === 'spacious' ? 28 : density === 'comfortable' ? 20 : 12;
   const radius = previewNumber(preview, 'radius', 8);
   const control = previewNumber(preview, 'control_radius', radius);
   const font = preview.font === 'mono' || preview.font === 'pixel' ? 'ui-monospace, monospace' : preview.font === 'serif' || preview.font === 'hand' ? 'ui-serif, serif' : 'ui-sans-serif, system-ui';

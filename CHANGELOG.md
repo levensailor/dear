@@ -12,6 +12,7 @@
 
 ### Changed
 
+- 13:40 EST — Prompts UI theme sample screens are twice as large, and screen density sits below the full theme gallery on the Mac, iPhone, and web.
 - 10:35 EST — The skill editor no longer shows the SKILL.md review panel, and the folder navigator is one third shorter.
 - 9:50 EST — The Prompts toolbar shows project options in five columns on iPhone and the web.
 - 9:25 EST — Cloud agents for this repository start on macOS with Xcode 27.2 and generate the Xcode project.

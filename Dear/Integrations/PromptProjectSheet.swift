@@ -244,7 +244,7 @@ struct PromptProjectSheet: View {
         let accent = PromptCatalog.string(draft, "ui.accent_override")
         let themeInfo = PromptCatalog.theme(selected)
         return VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 132), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 264), spacing: 8)], spacing: 8) {
                 ForEach(PromptCatalog.themes, id: \.themeID) { item in
                     let id = item["id"] as? String ?? ""
                     let on = id == selected
@@ -537,32 +537,32 @@ private struct PromptThemeSample: View {
         let preview = PromptCatalog.dict(theme["preview"]) ?? [:]
         let accent = accentOverride.isEmpty ? color(preview, "accent", fallback: "5B6CFF") : Color(hex: accentOverride)
         let onAccent = color(preview, "on_accent", fallback: "FFFFFF")
-        let pad: CGFloat = density == "spacious" ? 14 : density == "comfortable" ? 10 : 6
+        let pad: CGFloat = density == "spacious" ? 28 : density == "comfortable" ? 20 : 12
         let radius = number(preview, "radius", 8)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             Text("Nav")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 20, weight: .bold))
                 .foregroundStyle(onAccent)
-                .padding(.horizontal, 6)
-                .frame(height: 16)
+                .padding(.horizontal, 12)
+                .frame(height: 32)
                 .background(accent, in: RoundedRectangle(cornerRadius: min(number(preview, "control_radius", radius), 12)))
-            Text("Title").font(.system(size: 13, weight: .heavy))
-            Text("Body line").font(.system(size: 11)).foregroundStyle(color(preview, "muted", fallback: "666666"))
+            Text("Title").font(.system(size: 26, weight: .heavy))
+            Text("Body line").font(.system(size: 22)).foregroundStyle(color(preview, "muted", fallback: "666666"))
             HStack {
                 Spacer()
                 Text("Go")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(onAccent)
-                    .padding(.horizontal, 6)
-                    .frame(height: 16)
+                    .padding(.horizontal, 12)
+                    .frame(height: 32)
                     .background(accent, in: RoundedRectangle(cornerRadius: min(number(preview, "control_radius", radius), 12)))
             }
-            .padding(6)
+            .padding(12)
             .background(color(preview, "surface", fallback: "FFFFFF"))
             .overlay(RoundedRectangle(cornerRadius: radius).stroke(color(preview, "border", fallback: "111111"), lineWidth: 1))
         }
         .padding(pad)
-        .frame(maxWidth: .infinity, minHeight: 92, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 184, alignment: .topLeading)
         .foregroundStyle(color(preview, "text", fallback: "111111"))
         .background(background(preview))
         .overlay(RoundedRectangle(cornerRadius: radius).stroke(color(preview, "border", fallback: "111111"), lineWidth: max(1, number(preview, "border_width", 1))))

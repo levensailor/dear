@@ -4782,13 +4782,13 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-density-sample.compact { gap: 2px; padding: 4px; }
 .prompts-density-sample.comfortable { gap: 5px; padding: 7px; }
 .prompts-density-sample.spacious { gap: 8px; padding: 10px; }
-.prompts-theme-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.prompts-theme-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(264px, 1fr)); gap: 8px; }
 .shell .prompts-theme-card, .prompts-theme-card { display: grid; grid-template-columns: 1fr; justify-items: stretch; align-items: stretch; gap: 6px; width: 100%; padding: 6px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-.prompts-theme-sample { display: grid; gap: 4px; width: 100%; min-height: 92px; box-sizing: border-box; }
-.prompts-theme-nav, .prompts-theme-go { display: inline-flex; align-items: center; justify-content: center; min-height: 16px; padding: 0 6px; font-size: 10px; font-weight: 700; }
-.prompts-theme-heading { font-size: 13px; font-weight: 800; }
-.prompts-theme-body { font-size: 11px; }
-.prompts-theme-cardlet { display: flex; justify-content: flex-end; padding: 6px; border: 1px solid; }
+.prompts-theme-sample { display: grid; gap: 8px; width: 100%; min-height: 184px; box-sizing: border-box; }
+.prompts-theme-nav, .prompts-theme-go { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 12px; font-size: 20px; font-weight: 700; }
+.prompts-theme-heading { font-size: 26px; font-weight: 800; }
+.prompts-theme-body { font-size: 22px; }
+.prompts-theme-cardlet { display: flex; justify-content: flex-end; padding: 12px; border: 1px solid; }
 .prompts-theme-name { display: block; font-size: 12px; font-weight: 700; }
 .shell .prompts-swatch, .prompts-swatch { width: 22px; height: 22px; min-width: 22px; padding: 0; border: 1px solid var(--line-strong, #ded2c3); border-radius: 999px; cursor: pointer; }
 .prompts-swatch.default { background: repeating-linear-gradient(135deg, transparent, transparent 4px, var(--line-strong, #ded2c3) 4px, var(--line-strong, #ded2c3) 5px); }

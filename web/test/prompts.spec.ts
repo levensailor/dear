@@ -175,6 +175,23 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
   }
   await sheet.getByRole('tab', { name: /^UI\b/ }).click();
   await expect(sheet.locator('.prompts-theme-sample')).toHaveCount(17);
+  const sample = sheet.locator('.prompts-theme-sample').first();
+  await expect(sample).toHaveCSS('min-height', '184px');
+  const sampleBox = await sample.boundingBox();
+  expect(sampleBox?.height ?? 0).toBeGreaterThanOrEqual(184);
+  expect(sampleBox?.width ?? 0).toBeGreaterThanOrEqual(240);
+  const lastSample = sheet.locator('.prompts-theme-sample').last();
+  const density = sheet.getByRole('radiogroup', { name: 'Density' });
+  await density.scrollIntoViewIfNeeded();
+  await expect(density).toBeVisible();
+  const layout = await sheet.evaluate(node => {
+    const samples = [...node.querySelectorAll('.prompts-theme-sample')].map(sample => sample.getBoundingClientRect());
+    const last = samples.reduce((lowest, box) => box.bottom > lowest.bottom ? box : lowest);
+    const densityBox = node.querySelector('.prompts-density')?.getBoundingClientRect();
+    return { lastBottom: last.bottom, densityTop: densityBox?.top ?? 0 };
+  });
+  expect(layout.densityTop).toBeGreaterThanOrEqual(layout.lastBottom - 1);
+  await lastSample.scrollIntoViewIfNeeded();
   await expect(sheet.locator('.prompts-project-body')).toHaveCSS('overflow-y', 'auto');
   await sheet.getByRole('tab', { name: /^Ship\b/ }).click();
   await expect(sheet.getByRole('radio', { name: 'Local' })).toBeVisible();
