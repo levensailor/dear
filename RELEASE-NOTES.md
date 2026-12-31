@@ -1,4 +1,3 @@
-The Mac Prompts options sit in a five-column grid.
-Each cell is still a ButtonGroup with an icon, the option name, and the current choice on the right.
-All eleven options stay visible above the prompt editor.
-Clicking a cell still opens that option’s selection page.
+Prepared separate App Store listings for iPhone and Mac.
+Added light and dark screenshot options for each platform.
+Documented submission checks and iPhone installation through TestFlight.
