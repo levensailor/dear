@@ -30,7 +30,7 @@ Point Dear at a folder of projects, usually `~/dev`. Each project folder becomes
 
 ### Skills
 
-On this Mac, Dear reads `~/.agents/skills/<name>/SKILL.md`, makes a note named after that folder, and keeps the note and the file together. A missing icon uses the default. New skills start from the template.
+On this Mac, Dear reads `~/.agents/skills/<name>/`, including `SKILL.md` and the files in `scripts`, `references`, and `assets`. The list shows each skill once. Opening a skill shows the file editor and the skill folder. A missing icon uses the default. New skills start from the template, or you can paste a skill URL to install one.
 
 ### Accounts
 
@@ -104,7 +104,7 @@ A Readwise access token. A token saved here, on the Mac, or on the web works in 
 
 ### Skills
 
-The skill notes sync here through iCloud. Creating and editing the `SKILL.md` files in `~/.agents/skills` happens on a Mac. This device shows the notes.
+Skill notes and the files in each skill folder sync here through iCloud. The list shows each skill once. Opening a skill shows the file editor and the skill folder. You can install a skill from a URL or start one from the template. A Mac also writes those files to `~/.agents/skills`.
 
 ### Accounts
 
@@ -178,7 +178,7 @@ Open the Readwise folder and save a Readwise access token, or save it on the Mac
 
 ### Skills
 
-Skill notes from `~/.agents/skills` appear here after a Mac has synced them. Editing the skill file on disk is a Mac action. You can read and edit the note here, and that edit syncs through iCloud.
+Skills appear here as a list. Opening a skill shows `SKILL.md` and the other files in that skill folder. You can install a skill from a URL or start one from the template. Edits sync through iCloud, and a Mac writes them to `~/.agents/skills`.
 
 ### Accounts
 

@@ -1,6 +1,5 @@
-import { memo, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createPortal } from 'react-dom';
 import { clearLegacyCloudCookie, cloudSessionFromMessage, connectCloud, deleteCards, deleteNote, duplicateRepoIDs, emptySnapshot, enableRecordBatch, errorCode, fetchAppearance, fetchNoteBodies, fetchRecentNotes, forgetCloudSession, overlayNotes, refreshNotes, rememberCloudSession, saveAppearance, saveCards, saveConnections, saveNodes, saveNote, saveNoteCompanions, fetchNote, signInAttemptFinished, zoneReplacesSave, type CloudAppearance, type PrivateDatabase, type Snapshot } from './cloud.ts';
 import { browserLibraryCache, libraryOwner } from './noteCache.ts';
 import { adjustForContrast, caretInsideFence, pastedCodeMarkdown, themeSyntaxColors } from './code.ts';
@@ -9,14 +8,14 @@ import { AppearancePanel } from './AppearancePanel.tsx';
 import { readGrammarEnabled, saveGrammarEnabled } from './grammar.ts';
 import { SourceEditor } from './SourceEditor.tsx';
 import { SemanticIndex, TransformersEmbedder, isSemanticEnabled, setSemanticEnabled, type SemanticMatch } from './semantic.ts';
-import { folderIconCatalog, folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
+import { folderIconSpec, resolveFolderIconID } from './folderIcons.ts';
 import { RenderedEditor, type RenderedHandle } from './RenderedEditor.tsx';
 import { continueList, formatMarkdown, indentList, type Format } from './format.ts';
 import { fromSourceText, sourceText } from './frontMatter.ts';
 import { parseBookmark } from './bookmarks.ts';
 import { bookmarksMigrationDoneKey, importLegacyBookmarks, legacyBookmarkNotes, retiredBookmarksNoticeKey } from './bookmarkMigration.ts';
 import { collectImport, collectPaprika, isPaprikaFile } from './importer.ts';
-import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, defaultSkillIcon, devProjectName, draggedNoteIDs, folderName, formatModified, generalTags, githubRoots, gitlabRoots, inView, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillIcon, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
+import { accountBody, accountFields, accountFileBase, accountRoots, billHistoryText, byRecent, conflictCopy, devProjectName, draggedNoteIDs, folderName, formatModified, generalTags, githubRoots, gitlabRoots, inView, isAccountsFolder, isDevFolder, isGithubFolder, isGitlabFolder, isIntegrationNote, isSkillsFolder, isTrashed, matchesNote, noteExcerpt, noteFileBase, noteFromFields, rangeIDs, repoFromNote, skillName, skillRoots, titleKey, trashPath, uniquePath, wikiPattern, withSkillIcon, withTitle, type AccountFields, type Note } from './library.ts';
 import { clearClips, clipboardLimit, clipboardPermission, copyStoredClip, loadClips, readClipboard, rememberClip, removeClip, subscribeClipboard, type Clip } from './clipboard.ts';
 import { syncClipboard } from './clipboardSync.ts';
 import { extraWelcomeGuides, homeBubbles, integrationSummaries, isStockWelcome, isWelcomeNote, seedsWelcome, WELCOME_ID, type HomeBubble } from './welcome.ts';
@@ -79,7 +78,9 @@ import { clearOpenRequest, findLinkedNote, takeOpenRequest } from './deepLink.ts
 import { defaultFolderSort, readFolderSorts, readSortDirection, saveFolderSorts, saveSortDirection, sortByDirection, sortIntegrationNotes, type FolderSort, type LinkDates, type SortDirection } from './integrationSort.ts';
 import { SortMenu } from './SortMenu.tsx';
 import { openShare, publishShare, skillScaffold, skillSlug } from './share.ts';
-import { linesToReview, skillCard, skillReview } from './skillChecks.ts';
+import { SkillBrowser, SkillRows } from './skills.tsx';
+import { isSkillRootNote, skillCompanions, skillNotePath, skillTemplateFiles } from './skillFiles.ts';
+import { installSkillFromURL, SkillInstallError } from './skillInstall.ts';
 import { exportFileName, exportHTML } from './exportNote.ts';
 import { findSecrets, maskSecrets, secretMask, secretTitles } from './secrets.ts';
 import { describeImage, type ImageHints } from './describe.ts';
@@ -184,13 +185,6 @@ function FolderIcon({ iconID, className = 'library-icon' }: { iconID: string; cl
   </svg>;
 }
 
-function skillMark(body: string): { iconID: string; glyph?: string } {
-  const icon = skillIcon(body);
-  if (icon && folderIconCatalog.some(item => item.id === icon)) return { iconID: icon };
-  if (icon && [...icon].length <= 2) return { iconID: defaultSkillIcon, glyph: icon };
-  return { iconID: defaultSkillIcon };
-}
-
 const ROW_ESTIMATE = 96;
 
 function NoteRows({ notes, selected, picked, onOpen, watch, scroller }: {
@@ -278,119 +272,6 @@ function SampleNotes() {
   </button>)}</div>;
 }
 
-const skillSwatches = [
-  { ink: '#C81D25', plate: '#FFE4E6' },
-  { ink: '#1D4ED8', plate: '#DBEAFE' },
-  { ink: '#15803D', plate: '#DCFCE7' },
-  { ink: '#C2410C', plate: '#FFEDD5' },
-  { ink: '#7E22CE', plate: '#F3E8FF' },
-  { ink: '#0F766E', plate: '#CCFBF1' },
-  { ink: '#BE185D', plate: '#FCE7F3' },
-  { ink: '#A16207', plate: '#FEF3C7' },
-];
-
-function skillSwatch(name: string) {
-  let index = 0;
-  for (const char of name) index = (index + (char.codePointAt(0) ?? 0)) % skillSwatches.length;
-  return skillSwatches[index];
-}
-
-function FitSkillName({ name }: { name: string }) {
-  const ref = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const label = ref.current;
-    if (!label) return;
-    const fit = () => {
-      const min = 12;
-      const max = 22;
-      label.style.whiteSpace = 'nowrap';
-      let size = max;
-      label.style.fontSize = `${size}px`;
-      while (size > min && label.scrollWidth > label.clientWidth + 1) {
-        size -= 1;
-        label.style.fontSize = `${size}px`;
-      }
-      if (size === min && label.scrollWidth > label.clientWidth + 1 && name.includes(' ')) {
-        label.style.whiteSpace = 'normal';
-        size = 18;
-        label.style.fontSize = `${size}px`;
-        while (size > min && label.scrollHeight > size * 1.05 * 2 + 1) {
-          size -= 1;
-          label.style.fontSize = `${size}px`;
-        }
-      }
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    if (label.parentElement) observer.observe(label.parentElement);
-    return () => observer.disconnect();
-  }, [name]);
-  return <strong ref={ref}>{name}</strong>;
-}
-
-function SkillTiles({ notes, drafts, selected, picked, themeStyle, onOpen, onIcon, watch }: {
-  notes: Note[];
-  drafts: Record<string, string>;
-  selected: string;
-  picked: readonly string[];
-  themeStyle: CSSProperties;
-  onOpen: (id: string, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void;
-  onIcon: (note: Note, iconID: string) => void;
-  watch: { current: (ids: string[]) => void };
-}) {
-  const [menu, setMenu] = useState<{ id: string; top: number; left: number } | null>(null);
-  useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
-  useEffect(() => {
-    if (!menu) return;
-    const close = () => setMenu(null);
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') close(); };
-    window.addEventListener('click', close);
-    window.addEventListener('keydown', onKey);
-    return () => { window.removeEventListener('click', close); window.removeEventListener('keydown', onKey); };
-  }, [menu]);
-  const openMenu = menu ? notes.find(note => note.id === menu.id) : undefined;
-  const openText = openMenu ? drafts[openMenu.id] ?? openMenu.body : '';
-  const openMark = skillMark(openText);
-  const cards = useMemo(() => notes.map(note => {
-    const text = note.partial ? '' : (drafts[note.id] ?? note.body);
-    return { note, card: skillCard(note.id, text, note.title, body => skillName(body) ?? '', skillMark) };
-  }), [notes, drafts]);
-  return <div className="skill-grid">{cards.map(({ note, card }) => {
-    const swatch = skillSwatch(card.name);
-    const review = note.partial ? 0 : card.review;
-    return <div className="skill-tile" key={note.id} role="button" tabIndex={0} aria-current={selected === note.id ? 'true' : undefined} aria-selected={picked.includes(note.id)} aria-busy={note.partial || undefined} onPointerDown={event => { if (event.button === 0) onOpen(note.id, event); }} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onOpen(note.id, event); } }}>
-      {review > 0 && <span className="skill-review-badge" role="img" aria-label={linesToReview(review)} title={linesToReview(review)}><span aria-hidden="true">!</span>{review}</span>}
-      <button type="button" className="skill-icon-button" aria-label={`Choose icon for ${card.name}`} aria-haspopup="menu" aria-expanded={menu?.id === note.id} disabled={!!note.partial} style={{ '--skill-ink': swatch.ink, '--skill-plate': swatch.plate } as CSSProperties} onPointerDown={event => event.stopPropagation()} onClick={event => {
-        event.stopPropagation();
-        if (menu?.id === note.id) { setMenu(null); return; }
-        const box = event.currentTarget.getBoundingClientRect();
-        setMenu({ id: note.id, top: box.bottom + 6, left: Math.max(8, Math.min(box.left, window.innerWidth - 248)) });
-      }}>
-        {card.glyph ? <span className="skill-glyph" aria-hidden="true">{card.glyph}</span> : <FolderIcon iconID={card.iconID} className="skill-icon" />}
-      </button>
-      <FitSkillName name={card.name} />
-    </div>;
-  })}
-  {menu && openMenu && createPortal(<div className="skill-icon-menu" role="menu" aria-label="Skill icons" style={{ ...themeStyle, top: menu.top, left: menu.left }} onClick={event => event.stopPropagation()}>
-    {folderIconCatalog.map(spec => <button key={spec.id} type="button" role="menuitemradio" aria-checked={spec.id === openMark.iconID && !openMark.glyph} aria-label={spec.label} onClick={() => { onIcon(openMenu, spec.id); setMenu(null); }}>
-      <FolderIcon iconID={spec.id} className="skill-icon" />
-    </button>)}
-  </div>, document.body)}
-  </div>;
-}
-
-function SkillReviewPanel({ text }: { text: string }) {
-  const lines = useMemo(() => skillReview(text), [text]);
-  return <section className="skill-review" aria-label="SKILL.md lines to review">
-    <h2 className={lines.length ? 'has-lines' : undefined}>{lines.length ? <><span className="skill-review-mark" aria-hidden="true">!</span>{linesToReview(lines.length)}</> : 'No lines to review'}</h2>
-    {lines.length > 0 && <ol className="skill-review-list">{lines.map(row => <li key={row.line}>
-      <span className="skill-review-line">Line {row.line}</span>
-      <span className="skill-review-reason">{row.reasons.join(' · ')}</span>
-      <code>{row.text.length > 240 ? `${row.text.slice(0, 240)}…` : row.text}</code>
-    </li>)}</ol>}
-    <p>Dear checks only SKILL.md, on this device. Scripts inside the skill folder are not synced and are not checked.</p>
-  </section>;
-}
 
 function ClipboardTiles({ clips, copied, copyFailed, permission, onCopy, onRemove, onClear, onAllow }: {
   clips: Clip[];
@@ -574,6 +455,7 @@ function App() {
   const [selected, setSelected] = useState(sampleStart ? demoNotes[0].id : '');
   const [skillAsk, setSkillAsk] = useState(false);
   const [skillDraft, setSkillDraft] = useState('');
+  const [skillURL, setSkillURL] = useState('');
   const [skillError, setSkillError] = useState('');
   const [noteAsk, setNoteAsk] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
@@ -1467,7 +1349,9 @@ function App() {
       return semanticHits.map(hit => hit.note).filter(note => allowed.has(note.id));
     }
     const list = library.filter(note => inView(note, filter, query, integrationFolders));
-    return folderSort ? sortIntegrationNotes(list, folderSort, sortDirection, linkDates.current) : list.sort(sortByDirection(sortDirection));
+    const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    const shown = isSkillsFolder(folder, integrationFolders) ? list.filter(isSkillRootNote) : list;
+    return folderSort ? sortIntegrationNotes(shown, folderSort, sortDirection, linkDates.current) : shown.sort(sortByDirection(sortDirection));
   }, [library, filter, query, integrationFolders, folderSort, sortDirection, semanticEnabled, semanticMode, semanticHits]);
   const folders = useMemo(() => {
     const fromNotes = library.filter(note => !isTrashed(note) && !isIntegrationNote(note, integrationFolders)).flatMap(({ folder }) => {
@@ -1510,7 +1394,11 @@ function App() {
   }, [connected, librarySettled, library]);
   const removeNotes = async (ids: string[]) => {
     const unique = [...new Set(ids)].filter(Boolean);
-    const targets = unique.flatMap(id => {
+    const extra = unique.flatMap(id => {
+      const note = notesRef.current.find(item => item.id === id);
+      return note && isSkillRootNote(note) ? skillCompanions(note, notesRef.current).map(file => file.id) : [];
+    });
+    const targets = [...new Set([...unique, ...extra])].flatMap(id => {
       const note = notesRef.current.find(item => item.id === id);
       return note ? [note] : [];
     });
@@ -1777,13 +1665,17 @@ function App() {
   };
   const editDraft = (value: string) => {
     if (!current || current.partial) return;
+    editNoteDraft(current, value);
+  };
+  const editNoteDraft = (note: Note, value: string) => {
+    if (note.partial) return;
     setTyping(true);
     window.clearTimeout(typingTimer.current);
     typingTimer.current = window.setTimeout(() => setTyping(false), 1200);
-    if (!Object.hasOwn(draftsRef.current, current.id)) draftBase.current[current.id] ??= { tag: current.changeTag, body: current.body };
+    if (!Object.hasOwn(draftsRef.current, note.id)) draftBase.current[note.id] ??= { tag: note.changeTag, body: note.body };
     const next = { ...draftsRef.current };
-    if (value === draftBase.current[current.id]?.body && !flushing.current.has(current.id)) { delete next[current.id]; delete draftBase.current[current.id]; }
-    else next[current.id] = value;
+    if (value === draftBase.current[note.id]?.body && !flushing.current.has(note.id)) { delete next[note.id]; delete draftBase.current[note.id]; }
+    else next[note.id] = value;
     draftsRef.current = next; setDrafts(next);
   };
   const flushing = useRef(new Set<string>());
@@ -2102,11 +1994,29 @@ function App() {
     if (skills) {
       const slug = skillSlug(requested ?? '');
       if (!slug) { setSkillError('Enter a name.'); return; }
-      const taken = library.some(note => !isTrashed(note) && isSkillsFolder(note.folder, integrationFolders) && (skillName(note.body) === slug || note.path.split('/').pop()?.replace(/\.md$/i, '').toLowerCase() === slug));
+      const taken = library.some(note => !isTrashed(note) && isSkillRootNote(note) && (skillName(note.body) === slug || note.path.split('/').pop()?.replace(/\.md$/i, '').toLowerCase() === slug));
       if (taken) { setSkillError('A skill with this name already exists.'); return; }
       path = uniquePath(library, folder, slug);
       text = skillScaffold(slug, slug);
       setSkillAsk(false);
+      creating.current = true;
+      const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, text, Date.now(), false);
+      setSaving(true); setStatus('Creating skill...');
+      try {
+        await persist.current(note, text);
+        const taken = [...library, note];
+        for (const file of skillTemplateFiles) {
+          const filePath = skillNotePath(folder, slug, file.relative);
+          const child = noteFromFields(crypto.randomUUID().toUpperCase(), filePath, file.body, Date.now(), false);
+          await persist.current(child, file.body);
+          taken.push(child);
+        }
+        if (filter === 'trash' || filter === 'pinned' || filter === 'tasks' || filter.startsWith('tag:')) setFilter('all');
+        setQuery(''); open(note.id);
+        setStatus('Skill created in iCloud');
+      } catch { setStatus('Could not create the skill in iCloud. Try again.'); }
+      finally { creating.current = false; setSaving(false); }
+      return;
     } else {
       const name = (requested ?? '').trim().replace(/[\r\n]+/g, ' ');
       if (!name) { setNoteError('Enter a name.'); return; }
@@ -2127,6 +2037,35 @@ function App() {
       requestAnimationFrame(() => (editor.current ?? renderedEditor.current)?.focus());
     } catch { setStatus(skills ? 'Could not create the skill in iCloud. Try again.' : 'Could not create the note in iCloud. Try again.'); }
     finally { creating.current = false; setSaving(false); }
+  };
+  const installSkill = async () => {
+    if (demo || !persist.current || creating.current) return;
+    const folder = filter.startsWith('folder:') ? filter.slice(7) : '';
+    if (!isSkillsFolder(folder, integrationFolders)) return;
+    const address = skillURL.trim();
+    if (!address) { setSkillError('Paste a skill URL.'); return; }
+    creating.current = true;
+    setSaving(true); setStatus('Installing skill...'); setSkillError('');
+    try {
+      const installed = await installSkillFromURL(address);
+      const taken = library.some(note => !isTrashed(note) && isSkillRootNote(note) && (skillName(note.body) === installed.name || note.path.split('/').pop()?.replace(/\.md$/i, '').toLowerCase() === installed.name.toLowerCase()));
+      if (taken) { setSkillError('A skill with this name already exists.'); return; }
+      const skillFile = installed.files.find(file => file.relative === 'SKILL.md');
+      if (!skillFile) { setSkillError('That address does not contain a SKILL.md file.'); return; }
+      const path = uniquePath(library, folder, installed.name);
+      const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, skillFile.body, Date.now(), false);
+      await persist.current(note, skillFile.body);
+      for (const file of installed.files) {
+        if (file.relative === 'SKILL.md') continue;
+        const child = noteFromFields(crypto.randomUUID().toUpperCase(), skillNotePath(folder, installed.name, file.relative), file.body, Date.now(), false);
+        await persist.current(child, file.body);
+      }
+      setSkillAsk(false);
+      setQuery(''); open(note.id);
+      setStatus('Skill installed in iCloud');
+    } catch (error) {
+      setSkillError(error instanceof SkillInstallError || error instanceof Error ? error.message : 'The skill could not be installed.');
+    } finally { creating.current = false; setSaving(false); }
   };
   const importSources = (files: readonly File[]) => files.map(file => ({
     path: file.webkitRelativePath || file.name,
@@ -2200,7 +2139,7 @@ function App() {
       if (paprikaFiles.current) paprikaFiles.current.value = '';
     }
   };
-  const askForSkill = () => { setSkillDraft(''); setSkillError(''); setSkillAsk(true); };
+  const askForSkill = () => { setSkillDraft(''); setSkillURL(''); setSkillError(''); setSkillAsk(true); };
   const askForNote = () => { setNoteDraft(''); setNoteError(''); setNoteAsk(true); };
   const renameCurrent = async () => {
     const note = notesRef.current.find(item => item.id === selectedRef.current);
@@ -2583,6 +2522,12 @@ function App() {
   const addLightr = () => {
     const folder = 'Lightr';
     changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'flame' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
+    setAddIntegration(null);
+    show(`folder:${folder}`);
+  };
+  const addSkills = () => {
+    const folder = 'Skills';
+    changeAppearance({ ...appearance, folderIcons: { ...appearance.folderIcons, [folder]: appearance.folderIcons?.[folder] ?? 'file-text' }, integrationFolders: [...new Set([...(appearance.integrationFolders ?? []), folder])] });
     setAddIntegration(null);
     show(`folder:${folder}`);
   };
@@ -3343,7 +3288,7 @@ function App() {
   };
   const noun = skills ? 'skill' : gitlab || dev ? 'project' : github ? 'repo' : 'note';
   const nouns = skills ? 'skills' : gitlab || dev ? 'projects' : github ? 'repos' : 'notes';
-  const openSkill = !!current && isSkillsFolder(current.folder, integrationFolders);
+  const openSkill = !!current && isSkillRootNote(current);
   const openRepo = !!current && (isGithubFolder(current.folder, integrationFolders) || isGitlabFolder(current.folder, integrationFolders));
   const openDev = !!current && isDevFolder(current.folder, integrationFolders);
   const rawSource = openSkill || openRepo || openDev || accounts || house;
@@ -3540,8 +3485,8 @@ function App() {
       <div className="list-items" ref={listRef} aria-busy={loadingLibrary || undefined}>
         <SkulletProvider mode={theme.isDark ? 'dark' : 'light'}>
           <Skeleton loading={loadingLibrary && !visible.length} label={`Loading ${nouns}`} id="note-list">
-            {loadingLibrary && !visible.length ? (skills ? <div className="skill-grid"><span className="skill-tile" /><span className="skill-tile" /></div> : github || gitlab ? <div className="repo-list"><span className="repo-card" /><span className="repo-card" /></div> : dev ? <div className="dev-list"><span className="dev-row" /><span className="dev-row" /></div> : <SampleNotes />) : skills
-              ? <SkillTiles key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} themeStyle={style} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} />
+            {loadingLibrary && !visible.length ? (skills ? <div className="skill-list"><span className="skill-row" /><span className="skill-row" /></div> : github || gitlab ? <div className="repo-list"><span className="repo-card" /><span className="repo-card" /></div> : dev ? <div className="dev-list"><span className="dev-row" /><span className="dev-row" /></div> : <SampleNotes />) : skills
+              ? <SkillRows key={`${filter}\0${query}`} notes={visible} drafts={drafts} selected={selected} picked={picked} themeStyle={style} onOpen={choose} onIcon={chooseSkillIcon} watch={watchRows} icon={(iconID, className) => <FolderIcon iconID={iconID} className={className} />} />
               : gitlab
                 ? <GitLabRows key={`${filter}\0${query}`} notes={visible} selected={selected} picked={picked} onOpen={choose} onTrash={id => void removeNotes([id])} watch={watchRows} />
               : github
@@ -3644,7 +3589,7 @@ function App() {
               const link = await connectGmail();
               if (link) window.open(link, '_blank', 'noopener');
             }).catch(() => {});
-          }} /> : active && current && (<article className={openRepo || openDev ? 'repo-article' : undefined}>
+          }} /> : active && current && (<article className={openRepo || openDev || openSkill ? 'repo-article' : undefined}>
           <div className="document-header">
             {recipeShown && <button type="button" className="recipe-back" onClick={() => setRecipeOpen('')}>‹ Recipes</button>}
             {!openSkill && !openRepo && !openDev && !accounts && !house && <input className="note-title-input" aria-label="Note title" placeholder="Note title" value={titleDraft} onFocus={() => { titleFocus.current = true; }} onBlur={() => { titleFocus.current = false; void renameCurrent(); }} onChange={event => setTitleDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />}
@@ -3698,7 +3643,6 @@ function App() {
               </div>
             </div>
           </div>
-          {openSkill && !current.partial && <SkillReviewPanel text={body} />}
           {semanticEnabled && !current.partial && !openSkill && !openRepo && !openDev && (() => {
             void semanticVersion;
             const dups = semanticIndex.duplicateHints(current.id, library);
@@ -3719,6 +3663,8 @@ function App() {
                 ? <RepoBrowser stamp={repoStamp} />
               : openDev
                 ? <DevBrowser project={devProject} />
+              : openSkill
+                ? <SkillBrowser skill={current} notes={library} drafts={drafts} demo={demo} onChange={editNoteDraft} />
               : rendered && !openSkill && isWelcomeNote(current)
                 ? <WelcomeGuide markdown={body} />
               : rendered && !openSkill
@@ -3822,6 +3768,7 @@ function App() {
             {addIntegration === 'topten' && <button type="button" className="btn-primary-soft" onClick={() => void createTopTen()} disabled={!persist.current}>{integrationFolder('topten') ? 'Add missing lists' : 'Create Top 10'}</button>}
             {addIntegration === 'songs' && !integrationFolder('songs') && <button type="button" className="btn-primary-soft" onClick={addSongs} disabled={!persist.current}>Add Songs</button>}
             {addIntegration === 'lightr' && !integrationFolder('lightr') && <button type="button" className="btn-primary-soft" onClick={addLightr} disabled={!persist.current}>Add Lightr</button>}
+            {addIntegration === 'skills' && !integrationFolder('skills') && <button type="button" className="btn-primary-soft" onClick={addSkills} disabled={!persist.current}>Add Skills</button>}
             {addIntegration === 'prompts' && !integrationFolder('prompts') && <button type="button" className="btn-primary-soft" onClick={addPrompts} disabled={!persist.current}>Add Prompts</button>}
             {addIntegration === 'recipes' && !integrationFolder('recipes') && <button type="button" className="btn-primary-soft" onClick={addRecipes} disabled={!persist.current}>Add Recipes</button>}
             {addIntegration === 'inspiration' && !integrationFolder('inspiration') && <button type="button" className="btn-primary-soft" onClick={addInspiration} disabled={!persist.current}>Add Inspiration</button>}
@@ -3930,16 +3877,19 @@ function App() {
         </div>
       </div>
     </div>}
-    {skillAsk && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-name-title" onSubmit={event => { event.preventDefault(); void createNote(skillDraft); }} onKeyDown={event => { if (event.key === 'Escape') setSkillAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setSkillAsk(false); }}>
+    {skillAsk && <form className="skill-name-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-name-title" onSubmit={event => { event.preventDefault(); if (skillURL.trim()) void installSkill(); else void createNote(skillDraft); }} onKeyDown={event => { if (event.key === 'Escape') setSkillAsk(false); }} onClick={event => { if (event.target === event.currentTarget) setSkillAsk(false); }}>
       <div className="skill-name-card">
-        <h2 id="skill-name-title">Name this skill</h2>
-        <p>The name is the folder the skill is stored in.</p>
-        <input autoFocus aria-label="Skill name" value={skillDraft} placeholder="research and analysis" onChange={event => { setSkillDraft(event.target.value); setSkillError(''); }} />
+        <h2 id="skill-name-title">Add a skill</h2>
+        <p>Paste a skill URL to install it, or name a new skill to start from the template.</p>
+        <input autoFocus aria-label="Skill URL" value={skillURL} placeholder="https://github.com/owner/repo/tree/main/skills/pdf" onChange={event => { setSkillURL(event.target.value); setSkillError(''); }} />
+        <p className="skill-name-path">GitHub, GitLab, or a SKILL.md address.</p>
+        <input aria-label="Skill name" value={skillDraft} placeholder="research and analysis" onChange={event => { setSkillDraft(event.target.value); setSkillError(''); }} />
         <p className="skill-name-path">~/.agents/skills/{skillFolderName || '…'}/SKILL.md</p>
         {skillError && <p className="skill-name-error" role="alert">{skillError}</p>}
         <div className="skill-name-actions">
           <button type="button" className="btn-ghost" onClick={() => setSkillAsk(false)}>Cancel</button>
-          <button type="submit" className="btn-primary-soft" disabled={saving || !skillFolderName}>Create skill</button>
+          <button type="button" className="btn-ghost" disabled={saving || !skillURL.trim()} onClick={() => void installSkill()}>Install</button>
+          <button type="submit" className="btn-primary-soft" disabled={saving || (!skillURL.trim() && !skillFolderName)}>{skillURL.trim() ? 'Install' : 'Create skill'}</button>
         </div>
       </div>
     </form>}

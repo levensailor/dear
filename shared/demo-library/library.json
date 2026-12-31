@@ -8,6 +8,9 @@
     { "id": "ramen", "path": "Recipes/Weeknight Ramen.md", "modified": "2026-01-12T19:00:00Z", "pinned": false },
     { "id": "project", "path": "Projects/Studio.md", "modified": "2026-01-12T00:00:00Z", "pinned": false },
     { "id": "review-skill", "path": "Skills/Review.md", "modified": "2026-01-11T00:00:00Z", "pinned": false },
-    { "id": "guide-skill", "path": "Skills/Field Guide.md", "modified": "2026-01-10T00:00:00Z", "pinned": false }
+    { "id": "guide-skill", "path": "Skills/Field Guide.md", "modified": "2026-01-10T00:00:00Z", "pinned": false },
+    { "id": "guide-guidelines", "path": "Skills/field-guide/references/guidelines.md.md", "modified": "2026-01-10T00:00:00Z", "pinned": false },
+    { "id": "guide-template", "path": "Skills/field-guide/assets/template.md.md", "modified": "2026-01-10T00:00:00Z", "pinned": false },
+    { "id": "guide-validate", "path": "Skills/field-guide/scripts/validate.py.md", "modified": "2026-01-10T00:00:00Z", "pinned": false }
   ]
 }

@@ -384,7 +384,7 @@ async function iconContrast(icon: Locator) {
   const colors = await icon.evaluate(element => {
     const button = element.closest('.skill-icon-button');
     const painted = button && getComputedStyle(button).backgroundColor !== 'rgba(0, 0, 0, 0)' ? button : null;
-    const surface = painted ?? element.closest('.skill-tile, .skill-icon-menu');
+    const surface = painted ?? element.closest('.skill-row, .skill-icon-menu');
     return {
       foreground: getComputedStyle(element).color,
       background: surface ? getComputedStyle(surface).backgroundColor : '',
@@ -409,78 +409,62 @@ test('font awesome icons are choices for a folder and a skill', async ({ page })
   await expect(icon).toHaveAttribute('fill', 'currentColor');
   await expect(icon).toHaveAttribute('viewBox', '0 0 496 512');
   await nav.getByRole('button', { name: 'Skills', exact: true }).click();
-  await page.locator('.skill-tile').nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
+  await page.locator('.skill-row').nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
   const gitlab = page.getByRole('menuitemradio', { name: 'GitLab' });
   await gitlab.scrollIntoViewIfNeeded();
   await gitlab.click();
-  await expect(page.locator('.skill-tile').nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'fa-gitlab');
+  await expect(page.locator('.skill-row').nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'fa-gitlab');
 });
 
-test('skills are tall tiles with the skill name and an optional icon', async ({ page }) => {
+test('skills are a single column with a file editor and a folder navigator', async ({ page }) => {
   await page.route('https://cdn.apple-cloudkit.com/**', route => route.abort());
   await page.goto('/?sample=1');
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
   await expect(page.getByPlaceholder('Search skills')).toBeVisible();
   await expect(page.locator('.list-heading .num')).toHaveText('2 skills');
-  const tiles = page.locator('.skill-tile');
-  await expect(tiles).toHaveCount(2);
+  const rows = page.locator('.skill-row');
+  await expect(rows).toHaveCount(2);
   await expect(page.locator('.note-row')).toHaveCount(0);
-  await expect(tiles.nth(0)).toContainText('review');
-  await expect(tiles.nth(0).locator('.skill-icon')).toHaveAttribute('data-icon', 'music');
-  await expect(tiles.nth(1)).toContainText('field-guide');
-  await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'file-text');
-  expect(await iconContrast(tiles.nth(0).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);
-  await tiles.nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
+  await expect(page.locator('.skill-tile')).toHaveCount(0);
+  await expect(rows.nth(0)).toContainText('review');
+  await expect(rows.nth(0).locator('.skill-icon')).toHaveAttribute('data-icon', 'music');
+  await expect(rows.nth(1)).toContainText('field-guide');
+  await expect(rows.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'file-text');
+  expect(await iconContrast(rows.nth(0).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);
+  await rows.nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
   const menuIcon = page.getByRole('menu', { name: 'Skill icons' }).locator('.skill-icon').first();
   expect(await iconContrast(menuIcon)).toBeGreaterThanOrEqual(3);
   await page.getByRole('menuitemradio', { name: 'Lightbulb' }).click();
-  await expect(tiles.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'lightbulb');
-  await tiles.nth(1).click();
+  await expect(rows.nth(1).locator('.skill-icon')).toHaveAttribute('data-icon', 'lightbulb');
+  await rows.nth(1).click();
   await expect(page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Markdown formatting' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/icon: lightbulb/);
   await page.keyboard.press('ControlOrMeta+Shift+p');
   await expect(page.getByRole('textbox', { name: 'Rendered note' })).toHaveCount(0);
-  const boxes = await tiles.evaluateAll(nodes => nodes.map(node => {
+  const boxes = await rows.evaluateAll(nodes => nodes.map(node => {
     const box = node.getBoundingClientRect();
     return { x: box.x, y: box.y, width: box.width, height: box.height };
   }));
   expect(boxes[0].width).toBeGreaterThan(boxes[0].height);
-  expect(boxes[0].height * 1.7).toBeGreaterThan(boxes[0].width);
-  expect(Math.abs(boxes[0].y - boxes[1].y)).toBeLessThan(2);
-  expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
-  const fitted = await tiles.nth(1).evaluate(node => {
-    const label = node.querySelector('strong');
-    const icon = node.querySelector('.skill-icon');
-    if (!label || !icon) return null;
-    const tile = node.getBoundingClientRect();
-    const text = label.getBoundingClientRect();
-    const mark = icon.getBoundingClientRect();
-    return {
-      inside: text.left >= tile.left - 1 && text.right <= tile.right + 1 && text.bottom <= tile.bottom + 1,
-      shadow: getComputedStyle(node).boxShadow,
-      icon: mark.width,
-      ink: getComputedStyle(icon).color,
-    };
-  });
-  expect(fitted?.inside).toBe(true);
-  for (const label of ['review', 'field-guide']) {
-    const visible = await tiles.filter({ hasText: label }).locator('strong').evaluate(element => element.scrollWidth <= element.clientWidth + 1);
-    expect(visible, label).toBe(true);
-  }
-  expect(fitted?.shadow).toContain('rgb(17, 17, 17)');
-  expect(fitted?.shadow).toMatch(/2px 2px 0px 0px|3px 3px 0px 0px/);
-  expect(fitted?.icon).toBeGreaterThan(16);
-  expect(fitted?.icon).toBeLessThan(24);
-  expect(fitted?.ink).not.toBe('rgb(17, 17, 17)');
-  await tiles.nth(0).click();
-  await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/name: review/);
-  await tiles.nth(1).click();
+  expect(boxes[1].y).toBeGreaterThan(boxes[0].y);
+  expect(Math.abs(boxes[0].x - boxes[1].x)).toBeLessThan(2);
+  await expect(page.locator('.repo-folder')).toBeVisible();
+  await expect(page.locator('.repo-files')).toContainText('SKILL.md');
+  await expect(page.locator('.repo-files')).toContainText('scripts');
+  await page.locator('.repo-files').getByRole('button', { name: 'scripts' }).click();
+  await page.locator('.repo-files').getByRole('button', { name: 'validate.py' }).click();
+  await expect(page.getByRole('textbox', { name: 'Skill file' })).toHaveValue(/Validate this skill's output|Check that a field note/);
+  await page.locator('.repo-crumb').getByRole('button', { name: 'Root' }).click();
+  await page.locator('.repo-files').getByRole('button', { name: 'SKILL.md' }).click();
   await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/name: field-guide|icon: lightbulb/);
+  await rows.nth(0).click();
+  await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/name: review/);
+  await rows.nth(1).click();
   await expect(page.getByRole('button', { name: 'Copy', exact: true })).toHaveAttribute('title', 'Copy skill');
   await page.emulateMedia({ colorScheme: 'dark' });
-  await expect.poll(() => iconContrast(tiles.nth(1).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);
-  await tiles.nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
+  await expect.poll(() => iconContrast(rows.nth(1).locator('.skill-icon'))).toBeGreaterThanOrEqual(3);
+  await rows.nth(1).getByRole('button', { name: 'Choose icon for field-guide' }).click();
   await expect.poll(() => iconContrast(page.getByRole('menu', { name: 'Skill icons' }).locator('.skill-icon').first())).toBeGreaterThanOrEqual(3);
 });
 
@@ -496,6 +480,7 @@ test('a new skill starts from the SKILL.md template', async ({ page }) => {
         fetchRecords: async () => ({ records: [appearance] }),
         saveRecords: async record => {
           window.created = record;
+          (window.saves ||= []).push(record);
           return { records: [{ ...record, recordChangeTag: 't1' }] };
         },
         fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: [] }] }),
@@ -506,19 +491,73 @@ test('a new skill starts from the SKILL.md template', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
   await page.getByRole('button', { name: 'New skill' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Name this skill' });
+  const dialog = page.getByRole('dialog', { name: 'Add a skill' });
   await expect(dialog).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Markdown source' })).toHaveCount(0);
+  await expect(dialog.getByLabel('Skill URL')).toBeVisible();
   await dialog.getByLabel('Skill name').fill('research and analysis');
   await expect(dialog.getByText('~/.agents/skills/research_and_analysis/SKILL.md')).toBeVisible();
   await dialog.getByRole('button', { name: 'Create skill' }).click();
   const editor = page.getByRole('textbox', { name: 'Skill source' });
   await expect(editor).toHaveValue(/^---\nname: research_and_analysis\n/);
   await expect(editor).toHaveValue(/# research_and_analysis\n\n## Objective/);
-  await expect(page.locator('.skill-tile')).toContainText('research_and_analysis');
-  const created = await page.evaluate(() => (window as unknown as { created: { fields: { path: { value: string }; body: { value: string } } } }).created);
-  expect(created.fields.path.value).toBe('Skills/research_and_analysis.md');
-  expect(created.fields.body.value).toContain('name: research_and_analysis');
+  await expect(page.locator('.skill-row')).toContainText('research_and_analysis');
+  await expect(page.locator('.repo-files')).toContainText('scripts');
+  const saves = await page.evaluate(() => (window as unknown as { saves: { fields: { path: { value: string }; body: { value: string } } }[] }).saves);
+  expect(saves.map(record => record.fields.path.value)).toEqual(expect.arrayContaining([
+    'Skills/research_and_analysis.md',
+    'Skills/research_and_analysis/scripts/validate.py.md',
+    'Skills/research_and_analysis/references/guidelines.md.md',
+    'Skills/research_and_analysis/assets/template.md.md',
+  ]));
+  expect(saves.find(record => record.fields.path.value === 'Skills/research_and_analysis.md')?.fields.body.value).toContain('name: research_and_analysis');
+});
+
+test('a skill URL installs SKILL.md and the files beside it', async ({ page }) => {
+  await page.route('https://cdn.apple-cloudkit.com/**', route => route.fulfill({ contentType: 'text/javascript', body: `
+    const appearance = { recordName: 'Dear-Appearance-v1', recordChangeTag: 'a1', fields: { payload: { value:
+      JSON.stringify({ themeID: 'system', customThemes: [], fontName: 'System', fontSize: 16, lineSpacing: 5, folderIcons: {}, integrationFolders: ['Skills'] }) } } };
+    const container = {
+      setUpAuth: async () => ({ userRecordName: 'u' }),
+      whenUserSignsIn: () => new Promise(() => {}),
+      whenUserSignsOut: () => new Promise(() => {}),
+      privateCloudDatabase: {
+        fetchRecords: async () => ({ records: [appearance] }),
+        saveRecords: async record => {
+          (window.saves ||= []).push(record);
+          return { records: [{ ...record, recordChangeTag: 't1' }] };
+        },
+        fetchRecordZoneChanges: async () => ({ zones: [{ syncToken: 's1', records: [] }] }),
+      },
+    };
+    window.CloudKit = { configure() {}, getDefaultContainer: () => container };
+  ` }));
+  await page.route('https://api.github.com/repos/anthropics/skills/contents/skills/pdf**', async route => {
+    const url = route.request().url();
+    if (url.includes('/scripts')) {
+      await route.fulfill({ contentType: 'application/json', body: JSON.stringify([
+        { name: 'extract.py', path: 'skills/pdf/scripts/extract.py', type: 'file', size: 12, download_url: 'https://raw.githubusercontent.com/anthropics/skills/main/skills/pdf/scripts/extract.py' },
+      ]) });
+      return;
+    }
+    await route.fulfill({ contentType: 'application/json', body: JSON.stringify([
+      { name: 'SKILL.md', path: 'skills/pdf/SKILL.md', type: 'file', size: 40, download_url: 'https://raw.githubusercontent.com/anthropics/skills/main/skills/pdf/SKILL.md' },
+      { name: 'scripts', path: 'skills/pdf/scripts', type: 'dir', size: 0, download_url: null },
+    ]) });
+  });
+  await page.route('https://raw.githubusercontent.com/anthropics/skills/main/skills/pdf/SKILL.md', route => route.fulfill({ contentType: 'text/plain', body: '---\nname: pdf\ndescription: Read PDF files.\n---\n\n# PDF\n' }));
+  await page.route('https://raw.githubusercontent.com/anthropics/skills/main/skills/pdf/scripts/extract.py', route => route.fulfill({ contentType: 'text/plain', body: 'print("pdf")\n' }));
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Skills', exact: true }).click();
+  await page.getByRole('button', { name: 'New skill' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a skill' });
+  await dialog.getByLabel('Skill URL').fill('https://github.com/anthropics/skills/tree/main/skills/pdf');
+  await dialog.getByRole('button', { name: 'Install' }).first().click();
+  await expect(page.locator('.skill-row')).toContainText('pdf');
+  await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/name: pdf/);
+  await page.locator('.repo-files').getByRole('button', { name: 'scripts' }).click();
+  await page.locator('.repo-files').getByRole('button', { name: 'extract.py' }).click();
+  await expect(page.getByRole('textbox', { name: 'Skill file' })).toHaveValue(/print\("pdf"\)/);
 });
 
 test('a refresh shows the cached library before iCloud reports changes', async ({ page }) => {

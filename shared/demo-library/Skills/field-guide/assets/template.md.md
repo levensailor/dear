@@ -1,0 +1,5 @@
+# Template
+
+Place:
+Date:
+Observation:

@@ -111,7 +111,7 @@ enum SkillCheck {
         return card
     }
 
-    /// Reads one front-matter field. Skill tiles use this so a click does not reparse every SKILL.md.
+    /// Reads one front-matter field. Skill rows use this so a click does not reparse every SKILL.md.
     private static func frontMatter(_ key: String, in body: String) -> String? {
         guard let block = body.range(of: #"\A---\r?\n([\s\S]*?)\r?\n---"#, options: .regularExpression) else { return nil }
         let start = body.index(block.lowerBound, offsetBy: body[block.lowerBound...].hasPrefix("---\r\n") ? 5 : 4)

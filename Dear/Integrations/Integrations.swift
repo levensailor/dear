@@ -73,7 +73,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .inspiration: "A plus adds a bubble. Click it to name it or fill it with a photo, then drag it. Click the globe to save its place."
         case .prompts: "A note for each project prompt. Write the instructions, pick the eleven menus, and Copy the compiled prompt. Optimize rewrites the instructions with a connected AI provider. Launch runs on the Mac."
         case .recipes: "A photo card for each recipe. Opening one shows its note: the photo, times and stars, ingredients, and instructions. Import from Paprika on the board reads a Paprika export (.paprikarecipes), and importing it again updates changed recipes instead of adding copies. A recipe without a photo gets a matching picture when one can be found."
-        case .skills: "A note for each skill. On a Mac, Dear reads every ~/.agents/skills/<name>/SKILL.md, creates a note named after that folder, and keeps the note in step with the file."
+        case .skills: "A list of skills. Opening one shows SKILL.md and the files in scripts, references, and assets. Install a skill from a URL or start one from the template. A Mac also keeps the files in ~/.agents/skills."
         case .accounts: "One tile for each monthly bill: the provider, account number, sign-in link, autopay, last payment, and a twelve-month line."
         case .raindrop: "Your Raindrop.io bookmarks from a Test token. Each collection is a folder and each bookmark a note with its link, excerpt, tags, note, and highlights. Edits, moves, and deletes sync both ways, and a deleted bookmark goes to Raindrop’s Trash."
         case .calendar: "Today and tomorrow’s events from Apple Calendar. Click an event to create or open its meeting note in your Meetings folder, optionally filled from a Prompts template."
@@ -157,7 +157,7 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
         case .prompts: "Project prompts with Repo, Persona, UI, and the other menus, compiled and copied on every device."
         case .recipes: "A photo card for each recipe, with a Paprika importer to bring them all over."
         case .raindrop: "Your Raindrop.io bookmarks as notes, synced both ways."
-        case .skills: "Agent skills from ~/.agents/skills, kept as notes."
+        case .skills: "Agent skills with SKILL.md, scripts, references, and assets. Install from a URL or start from the template."
         case .calendar: "Today and tomorrow's Apple Calendar events, one click from a meeting note."
         case .vault: "Finds passwords and keys in your notes and keeps them masked."
         case .wordpress: "Publish notes to your self-hosted WordPress site as draft posts."
@@ -167,8 +167,8 @@ enum IntegrationKind: String, Codable, CaseIterable, Identifiable {
     /// Where it can be added, in the marketplace's order.
     var platforms: [String] {
         switch self {
-        case .kanban, .mindmap, .house, .countdown, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .recipes, .raindrop: ["Mac", "iPhone", "Web"]
-        case .skills, .calendar, .vault: ["Mac", "iPhone"]
+        case .kanban, .mindmap, .house, .countdown, .gifts, .accounts, .topten, .github, .gitlab, .readwise, .songs, .lightr, .inspiration, .prompts, .recipes, .skills, .raindrop: ["Mac", "iPhone", "Web"]
+        case .calendar, .vault: ["Mac", "iPhone"]
         case .dev, .wordpress: ["Mac"]
         }
     }

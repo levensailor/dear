@@ -22,7 +22,7 @@ export const integrationCatalog: CatalogEntry[] = [
   { id: 'prompts', kind: 'prompts', name: 'Prompts', icon: 'message-square', tagline: 'Project prompts with Repo, Persona, UI, and the other menus, compiled and copied on every device.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'recipes', kind: 'recipes', name: 'Recipes', icon: 'utensils', tagline: 'A photo card for each recipe, with a Paprika importer to bring them all over.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'raindrop', kind: 'raindrop', name: 'Raindrop', icon: 'bookmark', tagline: 'Your Raindrop.io bookmarks as notes, synced both ways.', platforms: ['Mac', 'iPhone', 'Web'] },
-  { id: 'skills', kind: 'skills', name: 'Skills', icon: 'file-text', tagline: 'Agent skills from ~/.agents/skills, kept as notes.', platforms: ['Mac', 'iPhone'] },
+  { id: 'skills', kind: 'skills', name: 'Skills', icon: 'file-text', tagline: 'Agent skills with SKILL.md, scripts, references, and assets. Install from a URL or start from the template.', platforms: ['Mac', 'iPhone', 'Web'] },
   { id: 'calendar', kind: 'calendar', name: 'Calendar', icon: 'calendar', tagline: "Today and tomorrow's Apple Calendar events, one click from a meeting note.", platforms: ['Mac', 'iPhone'] },
   { id: 'vault', kind: 'vault', name: 'Vault', icon: 'fa-key', tagline: 'Finds passwords and keys in your notes and keeps them masked.', platforms: ['Mac', 'iPhone'] },
   { id: 'wordpress', kind: 'wordpress', name: 'WordPress', icon: 'fa-rss', tagline: 'Publish notes to your self-hosted WordPress site as draft posts.', platforms: ['Mac'] },

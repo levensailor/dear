@@ -41,6 +41,9 @@ targets:
       - path: Dear/Integrations/MindMap/MindMapExport.swift
       - path: Dear/Integrations/MindMap/MindMapTabs.swift
       - path: Dear/Integrations/SkillCheck.swift
+      - path: Dear/Integrations/SkillFiles.swift
+      - path: Dear/Integrations/SkillInstall.swift
+
       - path: Dear/Editor/CodeBlocks.swift
       - path: Dear/Editor/CodeDetect.swift
       - path: Dear/Editor/LangDetector.swift

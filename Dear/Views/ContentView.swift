@@ -188,6 +188,9 @@ struct ContentView: View {
                     if let folder = skillFolder {
                         newSkill(in: folder, name: slug)
                     }
+                } install: { url in
+                    guard let folder = skillFolder else { return "Open Skills to install a skill." }
+                    return await installSkill(from: url, in: folder)
                 } cancel: { namingSkill = false }
             }
             .environment(settings)
@@ -837,6 +840,8 @@ struct ContentView: View {
                 RepoDetailView(noteID: id).id(id)
             } else if let kind = integrations.links[id].flatMap({ integrations.config($0.integration)?.kind }), kind == .dev {
                 DevProjectView(noteID: id).id(id)
+            } else if let note = store.note(id), SkillFiles.isRootNote(note) {
+                SkillBrowserView(noteID: id).id(id)
             } else {
                 EditorPane(noteID: id).id(id)
             }
@@ -1044,7 +1049,7 @@ struct ContentView: View {
     private var skillSlugs: Set<String> {
         guard let folder = skillFolder else { return [] }
         return Set(store.notes.compactMap { note -> String? in
-            guard !note.isTrashed, note.folder == folder || note.folder.hasPrefix(folder + "/") else { return nil }
+            guard !note.isTrashed, note.folder == folder else { return nil }
             let named = SkillsSync.slug(SkillsSync.field("name", in: store.currentBody(note.id)) ?? "")
             let slug = named.isEmpty ? SkillsSync.slug(note.title) : named
             return slug.isEmpty ? nil : slug
@@ -1055,8 +1060,35 @@ struct ContentView: View {
         let slug = SkillsSync.slug(name)
         guard !slug.isEmpty, !skillSlugs.contains(slug) else { return }
         let body = SkillsSync.scaffold(named: slug, title: slug)
-        guard let id = store.createNamed(in: folder, body: body) else { return }
+        guard let id = store.createNamed(in: folder, body: body, name: slug) else { return }
+        writeSkillFiles(SkillFiles.templateFiles, skill: slug, folder: folder)
         open(id)
+    }
+
+    private func writeSkillFiles(_ files: [SkillFiles.File], skill: String, folder: String) {
+        for file in files where file.relative != "SKILL.md" {
+            let place = SkillFiles.notePath(root: folder, skill: skill, relative: file.relative)
+            _ = store.createNamed(in: place.folder, body: file.body, name: place.base)
+        }
+    }
+
+    private func installSkill(from url: String, in folder: String) async -> String? {
+        do {
+            let installed = try await SkillInstall.install(url)
+            if skillSlugs.contains(SkillsSync.slug(installed.name)) || skillSlugs.contains(installed.name) { return "A skill with this name already exists." }
+            guard let skill = installed.files.first(where: { $0.relative == "SKILL.md" }) else {
+                return "That address does not contain a SKILL.md file."
+            }
+            guard let id = store.createNamed(in: folder, body: skill.body, name: installed.name) else {
+                return "The skill could not be saved."
+            }
+            writeSkillFiles(installed.files, skill: installed.name, folder: folder)
+            namingSkill = false
+            open(id)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     private func newNote() {
@@ -1304,9 +1336,14 @@ struct SidebarView: View {
         case .untagged: return c.untagged
         case .todo: return c.todo
         case .trash: return c.trash
-        case .folder(let f): return c.folders[f] ?? 0
+        case .folder(let f):
+            if SkillsSync.isSkillRoot(f) { return store.notes.filter { !$0.isTrashed && $0.folder == f }.count }
+            return c.folders[f] ?? 0
         case .tag: return 0
-        case .integration(let id): return integrations.config(id).map { $0.folder.isEmpty ? 0 : (c.folders[$0.folder] ?? 0) } ?? 0
+        case .integration(let id):
+            guard let config = integrations.config(id), !config.folder.isEmpty else { return 0 }
+            if config.kind == .skills { return store.notes.filter { !$0.isTrashed && $0.folder == config.folder }.count }
+            return c.folders[config.folder] ?? 0
         case .clipboard: return clipboard.items.count
         case .marketplace: return 0
         }
@@ -1717,6 +1754,7 @@ struct NoteListView: View {
     private func filteredItems() -> [Note] {
         let general = store.generalIDs
         var list = filter(store.ordered, item: item, pinned: store.pinned) { general.contains($0.id) }
+        if skills { list = list.filter(SkillFiles.isRootNote) }
         if !search.isEmpty {
             if semanticMode {
                 let byID = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
@@ -1782,7 +1820,7 @@ struct NoteListView: View {
             macListBar(items.count)
             #endif
             Group {
-                if skills { skillGrid(items) } else if gitlab { gitlabRows(items) } else if github { repoCards(items) } else if dev { devRows(items) } else { noteRows(items) }
+                if skills { skillRows(items) } else if gitlab { gitlabRows(items) } else if github { repoCards(items) } else if dev { devRows(items) } else { noteRows(items) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -2063,20 +2101,20 @@ struct NoteListView: View {
         return ""
     }
 
-    private func skillGrid(_ items: [Note]) -> some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-                ForEach(items) { n in
-                    let card = SkillCheck.card(id: n.id, title: n.title, body: store.currentBody(n.id), linkName: integrations.links[n.id]?.externalID)
-                    SkillTile(title: card.title, selected: selection.contains(n.id), mark: skillMark(card.icon), review: card.review, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
-                        store.flush(n.id)
-                        store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
-                    })
-                        .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
-                }
+    private func skillRows(_ items: [Note]) -> some View {
+        List(selection: $selection) {
+            ForEach(items) { n in
+                let card = SkillCheck.card(id: n.id, title: n.title, body: store.currentBody(n.id), linkName: integrations.links[n.id]?.externalID)
+                SkillRow(title: card.title, selected: selection.contains(n.id), mark: skillMark(card.icon), review: card.review, onOpen: { choose(n.id, in: items) }, onIcon: { icon in
+                    store.flush(n.id)
+                    store.replaceBody(n.id, with: SkillsSync.withIcon(store.currentBody(n.id), icon))
+                })
+                .menuRow(selected: selection.contains(n.id))
+                .tag(n.id)
+                .contextMenu { menu(n, ids: selection.contains(n.id) ? selection : [n.id]) }
             }
-            .padding(16)
         }
+        .listStyle(.plain)
         .onDeleteKey { discard(selection) }
         .dearSectionBackground(theme.backgroundColor, pane: .list)
     }
@@ -2116,7 +2154,12 @@ struct NoteListView: View {
     }
 
     private func discard(_ ids: Set<UUID>) {
-        store.deleteNotes(ids)
+        var all = ids
+        for id in ids {
+            guard let note = store.note(id), SkillFiles.isRootNote(note) else { continue }
+            for file in SkillFiles.companions(of: note, body: store.currentBody(id), in: store.notes) { all.insert(file.id) }
+        }
+        store.deleteNotes(all)
         selection.subtract(ids)
     }
 
@@ -2242,34 +2285,48 @@ struct SkillNameSheet: View {
     @Environment(\.dearTheme) private var theme
     let taken: Set<String>
     let create: (String) -> Void
+    let install: (String) async -> String?
     let cancel: () -> Void
     @State private var draft = ""
+    @State private var url = ""
+    @State private var error = ""
+    @State private var installing = false
     @FocusState private var focused: Bool
 
     private var slug: String { SkillsSync.slug(draft) }
     private var duplicate: Bool { !slug.isEmpty && taken.contains(slug) }
     private var canCreate: Bool { !slug.isEmpty && !duplicate }
+    private var canInstall: Bool { !url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !installing }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Name this skill")
+            Text("Add a skill")
                 .font(.system(size: 32, weight: .black))
                 .tracking(-1)
                 .textCase(.uppercase)
-            Text("The name is the folder the skill is stored in.")
+            Text("Paste a skill URL to install it, or name a new skill to start from the template.")
                 .font(.system(size: 13, weight: .medium, design: .monospaced))
                 .foregroundStyle(theme.secondaryColor)
-            TextField("Skill name", text: $draft)
+            TextField("Skill URL", text: $url)
                 .font(.system(size: 16, weight: .medium, design: .monospaced))
                 .designField(focus: $focused, native: .name)
-                .onSubmit { if canCreate { create(slug) } }
+                .onSubmit { if canInstall { Task { await runInstall() } } }
+            Text("GitHub, GitLab, or a SKILL.md address.")
+                .font(.callout.monospaced()).foregroundStyle(theme.secondaryColor)
+            TextField("Skill name", text: $draft)
+                .font(.system(size: 16, weight: .medium, design: .monospaced))
+                .designField(native: .name)
             Text("~/.agents/skills/\(slug.isEmpty ? "…" : slug)/SKILL.md")
                 .font(.callout.monospaced()).foregroundStyle(theme.secondaryColor)
                 .lineLimit(2)
             if duplicate { Text("A skill with this name already exists.").font(.callout).foregroundStyle(.red) }
+            if !error.isEmpty { Text(error).font(.callout).foregroundStyle(.red) }
             HStack {
                 Button("Cancel", action: cancel).designAlternative()
                 Spacer()
+                Button("Install") { Task { await runInstall() } }
+                    .designAlternative()
+                    .disabled(!canInstall)
                 Button("Create skill") { create(slug) }
                     .designPrimaryButton()
                     .disabled(!canCreate)
@@ -2281,6 +2338,60 @@ struct SkillNameSheet: View {
         #endif
         .background(theme.backgroundColor)
         .onAppear { focused = true }
+    }
+
+    private func runInstall() async {
+        installing = true
+        error = ""
+        if let message = await install(url) { error = message }
+        installing = false
+    }
+}
+
+struct SkillRow: View {
+    @Environment(\.dearTheme) private var theme
+    let title: String
+    let selected: Bool
+    let mark: SkillsSync.Mark?
+    var review = 0
+    let onOpen: () -> Void
+    let onIcon: (String) -> Void
+    @State private var choosingIcon = false
+
+    private var currentID: String {
+        if case .icon(let id) = mark { return id }
+        return SkillsSync.defaultIcon
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button { choosingIcon = true } label: {
+                Group {
+                    if case .glyph(let glyph) = mark {
+                        Text(glyph).font(.system(size: 15))
+                    } else {
+                        FolderIconView(iconID: currentID, size: 16, lineWidth: 1.6)
+                    }
+                }
+                .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Choose icon")
+            .popover(isPresented: $choosingIcon, arrowEdge: .bottom) {
+                SkillIconPicker(theme: theme, currentID: { if case .glyph = mark { return "" }; return currentID }()) { id in
+                    onIcon(id)
+                    choosingIcon = false
+                }
+                .presentationCompactAdaptation(.popover)
+            }
+            Text(title).lineLimit(1)
+            Spacer(minLength: 8)
+            if review > 0 { SkillReviewBadge(count: review) }
+        }
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { onOpen() })
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityAction { onOpen() }
     }
 }
 
@@ -2410,7 +2521,7 @@ struct SkillReviewPanel: View {
             } else if !lines.isEmpty {
                 rows
             }
-            Text("Dear checks only SKILL.md, on this device. Scripts inside the skill folder are not synced and are not checked.")
+            Text("Dear checks only SKILL.md, on this device. Other files in the skill folder are not checked.")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(theme.secondaryColor)
                 .fixedSize(horizontal: false, vertical: true)

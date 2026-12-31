@@ -1,6 +1,6 @@
 import Foundation
 
-/// Mirrors notes in a Skills integration with `~/.agents/skills/<name>/SKILL.md` on the Mac.
+/// Mirrors notes in a Skills integration with `~/.agents/skills/<name>/` on the Mac, including scripts, references, and assets.
 @MainActor
 enum SkillsSync {
     static let scaffoldName = "new_skill"
@@ -303,7 +303,79 @@ enum SkillsSync {
             if integrations.links[note.id]?.externalID != name {
                 integrations.setLink(note.id, ExternalLink(integration: config.id, externalID: name, target: dir.path))
             }
+            try reconcileFiles(name: name, dir: dir, config: config, notes: notes)
         }
+    }
+
+    /// Companion files under the skill folder, kept as notes so iPhone and the web can open them.
+    private static func reconcileFiles(name: String, dir: URL, config: IntegrationConfig, notes: NoteStore) throws {
+        let fm = FileManager.default
+        let disk = diskFiles(in: dir)
+        let skill = notes.notes.first { note in
+            guard note.folder == config.folder, !note.isTrashed else { return false }
+            let file = ((note.path as NSString).lastPathComponent as NSString).deletingPathExtension
+            return file == name || SkillsSync.field("name", in: notes.currentBody(note.id)) == name
+        }
+        let companions = skill.map { SkillFiles.companions(of: $0, body: notes.currentBody($0.id), in: notes.notes) } ?? notes.notes.filter {
+            !$0.isTrashed && $0.folder.hasPrefix("\(config.folder)/\(name)")
+        }
+        var seen = Set<String>()
+        for file in disk {
+            seen.insert(file.relative)
+            let place = SkillFiles.notePath(root: config.folder, skill: name, relative: file.relative)
+            if let note = companions.first(where: { SkillFiles.relativePath($0) == file.relative && !$0.isTrashed }) {
+                let fileIsNewer = file.modified.timeIntervalSince(note.modified) > 1
+                if fileIsNewer && notes.currentBody(note.id) != file.body && !notes.isEditing(note.id) {
+                    notes.replaceBody(note.id, with: file.body)
+                } else if notes.currentBody(note.id) != file.body && !notes.isEditing(note.id) {
+                    try SkillFiles.data(from: notes.currentBody(note.id)).write(to: dir.appendingPathComponent(file.relative), options: .atomic)
+                }
+            } else if notes.createNamed(in: place.folder, body: file.body, name: place.base) != nil {
+                continue
+            }
+        }
+        for note in companions where !note.isTrashed {
+            let relative = SkillFiles.relativePath(note)
+            guard SkillFiles.validRelative(relative), relative != "SKILL.md" else { continue }
+            let target = dir.appendingPathComponent(relative)
+            if !seen.contains(relative) {
+                try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try SkillFiles.data(from: notes.currentBody(note.id)).write(to: target, options: .atomic)
+            }
+        }
+        for note in notes.notes where note.isTrashed && note.folder.hasPrefix("\(config.folder)/\(name)") {
+            let relative = SkillFiles.relativePath(note)
+            let target = dir.appendingPathComponent(relative)
+            if fm.fileExists(atPath: target.path) { try? fm.removeItem(at: target) }
+        }
+    }
+
+    private struct DiskFile {
+        var relative: String
+        var body: String
+        var modified: Date
+    }
+
+    private static func diskFiles(in dir: URL) -> [DiskFile] {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .contentModificationDateKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles]) else { return [] }
+        var found: [DiskFile] = []
+        var total = 0
+        let prefix = dir.path.hasSuffix("/") ? dir.path : dir.path + "/"
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .contentModificationDateKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true { enumerator.skipDescendants(); continue }
+            guard values?.isRegularFile == true else { continue }
+            guard url.path.hasPrefix(prefix) else { continue }
+            let relative = String(url.path.dropFirst(prefix.count))
+            if relative == "SKILL.md" || !SkillFiles.validRelative(relative) { continue }
+            guard let data = try? Data(contentsOf: url) else { continue }
+            let body = SkillFiles.body(from: data)
+            total += data.count
+            found.append(DiskFile(relative: relative, body: body, modified: values?.contentModificationDate ?? .distantPast))
+            if found.count >= SkillFiles.fileLimit || total >= SkillFiles.byteLimit { break }
+        }
+        return found
     }
 
     /// The skills folder as MCP agents see it. A skill whose only Dear note is in the Trash stays hidden even if its
