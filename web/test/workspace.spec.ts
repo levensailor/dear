@@ -440,6 +440,8 @@ test('skills are a single column with a file editor and a folder navigator', asy
   await expect(page.getByRole('button', { name: /^(Show Markdown|Render Markdown)$/ })).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Markdown formatting' })).toHaveCount(0);
   await expect(page.getByRole('textbox', { name: 'Skill source' })).toHaveValue(/icon: lightbulb/);
+  await expect(page.getByRole('region', { name: 'SKILL.md lines to review' })).toHaveCount(0);
+  await expect(page.getByText('Dear checks only SKILL.md')).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+Shift+p');
   await expect(page.getByRole('textbox', { name: 'Rendered note' })).toHaveCount(0);
   const boxes = await rows.evaluateAll(nodes => nodes.map(node => {
@@ -449,7 +451,12 @@ test('skills are a single column with a file editor and a folder navigator', asy
   expect(boxes[0].width).toBeGreaterThan(boxes[0].height);
   expect(boxes[1].y).toBeGreaterThan(boxes[0].y);
   expect(Math.abs(boxes[0].x - boxes[1].x)).toBeLessThan(2);
-  await expect(page.locator('.repo-folder')).toBeVisible();
+  await expect(page.locator('.repo-folder.skill-folder')).toBeVisible();
+  const panes = await page.locator('.repo-browser').evaluate(node => {
+    const folder = node.querySelector('.skill-folder');
+    return { browser: node.getBoundingClientRect().height, folder: folder?.getBoundingClientRect().height ?? 0 };
+  });
+  expect(panes.folder / panes.browser).toBeLessThan(0.32);
   await expect(page.locator('.repo-files')).toContainText('SKILL.md');
   await expect(page.locator('.repo-files')).toContainText('scripts');
   await page.locator('.repo-files').getByRole('button', { name: 'scripts' }).click();

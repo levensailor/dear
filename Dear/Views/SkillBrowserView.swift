@@ -9,7 +9,6 @@ import UIKit
 /// One skill: the file editor on top and the skill folder at the bottom, the same layout as a repository.
 struct SkillBrowserView: View {
     @Environment(NoteStore.self) private var store
-    @Environment(IntegrationStore.self) private var integrations
     @Environment(\.dearTheme) private var theme
     let noteID: UUID
     @State private var folder = ""
@@ -18,7 +17,7 @@ struct SkillBrowserView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let folderHeight = min(300, max(150, geo.size.height * 0.36))
+            let folderHeight = min(200, max(100, geo.size.height * 0.24))
             VStack(spacing: 0) {
                 HStack {
                     Text(title)
@@ -31,10 +30,6 @@ struct SkillBrowserView: View {
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 8)
-                if relative == "SKILL.md" {
-                    let card = SkillCheck.card(id: noteID, title: store.note(noteID)?.title ?? "", body: store.currentBody(noteID), linkName: integrations.links[noteID]?.externalID)
-                    SkillReviewPanel(lines: card.lines)
-                }
                 editor
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 files

@@ -2495,70 +2495,6 @@ struct SkillReviewBadge: View {
     }
 }
 
-/// Lines in SKILL.md that match `shared/skill-checks.json`. It only lists them; the skill is never blocked or changed.
-struct SkillReviewPanel: View {
-    @Environment(\.dearTheme) private var theme
-    let lines: [SkillCheck.ReviewLine]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                if !lines.isEmpty {
-                    Text("!")
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
-                        .foregroundStyle(SkillReviewBadge.ink)
-                        .frame(width: 16, height: 16)
-                        .background(Circle().fill(SkillReviewBadge.fill).overlay(Circle().strokeBorder(SkillReviewBadge.ink, lineWidth: 1)))
-                        .accessibilityHidden(true)
-                }
-                Text(lines.isEmpty ? "No lines to review" : SkillCheck.linesToReview(lines.count))
-                    .font(.system(size: 12, weight: .heavy, design: .monospaced))
-                    .textCase(.uppercase)
-                    .foregroundStyle(theme.textColor)
-            }
-            if lines.count > 4 {
-                ScrollView { rows }.frame(height: 190)
-            } else if !lines.isEmpty {
-                rows
-            }
-            Text("Dear checks only SKILL.md, on this device. Other files in the skill folder are not checked.")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(theme.secondaryColor)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .noteMargin()
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dearSectionBackground(theme.backgroundColor, pane: .editor)
-        .overlay(alignment: .bottom) { Rectangle().fill(theme.textColor.opacity(0.15)).frame(height: 1) }
-    }
-
-    private var rows: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(lines) { row in
-                HStack(alignment: .top, spacing: 10) {
-                    Text("Line \(row.line)")
-                        .font(.system(size: 11, weight: .heavy, design: .monospaced))
-                        .foregroundStyle(theme.textColor)
-                        .frame(minWidth: 56, alignment: .leading)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.reasons.joined(separator: " · "))
-                            .font(.caption)
-                            .foregroundStyle(theme.secondaryColor)
-                        Text(row.text.count > 240 ? String(row.text.prefix(240)) + "…" : row.text)
-                            .font(.callout.monospaced())
-                            .foregroundStyle(theme.textColor)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
 /// Icon-only skill picker. A system menu can only show the icon's name, and it paints the glyph in the label color, which is white on a white row.
 private struct SkillIconPicker: View {
     let theme: Theme
@@ -2676,10 +2612,6 @@ struct EditorPane: View {
             macEditorBar
             #endif
             if showsTitleField { titleField }
-            if isSkillDocument {
-                let card = SkillCheck.card(id: id, title: store.note(id)?.title ?? "", body: store.currentBody(id), linkName: integrations.links[id]?.externalID)
-                SkillReviewPanel(lines: card.lines)
-            }
             #if os(macOS)
             editor(style: style)
                 .overlay(alignment: .topLeading) {

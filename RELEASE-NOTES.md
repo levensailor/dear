@@ -1,5 +1,4 @@
-Prompts now lists Repo, Env, UI, Data, Persona, QA, Logs, Integrations, Artifacts, and Ship.
-Custom domain settings moved from the DNS pill into Ship.
-Launch, Optimize, and model selection sit in a tool dock at the bottom of the Prompts board.
-The tool dock also takes a context URL and a context file or folder.
-Copy stays with the compiled prompt instead of the top of the board.
+The skill editor no longer shows the SKILL.md review panel.
+The folder navigator under a skill is one third shorter on the Mac, iPhone, and web.
+The skill list still marks a skill that has lines to review.
+Opening a skill still shows SKILL.md and the files in scripts, references, and assets.

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { folderIconCatalog } from './folderIcons.ts';
 import { defaultSkillIcon, skillIcon, skillName, type Note } from './library.ts';
 import { isSkillBinary, isSkillRootNote, skillBinaryBytes, skillCompanions, skillEntries, skillImageName, skillRelativePath } from './skillFiles.ts';
-import { linesToReview, skillCard, skillReview } from './skillChecks.ts';
+import { linesToReview, skillCard } from './skillChecks.ts';
 
 function skillMark(body: string): { iconID: string; glyph?: string } {
   const icon = skillIcon(body);
@@ -85,19 +85,6 @@ export function SkillRows({ notes, drafts, selected, picked, themeStyle, onOpen,
   </div>;
 }
 
-function SkillReviewPanel({ text }: { text: string }) {
-  const lines = useMemo(() => skillReview(text), [text]);
-  return <section className="skill-review" aria-label="SKILL.md lines to review">
-    <h2 className={lines.length ? 'has-lines' : undefined}>{lines.length ? <><span className="skill-review-mark" aria-hidden="true">!</span>{linesToReview(lines.length)}</> : 'No lines to review'}</h2>
-    {lines.length > 0 && <ol className="skill-review-list">{lines.map(row => <li key={row.line}>
-      <span className="skill-review-line">Line {row.line}</span>
-      <span className="skill-review-reason">{row.reasons.join(' · ')}</span>
-      <code>{row.text.length > 240 ? `${row.text.slice(0, 240)}…` : row.text}</code>
-    </li>)}</ol>}
-    <p>Dear checks only SKILL.md, on this device. Other files in the skill folder are not checked.</p>
-  </section>;
-}
-
 export function SkillBrowser({ skill, notes, drafts, demo, onChange }: {
   skill: Note;
   notes: Note[];
@@ -126,7 +113,6 @@ export function SkillBrowser({ skill, notes, drafts, demo, onChange }: {
       <span>{skillName(drafts[skill.id] ?? skill.body) || skill.title}</span>
       <span>{relative}</span>
     </div>
-    {relative === 'SKILL.md' && !skill.partial && <SkillReviewPanel text={text} />}
     <div className="repo-editor">
       {relative && <p className="repo-doc-name">{relative.split('/').pop()}</p>}
       {skill.partial || current?.partial
@@ -139,7 +125,7 @@ export function SkillBrowser({ skill, notes, drafts, demo, onChange }: {
               ? <textarea className="dev-file skill-file" aria-label={relative === 'SKILL.md' ? 'Skill source' : 'Skill file'} spellCheck={false} readOnly={demo} value={text} onChange={event => onChange(current, event.target.value)} />
               : <p className="note-loading">Choose a file.</p>}
     </div>
-    <div className="repo-folder">
+    <div className="repo-folder skill-folder">
       {folder && <p className="repo-crumb"><button type="button" onClick={() => setFolder('')}>Root</button>{folder.split('/').map((part, index, all) => <button type="button" key={`${index}-${part}`} onClick={() => setFolder(all.slice(0, index + 1).join('/'))}>/ {part}</button>)}</p>}
       <div className="repo-files">{entries.map(entry => <button type="button" key={entry.path} aria-current={!entry.directory && relative === entry.path ? 'true' : undefined} onClick={() => entry.directory ? setFolder(entry.path) : setRelative(entry.path)}>{entry.directory ? <FolderMark /> : <span className="dev-file-mark" aria-hidden="true" />}{entry.name}</button>)}</div>
     </div>
