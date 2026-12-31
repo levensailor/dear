@@ -179,7 +179,9 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
   await expect(sample).toHaveCSS('min-height', '184px');
   const sampleBox = await sample.boundingBox();
   expect(sampleBox?.height ?? 0).toBeGreaterThanOrEqual(184);
-  expect(sampleBox?.width ?? 0).toBeGreaterThanOrEqual(240);
+  const secondBox = await sheet.locator('.prompts-theme-sample').nth(1).boundingBox();
+  expect(Math.abs((secondBox?.y ?? 0) - (sampleBox?.y ?? 0))).toBeLessThan(2);
+  expect(secondBox?.x ?? 0).toBeGreaterThan((sampleBox?.x ?? 0) + 40);
   const lastSample = sheet.locator('.prompts-theme-sample').last();
   const density = sheet.getByRole('radiogroup', { name: 'Density' });
   await density.scrollIntoViewIfNeeded();

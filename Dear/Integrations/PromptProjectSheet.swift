@@ -173,12 +173,60 @@ struct PromptProjectSheet: View {
                 }
                 .font(.system(size: 12, weight: .semibold))
             }
-            LazyVGrid(columns: compact ? [GridItem(.flexible())] : [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 12) {
-                ForEach(Array(fields.enumerated()), id: \.offset) { _, field in
-                    fieldView(field, groupTitle: title, componentLabel: componentLabel)
+            fieldStack(fields, groupTitle: title, componentLabel: componentLabel)
+        }
+    }
+
+    /// Short fields share a row. Theme, density, and other wide fields take the full width, in catalog order.
+    private func fieldStack(_ fields: [[String: Any]], groupTitle: String, componentLabel: String) -> some View {
+        let columns = compact ? 1 : 2
+        return VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(fieldRows(fields, columns: columns).enumerated()), id: \.offset) { _, row in
+                if row.count == 1, spans(row[0]) {
+                    fieldView(row[0], groupTitle: groupTitle, componentLabel: componentLabel)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(Array(row.enumerated()), id: \.offset) { _, field in
+                            fieldView(field, groupTitle: groupTitle, componentLabel: componentLabel)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        if row.count < columns {
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
                 }
             }
         }
+    }
+
+    private func fieldRows(_ fields: [[String: Any]], columns: Int) -> [[[String: Any]]] {
+        var rows: [[[String: Any]]] = []
+        var narrow: [[String: Any]] = []
+        func flush() {
+            guard !narrow.isEmpty else { return }
+            var index = 0
+            while index < narrow.count {
+                let end = min(index + columns, narrow.count)
+                rows.append(Array(narrow[index..<end]))
+                index = end
+            }
+            narrow.removeAll()
+        }
+        for field in fields {
+            if spans(field) {
+                flush()
+                rows.append([field])
+            } else {
+                narrow.append(field)
+            }
+        }
+        flush()
+        return rows
+    }
+
+    private func spans(_ field: [String: Any]) -> Bool {
+        span(for: field) > 1
     }
 
     @ViewBuilder private func linkView(_ link: [String: Any]) -> some View {
@@ -235,7 +283,6 @@ struct PromptProjectSheet: View {
                 Text(help).font(.system(size: 11)).foregroundStyle(muted).lineLimit(2)
             }
         }
-        .gridCellColumns(span(for: field))
     }
 
     private var themeGallery: some View {
@@ -244,7 +291,7 @@ struct PromptProjectSheet: View {
         let accent = PromptCatalog.string(draft, "ui.accent_override")
         let themeInfo = PromptCatalog.theme(selected)
         return VStack(alignment: .leading, spacing: 8) {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 264), spacing: 8)], spacing: 8) {
+            LazyVGrid(columns: compact ? [GridItem(.flexible())] : [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(PromptCatalog.themes, id: \.themeID) { item in
                     let id = item["id"] as? String ?? ""
                     let on = id == selected
@@ -390,7 +437,6 @@ struct PromptProjectSheet: View {
                     .buttonStyle(PromptsButtonStyle())
             }
         }
-        .gridCellColumns(2)
     }
 
     private func span(for field: [String: Any]) -> Int {
