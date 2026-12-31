@@ -41,7 +41,7 @@ enum AppRequest: Equatable {
 /// Opens Dear to a blank capture sheet. The Control Center, Lock Screen, and Action button controls run this.
 struct QuickCaptureIntent: AppIntent {
     static let title: LocalizedStringResource = "Quick Capture"
-    static let description: IntentDescription? = IntentDescription("Opens Dear to a blank note that saves to Inbox. Apple Intelligence names it when it's on.")
+    static let description: IntentDescription? = IntentDescription("Opens Dear to a blank note that saves to Inbox. On-device intelligence names it when that is on.")
     static let openAppWhenRun = true
 
     @MainActor

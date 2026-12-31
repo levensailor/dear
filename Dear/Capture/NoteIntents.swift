@@ -52,7 +52,7 @@ struct NoteEntityQuery: EntityStringQuery {
 /// Saves text as a note without opening Dear: Shortcuts, Siri, the share sheet through Shortcuts, and the Action button.
 struct CaptureNoteIntent: AppIntent {
     static let title: LocalizedStringResource = "Capture Note"
-    static let description: IntentDescription? = IntentDescription("Saves text as a new note in Dear's Inbox. Without a title, Apple Intelligence names it when it's on.")
+    static let description: IntentDescription? = IntentDescription("Saves text as a new note in Dear's Inbox. Without a title, on-device intelligence names it when that is on.")
 
     @Parameter(title: "Text")
     var text: String

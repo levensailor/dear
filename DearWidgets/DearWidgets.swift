@@ -24,7 +24,7 @@ struct QuickCaptureControl: ControlWidget {
             }
         }
         .displayName("Dear Quick Capture")
-        .description("Write a note that saves to Inbox. Apple Intelligence names it when it's on.")
+        .description("Write a note that saves to Inbox. On-device intelligence names it when that is on.")
     }
 }
 
