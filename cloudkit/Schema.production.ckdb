@@ -2,6 +2,21 @@ DEFINE SCHEMA
 
     CREATE ROLE DearShareService;
 
+    RECORD TYPE AICredential (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        modified        TIMESTAMP SORTABLE,
+        provider        STRING QUERYABLE,
+        token           STRING,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
     RECORD TYPE Appearance (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
@@ -294,6 +309,37 @@ DEFINE SCHEMA
         tags            LIST<STRING> QUERYABLE,
         title           STRING QUERYABLE SEARCHABLE,
         trashed         INT64 QUERYABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE PromptProject (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        config          STRING,
+        modified        TIMESTAMP SORTABLE,
+        note            REFERENCE QUERYABLE,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_world"
+    );
+
+    RECORD TYPE PromptSecret (
+        "___createTime" TIMESTAMP,
+        "___createdBy"  REFERENCE,
+        "___etag"       STRING,
+        "___modTime"    TIMESTAMP,
+        "___modifiedBy" REFERENCE,
+        "___recordID"   REFERENCE,
+        modified        TIMESTAMP SORTABLE,
+        note            REFERENCE QUERYABLE,
+        path            STRING QUERYABLE,
+        value           STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
