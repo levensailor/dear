@@ -35,3 +35,12 @@ test('prompt notes keep title, instructions, and context', () => {
     context: [{ kind: 'link', value: 'https://example.com' }],
   });
 });
+
+test('prompt notes keep folder context', () => {
+  const body = promptNoteBody('Harbor', 'Build a notes inbox.', [{ kind: 'folder', value: 'docs' }]);
+  assert.deepEqual(readPromptNote({ title: 'Harbor', body }), {
+    title: 'Harbor',
+    instructions: 'Build a notes inbox.',
+    context: [{ kind: 'folder', value: 'docs' }],
+  });
+});

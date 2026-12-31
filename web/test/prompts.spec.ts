@@ -78,10 +78,28 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   const dock = board.getByRole('toolbar', { name: 'Prompt tools' });
   await expect(dock.getByRole('button', { name: 'Launch' })).toBeVisible();
   await expect(dock.getByRole('button', { name: 'Optimize' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Launch' }).locator('svg')).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Optimize' }).locator('svg')).toBeVisible();
   await expect(dock.getByLabel('Optimize model')).toBeVisible();
   await expect(dock.getByRole('button', { name: 'Connect AI in Settings' })).toBeVisible();
-  await expect(dock.getByLabel('Context URL')).toBeVisible();
-  await expect(dock.getByText('Context files or folder')).toBeVisible();
+  await expect(dock.getByLabel('Context URL')).toHaveCount(0);
+  await expect(dock.getByRole('button', { name: 'Add URL' }).locator('svg')).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Add files or folder' }).locator('svg')).toBeVisible();
+  await expect(dock.getByLabel('Context counts')).toHaveText('0 URLs, 0 files, 0 folders');
+  page.once('dialog', async dialog => {
+    expect(dialog.type()).toBe('prompt');
+    expect(dialog.message()).toBe('URL');
+    await dialog.accept('https://example.com/spec');
+  });
+  await dock.getByRole('button', { name: 'Add URL' }).click();
+  await expect(dock.getByLabel('Context counts')).toHaveText('1 URL, 0 files, 0 folders');
+  await dock.getByRole('button', { name: 'Add files or folder' }).click();
+  const [fileChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    dock.getByRole('button', { name: 'Choose files' }).click(),
+  ]);
+  await fileChooser.setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') });
+  await expect(dock.getByLabel('Context counts')).toHaveText('1 URL, 1 file, 0 folders');
   await expect(board.locator('.prompts-fill').getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(board.locator('.prompts-actions').getByRole('button', { name: 'Copy' })).toHaveCount(0);
 

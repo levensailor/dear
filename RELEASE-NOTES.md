@@ -1,4 +1,5 @@
-The skill editor no longer shows the SKILL.md review panel.
-The folder navigator under a skill is one third shorter on the Mac, iPhone, and web.
-The skill list still marks a skill that has lines to review.
-Opening a skill still shows SKILL.md and the files in scripts, references, and assets.
+The Prompts tool dock uses icons for Launch, Optimize, Add URL, and the file or folder picker.
+Add URL asks for a URL instead of showing a context URL box.
+The dock shows how many URLs, files, and folders are attached.
+Launch, Optimize, and model selection stay in the dock at the bottom of the board.
+The Prompts pills stay in the same order, with custom domain settings in Ship.

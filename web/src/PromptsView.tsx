@@ -40,8 +40,8 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
   const [models, setModels] = useState<PromptAIOption[]>([]);
   const [pickedModel, setPickedModel] = useState('');
   const [optimizeStatus, setOptimizeStatus] = useState('');
-  const [contextUrl, setContextUrl] = useState('');
   const [launchStatus, setLaunchStatus] = useState('');
+  const [uploadOpen, setUploadOpen] = useState(false);
   const loaded = useRef('');
   const knownIDs = useRef<string[] | null>(null);
   const creating = useRef(false);
@@ -162,17 +162,16 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
   };
 
   const addContextUrl = () => {
-    const value = contextUrl.trim();
+    const value = window.prompt('URL')?.trim();
     if (!value) return;
-    setContext(rows => [...rows, { kind: 'link', value }]);
-    setContextUrl('');
+    setContext(rows => rows.some(item => item.kind === 'link' && item.value === value) ? rows : [...rows, { kind: 'link', value }]);
   };
 
   const addUploadedContext = (files: FileList | null, folder: boolean) => {
     if (!files?.length) return;
     if (folder) {
       const name = files[0]?.webkitRelativePath.split('/')[0] || files[0]?.name;
-      if (name) setContext(rows => rows.some(item => item.kind === 'document' && item.value === name) ? rows : [...rows, { kind: 'document', value: name }]);
+      if (name) setContext(rows => rows.some(item => item.kind === 'folder' && item.value === name) ? rows : [...rows, { kind: 'folder', value: name }]);
       return;
     }
     const names = [...files].map(file => file.name).filter(Boolean);
@@ -182,6 +181,10 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
       return next;
     });
   };
+
+  const urlCount = context.filter(item => item.kind === 'link' || item.kind === 'api-doc').length;
+  const fileCount = context.filter(item => item.kind === 'document').length;
+  const folderCount = context.filter(item => item.kind === 'folder').length;
 
   return (
     <div className="prompts">
@@ -237,8 +240,8 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
         }}>{copy === 'copied' ? 'Copied' : copy === 'failed' ? 'Copy failed' : 'Copy'}</button>
       </section>
       <div className="prompts-dock" role="toolbar" aria-label="Prompt tools">
-        <button type="button" className="prompts-button" disabled={!selected} onClick={() => setLaunchStatus('Launch runs on the Mac.')}>Launch</button>
-        <button type="button" className="prompts-button" disabled={!selected || !ticketDB || models.length === 0 || optimizeStatus === 'Optimizing…'} onClick={() => {
+        <button type="button" className="prompts-button prompts-dock-icon" disabled={!selected} onClick={() => setLaunchStatus('Launch runs on the Mac.')}><DockIcon name="launch" />Launch</button>
+        <button type="button" className="prompts-button prompts-dock-icon" disabled={!selected || !ticketDB || models.length === 0 || optimizeStatus === 'Optimizing…'} onClick={() => {
           if (!selected || !ticketDB) return;
           const modelID = pickedModel || savedModel || models[0]?.id || '';
           if (!modelID) { setOptimizeStatus('Connect an AI provider in Settings.'); return; }
@@ -249,7 +252,7 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
             await onCreate(name, body, config);
             setOptimizeStatus('Opened the optimized prompt');
           }).catch(error => setOptimizeStatus(error instanceof Error ? error.message : 'Optimize failed.'));
-        }}>Optimize</button>
+        }}><DockIcon name="optimize" />Optimize</button>
         <select aria-label="Optimize model" value={pickedModel || savedModel} disabled={!selected || models.length === 0} onChange={event => {
           if (!selected) return;
           const value = event.target.value;
@@ -264,14 +267,14 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
             : withSelectedOption(models, pickedModel || savedModel).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
         {models.length === 0 && <button type="button" className="prompts-settings-link" onClick={openAISettings}>Connect AI in Settings</button>}
-        <form className="prompts-dock-url" onSubmit={event => { event.preventDefault(); addContextUrl(); }}>
-          <input aria-label="Context URL" type="url" placeholder="Context URL" value={contextUrl} disabled={!selected} onChange={event => setContextUrl(event.target.value)} />
-          <button type="submit" className="prompts-button" disabled={!selected || !contextUrl.trim()}>Add URL</button>
-        </form>
+        <button type="button" className="prompts-button prompts-dock-icon" disabled={!selected} onClick={addContextUrl}><DockIcon name="url" />Add URL</button>
+        <span className="prompts-dock-counts" aria-label="Context counts">{urlCount} {urlCount === 1 ? 'URL' : 'URLs'}, {fileCount} {fileCount === 1 ? 'file' : 'files'}, {folderCount} {folderCount === 1 ? 'folder' : 'folders'}</span>
         <div className="prompts-dock-upload">
-          <span className="prompts-muted">Context files or folder</span>
-          <button type="button" className="prompts-button" disabled={!selected} onClick={() => fileInput.current?.click()}>Choose files</button>
-          <button type="button" className="prompts-button" disabled={!selected} onClick={() => folderInput.current?.click()}>Choose folder</button>
+          <button type="button" className="prompts-button prompts-dock-icon" disabled={!selected} aria-expanded={uploadOpen} onClick={() => setUploadOpen(open => !open)}><DockIcon name="files" />Add files or folder</button>
+          {uploadOpen && <div className="prompts-dock-upload-menu">
+            <button type="button" className="prompts-button" onClick={() => { setUploadOpen(false); fileInput.current?.click(); }}>Choose files</button>
+            <button type="button" className="prompts-button" onClick={() => { setUploadOpen(false); folderInput.current?.click(); }}>Choose folder</button>
+          </div>}
           <input ref={fileInput} type="file" hidden multiple aria-label="Context files" onChange={event => { addUploadedContext(event.currentTarget.files, false); event.currentTarget.value = ''; }} />
           <input ref={element => { folderInput.current = element; element?.setAttribute('webkitdirectory', ''); }} type="file" hidden multiple aria-label="Context folder" onChange={event => { addUploadedContext(event.currentTarget.files, true); event.currentTarget.value = ''; }} />
         </div>
@@ -425,4 +428,15 @@ function Field({ field, config, noteID, onChange, onSecret }: {
   return <label className="prompts-field"><span>{field.label}</span>
     <input aria-label={field.label} value={typeof value === 'string' ? value : ''} placeholder={field.placeholder ?? ''} onChange={event => onChange(field.key, event.target.value)} />
   </label>;
+}
+
+const dockIcons = {
+  launch: ['M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z', 'm12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z', 'M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0', 'M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5'],
+  optimize: ['m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z'],
+  url: ['M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71', 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'],
+  files: ['M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z'],
+} as const;
+
+function DockIcon({ name }: { name: keyof typeof dockIcons }) {
+  return <svg className="prompts-dock-glyph" viewBox="0 0 24 24" aria-hidden="true">{dockIcons[name].map(d => <path key={d} d={d} />)}</svg>;
 }

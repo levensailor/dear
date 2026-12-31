@@ -16,6 +16,7 @@ enum PromptProject {
             for item in context {
                 if item.kind == "link" { lines.append("- Link: <\(item.value)>") }
                 else if item.kind == "api-doc" { lines.append("- API documentation: <\(item.value)>") }
+                else if item.kind == "folder" { lines.append("- Folder: `\(item.value)`") }
                 else { lines.append("- Document: `\(item.value)`") }
             }
         }
@@ -48,6 +49,7 @@ enum PromptProject {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if let value = capture(trimmed, #"^- Link: <(.+)>$"#) { return ContextItem(kind: "link", value: value) }
             if let value = capture(trimmed, #"^- API documentation: <(.+)>$"#) { return ContextItem(kind: "api-doc", value: value) }
+            if let value = capture(trimmed, #"^- Folder: `(.+)`$"#) { return ContextItem(kind: "folder", value: value) }
             if let value = capture(trimmed, #"^- Document: `(.+)`$"#) { return ContextItem(kind: "document", value: value) }
             return nil
         }
@@ -410,6 +412,7 @@ enum PromptProject {
         items.map { item in
             if item.kind == "link" { return "- Link: <\(item.value)>" }
             if item.kind == "api-doc" { return "- API documentation: <\(item.value)>" }
+            if item.kind == "folder" { return "- Folder: `\(item.value)`" }
             return "- Document: `\(item.value)`"
         }.joined(separator: "\n\n")
     }

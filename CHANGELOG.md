@@ -4,6 +4,7 @@
 
 ### Added
 
+- 10:50 EST — The Prompts tool dock uses icons for Launch, Optimize, Add URL, and the file or folder picker, asks for a URL when Add URL is clicked, and shows counts of URLs, files, and folders.
 - 10:20 EST — Prompts lists Repo, Env, UI, Data, Persona, QA, Logs, Integrations, Artifacts, and Ship, keeps custom domain settings in Ship, and puts Launch, Optimize, model selection, a context URL, and a context file or folder picker in a tool dock at the bottom of the board.
 - 10:13 EST — Skills open as a single-column list with a file editor and a folder navigator. Each skill keeps SKILL.md plus scripts, references, and assets, and a new skill can be installed from a URL or started from the template.
 

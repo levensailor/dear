@@ -20,6 +20,7 @@ export function promptNoteBody(title: string, instructions: string, context: Pro
     for (const item of context) {
       if (item.kind === 'link') lines.push(`- Link: <${item.value}>`);
       else if (item.kind === 'api-doc') lines.push(`- API documentation: <${item.value}>`);
+      else if (item.kind === 'folder') lines.push(`- Folder: \`${item.value}\``);
       else lines.push(`- Document: \`${item.value}\``);
     }
   }
@@ -55,8 +56,10 @@ function parseContext(lines: string[]): PromptContext[] {
     const link = trimmed.match(/^- Link: <(.+)>$/);
     const api = trimmed.match(/^- API documentation: <(.+)>$/);
     const doc = trimmed.match(/^- Document: `(.+)`$/);
+    const folder = trimmed.match(/^- Folder: `(.+)`$/);
     if (link) items.push({ kind: 'link', value: link[1] });
     else if (api) items.push({ kind: 'api-doc', value: api[1] });
+    else if (folder) items.push({ kind: 'folder', value: folder[1] });
     else if (doc) items.push({ kind: 'document', value: doc[1] });
   }
   return items;
@@ -374,6 +377,7 @@ function renderContext(items: PromptContext[]): string {
   return items.map(item => {
     if (item.kind === 'link') return `- Link: <${item.value}>`;
     if (item.kind === 'api-doc') return `- API documentation: <${item.value}>`;
+    if (item.kind === 'folder') return `- Folder: \`${item.value}\``;
     return `- Document: \`${item.value}\``;
   }).join('\n\n');
 }

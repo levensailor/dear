@@ -30,6 +30,7 @@ struct PromptsBoard: View {
     @State private var providerModels: [String: [String]] = [:]
     @State private var pickedModel = ""
     @State private var contextURL = ""
+    @State private var askingURL = false
     @State private var pickingContext = false
 
     private struct Row: Identifiable {
@@ -219,11 +220,11 @@ struct PromptsBoard: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 #if os(macOS)
-                Button("Launch", action: launch).buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
+                Button(action: launch) { Label("Launch", systemImage: "paperplane.fill") }.buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
                 #else
-                Button("Launch") { status = "Launch runs on the Mac." }.buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
+                Button { status = "Launch runs on the Mac." } label: { Label("Launch", systemImage: "paperplane.fill") }.buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
                 #endif
-                Button("Optimize", action: optimize).buttonStyle(PromptsButtonStyle()).disabled(selected == nil || modelOptions.isEmpty)
+                Button(action: optimize) { Label("Optimize", systemImage: "sparkles") }.buttonStyle(PromptsButtonStyle()).disabled(selected == nil || modelOptions.isEmpty)
                 Picker("Optimize model", selection: $pickedModel) {
                     if visibleModelOptions.isEmpty {
                         Text("No model").tag("")
@@ -242,16 +243,14 @@ struct PromptsBoard: View {
                 if modelOptions.isEmpty {
                     connectAIControl
                 }
-                TextField("Context URL", text: $contextURL)
-                    .textFieldStyle(.roundedBorder)
-                    .frame(minWidth: 160)
-                    .disabled(selected == nil)
-                    .onSubmit(addContextURL)
-                    .accessibilityLabel("Context URL")
-                Button("Add URL", action: addContextURL)
+                Button { askingURL = true } label: { Label("Add URL", systemImage: "link") }
                     .buttonStyle(PromptsButtonStyle())
-                    .disabled(selected == nil || contextURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                Button("Context files or folder", action: pickContextFiles)
+                    .disabled(selected == nil)
+                Text(contextCounts)
+                    .font(.system(size: 12))
+                    .foregroundStyle(muted)
+                    .accessibilityLabel("Context counts")
+                Button(action: pickContextFiles) { Label("Add files or folder", systemImage: "folder") }
                     .buttonStyle(PromptsButtonStyle())
                     .disabled(selected == nil)
                 Spacer(minLength: 0)
@@ -265,6 +264,20 @@ struct PromptsBoard: View {
         .fileImporter(isPresented: $pickingContext, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { addContextURLs(urls) }
         }
+        .alert("Add URL", isPresented: $askingURL) {
+            TextField("URL", text: $contextURL)
+            Button("Add", action: addContextURL)
+            Button("Cancel", role: .cancel) { contextURL = "" }
+        } message: {
+            Text("Enter a URL to add as prompt context.")
+        }
+    }
+
+    private var contextCounts: String {
+        let urls = context.filter { $0.kind == "link" || $0.kind == "api-doc" }.count
+        let files = context.filter { $0.kind == "document" }.count
+        let folders = context.filter { $0.kind == "folder" }.count
+        return "\(urls) \(urls == 1 ? "URL" : "URLs"), \(files) \(files == 1 ? "file" : "files"), \(folders) \(folders == 1 ? "folder" : "folders")"
     }
 
     private func tabBar(_ prompts: [Row]) -> some View {
@@ -421,10 +434,15 @@ struct PromptsBoard: View {
 
     private func addContextURLs(_ urls: [URL]) {
         for url in urls {
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             let name = url.lastPathComponent
             guard !name.isEmpty else { continue }
-            if context.contains(where: { $0.kind == "document" && $0.value == name }) { continue }
-            context.append(PromptProject.ContextItem(kind: "document", value: name))
+            var isDirectory: ObjCBool = false
+            let folder = url.hasDirectoryPath || (FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue)
+            let kind = folder ? "folder" : "document"
+            if context.contains(where: { $0.kind == kind && $0.value == name }) { continue }
+            context.append(PromptProject.ContextItem(kind: kind, value: name))
         }
         save()
     }

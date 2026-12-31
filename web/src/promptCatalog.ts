@@ -18,7 +18,7 @@ export type PromptIdentities = {
   apple_team_ids: string[];
   container_runtimes: string[];
 };
-export type PromptContext = { kind: 'link' | 'document' | 'api-doc'; value: string };
+export type PromptContext = { kind: 'link' | 'document' | 'folder' | 'api-doc'; value: string };
 export type CatalogCondition = {
   key?: string | null;
   equals?: Json;
