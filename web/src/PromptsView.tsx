@@ -183,8 +183,7 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
   };
 
   const urlCount = context.filter(item => item.kind === 'link' || item.kind === 'api-doc').length;
-  const fileCount = context.filter(item => item.kind === 'document').length;
-  const folderCount = context.filter(item => item.kind === 'folder').length;
+  const fileCount = context.filter(item => item.kind === 'document' || item.kind === 'folder').length;
 
   return (
     <div className="prompts">
@@ -267,10 +266,15 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
             : withSelectedOption(models, pickedModel || savedModel).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
         {models.length === 0 && <button type="button" className="prompts-settings-link" onClick={openAISettings}>Connect AI in Settings</button>}
-        <button type="button" className="prompts-button prompts-dock-icon" disabled={!selected} onClick={addContextUrl}><DockIcon name="url" />Add URL</button>
-        <span className="prompts-dock-counts" aria-label="Context counts">{urlCount} {urlCount === 1 ? 'URL' : 'URLs'}, {fileCount} {fileCount === 1 ? 'file' : 'files'}, {folderCount} {folderCount === 1 ? 'folder' : 'folders'}</span>
+        <div className="prompts-split">
+          <button type="button" className="prompts-dock-icon" disabled={!selected} onClick={addContextUrl}><DockIcon name="url" />Add URL</button>
+          {urlCount > 0 && <span className="prompts-split-count" aria-label={`${urlCount} ${urlCount === 1 ? 'URL' : 'URLs'}`}>{urlCount}</span>}
+        </div>
         <div className="prompts-dock-upload">
-          <button type="button" className="prompts-button prompts-dock-icon" disabled={!selected} aria-expanded={uploadOpen} onClick={() => setUploadOpen(open => !open)}><DockIcon name="files" />Add files or folder</button>
+          <div className="prompts-split">
+            <button type="button" className="prompts-dock-icon" disabled={!selected} aria-expanded={uploadOpen} onClick={() => setUploadOpen(open => !open)}><DockIcon name="files" />Add files or folder</button>
+            {fileCount > 0 && <span className="prompts-split-count" aria-label={`${fileCount} ${fileCount === 1 ? 'file' : 'files'}`}>{fileCount}</span>}
+          </div>
           {uploadOpen && <div className="prompts-dock-upload-menu">
             <button type="button" className="prompts-button" onClick={() => { setUploadOpen(false); fileInput.current?.click(); }}>Choose files</button>
             <button type="button" className="prompts-button" onClick={() => { setUploadOpen(false); folderInput.current?.click(); }}>Choose folder</button>

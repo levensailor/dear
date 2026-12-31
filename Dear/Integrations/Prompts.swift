@@ -243,16 +243,30 @@ struct PromptsBoard: View {
                 if modelOptions.isEmpty {
                     connectAIControl
                 }
-                Button { askingURL = true } label: { Label("Add URL", systemImage: "link") }
-                    .buttonStyle(PromptsButtonStyle())
-                    .disabled(selected == nil)
-                Text(contextCounts)
-                    .font(.system(size: 12))
-                    .foregroundStyle(muted)
-                    .accessibilityLabel("Context counts")
-                Button(action: pickContextFiles) { Label("Add files or folder", systemImage: "folder") }
-                    .buttonStyle(PromptsButtonStyle())
-                    .disabled(selected == nil)
+                ButtonGroup {
+                    Button { askingURL = true } label: { Label("Add URL", systemImage: "link") }
+                        .disabled(selected == nil)
+                    if urlCount > 0 {
+                        ButtonGroupSeparator()
+                        Text("\(urlCount)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(muted)
+                            .padding(.horizontal, 10)
+                            .accessibilityLabel("\(urlCount) \(urlCount == 1 ? "URL" : "URLs")")
+                    }
+                }
+                ButtonGroup {
+                    Button(action: pickContextFiles) { Label("Add files or folder", systemImage: "folder") }
+                        .disabled(selected == nil)
+                    if fileCount > 0 {
+                        ButtonGroupSeparator()
+                        Text("\(fileCount)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(muted)
+                            .padding(.horizontal, 10)
+                            .accessibilityLabel("\(fileCount) \(fileCount == 1 ? "file" : "files")")
+                    }
+                }
                 Spacer(minLength: 0)
                 if !status.isEmpty { Text(status).font(.system(size: 12)).foregroundStyle(muted) }
             }
@@ -273,12 +287,8 @@ struct PromptsBoard: View {
         }
     }
 
-    private var contextCounts: String {
-        let urls = context.filter { $0.kind == "link" || $0.kind == "api-doc" }.count
-        let files = context.filter { $0.kind == "document" }.count
-        let folders = context.filter { $0.kind == "folder" }.count
-        return "\(urls) \(urls == 1 ? "URL" : "URLs"), \(files) \(files == 1 ? "file" : "files"), \(folders) \(folders == 1 ? "folder" : "folders")"
-    }
+    private var urlCount: Int { context.filter { $0.kind == "link" || $0.kind == "api-doc" }.count }
+    private var fileCount: Int { context.filter { $0.kind == "document" || $0.kind == "folder" }.count }
 
     private func tabBar(_ prompts: [Row]) -> some View {
         HStack(spacing: 4) {
@@ -979,6 +989,7 @@ struct ButtonGroupSeparator: View {
 
 private struct ButtonGroupButtonStyle: ButtonStyle {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -986,7 +997,7 @@ private struct ButtonGroupButtonStyle: ButtonStyle {
             .padding(.vertical, 7)
             .frame(minHeight: 30)
             .contentShape(Rectangle())
-            .opacity(configuration.isPressed ? 0.75 : 1)
+            .opacity(enabled ? (configuration.isPressed ? 0.75 : 1) : 0.45)
             .foregroundStyle(theme.textColor)
     }
 }

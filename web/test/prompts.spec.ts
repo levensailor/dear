@@ -85,21 +85,22 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   await expect(dock.getByLabel('Context URL')).toHaveCount(0);
   await expect(dock.getByRole('button', { name: 'Add URL' }).locator('svg')).toBeVisible();
   await expect(dock.getByRole('button', { name: 'Add files or folder' }).locator('svg')).toBeVisible();
-  await expect(dock.getByLabel('Context counts')).toHaveText('0 URLs, 0 files, 0 folders');
+  await expect(dock.locator('.prompts-split')).toHaveCount(2);
+  await expect(dock.locator('.prompts-split-count')).toHaveCount(0);
   page.once('dialog', async dialog => {
     expect(dialog.type()).toBe('prompt');
     expect(dialog.message()).toBe('URL');
     await dialog.accept('https://example.com/spec');
   });
   await dock.getByRole('button', { name: 'Add URL' }).click();
-  await expect(dock.getByLabel('Context counts')).toHaveText('1 URL, 0 files, 0 folders');
+  await expect(dock.getByLabel('1 URL')).toHaveText('1');
   await dock.getByRole('button', { name: 'Add files or folder' }).click();
   const [fileChooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     dock.getByRole('button', { name: 'Choose files' }).click(),
   ]);
   await fileChooser.setFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') });
-  await expect(dock.getByLabel('Context counts')).toHaveText('1 URL, 1 file, 0 folders');
+  await expect(dock.getByLabel('1 file')).toHaveText('1');
   await expect(board.locator('.prompts-fill').getByRole('button', { name: 'Copy' })).toBeVisible();
   await expect(board.locator('.prompts-actions').getByRole('button', { name: 'Copy' })).toHaveCount(0);
 

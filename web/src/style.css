@@ -4724,7 +4724,10 @@ textarea::placeholder { color: var(--subtle); }
 }
 .prompts-dock-icon { display: inline-flex; align-items: center; gap: 6px; }
 .prompts-dock-glyph { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: 0 0 auto; }
-.prompts-dock-counts { font-size: 12px; font-weight: 600; opacity: 0.72; white-space: nowrap; }
+.prompts-split { display: inline-flex; align-items: stretch; overflow: hidden; border: 1px solid var(--line-strong, #ded2c3); border-radius: 8px; background: color-mix(in srgb, var(--dear-background, #fffaf2) 72%, transparent); }
+.prompts-split button { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 7px 10px; border: 0; border-radius: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.prompts-split button:disabled { opacity: 0.45; cursor: default; }
+.prompts-split-count { display: inline-flex; align-items: center; padding: 0 10px; border-left: 1px solid var(--line-strong, #ded2c3); color: var(--text); font-size: 12px; font-weight: 600; opacity: 0.72; }
 .prompts-dock-upload { position: relative; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .prompts-dock-upload-menu { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 20; display: grid; gap: 4px; min-width: 160px; padding: 6px; background: var(--surface-canvas, #fffaf2); border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; box-shadow: var(--shadow-popover); }
 .prompts-dock select { min-width: 180px; }
