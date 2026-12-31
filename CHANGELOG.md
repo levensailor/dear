@@ -4,6 +4,7 @@
 
 ### Added
 
+- 12:40 EST — Prompts opens one Project dialog from any settings pill, with icon tabs, consolidated forms, and theme sample screens on the Mac, iPhone, and web.
 - 11:20 EST — The Prompts tool dock shows Add URL and the file or folder picker as split button groups, with a count next to the button only after a URL or file is added.
 - 10:50 EST — The Prompts tool dock uses icons for Launch, Optimize, Add URL, and the file or folder picker, asks for a URL when Add URL is clicked, and shows counts of URLs, files, and folders.
 - 10:20 EST — Prompts lists Repo, Env, UI, Data, Persona, QA, Logs, Integrations, Artifacts, and Ship, keeps custom domain settings in Ship, and puts Launch, Optimize, model selection, a context URL, and a context file or folder picker in a tool dock at the bottom of the board.

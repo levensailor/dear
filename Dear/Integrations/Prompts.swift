@@ -100,20 +100,7 @@ struct PromptsBoard: View {
     var body: some View {
         let all = prompts
         VStack(spacing: 0) {
-            #if os(macOS)
-            if let openSheet, let selected {
-                PromptComponentSheet(componentID: openSheet.id, noteID: selected, identities: identities, asPage: true) {
-                    self.openSheet = nil
-                }
-                .environment(store)
-                .environment(settings)
-                .environment(clipboard)
-            } else {
-                board(all)
-            }
-            #else
             board(all)
-            #endif
         }
         .foregroundStyle(theme.textColor)
         .dearSectionBackground(theme.backgroundColor, pane: .editor)
@@ -144,16 +131,16 @@ struct PromptsBoard: View {
         .onChange(of: title) { _, value in
             nameEmptyPrompt(value)
         }
-        #if os(iOS)
         .sheet(item: $openSheet) { item in
             if let selected {
-                PromptComponentSheet(componentID: item.id, noteID: selected, identities: identities)
-                    .environment(store)
-                    .environment(settings)
-                    .environment(clipboard)
+                PromptProjectSheet(componentID: item.id, noteID: selected, identities: identities) {
+                    openSheet = nil
+                }
+                .environment(store)
+                .environment(settings)
+                .environment(clipboard)
             }
         }
-        #endif
     }
 
     @ViewBuilder
@@ -198,7 +185,8 @@ struct PromptsBoard: View {
                         openMenus(id)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(component["label"] as? String ?? id).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
+                            Label(component["label"] as? String ?? id, systemImage: promptSectionIcon(id))
+                                .font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                             Text(lines[id] ?? "").font(.system(size: 11)).foregroundStyle(muted).lineLimit(1)
                             if count > 0 { Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.accentColor) }
                         }
@@ -538,7 +526,7 @@ struct PromptsBoard: View {
                     Button {
                         openMenus(id)
                     } label: {
-                        Label(label, systemImage: promptOptionIcon(id))
+                        Label(label, systemImage: promptSectionIcon(id))
                             .font(.system(size: 12, weight: .semibold))
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -560,21 +548,6 @@ struct PromptsBoard: View {
         }
     }
 
-    private func promptOptionIcon(_ id: String) -> String {
-        switch id {
-        case "scm": "externaldrive"
-        case "auth": "person.2"
-        case "ui": "paintbrush"
-        case "data": "cylinder"
-        case "quality": "checkmark.seal"
-        case "ship": "shippingbox"
-        case "integrations": "puzzlepiece"
-        case "logs": "doc.text"
-        case "docs": "doc.on.doc"
-        case "env": "list.bullet.rectangle"
-        default: "square.grid.2x2"
-        }
-    }
     #endif
 
     private func openMenus(_ id: String) {
@@ -645,317 +618,20 @@ private struct ComponentID: Identifiable {
     var id: String
 }
 
-private struct PromptComponentSheet: View {
-    @Environment(NoteStore.self) private var store
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dearTheme) private var theme
-    let componentID: String
-    let noteID: UUID
-    let identities: PromptCatalog.Identities
-    var asPage = false
-    private var muted: Color { theme.textColor.opacity(0.72) }
-    var onClose: (() -> Void)? = nil
-    @State private var draft: [String: Any] = [:]
-    @State private var currentID: String
-
-    init(componentID: String, noteID: UUID, identities: PromptCatalog.Identities, asPage: Bool = false, onClose: (() -> Void)? = nil) {
-        self.componentID = componentID
-        self.noteID = noteID
-        self.identities = identities
-        self.asPage = asPage
-        self.onClose = onClose
-        _currentID = State(initialValue: componentID)
+func promptSectionIcon(_ id: String) -> String {
+    switch id {
+    case "scm": "externaldrive"
+    case "auth": "person.2"
+    case "ui": "paintbrush"
+    case "data": "cylinder"
+    case "quality": "checkmark.seal"
+    case "ship": "shippingbox"
+    case "integrations": "puzzlepiece"
+    case "logs": "doc.text"
+    case "docs": "doc.on.doc"
+    case "env": "list.bullet.rectangle"
+    default: "square.grid.2x2"
     }
-
-    private func closePage() {
-        store.prompts.saveConfig(noteID, draft)
-        if let onClose { onClose() } else { dismiss() }
-    }
-
-    private var catalog: [String: Any] { PromptCatalog.catalog(for: identities) }
-    private var components: [[String: Any]] { PromptCatalog.pills(catalog) }
-    private var component: [String: Any] {
-        PromptCatalog.dicts(catalog["components"]).first { ($0["id"] as? String) == currentID } ?? [:]
-    }
-
-    var body: some View {
-        ThemedRoot {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    if asPage {
-                        Button("Back") { closePage() }
-                            .buttonStyle(PromptsButtonStyle())
-                    }
-                    Text(component["label"] as? String ?? "Settings").font(.system(size: 18, weight: .heavy))
-                    Spacer()
-                    Button("Done") { closePage() }
-                    .buttonStyle(PromptsButtonStyle(tint: .accent))
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
-                if !asPage {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
-                        ForEach(components, id: \.componentID) { item in
-                            let id = item["id"] as? String ?? ""
-                            Button(item["label"] as? String ?? id) { currentID = id }
-                                .buttonStyle(PromptsButtonStyle(tint: id == currentID ? .accent : .plain))
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                }
-                Text(component["description"] as? String ?? "")
-                    .font(.system(size: 13))
-                    .foregroundStyle(theme.textColor.opacity(0.72))
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 10)
-                if asPage {
-                    ScrollView { settingsGroups.padding(20) }
-                } else {
-                    settingsGroups
-                        .padding(20)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .foregroundStyle(theme.textColor)
-            .background(theme.backgroundColor)
-        }
-        .onAppear { draft = store.prompts.config(for: noteID) }
-        #if os(macOS)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        #else
-        .presentationDetents([.large])
-        #endif
-    }
-
-    @ViewBuilder private var settingsGroups: some View {
-        let groups = PromptCatalog.sheetGroups(currentID, catalog: catalog).filter { PromptCatalog.evaluate(PromptCatalog.dict($0["visible_when"]), draft) }
-        #if os(macOS)
-        HStack(alignment: .top, spacing: 16) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                groupColumn(group)
-            }
-        }
-        #else
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 16, alignment: .top)], alignment: .leading, spacing: 16) {
-            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
-                groupColumn(group)
-            }
-        }
-        #endif
-    }
-
-    private func groupColumn(_ group: [String: Any]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(group["title"] as? String ?? "").font(.system(size: 12, weight: .heavy))
-            if let detail = group["description"] as? String, !detail.isEmpty {
-                Text(detail).font(.system(size: 12)).foregroundStyle(theme.textColor.opacity(0.72))
-            }
-            ForEach(Array(PromptCatalog.dicts(group["fields"]).enumerated()), id: \.offset) { _, field in
-                if PromptCatalog.evaluate(PromptCatalog.dict(field["visible_when"]), draft) {
-                    fieldView(field)
-                }
-            }
-            #if os(macOS)
-            ForEach(Array(PromptCatalog.dicts(group["links"]).enumerated()), id: \.offset) { _, link in
-                if (link["kind"] as? String) == "oauth_helper", let provider = link["provider"] as? String {
-                    Button(link["label"] as? String ?? "Sign in") {
-                        Task { try? await PromptOAuth.start(provider: provider, noteID: noteID, store: store.prompts) }
-                    }
-                }
-            }
-            #endif
-        }
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-    }
-
-    @ViewBuilder private func fieldView(_ field: [String: Any]) -> some View {
-        let key = field["key"] as? String ?? ""
-        let label = field["label"] as? String ?? key
-        let kind = field["kind"] as? String ?? "text"
-        switch kind {
-        case "secret":
-            SecureField(label, text: secretBinding(key))
-        case "boolean":
-            Toggle(label, isOn: boolBinding(key))
-        case "select":
-            if asPage {
-                choiceGroup(label: label, key: key, field: field, multiple: false)
-            } else {
-                Picker(label, selection: stringBinding(key)) {
-                    ForEach(options(field), id: \.self) { Text($0.label).tag($0.id) }
-                }
-            }
-        case "multiselect":
-            if asPage {
-                choiceGroup(label: label, key: key, field: field, multiple: true)
-            } else {
-                VStack(alignment: .leading) {
-                    Text(label).font(.system(size: 12, weight: .heavy))
-                    ForEach(options(field), id: \.id) { option in
-                        Toggle(option.label, isOn: listContains(key, option.id, exclusive: option.exclusive))
-                    }
-                }
-            }
-        case "number":
-            Stepper("\(label): \(PromptCatalog.int(draft, key))", value: intBinding(key))
-        case "color":
-            TextField(label, text: stringBinding(key))
-        case "envlist":
-            envList(key, label)
-        case "list":
-            TextField(label, text: listBinding(key), axis: .vertical)
-        default:
-            if key == "ui.theme" {
-                VStack(alignment: .leading) {
-                    if asPage {
-                        choiceGroup(label: label, key: key, field: field, multiple: false)
-                    } else {
-                        Picker(label, selection: stringBinding(key)) {
-                            ForEach(options(field), id: \.self) { Text($0.label).tag($0.id) }
-                        }
-                    }
-                    Text(PromptCatalog.theme(PromptCatalog.string(draft, key))["summary"] as? String ?? "")
-                        .font(.system(size: 12))
-                }
-            } else {
-                TextField(label, text: stringBinding(key))
-            }
-        }
-    }
-
-    private func choiceGroup(label: String, key: String, field: [String: Any], multiple: Bool) -> some View {
-        let items = options(field)
-        let selected = multiple ? Set(PromptCatalog.list(draft, key)) : Set([PromptCatalog.string(draft, key)])
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.system(size: 12, weight: .heavy))
-            ForEach(items, id: \.id) { option in
-                let on = selected.contains(option.id)
-                ButtonGroup {
-                    Button {
-                        if multiple {
-                            listContains(key, option.id, exclusive: option.exclusive).wrappedValue.toggle()
-                        } else {
-                            PromptCatalog.set(&draft, key, option.id)
-                        }
-                    } label: {
-                        Label(option.label, systemImage: on ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 12, weight: on ? .semibold : .regular))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if on {
-                        ButtonGroupSeparator()
-                        Text("Selected")
-                            .font(.system(size: 12))
-                            .foregroundStyle(muted)
-                            .padding(.horizontal, 10)
-                    }
-                }
-            }
-        }
-    }
-
-    private func options(_ field: [String: Any]) -> [Option] {
-        PromptCatalog.dicts(field["options"]).map {
-            Option(id: $0["id"] as? String ?? "", label: $0["label"] as? String ?? "", exclusive: $0["exclusive"] as? Bool ?? false)
-        }
-    }
-
-    private struct Option: Hashable { var id: String; var label: String; var exclusive: Bool }
-
-    private func stringBinding(_ key: String) -> Binding<String> {
-        Binding(get: { PromptCatalog.string(draft, key) }, set: { PromptCatalog.set(&draft, key, $0) })
-    }
-    private func boolBinding(_ key: String) -> Binding<Bool> {
-        Binding(get: { PromptCatalog.bool(draft, key) }, set: { PromptCatalog.set(&draft, key, $0) })
-    }
-    private func intBinding(_ key: String) -> Binding<Int> {
-        Binding(get: { PromptCatalog.int(draft, key) }, set: { PromptCatalog.set(&draft, key, $0) })
-    }
-    private func listBinding(_ key: String) -> Binding<String> {
-        Binding(get: { PromptCatalog.list(draft, key).joined(separator: "\n") }, set: { PromptCatalog.set(&draft, key, $0.split(separator: "\n").map(String.init)) })
-    }
-    private func secretBinding(_ key: String) -> Binding<String> {
-        Binding(get: { store.prompts.secret(noteID: noteID, path: key) }, set: { store.prompts.saveSecret(noteID: noteID, path: key, value: $0) })
-    }
-    private func listContains(_ key: String, _ id: String, exclusive: Bool) -> Binding<Bool> {
-        Binding(get: { PromptCatalog.list(draft, key).contains(id) }, set: { on in
-            var next = PromptCatalog.list(draft, key)
-            if on {
-                next = exclusive ? [id] : next.filter { $0 != id } + [id]
-                if !exclusive { next.removeAll { item in optionsFor(key).first { $0.id == item }?.exclusive == true } }
-            } else {
-                next.removeAll { $0 == id }
-            }
-            PromptCatalog.set(&draft, key, next)
-        })
-    }
-    private func optionsFor(_ key: String) -> [Option] {
-        for (_, field) in PromptCatalog.fields(catalog) where (field["key"] as? String) == key {
-            return options(field)
-        }
-        return []
-    }
-
-    @ViewBuilder private func envList(_ key: String, _ label: String) -> some View {
-        let rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
-        VStack(alignment: .leading) {
-            Text(label).font(.system(size: 12, weight: .heavy))
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                HStack {
-                    TextField("Name", text: envName(key, index))
-                    if row["secret"] as? Bool == true {
-                        SecureField("Secret", text: secretBinding("env.\(row["name"] as? String ?? "")"))
-                    } else {
-                        TextField("Value", text: envValue(key, index))
-                    }
-                    Toggle("Secret", isOn: envSecret(key, index))
-                }
-            }
-            Button("Add variable") {
-                var next = rows
-                next.append(["name": "", "value": "", "secret": false])
-                PromptCatalog.set(&draft, key, next)
-            }
-        }
-    }
-
-    private func envName(_ key: String, _ index: Int) -> Binding<String> {
-        Binding(get: {
-            PromptCatalog.dicts(PromptCatalog.get(draft, key))[safe: index]?["name"] as? String ?? ""
-        }, set: { value in
-            var rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
-            guard rows.indices.contains(index) else { return }
-            rows[index]["name"] = value
-            PromptCatalog.set(&draft, key, rows)
-        })
-    }
-    private func envValue(_ key: String, _ index: Int) -> Binding<String> {
-        Binding(get: {
-            PromptCatalog.dicts(PromptCatalog.get(draft, key))[safe: index]?["value"] as? String ?? ""
-        }, set: { value in
-            var rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
-            guard rows.indices.contains(index) else { return }
-            rows[index]["value"] = value
-            PromptCatalog.set(&draft, key, rows)
-        })
-    }
-    private func envSecret(_ key: String, _ index: Int) -> Binding<Bool> {
-        Binding(get: {
-            PromptCatalog.dicts(PromptCatalog.get(draft, key))[safe: index]?["secret"] as? Bool ?? false
-        }, set: { value in
-            var rows = PromptCatalog.dicts(PromptCatalog.get(draft, key))
-            guard rows.indices.contains(index) else { return }
-            rows[index]["secret"] = value
-            if value { rows[index]["value"] = NSNull() }
-            PromptCatalog.set(&draft, key, rows)
-        })
-    }
-}
-
-private extension Array {
-    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 private extension Dictionary where Key == String, Value == Any {
@@ -1003,7 +679,7 @@ private struct ButtonGroupButtonStyle: ButtonStyle {
 }
 
 /// The web board's capsule buttons.
-private struct PromptsButtonStyle: ButtonStyle {
+struct PromptsButtonStyle: ButtonStyle {
     enum Tint { case plain, accent, danger }
     var tint: Tint = .plain
     var wide = false

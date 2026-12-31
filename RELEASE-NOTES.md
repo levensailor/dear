@@ -1,5 +1,5 @@
-The Prompts dock shows Add URL and the file or folder picker as split button groups.
-A count appears next to those buttons only after a URL or file is added.
-Add URL still asks for a URL when it is clicked.
-Launch, Optimize, and model selection stay on the dock.
-The Prompts pills and Ship settings stay as they were.
+Prompts settings open one Project dialog from any pill, and switching tabs keeps that dialog open.
+The dialog title stays Project, and each tab uses an icon plus its short name.
+Theme choices show sample screens, with density samples and accent swatches that update the selected preview.
+The Mac keeps the Prompts board visible behind the settings sheet.
+Ship, Persona, and Logs can scroll when a section has more fields than fit on screen.

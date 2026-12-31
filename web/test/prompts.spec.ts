@@ -66,10 +66,18 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   await expect(board.locator('.prompts-preview')).toContainText('Write a follow-up about the launch.');
   await expect(board.locator('.prompts-preview')).toContainText('Source control:');
   await board.getByRole('button', { name: /Repo/ }).click();
-  const sheet = page.getByRole('dialog', { name: 'Repo settings' });
+  const sheet = page.getByRole('dialog', { name: 'Project' });
   await expect(sheet).toBeVisible();
-  await expect(sheet.getByLabel('Provider')).toHaveValue('github');
-  await expectSettingsFit(sheet);
+  await expect(sheet.getByRole('heading', { name: 'Project' })).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Repo' })).toHaveCount(0);
+  await expect(sheet.getByRole('tab', { name: /Repo/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(sheet.getByRole('tab', { name: /Repo/ }).locator('svg')).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: 'GitHub' })).toHaveAttribute('aria-checked', 'true');
+  await sheet.getByRole('tab', { name: /^UI\b/ }).click();
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('tab', { name: /^UI\b/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(sheet.locator('.prompts-theme-sample')).toHaveCount(17);
+  await expect(sheet.getByRole('option', { name: 'Brutalist' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(sheet).toHaveCount(0);
 
@@ -148,39 +156,29 @@ test('naming Untitled creates the first prompt', async ({ page }) => {
   })).toBe('Prompts/Standup.md');
 });
 
-test('each settings window shows every field in a row without scrolling', async ({ page }) => {
+test('a settings pill opens the Project dialog on that tab', async ({ page }) => {
   await openPrompts(page);
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Prompts', exact: true }).click();
   const board = page.locator('.prompts');
+  await board.getByRole('button', { name: /Repo/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Project' });
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByRole('heading', { name: 'Project' })).toBeVisible();
   for (const label of ['Repo', 'Env', 'UI', 'Data', 'Persona', 'QA', 'Logs', 'Integrations', 'Artifacts', 'Ship']) {
-    await board.getByRole('button', { name: new RegExp(`^${label}\\b`) }).click();
-    const sheet = page.getByRole('dialog', { name: `${label} settings` });
+    const tab = sheet.getByRole('tab', { name: new RegExp(`^${label}\\b`) });
+    await expect(tab).toBeVisible();
+    await expect(tab.locator('svg')).toBeVisible();
+    await tab.click();
     await expect(sheet).toBeVisible();
-    await expectSettingsFit(sheet);
-    await sheet.getByRole('button', { name: 'Done' }).click();
-    await expect(sheet).toHaveCount(0);
+    await expect(tab).toHaveAttribute('aria-selected', 'true');
+    await expect(sheet.getByRole('heading', { name: label, exact: true })).toHaveCount(0);
   }
+  await sheet.getByRole('tab', { name: /^UI\b/ }).click();
+  await expect(sheet.locator('.prompts-theme-sample')).toHaveCount(17);
+  await expect(sheet.locator('.prompts-project-body')).toHaveCSS('overflow-y', 'auto');
+  await sheet.getByRole('tab', { name: /^Ship\b/ }).click();
+  await expect(sheet.getByRole('radio', { name: 'Local' })).toBeVisible();
+  await expect(sheet.getByText('Custom domains apply when Ship is Vercel or AWS. Pick one of those targets to set DNS here.')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(sheet).toHaveCount(0);
 });
-
-async function expectSettingsFit(sheet: ReturnType<Page['getByRole']>) {
-  const card = sheet.locator('.prompts-sheet-card');
-  await expect(card).toBeVisible();
-  const layout = await card.evaluate(element => {
-    const groups = [...element.querySelectorAll('.prompts-group')].map(group => group.getBoundingClientRect());
-    return {
-      overflowY: getComputedStyle(element).overflowY,
-      overflowX: getComputedStyle(element).overflowX,
-      scrolled: element.scrollHeight - element.clientHeight,
-      sideways: element.scrollWidth - element.clientWidth,
-      groups: groups.map(box => ({ left: box.left, top: box.top, right: box.right })),
-    };
-  });
-  expect(layout.overflowY).not.toMatch(/auto|scroll/);
-  expect(layout.overflowX).not.toMatch(/auto|scroll/);
-  expect(layout.scrolled).toBeLessThanOrEqual(1);
-  expect(layout.sideways).toBeLessThanOrEqual(1);
-  if (layout.groups.length > 1) {
-    expect(layout.groups[1].left).toBeGreaterThan(layout.groups[0].left);
-    expect(Math.abs(layout.groups[1].top - layout.groups[0].top)).toBeLessThan(48);
-  }
-}

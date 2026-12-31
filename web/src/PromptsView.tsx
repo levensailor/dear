@@ -3,9 +3,10 @@ import type { Note } from './library.ts';
 import { RenderedEditor } from './RenderedEditor.tsx';
 import { SourceEditor } from './SourceEditor.tsx';
 import {
-  catalogFor, emptyIdentities, evaluate, getPath, mergeConfig, missingRequired, promptCatalog, promptPills, promptSheetGroups, promptThemes, setPath, summaries,
-  type CatalogField, type Json, type PromptConfig, type PromptIdentities,
+  catalogFor, emptyIdentities, getPath, mergeConfig, missingRequired, promptPills, promptSheetGroups, setPath, summaries,
+  type PromptConfig, type PromptIdentities,
 } from './promptCatalog.ts';
+import { PromptProjectDialog, SectionIcon } from './PromptProjectDialog.tsx';
 import { compilePrompt, promptNoteBody, readPromptNote, type PromptContext } from './promptProject.ts';
 import { promptConfig, promptHasSecrets, promptSecret, savePromptConfig, savePromptSecret, subscribePrompts } from './promptStore.ts';
 import { untitledPrompt } from './prompts.ts';
@@ -210,7 +211,7 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
             const keys = new Set(promptSheetGroups(component.id, catalog).flatMap(group => group.fields.map(field => field.key)));
             const count = missing.filter(key => keys.has(key)).length;
             return <button type="button" key={component.id} className="prompts-chip" onClick={() => openMenus(component.id)}>
-              <strong>{component.label}</strong>
+              <strong><SectionIcon id={component.id} />{component.label}</strong>
               <span>{lines[component.id] ?? component.description}</span>
               {count > 0 && <em>{count}</em>}
             </button>;
@@ -285,7 +286,7 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
         {context.map((item, index) => <span key={`${item.kind}-${item.value}`} className="prompts-chip">{item.value}<button type="button" aria-label={`Remove ${item.value}`} onClick={() => setContext(rows => rows.filter((_, i) => i !== index))}>×</button></span>)}
         {(launchStatus || optimizeStatus) && <span className="prompts-muted" role="status">{launchStatus || optimizeStatus}</span>}
       </div>
-      {open && selected && <ComponentSheet
+      {open && selected && <PromptProjectDialog
         componentID={open}
         config={config}
         catalog={catalog}
@@ -296,142 +297,6 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
       />}
     </div>
   );
-}
-
-function ComponentSheet({ componentID, config, catalog, noteID, onClose, onChange, onSecret }: {
-  componentID: string;
-  config: PromptConfig;
-  catalog: ReturnType<typeof catalogFor>;
-  noteID: string;
-  onClose: () => void;
-  onChange: (config: PromptConfig) => void;
-  onSecret: (path: string, value: string) => void;
-}) {
-  const [currentID, setCurrentID] = useState(componentID);
-  const component = catalog.components.find(item => item.id === currentID) ?? promptCatalog.components[0];
-  const [draft, setDraft] = useState(() => mergeConfig(config));
-  const update = (key: string, value: Json) => {
-    const next = mergeConfig(draft);
-    setPath(next, key, value);
-    setDraft(next);
-  };
-  if (!component) return null;
-  return (
-    <div className="prompts-sheet" role="dialog" aria-modal="true" aria-label={`${component.label} settings`} onClick={onClose}>
-      <div className="prompts-sheet-card panel" onClick={event => event.stopPropagation()}>
-        <div className="prompts-list-head">
-          <h3>{component.label}</h3>
-          <button type="button" className="prompts-button" onClick={() => { onChange(draft); onClose(); }}>Done</button>
-        </div>
-        <div className="prompts-sheet-switch">
-          {promptPills(catalog).map(item => (
-            <button type="button" key={item.id} className={`prompts-button${item.id === currentID ? ' accent' : ''}`} onClick={() => setCurrentID(item.id)}>{item.label}</button>
-          ))}
-        </div>
-        <p className="prompts-muted">{component.description}</p>
-        <div className="prompts-sheet-groups">
-          {promptSheetGroups(currentID, catalog).filter(group => evaluate(group.visible_when, draft)).map(group => (
-            <section key={group.id} className="prompts-group">
-              <h4>{group.title}</h4>
-              {group.description && <p className="prompts-muted">{group.description}</p>}
-              {group.fields.filter(field => evaluate(field.visible_when, draft)).map(field => (
-                <Field key={field.key} field={field} config={draft} noteID={noteID} onChange={update} onSecret={onSecret} />
-              ))}
-            </section>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Field({ field, config, noteID, onChange, onSecret }: {
-  field: CatalogField;
-  config: PromptConfig;
-  noteID: string;
-  onChange: (key: string, value: Json) => void;
-  onSecret: (path: string, value: string) => void;
-}) {
-  const value = getPath(config, field.key);
-  if (field.kind === 'secret') {
-    return <label className="prompts-field"><span>{field.label}</span>
-      <input type="password" aria-label={field.label} defaultValue={promptSecret(noteID, field.key)} onBlur={event => onSecret(field.key, event.target.value)} />
-    </label>;
-  }
-  if (field.kind === 'boolean') {
-    return <label className="prompts-field check"><input type="checkbox" checked={value === true} onChange={event => onChange(field.key, event.target.checked)} />{field.label}</label>;
-  }
-  if (field.kind === 'select') {
-    return <label className="prompts-field"><span>{field.label}</span>
-      <select aria-label={field.label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(field.key, event.target.value)}>
-        {(field.options ?? []).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-      </select>
-    </label>;
-  }
-  if (field.kind === 'multiselect') {
-    const selected = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-    return <fieldset className="prompts-field"><legend>{field.label}</legend>
-      {(field.options ?? []).map(option => <label key={option.id} className="check">
-        <input type="checkbox" checked={selected.includes(option.id)} onChange={event => {
-          const exclusive = option.exclusive;
-          let next = event.target.checked ? [...selected.filter(id => id !== option.id), option.id] : selected.filter(id => id !== option.id);
-          if (event.target.checked && exclusive) next = [option.id];
-          else if (event.target.checked) next = next.filter(id => !(field.options ?? []).find(item => item.id === id)?.exclusive);
-          onChange(field.key, next);
-        }} />{option.label}
-      </label>)}
-    </fieldset>;
-  }
-  if (field.kind === 'color') {
-    return <label className="prompts-field"><span>{field.label}</span>
-      <input type="color" aria-label={field.label} value={typeof value === 'string' && value ? value : '#c45c26'} onChange={event => onChange(field.key, event.target.value)} />
-    </label>;
-  }
-  if (field.kind === 'number') {
-    return <label className="prompts-field"><span>{field.label}</span>
-      <input type="number" aria-label={field.label} value={typeof value === 'number' ? value : 0} onChange={event => onChange(field.key, Number(event.target.value))} />
-    </label>;
-  }
-  if (field.kind === 'envlist') {
-    const rows = Array.isArray(value) ? value as { name?: string; value?: string | null; secret?: boolean }[] : [];
-    return <div className="prompts-field"><span>{field.label}</span>
-      {rows.map((row, index) => <div key={index} className="prompts-env">
-        <input aria-label="Env name" value={row.name ?? ''} onChange={event => {
-          const next = rows.map((item, i) => i === index ? { ...item, name: event.target.value } : item);
-          onChange(field.key, next);
-        }} />
-        {row.secret
-          ? <input type="password" aria-label="Env secret" defaultValue={promptSecret(noteID, `env.${row.name ?? ''}`)} onBlur={event => onSecret(`env.${row.name ?? ''}`, event.target.value)} />
-          : <input aria-label="Env value" value={row.value ?? ''} onChange={event => {
-            const next = rows.map((item, i) => i === index ? { ...item, value: event.target.value } : item);
-            onChange(field.key, next);
-          }} />}
-        <label className="check"><input type="checkbox" checked={!!row.secret} onChange={event => {
-          const next = rows.map((item, i) => i === index ? { ...item, secret: event.target.checked, value: event.target.checked ? null : item.value } : item);
-          onChange(field.key, next);
-        }} />Secret</label>
-      </div>)}
-      <button type="button" className="prompts-button" onClick={() => onChange(field.key, [...rows, { name: '', value: '', secret: false }])}>Add variable</button>
-    </div>;
-  }
-  if (field.kind === 'list') {
-    const rows = Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [];
-    return <label className="prompts-field"><span>{field.label}</span>
-      <textarea aria-label={field.label} value={rows.join('\n')} onChange={event => onChange(field.key, event.target.value.split('\n').map(line => line.trim()).filter(Boolean))} />
-    </label>;
-  }
-  if (field.key === 'ui.theme') {
-    const theme = promptThemes.find(item => item.id === value) ?? promptThemes[0];
-    return <div className="prompts-field"><span>{field.label}</span>
-      <select aria-label={field.label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(field.key, event.target.value)}>
-        {(field.options ?? promptThemes).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-      </select>
-      <p className="prompts-muted">{theme?.summary}</p>
-    </div>;
-  }
-  return <label className="prompts-field"><span>{field.label}</span>
-    <input aria-label={field.label} value={typeof value === 'string' ? value : ''} placeholder={field.placeholder ?? ''} onChange={event => onChange(field.key, event.target.value)} />
-  </label>;
 }
 
 const dockIcons = {
