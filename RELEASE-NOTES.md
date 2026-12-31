@@ -1,4 +1,4 @@
-The Mac Prompts board lists Repo, Persona, and the other options as ButtonGroups.
-Each option name starts with an icon, and a chosen value sits after a separator on the right.
-Clicking an option opens a selection page in the same ButtonGroup format.
-Back and Done save that page and return to the prompt.
+The Mac Prompts options sit in a two-column grid instead of full-width rows.
+Each cell is still a ButtonGroup with an icon, the option name, and the current choice on the right.
+All eleven options stay visible without covering the prompt editor.
+Clicking a cell still opens that option’s selection page.

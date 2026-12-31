@@ -205,10 +205,7 @@ struct PromptsBoard: View {
                 if !status.isEmpty { Text(status).font(.system(size: 12)).foregroundStyle(muted) }
             }
             #if os(macOS)
-            ScrollView {
-                promptOptionGroups(lines)
-            }
-            .frame(maxHeight: 240)
+            promptOptionGroups(lines)
             #else
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
@@ -446,7 +443,7 @@ struct PromptsBoard: View {
 
     #if os(macOS)
     private func promptOptionGroups(_ lines: [String: String]) -> some View {
-        VStack(spacing: 6) {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], alignment: .leading, spacing: 8) {
             ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
                 let id = component["id"] as? String ?? ""
                 let label = component["label"] as? String ?? id
