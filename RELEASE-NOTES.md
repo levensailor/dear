@@ -1,4 +1,4 @@
-A single click on a skill tile opens that skill.
-The whole skill tile is the click target, including the padding around the name and icon.
-The Mac and iPhone select the skill on the first tap, even inside the scrolling list.
-The web app opens the skill as soon as the pointer goes down, and loads skill text when Skills opens.
+The Mac Prompts board lists Repo, Persona, and the other options as ButtonGroups.
+Each option name starts with an icon, and a chosen value sits after a separator on the right.
+Clicking an option opens a selection page in the same ButtonGroup format.
+Back and Done save that page and return to the prompt.

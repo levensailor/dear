@@ -93,25 +93,20 @@ struct PromptsBoard: View {
     var body: some View {
         let all = prompts
         VStack(spacing: 0) {
-            toolbar
-            tabBar(all)
-            GeometryReader { geo in
-                if geo.size.width >= Self.wideWidth {
-                    HStack(alignment: .top, spacing: 14) {
-                        panel(fill: true) { editor }
-                        panel(fill: true) { preview }.frame(width: 320)
-                    }
-                    .padding(16)
-                } else {
-                    ScrollView {
-                        VStack(spacing: 14) {
-                            panel(fill: false) { editor }
-                            panel(fill: false) { preview }
-                        }
-                        .padding(16)
-                    }
+            #if os(macOS)
+            if let openSheet, let selected {
+                PromptComponentSheet(componentID: openSheet.id, noteID: selected, identities: identities, asPage: true) {
+                    self.openSheet = nil
                 }
+                .environment(store)
+                .environment(settings)
+                .environment(clipboard)
+            } else {
+                board(all)
             }
+            #else
+            board(all)
+            #endif
         }
         .foregroundStyle(theme.textColor)
         .dearSectionBackground(theme.backgroundColor, pane: .editor)
@@ -142,12 +137,37 @@ struct PromptsBoard: View {
         .onChange(of: title) { _, value in
             nameEmptyPrompt(value)
         }
+        #if os(iOS)
         .sheet(item: $openSheet) { item in
             if let selected {
                 PromptComponentSheet(componentID: item.id, noteID: selected, identities: identities)
                     .environment(store)
                     .environment(settings)
                     .environment(clipboard)
+            }
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func board(_ all: [Row]) -> some View {
+        toolbar
+        tabBar(all)
+        GeometryReader { geo in
+            if geo.size.width >= Self.wideWidth {
+                HStack(alignment: .top, spacing: 14) {
+                    panel(fill: true) { editor }
+                    panel(fill: true) { preview }.frame(width: 320)
+                }
+                .padding(16)
+            } else {
+                ScrollView {
+                    VStack(spacing: 14) {
+                        panel(fill: false) { editor }
+                        panel(fill: false) { preview }
+                    }
+                    .padding(16)
+                }
             }
         }
     }
@@ -184,6 +204,12 @@ struct PromptsBoard: View {
                 Spacer()
                 if !status.isEmpty { Text(status).font(.system(size: 12)).foregroundStyle(muted) }
             }
+            #if os(macOS)
+            ScrollView {
+                promptOptionGroups(lines)
+            }
+            .frame(maxHeight: 240)
+            #else
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
                 ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
                     let id = component["id"] as? String ?? ""
@@ -208,6 +234,7 @@ struct PromptsBoard: View {
                     .buttonStyle(.plain)
                 }
             }
+            #endif
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
@@ -417,6 +444,58 @@ struct PromptsBoard: View {
         if selected == id { selected = nil }
     }
 
+    #if os(macOS)
+    private func promptOptionGroups(_ lines: [String: String]) -> some View {
+        VStack(spacing: 6) {
+            ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
+                let id = component["id"] as? String ?? ""
+                let label = component["label"] as? String ?? id
+                let choice = (lines[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                let chosen = !choice.isEmpty && choice.lowercased() != "none"
+                ButtonGroup {
+                    Button {
+                        openMenus(id)
+                    } label: {
+                        Label(label, systemImage: promptOptionIcon(id))
+                            .font(.system(size: 12, weight: .semibold))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if chosen {
+                        ButtonGroupSeparator()
+                        Button {
+                            openMenus(id)
+                        } label: {
+                            Text(choice)
+                                .font(.system(size: 12))
+                                .foregroundStyle(muted)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(chosen ? "\(label), \(choice)" : label)
+            }
+        }
+    }
+
+    private func promptOptionIcon(_ id: String) -> String {
+        switch id {
+        case "scm": "externaldrive"
+        case "auth": "person.2"
+        case "ui": "paintbrush"
+        case "data": "cylinder"
+        case "quality": "checkmark.seal"
+        case "ship": "shippingbox"
+        case "integrations": "puzzlepiece"
+        case "dns": "globe"
+        case "logs": "doc.text"
+        case "docs": "doc.on.doc"
+        case "env": "list.bullet.rectangle"
+        default: "square.grid.2x2"
+        }
+    }
+    #endif
+
     private func openMenus(_ id: String) {
         save()
         if selected == nil { create(named: title) }
@@ -492,14 +571,24 @@ private struct PromptComponentSheet: View {
     let componentID: String
     let noteID: UUID
     let identities: PromptCatalog.Identities
+    var asPage = false
+    private var muted: Color { theme.textColor.opacity(0.72) }
+    var onClose: (() -> Void)? = nil
     @State private var draft: [String: Any] = [:]
     @State private var currentID: String
 
-    init(componentID: String, noteID: UUID, identities: PromptCatalog.Identities) {
+    init(componentID: String, noteID: UUID, identities: PromptCatalog.Identities, asPage: Bool = false, onClose: (() -> Void)? = nil) {
         self.componentID = componentID
         self.noteID = noteID
         self.identities = identities
+        self.asPage = asPage
+        self.onClose = onClose
         _currentID = State(initialValue: componentID)
+    }
+
+    private func closePage() {
+        store.prompts.saveConfig(noteID, draft)
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private var catalog: [String: Any] { PromptCatalog.catalog(for: identities) }
@@ -512,41 +601,48 @@ private struct PromptComponentSheet: View {
         ThemedRoot {
             VStack(alignment: .leading, spacing: 0) {
                 HStack {
+                    if asPage {
+                        Button("Back") { closePage() }
+                            .buttonStyle(PromptsButtonStyle())
+                    }
                     Text(component["label"] as? String ?? "Settings").font(.system(size: 18, weight: .heavy))
                     Spacer()
-                    Button("Done") {
-                        store.prompts.saveConfig(noteID, draft)
-                        dismiss()
-                    }
+                    Button("Done") { closePage() }
                     .buttonStyle(PromptsButtonStyle(tint: .accent))
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 16)
                 .padding(.bottom, 8)
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
-                    ForEach(components, id: \.componentID) { item in
-                        let id = item["id"] as? String ?? ""
-                        Button(item["label"] as? String ?? id) { currentID = id }
-                            .buttonStyle(PromptsButtonStyle(tint: id == currentID ? .accent : .plain))
+                if !asPage {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
+                        ForEach(components, id: \.componentID) { item in
+                            let id = item["id"] as? String ?? ""
+                            Button(item["label"] as? String ?? id) { currentID = id }
+                                .buttonStyle(PromptsButtonStyle(tint: id == currentID ? .accent : .plain))
+                        }
                     }
+                    .padding(.horizontal, 20)
                 }
-                .padding(.horizontal, 20)
                 Text(component["description"] as? String ?? "")
                     .font(.system(size: 13))
                     .foregroundStyle(theme.textColor.opacity(0.72))
                     .padding(.horizontal, 20)
                     .padding(.vertical, 10)
-                settingsGroups
-                .padding(20)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                if asPage {
+                    ScrollView { settingsGroups.padding(20) }
+                } else {
+                    settingsGroups
+                        .padding(20)
+                }
+                Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .foregroundStyle(theme.textColor)
             .background(theme.backgroundColor)
         }
         .onAppear { draft = store.prompts.config(for: noteID) }
         #if os(macOS)
-        .frame(minWidth: 980, idealWidth: 1120, minHeight: 320)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         #else
         .presentationDetents([.large])
         #endif
@@ -603,14 +699,22 @@ private struct PromptComponentSheet: View {
         case "boolean":
             Toggle(label, isOn: boolBinding(key))
         case "select":
-            Picker(label, selection: stringBinding(key)) {
-                ForEach(options(field), id: \.self) { Text($0.label).tag($0.id) }
+            if asPage {
+                choiceGroup(label: label, key: key, field: field, multiple: false)
+            } else {
+                Picker(label, selection: stringBinding(key)) {
+                    ForEach(options(field), id: \.self) { Text($0.label).tag($0.id) }
+                }
             }
         case "multiselect":
-            VStack(alignment: .leading) {
-                Text(label).font(.system(size: 12, weight: .heavy))
-                ForEach(options(field), id: \.id) { option in
-                    Toggle(option.label, isOn: listContains(key, option.id, exclusive: option.exclusive))
+            if asPage {
+                choiceGroup(label: label, key: key, field: field, multiple: true)
+            } else {
+                VStack(alignment: .leading) {
+                    Text(label).font(.system(size: 12, weight: .heavy))
+                    ForEach(options(field), id: \.id) { option in
+                        Toggle(option.label, isOn: listContains(key, option.id, exclusive: option.exclusive))
+                    }
                 }
             }
         case "number":
@@ -624,14 +728,49 @@ private struct PromptComponentSheet: View {
         default:
             if key == "ui.theme" {
                 VStack(alignment: .leading) {
-                    Picker(label, selection: stringBinding(key)) {
-                        ForEach(options(field), id: \.self) { Text($0.label).tag($0.id) }
+                    if asPage {
+                        choiceGroup(label: label, key: key, field: field, multiple: false)
+                    } else {
+                        Picker(label, selection: stringBinding(key)) {
+                            ForEach(options(field), id: \.self) { Text($0.label).tag($0.id) }
+                        }
                     }
                     Text(PromptCatalog.theme(PromptCatalog.string(draft, key))["summary"] as? String ?? "")
                         .font(.system(size: 12))
                 }
             } else {
                 TextField(label, text: stringBinding(key))
+            }
+        }
+    }
+
+    private func choiceGroup(label: String, key: String, field: [String: Any], multiple: Bool) -> some View {
+        let items = options(field)
+        let selected = multiple ? Set(PromptCatalog.list(draft, key)) : Set([PromptCatalog.string(draft, key)])
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.system(size: 12, weight: .heavy))
+            ForEach(items, id: \.id) { option in
+                let on = selected.contains(option.id)
+                ButtonGroup {
+                    Button {
+                        if multiple {
+                            listContains(key, option.id, exclusive: option.exclusive).wrappedValue.toggle()
+                        } else {
+                            PromptCatalog.set(&draft, key, option.id)
+                        }
+                    } label: {
+                        Label(option.label, systemImage: on ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 12, weight: on ? .semibold : .regular))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if on {
+                        ButtonGroupSeparator()
+                        Text("Selected")
+                            .font(.system(size: 12))
+                            .foregroundStyle(muted)
+                            .padding(.horizontal, 10)
+                    }
+                }
             }
         }
     }
@@ -740,6 +879,45 @@ private extension Array {
 
 private extension Dictionary where Key == String, Value == Any {
     var componentID: String { self["id"] as? String ?? "" }
+}
+
+/// Joined buttons, with an optional separator before a trailing choice.
+struct ButtonGroup<Content: View>: View {
+    @Environment(\.dearTheme) private var theme
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        HStack(spacing: 0) { content }
+            .buttonStyle(ButtonGroupButtonStyle())
+            .background(theme.backgroundColor.opacity(0.72), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.textColor.opacity(0.16), lineWidth: 1))
+    }
+}
+
+struct ButtonGroupSeparator: View {
+    @Environment(\.dearTheme) private var theme
+
+    var body: some View {
+        Rectangle()
+            .fill(theme.textColor.opacity(0.16))
+            .frame(width: 1)
+            .frame(maxHeight: .infinity)
+            .padding(.vertical, 6)
+    }
+}
+
+private struct ButtonGroupButtonStyle: ButtonStyle {
+    @Environment(\.dearTheme) private var theme
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .frame(minHeight: 30)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .foregroundStyle(theme.textColor)
+    }
 }
 
 /// The web board's capsule buttons.
