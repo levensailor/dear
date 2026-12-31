@@ -443,7 +443,7 @@ struct PromptsBoard: View {
 
     #if os(macOS)
     private func promptOptionGroups(_ lines: [String: String]) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], alignment: .leading, spacing: 8) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), alignment: .leading, spacing: 8) {
             ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
                 let id = component["id"] as? String ?? ""
                 let label = component["label"] as? String ?? id
