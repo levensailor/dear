@@ -207,7 +207,7 @@ struct PromptsBoard: View {
             #if os(macOS)
             promptOptionGroups(lines)
             #else
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), alignment: .leading, spacing: 8) {
                 ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
                     let id = component["id"] as? String ?? ""
                     let count = missing.filter { key in
@@ -219,7 +219,7 @@ struct PromptsBoard: View {
                         openMenus(id)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(component["label"] as? String ?? id).font(.system(size: 12, weight: .heavy))
+                            Text(component["label"] as? String ?? id).font(.system(size: 12, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.7)
                             Text(lines[id] ?? "").font(.system(size: 11)).foregroundStyle(muted).lineLimit(1)
                             if count > 0 { Text("\(count)").font(.system(size: 11, weight: .semibold)).foregroundStyle(theme.accentColor) }
                         }

@@ -4721,7 +4721,10 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-result p { margin: 6px 0 0; white-space: pre-wrap; word-break: break-word; }
 .prompts-result .prompts-actions { display: flex; justify-content: space-between; gap: 8px; }
 .prompts-button.accent { background: var(--dear-accent, #5B6CFF); border-color: var(--dear-accent, #5B6CFF); color: #fff; }
-.prompts-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.prompts-toolbar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.prompts-toolbar .prompts-chip { min-width: 0; padding-left: 8px; padding-right: 8px; }
+.prompts-toolbar .prompts-chip strong { overflow: hidden; }
+.prompts-toolbar .prompts-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prompts-chip { display: grid; gap: 2px; min-width: 92px; padding: 8px 10px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .prompts-chip strong { font-size: 12px; }
 .prompts-chip span { font-size: 11px; font-weight: 500; opacity: 0.72; }

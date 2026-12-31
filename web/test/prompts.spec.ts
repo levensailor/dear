@@ -60,6 +60,8 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   const board = page.locator('.prompts');
   await expect(board.locator('.prompts-tab')).toHaveCount(2);
   await expect(board.getByLabel('Prompt title')).toHaveValue('Follow-up email');
+  const toolbarColumns = await board.locator('.prompts-toolbar').evaluate(node => getComputedStyle(node).gridTemplateColumns.split(' ').filter(Boolean).length);
+  expect(toolbarColumns).toBe(5);
   await expect(board.getByRole('button', { name: /Repo/ })).toBeVisible();
   await expect(board.locator('.prompts-preview')).toContainText('Write a follow-up about the launch.');
   await expect(board.locator('.prompts-preview')).toContainText('Source control:');

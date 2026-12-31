@@ -4,6 +4,7 @@
 
 ### Added
 
+- 9:50 EST — The Prompts toolbar shows project options in five columns on iPhone and the web.
 - 9:25 EST — Cloud agents for this repository start on macOS with Xcode 27.2 and generate the Xcode project.
 
 ## 2026-12-30
