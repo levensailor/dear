@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-31
+
+### Added
+
+- 9:25 EST — Cloud agents for this repository start on macOS with Xcode 27.2 and generate the Xcode project.
+
 ## 2026-12-30
 
 ### Added

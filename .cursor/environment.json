@@ -1,0 +1,5 @@
+{
+  "platform": "macos",
+  "macos": { "xcode": "27.2" },
+  "install": "command -v xcodegen >/dev/null || brew install xcodegen; xcodegen generate"
+}

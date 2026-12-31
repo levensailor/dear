@@ -1,5 +1,3 @@
-The iPhone and iPad app now includes every orientation iPad multitasking requires.
-Quick Capture and Inbox intents no longer mention Apple in their Siri descriptions.
-CloudKit Production now includes the AICredential record type used to sync AI provider keys.
-DearNotes 1.0 build 3 is uploaded for TestFlight.
-The App Store listing has iPhone and iPad screenshots of the notes library and a rendered note.
+Cloud agents for this repository now start on a Mac instead of Ubuntu.
+The Mac cloud environment uses Xcode 27.2.
+The environment generates the Xcode project before the agent starts.
