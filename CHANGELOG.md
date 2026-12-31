@@ -4,6 +4,7 @@
 
 ### Added
 
+- 10:20 EST — Prompts lists Repo, Env, UI, Data, Persona, QA, Logs, Integrations, Artifacts, and Ship, keeps custom domain settings in Ship, and puts Launch, Optimize, model selection, a context URL, and a context file or folder picker in a tool dock at the bottom of the board.
 - 10:13 EST — Skills open as a single-column list with a file editor and a folder navigator. Each skill keeps SKILL.md plus scripts, references, and assets, and a new skill can be installed from a URL or started from the template.
 - 9:50 EST — The Prompts toolbar shows project options in five columns on iPhone and the web.
 - 9:25 EST — Cloud agents for this repository start on macOS with Xcode 27.2 and generate the Xcode project.

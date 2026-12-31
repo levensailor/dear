@@ -50,7 +50,7 @@ A lyrics editor with an iPhone on the page. Page breaks, pink and green cues, an
 
 ### Prompts
 
-A note for each project prompt. Write the instructions, pick Repo, Persona, UI, Data, QA, Ship, Integrations, DNS, Logs, Artifacts, and Env, then Copy the compiled prompt. Optimize rewrites the instructions with a connected AI provider. Launch runs on the Mac. Adding Prompts turns an existing Prompts folder into the integration.
+A note for each project prompt. Write the instructions, pick Repo, Env, UI, Data, Persona, QA, Logs, Integrations, Artifacts, and Ship, then Copy the compiled prompt. Optimize rewrites the instructions with a connected AI provider. Launch runs on the Mac. Adding Prompts turns an existing Prompts folder into the integration.
 
 ### Inspiration
 

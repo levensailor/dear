@@ -253,7 +253,7 @@ private struct IntegrationSetup: View {
             }
         case .prompts:
             Section {
-                Label("A note for each project prompt. Write the instructions, pick the eleven menus, and Copy the compiled prompt. Optimize rewrites the instructions with a connected AI provider. Launch runs on the Mac.", systemImage: "text.bubble")
+                Label("A note for each project prompt. Write the instructions, pick the ten menus, and Copy the compiled prompt. Optimize rewrites the instructions with a connected AI provider. Launch runs on the Mac.", systemImage: "text.bubble")
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .recipes:

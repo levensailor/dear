@@ -3,7 +3,7 @@ import type { Note } from './library.ts';
 import { RenderedEditor } from './RenderedEditor.tsx';
 import { SourceEditor } from './SourceEditor.tsx';
 import {
-  catalogFor, emptyIdentities, evaluate, getPath, mergeConfig, missingRequired, promptCatalog, promptThemes, setPath, summaries,
+  catalogFor, emptyIdentities, evaluate, getPath, mergeConfig, missingRequired, promptCatalog, promptPills, promptSheetGroups, promptThemes, setPath, summaries,
   type CatalogField, type Json, type PromptConfig, type PromptIdentities,
 } from './promptCatalog.ts';
 import { compilePrompt, promptNoteBody, readPromptNote, type PromptContext } from './promptProject.ts';
@@ -40,9 +40,13 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
   const [models, setModels] = useState<PromptAIOption[]>([]);
   const [pickedModel, setPickedModel] = useState('');
   const [optimizeStatus, setOptimizeStatus] = useState('');
+  const [contextUrl, setContextUrl] = useState('');
+  const [launchStatus, setLaunchStatus] = useState('');
   const loaded = useRef('');
   const knownIDs = useRef<string[] | null>(null);
   const creating = useRef(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const folderInput = useRef<HTMLInputElement>(null);
   const catalog = useMemo(() => catalogFor(identities), [identities]);
 
   useEffect(() => subscribePrompts(() => setTick(value => value + 1)), []);
@@ -157,6 +161,28 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
     setOpen(id);
   };
 
+  const addContextUrl = () => {
+    const value = contextUrl.trim();
+    if (!value) return;
+    setContext(rows => [...rows, { kind: 'link', value }]);
+    setContextUrl('');
+  };
+
+  const addUploadedContext = (files: FileList | null, folder: boolean) => {
+    if (!files?.length) return;
+    if (folder) {
+      const name = files[0]?.webkitRelativePath.split('/')[0] || files[0]?.name;
+      if (name) setContext(rows => rows.some(item => item.kind === 'document' && item.value === name) ? rows : [...rows, { kind: 'document', value: name }]);
+      return;
+    }
+    const names = [...files].map(file => file.name).filter(Boolean);
+    setContext(rows => {
+      const next = [...rows];
+      for (const name of names) if (!next.some(item => item.kind === 'document' && item.value === name)) next.push({ kind: 'document', value: name });
+      return next;
+    });
+  };
+
   return (
     <div className="prompts">
       <div className="prompts-tabbar" role="tablist" aria-label="Prompts">
@@ -178,8 +204,9 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
         {ordered.length === 0 && <p className="prompts-muted">No prompts yet. Name Untitled prompt to create one.</p>}
         <input className="prompts-title" aria-label="Prompt title" placeholder={untitledPrompt} value={title} onChange={event => setTitle(event.target.value)} onBlur={() => { if (selected) saveNote(); else void nameEmptyPrompt(); }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }} />
         <div className="prompts-toolbar">
-          {catalog.components.map(component => {
-            const count = missing.filter(key => catalog.components.find(item => item.id === component.id)?.groups.some(group => group.fields.some(field => field.key === key))).length;
+          {promptPills(catalog).map(component => {
+            const keys = new Set(promptSheetGroups(component.id, catalog).flatMap(group => group.fields.map(field => field.key)));
+            const count = missing.filter(key => keys.has(key)).length;
             return <button type="button" key={component.id} className="prompts-chip" onClick={() => openMenus(component.id)}>
               <strong>{component.label}</strong>
               <span>{lines[component.id] ?? component.description}</span>
@@ -197,15 +224,6 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
             ? <SourceEditor value={instructions} grammarEnabled={false} onChange={setInstructions} />
             : <RenderedEditor body={instructions} onChange={setInstructions} />}
         </div>
-        <div className="prompts-context">
-          {context.map((item, index) => <span key={`${item.kind}-${item.value}`} className="prompts-chip">{item.value}<button type="button" aria-label={`Remove ${item.value}`} onClick={() => setContext(rows => rows.filter((_, i) => i !== index))}>×</button></span>)}
-          <button type="button" className="prompts-button" disabled={!selected} onClick={() => {
-            const value = window.prompt('Link or document name');
-            if (!value?.trim()) return;
-            const kind = /^https?:\/\//i.test(value) ? 'link' : 'document';
-            setContext(rows => [...rows, { kind, value: value.trim() }]);
-          }}>Add context</button>
-        </div>
       </section>
       <section className="panel prompts-fill" aria-label="Compiled prompt">
         <h3>Compiled prompt</h3>
@@ -217,36 +235,49 @@ export function PromptsView({ notes, identities = emptyIdentities, ticketDB = nu
             window.setTimeout(() => setCopy('idle'), 1200);
           });
         }}>{copy === 'copied' ? 'Copied' : copy === 'failed' ? 'Copy failed' : 'Copy'}</button>
-        <div className="prompts-optimize">
-          <button type="button" className="prompts-button" disabled={!selected || !ticketDB || models.length === 0 || optimizeStatus === 'Optimizing…'} onClick={() => {
-            if (!selected || !ticketDB) return;
-            const modelID = pickedModel || savedModel || models[0]?.id || '';
-            if (!modelID) { setOptimizeStatus('Connect an AI provider in Settings.'); return; }
-            setOptimizeStatus('Optimizing…');
-            void optimizePrompt(ticketDB, modelID, compiled).then(async rewritten => {
-              const name = `${title || 'Untitled prompt'} optimized`;
-              const body = `${promptNoteBody(name, rewritten, [{ kind: 'document', value: 'Reference context' }])}\n## Reference context\n\n${compiled}\n`;
-              await onCreate(name, body, config);
-              setOptimizeStatus('Opened the optimized prompt');
-            }).catch(error => setOptimizeStatus(error instanceof Error ? error.message : 'Optimize failed.'));
-          }}>Optimize</button>
-          {models.length === 0
-            ? <button type="button" className="prompts-settings-link" onClick={openAISettings}>Connect AI in Settings</button>
-            : <select aria-label="Optimize model" value={pickedModel || savedModel} onChange={event => {
-              if (!selected) return;
-              const value = event.target.value;
-              setPickedModel(value);
-              const next = mergeConfig(config);
-              setPath(next, 'model.model_id', value);
-              savePromptConfig(selected.id, next);
-              onConfig(selected.id, next);
-            }}>
-              {withSelectedOption(models, pickedModel || savedModel).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-            </select>}
-          {optimizeStatus && <span className="prompts-muted" role="status">{optimizeStatus}</span>}
-        </div>
-        <p className="prompts-muted prompts-mac-only">Launch runs on the Mac.</p>
       </section>
+      <div className="prompts-dock" role="toolbar" aria-label="Prompt tools">
+        <button type="button" className="prompts-button" disabled={!selected} onClick={() => setLaunchStatus('Launch runs on the Mac.')}>Launch</button>
+        <button type="button" className="prompts-button" disabled={!selected || !ticketDB || models.length === 0 || optimizeStatus === 'Optimizing…'} onClick={() => {
+          if (!selected || !ticketDB) return;
+          const modelID = pickedModel || savedModel || models[0]?.id || '';
+          if (!modelID) { setOptimizeStatus('Connect an AI provider in Settings.'); return; }
+          setOptimizeStatus('Optimizing…');
+          void optimizePrompt(ticketDB, modelID, compiled).then(async rewritten => {
+            const name = `${title || 'Untitled prompt'} optimized`;
+            const body = `${promptNoteBody(name, rewritten, [{ kind: 'document', value: 'Reference context' }])}\n## Reference context\n\n${compiled}\n`;
+            await onCreate(name, body, config);
+            setOptimizeStatus('Opened the optimized prompt');
+          }).catch(error => setOptimizeStatus(error instanceof Error ? error.message : 'Optimize failed.'));
+        }}>Optimize</button>
+        <select aria-label="Optimize model" value={pickedModel || savedModel} disabled={!selected || models.length === 0} onChange={event => {
+          if (!selected) return;
+          const value = event.target.value;
+          setPickedModel(value);
+          const next = mergeConfig(config);
+          setPath(next, 'model.model_id', value);
+          savePromptConfig(selected.id, next);
+          onConfig(selected.id, next);
+        }}>
+          {models.length === 0
+            ? <option value="">No model</option>
+            : withSelectedOption(models, pickedModel || savedModel).map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+        </select>
+        {models.length === 0 && <button type="button" className="prompts-settings-link" onClick={openAISettings}>Connect AI in Settings</button>}
+        <form className="prompts-dock-url" onSubmit={event => { event.preventDefault(); addContextUrl(); }}>
+          <input aria-label="Context URL" type="url" placeholder="Context URL" value={contextUrl} disabled={!selected} onChange={event => setContextUrl(event.target.value)} />
+          <button type="submit" className="prompts-button" disabled={!selected || !contextUrl.trim()}>Add URL</button>
+        </form>
+        <div className="prompts-dock-upload">
+          <span className="prompts-muted">Context files or folder</span>
+          <button type="button" className="prompts-button" disabled={!selected} onClick={() => fileInput.current?.click()}>Choose files</button>
+          <button type="button" className="prompts-button" disabled={!selected} onClick={() => folderInput.current?.click()}>Choose folder</button>
+          <input ref={fileInput} type="file" hidden multiple aria-label="Context files" onChange={event => { addUploadedContext(event.currentTarget.files, false); event.currentTarget.value = ''; }} />
+          <input ref={element => { folderInput.current = element; element?.setAttribute('webkitdirectory', ''); }} type="file" hidden multiple aria-label="Context folder" onChange={event => { addUploadedContext(event.currentTarget.files, true); event.currentTarget.value = ''; }} />
+        </div>
+        {context.map((item, index) => <span key={`${item.kind}-${item.value}`} className="prompts-chip">{item.value}<button type="button" aria-label={`Remove ${item.value}`} onClick={() => setContext(rows => rows.filter((_, i) => i !== index))}>×</button></span>)}
+        {(launchStatus || optimizeStatus) && <span className="prompts-muted" role="status">{launchStatus || optimizeStatus}</span>}
+      </div>
       {open && selected && <ComponentSheet
         componentID={open}
         config={config}
@@ -286,13 +317,13 @@ function ComponentSheet({ componentID, config, catalog, noteID, onClose, onChang
           <button type="button" className="prompts-button" onClick={() => { onChange(draft); onClose(); }}>Done</button>
         </div>
         <div className="prompts-sheet-switch">
-          {catalog.components.map(item => (
+          {promptPills(catalog).map(item => (
             <button type="button" key={item.id} className={`prompts-button${item.id === currentID ? ' accent' : ''}`} onClick={() => setCurrentID(item.id)}>{item.label}</button>
           ))}
         </div>
         <p className="prompts-muted">{component.description}</p>
         <div className="prompts-sheet-groups">
-          {component.groups.filter(group => evaluate(group.visible_when, draft)).map(group => (
+          {promptSheetGroups(currentID, catalog).filter(group => evaluate(group.visible_when, draft)).map(group => (
             <section key={group.id} className="prompts-group">
               <h4>{group.title}</h4>
               {group.description && <p className="prompts-muted">{group.description}</p>}

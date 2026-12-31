@@ -167,6 +167,24 @@ export function catalogFields(catalog: PromptCatalog = promptCatalog): { group: 
   return catalog.components.flatMap(component => component.groups.flatMap(group => group.fields.map(field => ({ group, field }))));
 }
 
+/** Pill order on the Prompts board. DNS stays in the catalog so compiled env order does not change. */
+export const promptPillOrder = ['scm', 'env', 'ui', 'data', 'auth', 'quality', 'logs', 'integrations', 'docs', 'ship'] as const;
+
+export function promptPills(catalog: PromptCatalog = promptCatalog): CatalogComponent[] {
+  return promptPillOrder.flatMap(id => {
+    const component = catalog.components.find(item => item.id === id);
+    return component ? [component] : [];
+  });
+}
+
+export function promptSheetGroups(componentID: string, catalog: PromptCatalog = promptCatalog): CatalogGroup[] {
+  const component = catalog.components.find(item => item.id === componentID);
+  if (!component) return [];
+  if (componentID !== 'ship') return component.groups;
+  const dns = catalog.components.find(item => item.id === 'dns');
+  return [...component.groups, ...(dns?.groups ?? [])];
+}
+
 /** Catalog with saved-identity fields when this Mac already has a gh or glab login. */
 export function catalogFor(ids: PromptIdentities = emptyIdentities, catalog: PromptCatalog = promptCatalog): PromptCatalog {
   const next = JSON.parse(JSON.stringify(catalog)) as PromptCatalog;

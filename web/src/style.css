@@ -4636,7 +4636,7 @@ textarea::placeholder { color: var(--subtle); }
 .prompts {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 320px;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 14px;
   align-items: stretch;
   flex: 1 1 auto;
@@ -4769,6 +4769,21 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-toolbar .prompts-chip { min-width: 0; padding-left: 8px; padding-right: 8px; }
 .prompts-toolbar .prompts-chip strong { overflow: hidden; }
 .prompts-toolbar .prompts-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prompts-dock {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong, #ded2c3);
+  border-radius: 16px;
+  background: var(--surface-canvas, #fffaf2);
+}
+.prompts-dock-url { display: flex; align-items: center; gap: 6px; min-width: min(280px, 100%); flex: 1 1 220px; }
+.prompts-dock-url input { flex: 1 1 auto; min-width: 0; padding: 8px 10px; color: var(--text); background: transparent; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; font: inherit; }
+.prompts-dock-upload { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.prompts-dock select { min-width: 180px; }
 .prompts-chip { display: grid; gap: 2px; min-width: 92px; padding: 8px 10px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .prompts-chip strong { font-size: 12px; }
 .prompts-chip span { font-size: 11px; font-weight: 500; opacity: 0.72; }
@@ -4802,7 +4817,7 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-results pre { margin: 6px 0 0; max-height: 30vh; overflow: auto; white-space: pre-wrap; word-break: break-word; font: 12px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 400; }
 @media (max-width: 1100px) {
   .prompts { grid-template-columns: 1fr; height: auto; }
-  .prompts-tabbar { grid-column: 1; }
+  .prompts-tabbar, .prompts-dock { grid-column: 1; }
   .prompts textarea { min-height: 220px; }
   .prompts-sheet-groups { flex-wrap: wrap; }
   .prompts-group { flex: 1 1 180px; }

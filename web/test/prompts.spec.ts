@@ -73,6 +73,18 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(sheet).toHaveCount(0);
 
+  await expect(board.locator('.prompts-toolbar .prompts-chip strong')).toHaveText(['Repo', 'Env', 'UI', 'Data', 'Persona', 'QA', 'Logs', 'Integrations', 'Artifacts', 'Ship']);
+  await expect(board.getByRole('button', { name: /^DNS\b/ })).toHaveCount(0);
+  const dock = board.getByRole('toolbar', { name: 'Prompt tools' });
+  await expect(dock.getByRole('button', { name: 'Launch' })).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Optimize' })).toBeVisible();
+  await expect(dock.getByLabel('Optimize model')).toBeVisible();
+  await expect(dock.getByRole('button', { name: 'Connect AI in Settings' })).toBeVisible();
+  await expect(dock.getByLabel('Context URL')).toBeVisible();
+  await expect(dock.getByText('Context files or folder')).toBeVisible();
+  await expect(board.locator('.prompts-fill').getByRole('button', { name: 'Copy' })).toBeVisible();
+  await expect(board.locator('.prompts-actions').getByRole('button', { name: 'Copy' })).toHaveCount(0);
+
   await board.getByRole('button', { name: 'Copy' }).first().click();
   await expect(board.getByRole('button', { name: 'Copied' }).first()).toBeVisible();
   const copies = await page.evaluate(() => (window as unknown as { copies: string[] }).copies);
@@ -121,7 +133,7 @@ test('each settings window shows every field in a row without scrolling', async 
   await openPrompts(page);
   await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Prompts', exact: true }).click();
   const board = page.locator('.prompts');
-  for (const label of ['Repo', 'Persona', 'UI', 'Data', 'QA', 'Ship', 'Integrations', 'DNS', 'Logs', 'Artifacts', 'Env']) {
+  for (const label of ['Repo', 'Env', 'UI', 'Data', 'Persona', 'QA', 'Logs', 'Integrations', 'Artifacts', 'Ship']) {
     await board.getByRole('button', { name: new RegExp(`^${label}\\b`) }).click();
     const sheet = page.getByRole('dialog', { name: `${label} settings` });
     await expect(sheet).toBeVisible();

@@ -250,7 +250,7 @@ Zone `Notes`. Record name is `prompt-` plus the note UUID.
 | Field | Type | Index |
 |---|---|---|
 | `note` | Reference to the prompt `Note` | Queryable |
-| `config` | String JSON of the eleven menus. Secret values are empty. | |
+| `config` | String JSON of the ten menus. Secret values are empty. | |
 | `modified` | Timestamp of the last change | Sortable |
 
 ### PromptSecret

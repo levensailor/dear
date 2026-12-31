@@ -228,6 +228,21 @@ enum PromptCatalog {
         }
     }
 
+    /// Pill order on the Prompts board. DNS stays in the catalog so compiled env order does not change.
+    static let pillOrder = ["scm", "env", "ui", "data", "auth", "quality", "logs", "integrations", "docs", "ship"]
+
+    static func pills(_ catalog: [String: Any]) -> [[String: Any]] {
+        let components = dicts(catalog["components"])
+        return pillOrder.compactMap { id in components.first { ($0["id"] as? String) == id } }
+    }
+
+    static func sheetGroups(_ componentID: String, catalog: [String: Any]) -> [[String: Any]] {
+        let components = dicts(catalog["components"])
+        let groups = dicts(components.first { ($0["id"] as? String) == componentID }?["groups"])
+        guard componentID == "ship" else { return groups }
+        return groups + dicts(components.first { ($0["id"] as? String) == "dns" }?["groups"])
+    }
+
     static func missingRequired(_ config: [String: Any], hasSecret: [String: Bool], catalog: [String: Any]) -> [String] {
         var missing: [String] = []
         for (group, field) in fields(catalog) {

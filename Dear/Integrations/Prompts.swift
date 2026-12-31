@@ -1,6 +1,10 @@
 import SwiftUI
+import UniformTypeIdentifiers
+#if os(macOS)
+import AppKit
+#endif
 
-/// The Prompts board: tabs for each prompt, the instructions, the eleven project menus, and the compiled prompt.
+/// The Prompts board: tabs for each prompt, the instructions, the ten project menus, and the compiled prompt.
 struct PromptsBoard: View {
     @Environment(NoteStore.self) private var store
     @Environment(AppSettings.self) private var settings
@@ -25,6 +29,8 @@ struct PromptsBoard: View {
     @State private var installedCLIs: Set<String> = []
     @State private var providerModels: [String: [String]] = [:]
     @State private var pickedModel = ""
+    @State private var contextURL = ""
+    @State private var pickingContext = false
 
     private struct Row: Identifiable {
         let id: UUID
@@ -170,48 +176,20 @@ struct PromptsBoard: View {
                 }
             }
         }
+        toolDock
     }
 
     private var toolbar: some View {
         let lines = PromptCatalog.summaries(config)
         return VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Button(copied ? "Copied" : "Copy", action: copy)
-                    .buttonStyle(PromptsButtonStyle(tint: .accent))
-                    .disabled(selected == nil || compiled.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                #if os(macOS)
-                Button("Launch", action: launch).buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
-                #endif
-                Button("Optimize", action: optimize).buttonStyle(PromptsButtonStyle()).disabled(selected == nil || modelOptions.isEmpty)
-                if modelOptions.isEmpty {
-                    connectAIControl
-                } else {
-                    Picker("Optimize model", selection: $pickedModel) {
-                        ForEach(visibleModelOptions) { option in
-                            Text(option.label).tag(option.id)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(minWidth: 180)
-                    .accessibilityLabel("Optimize model")
-                    .onChange(of: pickedModel) { _, value in
-                        rememberPickedModel(value)
-                    }
-                }
-                #if os(iOS)
-                Text("Launch runs on the Mac.").font(.system(size: 12)).foregroundStyle(muted)
-                #endif
-                Spacer()
-                if !status.isEmpty { Text(status).font(.system(size: 12)).foregroundStyle(muted) }
-            }
             #if os(macOS)
             promptOptionGroups(lines)
             #else
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), alignment: .leading, spacing: 8) {
-                ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
+                ForEach(PromptCatalog.pills(PromptCatalog.catalog(for: identities)), id: \.componentID) { component in
                     let id = component["id"] as? String ?? ""
                     let count = missing.filter { key in
-                        PromptCatalog.dicts(component["groups"]).contains { group in
+                        PromptCatalog.sheetGroups(id, catalog: PromptCatalog.catalog(for: identities)).contains { group in
                             PromptCatalog.dicts(group["fields"]).contains { ($0["key"] as? String) == key }
                         }
                     }.count
@@ -235,6 +213,58 @@ struct PromptsBoard: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 12)
+    }
+
+    private var toolDock: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                #if os(macOS)
+                Button("Launch", action: launch).buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
+                #else
+                Button("Launch") { status = "Launch runs on the Mac." }.buttonStyle(PromptsButtonStyle()).disabled(selected == nil)
+                #endif
+                Button("Optimize", action: optimize).buttonStyle(PromptsButtonStyle()).disabled(selected == nil || modelOptions.isEmpty)
+                Picker("Optimize model", selection: $pickedModel) {
+                    if visibleModelOptions.isEmpty {
+                        Text("No model").tag("")
+                    }
+                    ForEach(visibleModelOptions) { option in
+                        Text(option.label).tag(option.id)
+                    }
+                }
+                .labelsHidden()
+                .frame(minWidth: 180)
+                .disabled(selected == nil || visibleModelOptions.isEmpty)
+                .accessibilityLabel("Optimize model")
+                .onChange(of: pickedModel) { _, value in
+                    rememberPickedModel(value)
+                }
+                if modelOptions.isEmpty {
+                    connectAIControl
+                }
+                TextField("Context URL", text: $contextURL)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(minWidth: 160)
+                    .disabled(selected == nil)
+                    .onSubmit(addContextURL)
+                    .accessibilityLabel("Context URL")
+                Button("Add URL", action: addContextURL)
+                    .buttonStyle(PromptsButtonStyle())
+                    .disabled(selected == nil || contextURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                Button("Context files or folder", action: pickContextFiles)
+                    .buttonStyle(PromptsButtonStyle())
+                    .disabled(selected == nil)
+                Spacer(minLength: 0)
+                if !status.isEmpty { Text(status).font(.system(size: 12)).foregroundStyle(muted) }
+            }
+            if !context.isEmpty { contextStrip }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .overlay(alignment: .top) { Rectangle().fill(theme.textColor.opacity(0.12)).frame(height: 1) }
+        .fileImporter(isPresented: $pickingContext, allowedContentTypes: [.item, .folder], allowsMultipleSelection: true) { result in
+            if case .success(let urls) = result { addContextURLs(urls) }
+        }
     }
 
     private func tabBar(_ prompts: [Row]) -> some View {
@@ -349,7 +379,6 @@ struct PromptsBoard: View {
                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(line, lineWidth: 1))
                 .accessibilityLabel("Instructions")
             }
-            contextStrip
         }
     }
 
@@ -364,12 +393,40 @@ struct PromptsBoard: View {
                 .padding(.vertical, 4)
                 .designTile()
             }
-            Button("Add context") {
-                context.append(PromptProject.ContextItem(kind: "link", value: "https://"))
-            }
-            .buttonStyle(PromptsButtonStyle())
-            .disabled(selected == nil)
         }
+    }
+
+    private func addContextURL() {
+        let value = contextURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard selected != nil, !value.isEmpty else { return }
+        context.append(PromptProject.ContextItem(kind: "link", value: value))
+        contextURL = ""
+        save()
+    }
+
+    private func pickContextFiles() {
+        #if os(macOS)
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.prompt = "Add"
+        panel.message = "Choose files or a folder to add as prompt context."
+        guard panel.runModal() == .OK else { return }
+        addContextURLs(panel.urls)
+        #else
+        pickingContext = true
+        #endif
+    }
+
+    private func addContextURLs(_ urls: [URL]) {
+        for url in urls {
+            let name = url.lastPathComponent
+            guard !name.isEmpty else { continue }
+            if context.contains(where: { $0.kind == "document" && $0.value == name }) { continue }
+            context.append(PromptProject.ContextItem(kind: "document", value: name))
+        }
+        save()
     }
 
     private var preview: some View {
@@ -444,7 +501,7 @@ struct PromptsBoard: View {
     #if os(macOS)
     private func promptOptionGroups(_ lines: [String: String]) -> some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5), alignment: .leading, spacing: 8) {
-            ForEach(PromptCatalog.dicts(PromptCatalog.catalog["components"]), id: \.componentID) { component in
+            ForEach(PromptCatalog.pills(PromptCatalog.catalog(for: identities)), id: \.componentID) { component in
                 let id = component["id"] as? String ?? ""
                 let label = component["label"] as? String ?? id
                 let choice = (lines[id] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -484,7 +541,6 @@ struct PromptsBoard: View {
         case "quality": "checkmark.seal"
         case "ship": "shippingbox"
         case "integrations": "puzzlepiece"
-        case "dns": "globe"
         case "logs": "doc.text"
         case "docs": "doc.on.doc"
         case "env": "list.bullet.rectangle"
@@ -589,9 +645,9 @@ private struct PromptComponentSheet: View {
     }
 
     private var catalog: [String: Any] { PromptCatalog.catalog(for: identities) }
-    private var components: [[String: Any]] { PromptCatalog.dicts(catalog["components"]) }
+    private var components: [[String: Any]] { PromptCatalog.pills(catalog) }
     private var component: [String: Any] {
-        components.first { ($0["id"] as? String) == currentID } ?? [:]
+        PromptCatalog.dicts(catalog["components"]).first { ($0["id"] as? String) == currentID } ?? [:]
     }
 
     var body: some View {
@@ -646,7 +702,7 @@ private struct PromptComponentSheet: View {
     }
 
     @ViewBuilder private var settingsGroups: some View {
-        let groups = PromptCatalog.dicts(component["groups"]).filter { PromptCatalog.evaluate(PromptCatalog.dict($0["visible_when"]), draft) }
+        let groups = PromptCatalog.sheetGroups(currentID, catalog: catalog).filter { PromptCatalog.evaluate(PromptCatalog.dict($0["visible_when"]), draft) }
         #if os(macOS)
         HStack(alignment: .top, spacing: 16) {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
