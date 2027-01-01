@@ -299,7 +299,7 @@
   "clients": [
     { "id": "local_web", "label": "Local web", "description": "Browser UI served on this Mac." },
     { "id": "vercel_web", "label": "Vercel web", "description": "Browser UI deployed to Vercel." },
-    { "id": "macos", "label": "macOS", "description": "Native SwiftUI Mac app." },
+    { "id": "macos", "label": "macOS", "description": "SwiftUI when macOS is the only desktop client; Tauri when Windows or Linux is also selected." },
     { "id": "ios", "label": "iOS", "description": "Native SwiftUI iPhone app." },
     { "id": "ipados", "label": "iPadOS", "description": "Native SwiftUI iPad app." },
     { "id": "tvos", "label": "tvOS", "description": "Native SwiftUI Apple TV app." },
@@ -570,14 +570,21 @@
       "description": "Public App Store listing; needs privacy, terms, and account-deletion URLs."
     },
     {
-      "id": "testflight",
-      "label": "TestFlight",
-      "description": "Beta testers through App Store Connect."
+      "id": "direct_notarized",
+      "label": "Direct (notarized)",
+      "description": "Developer ID signed and notarized download outside the store (macOS)."
+    }
+  ],
+  "macDistribution": [
+    {
+      "id": "app_store_connect",
+      "label": "App Store",
+      "description": "TestFlight, then the Mac App Store."
     },
     {
       "id": "direct_notarized",
       "label": "Direct (notarized)",
-      "description": "Developer ID signed and notarized download outside the store (macOS)."
+      "description": "Developer ID signed and notarized download outside the store."
     }
   ],
   "systemdUnitTypes": [

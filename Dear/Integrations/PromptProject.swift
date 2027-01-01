@@ -170,11 +170,36 @@ enum PromptProject {
 
     private static func clientLines(_ config: [String: Any]) -> [String] {
         let clients = PromptCatalog.shipClients(config)
-        var lines = clients.map { clientLinesByID[$0] ?? "Client: \(PromptCatalog.labelOf("clients", $0))." }
-        if clients.contains(where: { PromptCatalog.appleClients.contains($0) }) {
-            lines.append("App Store: bundle ID `\(PromptCatalog.string(config, "target.app_store.bundle_id").ifEmpty("TBD"))`, team `\(PromptCatalog.string(config, "target.app_store.team_id").ifEmpty("TBD"))`, distributed via \(PromptCatalog.labelOf("appDistribution", PromptCatalog.string(config, "target.app_store.distribution"))).")
-            lines.append("Ship privacy policy (\(PromptCatalog.string(config, "target.app_store.privacy_policy_url").ifEmpty("TBD"))), terms (\(PromptCatalog.string(config, "target.app_store.terms_url").ifEmpty("TBD"))), and in-app account deletion plus a web page (\(PromptCatalog.string(config, "target.app_store.data_deletion_url").ifEmpty("TBD"))).")
-            lines.append("Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).")
+        let tauriMac = PromptCatalog.macUsesTauri(clients)
+        var lines = clients.map { id -> String in
+            if id == "macos" {
+                return tauriMac
+                    ? "Client: macOS. Build a Tauri desktop app that wraps the web UI and package it for macOS."
+                    : "Client: macOS. Build a native SwiftUI Mac app."
+            }
+            return clientLinesByID[id] ?? "Client: \(PromptCatalog.labelOf("clients", id))."
+        }
+        if tauriMac { lines.append("Desktop clients share one Tauri app that wraps the web UI, including macOS.") }
+        let bundle = PromptCatalog.string(config, "target.app_store.bundle_id").ifEmpty("TBD")
+        let team = PromptCatalog.string(config, "target.app_store.team_id").ifEmpty("TBD")
+        let privacy = "Ship privacy policy (\(PromptCatalog.string(config, "target.app_store.privacy_policy_url").ifEmpty("TBD"))), terms (\(PromptCatalog.string(config, "target.app_store.terms_url").ifEmpty("TBD"))), and in-app account deletion plus a web page (\(PromptCatalog.string(config, "target.app_store.data_deletion_url").ifEmpty("TBD")))."
+        let macStore = PromptCatalog.string(config, "target.app_store.macos_distribution") != "direct_notarized"
+        if clients.contains("macos") {
+            if macStore {
+                lines.append("macOS distribution: ship through TestFlight, then the Mac App Store. Bundle ID `\(bundle)`, team `\(team)`.")
+                lines.append(privacy)
+                lines.append("Automate Mac App Store uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).")
+            } else {
+                lines.append("macOS distribution: Developer ID sign and notarize the Mac app, then publish the download yourself. Bundle ID `\(bundle)`, team `\(team)`.")
+            }
+        }
+        let stores = PromptCatalog.storeClients(clients)
+        if !stores.isEmpty {
+            lines.append("App Store: ship \(stores.map { PromptCatalog.labelOf("clients", $0) }.joined(separator: ", ")) through TestFlight, then the App Store. Bundle ID `\(bundle)`, team `\(team)`.")
+            if !clients.contains("macos") || !macStore {
+                lines.append(privacy)
+                lines.append("Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).")
+            }
         }
         return lines.isEmpty ? ["Clients: none. Build the server only."] : lines
     }
@@ -189,7 +214,8 @@ enum PromptProject {
         case "vercel":
             let storage = PromptCatalog.string(config, "target.vercel.storage")
             let extra = storage != "none" ? ", provision \(PromptCatalog.labelOf("vercelStorage", storage)) through the Vercel Marketplace" : ""
-            return ["Server: Vercel, framework preset \(PromptCatalog.labelOf("vercelFrameworks", PromptCatalog.string(config, "target.vercel.framework"))), functions in \(PromptCatalog.string(config, "target.vercel.region"))\(extra). Link with `vercel link`, set env vars with `vercel env add`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys."]
+            let preset = PromptCatalog.matchIntent(config) ? "" : ", framework preset \(PromptCatalog.labelOf("vercelFrameworks", PromptCatalog.string(config, "target.vercel.framework")))"
+            return ["Server: Vercel\(preset), functions in \(PromptCatalog.string(config, "target.vercel.region"))\(extra). Link with `vercel link`, set env vars with `vercel env add`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys."]
         case "aws":
             let compute = PromptCatalog.string(config, "target.aws.compute")
             let size = compute == "ec2_free_tier" ? " (\(PromptCatalog.string(config, "target.aws.instance_type")))" : ""
@@ -264,6 +290,9 @@ enum PromptProject {
         }
         if !PromptCatalog.matchIntent(config) && PromptCatalog.webFrontends.contains(frontend) {
             lines.append("Styling: \(PromptCatalog.labelOf("styling", PromptCatalog.string(config, "stack.styling"))) (\(PromptCatalog.descriptionOf("styling", PromptCatalog.string(config, "stack.styling"))))")
+        }
+        if !PromptCatalog.matchIntent(config) && (PromptCatalog.shipServer(config) == "vercel" || PromptCatalog.shipClients(config).contains("vercel_web")) {
+            lines.append("Vercel framework preset: \(PromptCatalog.labelOf("vercelFrameworks", PromptCatalog.string(config, "target.vercel.framework"))) (\(PromptCatalog.descriptionOf("vercelFrameworks", PromptCatalog.string(config, "target.vercel.framework"))))")
         }
         let storage = ["vercel": "Vercel Blob", "aws": "S3"][PromptCatalog.shipServer(config)] ?? "a local `uploads/` directory outside the web root"
         let queue = PromptCatalog.string(config, "data.cache") == "redis" ? "a Redis-backed queue (\(backend == "python" ? "RQ" : "BullMQ"))" : "a jobs table polled by a worker process"

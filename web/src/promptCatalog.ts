@@ -248,6 +248,14 @@ export function matchIntent(config: PromptConfig): boolean {
   return getPath(config, 'stack.match_intent') !== false;
 }
 
+export function macUsesTauri(clients: string[]): boolean {
+  return clients.includes('macos') && clients.some(id => DESKTOP_CLIENTS.includes(id));
+}
+
+export function storeClients(clients: string[]): string[] {
+  return clients.filter(id => id === 'ios' || id === 'ipados' || id === 'tvos');
+}
+
 export function surfacesFromClients(clients: string[]): string[] {
   const surfaces: string[] = [];
   if (clients.some(id => WEB_CLIENTS.includes(id))) surfaces.push('web');
@@ -294,6 +302,12 @@ function migrateShip(config: PromptConfig, incoming: PromptConfig): void {
     }
     if (getPath(incoming, 'stack.match_intent') === undefined) setPath(config, 'stack.match_intent', false);
   }
+  if (asString(getPath(config, 'target.app_store.distribution')) === 'testflight') {
+    setPath(config, 'target.app_store.distribution', 'app_store_connect');
+  }
+  if (getPath(incoming, 'target.app_store.macos_distribution') === undefined && asString(getPath(incoming, 'target.app_store.distribution')) === 'direct_notarized') {
+    setPath(config, 'target.app_store.macos_distribution', 'direct_notarized');
+  }
   applyShip(config);
 }
 
@@ -302,8 +316,8 @@ export function languages(config: PromptConfig): string[] {
   if (matchIntent(config)) {
     const clients = shipClients(config);
     if (shipServer(config) !== 'none') found.push('python');
-    if (clients.some(id => WEB_CLIENTS.includes(id) || DESKTOP_CLIENTS.includes(id))) found.push('typescript');
-    if (clients.some(id => APPLE_CLIENTS.includes(id))) found.push('swift');
+    if (clients.some(id => WEB_CLIENTS.includes(id) || DESKTOP_CLIENTS.includes(id)) || macUsesTauri(clients)) found.push('typescript');
+    if (clients.some(id => id === 'ios' || id === 'ipados' || id === 'tvos') || (clients.includes('macos') && !macUsesTauri(clients))) found.push('swift');
     return found;
   }
   if (asString(getPath(config, 'stack.backend')) === 'python') found.push('python');

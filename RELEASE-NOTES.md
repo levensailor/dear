@@ -1,4 +1,4 @@
-Ship now lets you pick several clients and a separate server host.
-Clients include local web, Vercel web, macOS, iOS, iPadOS, tvOS, RHEL, Debian, and Windows.
-The stack matches the project intent unless you override the backend, frontend, and styling.
-Older projects keep their previous target and stack after they load.
+macOS stays a Swift app when it is the only desktop client.
+Choosing macOS with Windows or Linux builds those desktops as one Tauri app.
+The Vercel framework preset sits with the stack override instead of the host fields.
+macOS can be notarized and self-published while iPhone, iPad, and Apple TV go through TestFlight and the App Store.

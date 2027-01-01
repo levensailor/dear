@@ -48,6 +48,26 @@ test('old ship targets migrate to clients and a server', () => {
   assert.deepEqual(aws.ship, { clients: ['local_web', 'macos'], server: 'aws' });
 });
 
+test('macOS stays Swift alone and becomes Tauri with Windows or Linux', () => {
+  const alone = mergeConfig({ ship: { clients: ['macos'], server: 'none' }, stack: { match_intent: true } });
+  assert.match(compilePrompt(alone, 'Harbor', 'Ship the Mac app.'), /native SwiftUI Mac app/);
+  const mixed = mergeConfig({ ship: { clients: ['macos', 'windows', 'debian'], server: 'none' }, stack: { match_intent: true } });
+  const prompt = compilePrompt(mixed, 'Harbor', 'Ship the desktop apps.');
+  assert.match(prompt, /Tauri desktop app that wraps the web UI and package it for macOS/);
+  assert.match(prompt, /Desktop clients share one Tauri app/);
+});
+
+test('macOS can be notarized while iOS goes through the App Store', () => {
+  const config = mergeConfig({
+    ship: { clients: ['macos', 'ios'], server: 'none' },
+    stack: { match_intent: true },
+    target: { app_store: { macos_distribution: 'direct_notarized', bundle_id: 'com.example.app', team_id: 'TEAMID1234' } },
+  });
+  const prompt = compilePrompt(config, 'Harbor', 'Ship Mac and iPhone.');
+  assert.match(prompt, /macOS distribution: Developer ID sign and notarize/);
+  assert.match(prompt, /App Store: ship iOS through TestFlight, then the App Store/);
+});
+
 test('prompt notes keep folder context', () => {
   const body = promptNoteBody('Harbor', 'Build a notes inbox.', [{ kind: 'folder', value: 'docs' }]);
   assert.deepEqual(readPromptNote({ title: 'Harbor', body }), {

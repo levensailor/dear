@@ -279,6 +279,14 @@ enum PromptCatalog {
         return bool(config, "stack.match_intent")
     }
 
+    static func macUsesTauri(_ clients: [String]) -> Bool {
+        clients.contains("macos") && clients.contains(where: { desktopClients.contains($0) })
+    }
+
+    static func storeClients(_ clients: [String]) -> [String] {
+        clients.filter { $0 == "ios" || $0 == "ipados" || $0 == "tvos" }
+    }
+
     static func surfacesFromClients(_ clients: [String]) -> [String] {
         var surfaces: [String] = []
         if clients.contains(where: { webClients.contains($0) }) { surfaces.append("web") }
@@ -325,6 +333,12 @@ enum PromptCatalog {
             }
             if get(incoming, "stack.match_intent") == nil { set(&config, "stack.match_intent", false) }
         }
+        if string(config, "target.app_store.distribution") == "testflight" {
+            set(&config, "target.app_store.distribution", "app_store_connect")
+        }
+        if get(incoming, "target.app_store.macos_distribution") == nil && string(incoming, "target.app_store.distribution") == "direct_notarized" {
+            set(&config, "target.app_store.macos_distribution", "direct_notarized")
+        }
         applyShip(&config)
     }
 
@@ -333,8 +347,8 @@ enum PromptCatalog {
         if matchIntent(config) {
             let clients = shipClients(config)
             if shipServer(config) != "none" { found.append("python") }
-            if clients.contains(where: { webClients.contains($0) || desktopClients.contains($0) }) { found.append("typescript") }
-            if clients.contains(where: { appleClients.contains($0) }) { found.append("swift") }
+            if clients.contains(where: { webClients.contains($0) || desktopClients.contains($0) }) || macUsesTauri(clients) { found.append("typescript") }
+            if clients.contains(where: { $0 == "ios" || $0 == "ipados" || $0 == "tvos" }) || (clients.contains("macos") && !macUsesTauri(clients)) { found.append("swift") }
             return found
         }
         if string(config, "stack.backend") == "python" { found.append("python") }

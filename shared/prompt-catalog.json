@@ -2624,7 +2624,7 @@
               "label": "Clients",
               "kind": "multiselect",
               "required": true,
-              "description": "Multiple choice. Apple clients are native SwiftUI. RHEL, Debian, and Windows are Tauri apps that wrap the web UI.",
+              "description": "Multiple choice. macOS is SwiftUI when it is the only desktop client, and Tauri when Windows or Linux is also selected. iOS, iPadOS, and tvOS stay SwiftUI. RHEL, Debian, and Windows are Tauri apps that wrap the web UI.",
               "hint": null,
               "placeholder": null,
               "options": [
@@ -2647,7 +2647,7 @@
                 {
                   "id": "macos",
                   "label": "macOS",
-                  "description": "Native SwiftUI Mac app.",
+                  "description": "SwiftUI when macOS is the only desktop client; Tauri when Windows or Linux is also selected.",
                   "details": null,
                   "exclusive": false,
                   "preview": null
@@ -2790,7 +2790,7 @@
         {
           "id": "languages",
           "title": "Stack",
-          "description": "Match the intent unless you override the backend, frontend, and styling.",
+          "description": "Match the intent unless you override the backend, frontend, styling, and Vercel framework preset.",
           "instructions": [],
           "links": [],
           "visible_when": null,
@@ -2978,6 +2978,105 @@
               },
               "options_from": null,
               "accent_from": null
+            },
+            {
+              "key": "target.vercel.framework",
+              "label": "Vercel framework preset",
+              "kind": "select",
+              "required": true,
+              "description": "Used when the stack is overridden and the client or server is Vercel.",
+              "hint": null,
+              "placeholder": null,
+              "options": [
+                {
+                  "id": "nextjs",
+                  "label": "Next.js",
+                  "description": "App Router project; best-supported Vercel framework.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "fastapi",
+                  "label": "FastAPI",
+                  "description": "Python serverless functions; app exported from api/index.py.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "vite",
+                  "label": "Vite",
+                  "description": "Static SPA build served from the CDN.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "remix",
+                  "label": "Remix / React Router",
+                  "description": "Full-stack React with server rendering.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "other",
+                  "label": "Other",
+                  "description": "Let the agent pick and set vercel.json by hand.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                }
+              ],
+              "instructions": [],
+              "links": [],
+              "env": null,
+              "prefill_source": null,
+              "visible_when": {
+                "key": null,
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": [
+                  {
+                    "key": "stack.match_intent",
+                    "equals": false,
+                    "contains": null,
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": null,
+                    "equals": null,
+                    "contains": null,
+                    "one_of": null,
+                    "all": null,
+                    "any": [
+                      {
+                        "key": "ship.server",
+                        "equals": "vercel",
+                        "contains": null,
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      },
+                      {
+                        "key": "ship.clients",
+                        "equals": null,
+                        "contains": "vercel_web",
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      }
+                    ]
+                  }
+                ],
+                "any": null
+              },
+              "options_from": null,
+              "accent_from": null
             }
           ]
         },
@@ -3147,64 +3246,6 @@
             ]
           },
           "fields": [
-            {
-              "key": "target.vercel.framework",
-              "label": "Framework preset",
-              "kind": "select",
-              "required": true,
-              "description": "Sets build and output settings.",
-              "hint": null,
-              "placeholder": null,
-              "options": [
-                {
-                  "id": "nextjs",
-                  "label": "Next.js",
-                  "description": "App Router project; best-supported Vercel framework.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "fastapi",
-                  "label": "FastAPI",
-                  "description": "Python serverless functions; app exported from api/index.py.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "vite",
-                  "label": "Vite",
-                  "description": "Static SPA build served from the CDN.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "remix",
-                  "label": "Remix / React Router",
-                  "description": "Full-stack React with server rendering.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "other",
-                  "label": "Other",
-                  "description": "Let the agent pick and set vercel.json by hand.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                }
-              ],
-              "instructions": [],
-              "links": [],
-              "env": null,
-              "prefill_source": null,
-              "visible_when": null,
-              "options_from": null,
-              "accent_from": null
-            },
             {
               "key": "target.vercel.token",
               "label": "Vercel token",
@@ -3694,7 +3735,7 @@
         },
         {
           "id": "app_store",
-          "title": "App Store",
+          "title": "Apple distribution",
           "description": "",
           "instructions": [
             "Register the bundle ID under Certificates, Identifiers & Profiles.",
@@ -3761,7 +3802,7 @@
               "key": "target.app_store.platform",
               "label": "Platform",
               "kind": "select",
-              "required": true,
+              "required": false,
               "description": "Which Apple platforms to ship.",
               "hint": null,
               "placeholder": null,
@@ -3795,7 +3836,14 @@
               "links": [],
               "env": null,
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "__never__",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -3834,10 +3882,51 @@
               "accent_from": null
             },
             {
+              "key": "target.app_store.macos_distribution",
+              "label": "macOS distribution",
+              "kind": "select",
+              "required": true,
+              "description": "The Mac can be notarized and self-published while iPhone, iPad, and Apple TV go through the App Store.",
+              "hint": null,
+              "placeholder": null,
+              "options": [
+                {
+                  "id": "app_store_connect",
+                  "label": "App Store",
+                  "description": "TestFlight, then the Mac App Store.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "direct_notarized",
+                  "label": "Direct (notarized)",
+                  "description": "Developer ID signed and notarized download outside the store.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                }
+              ],
+              "instructions": [],
+              "links": [],
+              "env": null,
+              "prefill_source": null,
+              "visible_when": {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "macos",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              "options_from": null,
+              "accent_from": null
+            },
+            {
               "key": "target.app_store.distribution",
               "label": "Distribution",
               "kind": "select",
-              "required": true,
+              "required": false,
               "description": "How builds reach users.",
               "hint": null,
               "placeholder": null,
@@ -3846,14 +3935,6 @@
                   "id": "app_store_connect",
                   "label": "App Store",
                   "description": "Public App Store listing; needs privacy, terms, and account-deletion URLs.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "testflight",
-                  "label": "TestFlight",
-                  "description": "Beta testers through App Store Connect.",
                   "details": null,
                   "exclusive": false,
                   "preview": null
@@ -3871,7 +3952,14 @@
               "links": [],
               "env": null,
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "__never__",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -3888,7 +3976,64 @@
               "links": [],
               "env": "ASC_KEY_ID",
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": null,
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": [
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ios",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ipados",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "tvos",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": null,
+                    "equals": null,
+                    "contains": null,
+                    "one_of": null,
+                    "all": [
+                      {
+                        "key": "ship.clients",
+                        "equals": null,
+                        "contains": "macos",
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      },
+                      {
+                        "key": "target.app_store.macos_distribution",
+                        "equals": "app_store_connect",
+                        "contains": null,
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      }
+                    ],
+                    "any": null
+                  }
+                ]
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -3905,7 +4050,64 @@
               "links": [],
               "env": "ASC_ISSUER_ID",
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": null,
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": [
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ios",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ipados",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "tvos",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": null,
+                    "equals": null,
+                    "contains": null,
+                    "one_of": null,
+                    "all": [
+                      {
+                        "key": "ship.clients",
+                        "equals": null,
+                        "contains": "macos",
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      },
+                      {
+                        "key": "target.app_store.macos_distribution",
+                        "equals": "app_store_connect",
+                        "contains": null,
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      }
+                    ],
+                    "any": null
+                  }
+                ]
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -3922,7 +4124,64 @@
               "links": [],
               "env": "ASC_PRIVATE_KEY",
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": null,
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": [
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ios",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ipados",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "tvos",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": null,
+                    "equals": null,
+                    "contains": null,
+                    "one_of": null,
+                    "all": [
+                      {
+                        "key": "ship.clients",
+                        "equals": null,
+                        "contains": "macos",
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      },
+                      {
+                        "key": "target.app_store.macos_distribution",
+                        "equals": "app_store_connect",
+                        "contains": null,
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      }
+                    ],
+                    "any": null
+                  }
+                ]
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -3939,7 +4198,64 @@
               "links": [],
               "env": null,
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": null,
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": [
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ios",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ipados",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "tvos",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": null,
+                    "equals": null,
+                    "contains": null,
+                    "one_of": null,
+                    "all": [
+                      {
+                        "key": "ship.clients",
+                        "equals": null,
+                        "contains": "macos",
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      },
+                      {
+                        "key": "target.app_store.macos_distribution",
+                        "equals": "app_store_connect",
+                        "contains": null,
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      }
+                    ],
+                    "any": null
+                  }
+                ]
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -3956,7 +4272,64 @@
               "links": [],
               "env": null,
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": null,
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": [
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ios",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ipados",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "tvos",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": null,
+                    "equals": null,
+                    "contains": null,
+                    "one_of": null,
+                    "all": [
+                      {
+                        "key": "ship.clients",
+                        "equals": null,
+                        "contains": "macos",
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      },
+                      {
+                        "key": "target.app_store.macos_distribution",
+                        "equals": "app_store_connect",
+                        "contains": null,
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      }
+                    ],
+                    "any": null
+                  }
+                ]
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -3973,7 +4346,64 @@
               "links": [],
               "env": null,
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": null,
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": [
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ios",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "ipados",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "ship.clients",
+                    "equals": null,
+                    "contains": "tvos",
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": null,
+                    "equals": null,
+                    "contains": null,
+                    "one_of": null,
+                    "all": [
+                      {
+                        "key": "ship.clients",
+                        "equals": null,
+                        "contains": "macos",
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      },
+                      {
+                        "key": "target.app_store.macos_distribution",
+                        "equals": "app_store_connect",
+                        "contains": null,
+                        "one_of": null,
+                        "all": null,
+                        "any": null
+                      }
+                    ],
+                    "any": null
+                  }
+                ]
+              },
               "options_from": null,
               "accent_from": null
             }

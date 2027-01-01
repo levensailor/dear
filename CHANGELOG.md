@@ -6,6 +6,8 @@
 
 - 10:43 EST — Prompts Ship picks several clients and a separate server, and the stack matches the intent unless you override it, on macOS, iOS, and web.
 
+- 11:19 EST — Prompts Ship uses Tauri when macOS is chosen with Windows or Linux, keeps Swift when macOS stands alone, and lets the Mac be notarized while the other Apple clients go through the App Store.
+
 ## 2026-12-31
 
 ### Changed

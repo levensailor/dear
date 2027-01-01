@@ -1,6 +1,6 @@
 import {
   asBool, asList, asNumber, asString, catalogFields, catalogFor, descriptionOf, emptyIdentities, evaluate, getPath, hasHttpApi, hasVisualUi,
-  hasWebUi, labelOf, linters, matchIntent, mergeConfig, shipClients, shipServer, themeById, unitFrameworks, WEB_FRONTENDS, type PromptConfig,
+  hasWebUi, labelOf, linters, macUsesTauri, matchIntent, mergeConfig, shipClients, shipServer, storeClients, themeById, unitFrameworks, WEB_FRONTENDS, type PromptConfig,
   type PromptContext, type PromptIdentities,
 } from './promptCatalog.ts';
 import { untitledPrompt } from './prompts.ts';
@@ -124,13 +124,34 @@ const CLIENT_LINES: Record<string, string> = {
 
 function clientLines(config: PromptConfig): string[] {
   const clients = shipClients(config);
-  const lines = clients.map(id => CLIENT_LINES[id] ?? `Client: ${labelOf('clients', id)}.`);
-  if (clients.some(id => id === 'macos' || id === 'ios' || id === 'ipados' || id === 'tvos')) {
-    lines.push(
-      `App Store: bundle ID \`${asString(getPath(config, 'target.app_store.bundle_id')) || 'TBD'}\`, team \`${asString(getPath(config, 'target.app_store.team_id')) || 'TBD'}\`, distributed via ${labelOf('appDistribution', asString(getPath(config, 'target.app_store.distribution')))}.`,
-      `Ship privacy policy (${asString(getPath(config, 'target.app_store.privacy_policy_url')) || 'TBD'}), terms (${asString(getPath(config, 'target.app_store.terms_url')) || 'TBD'}), and in-app account deletion plus a web page (${asString(getPath(config, 'target.app_store.data_deletion_url')) || 'TBD'}).`,
-      'Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).',
-    );
+  const tauriMac = macUsesTauri(clients);
+  const lines = clients.map(id => {
+    if (id === 'macos') {
+      return tauriMac
+        ? 'Client: macOS. Build a Tauri desktop app that wraps the web UI and package it for macOS.'
+        : 'Client: macOS. Build a native SwiftUI Mac app.';
+    }
+    return CLIENT_LINES[id] ?? `Client: ${labelOf('clients', id)}.`;
+  });
+  if (tauriMac) lines.push('Desktop clients share one Tauri app that wraps the web UI, including macOS.');
+  const bundle = asString(getPath(config, 'target.app_store.bundle_id')) || 'TBD';
+  const team = asString(getPath(config, 'target.app_store.team_id')) || 'TBD';
+  const privacy = `Ship privacy policy (${asString(getPath(config, 'target.app_store.privacy_policy_url')) || 'TBD'}), terms (${asString(getPath(config, 'target.app_store.terms_url')) || 'TBD'}), and in-app account deletion plus a web page (${asString(getPath(config, 'target.app_store.data_deletion_url')) || 'TBD'}).`;
+  if (clients.includes('macos')) {
+    if (asString(getPath(config, 'target.app_store.macos_distribution')) === 'direct_notarized') {
+      lines.push(`macOS distribution: Developer ID sign and notarize the Mac app, then publish the download yourself. Bundle ID \`${bundle}\`, team \`${team}\`.`);
+    } else {
+      lines.push(`macOS distribution: ship through TestFlight, then the Mac App Store. Bundle ID \`${bundle}\`, team \`${team}\`.`);
+      lines.push(privacy);
+      lines.push('Automate Mac App Store uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).');
+    }
+  }
+  if (storeClients(clients).length) {
+    lines.push(`App Store: ship ${storeClients(clients).map(id => labelOf('clients', id)).join(', ')} through TestFlight, then the App Store. Bundle ID \`${bundle}\`, team \`${team}\`.`);
+    if (!clients.includes('macos') || asString(getPath(config, 'target.app_store.macos_distribution')) === 'direct_notarized') {
+      lines.push(privacy);
+      lines.push('Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).');
+    }
   }
   return lines.length ? lines : ['Clients: none. Build the server only.'];
 }
@@ -145,7 +166,8 @@ function serverLines(config: PromptConfig): string[] {
   if (server === 'vercel') {
     const storage = asString(getPath(config, 'target.vercel.storage'));
     const extra = storage !== 'none' ? `, provision ${labelOf('vercelStorage', storage)} through the Vercel Marketplace` : '';
-    return [`Server: Vercel, framework preset ${labelOf('vercelFrameworks', asString(getPath(config, 'target.vercel.framework')))}, functions in ${asString(getPath(config, 'target.vercel.region'))}${extra}. Link with \`vercel link\`, set env vars with \`vercel env add\`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys.`];
+    const preset = matchIntent(config) ? '' : `, framework preset ${labelOf('vercelFrameworks', asString(getPath(config, 'target.vercel.framework')))}`;
+    return [`Server: Vercel${preset}, functions in ${asString(getPath(config, 'target.vercel.region'))}${extra}. Link with \`vercel link\`, set env vars with \`vercel env add\`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys.`];
   }
   if (server === 'aws') {
     const compute = asString(getPath(config, 'target.aws.compute'));
@@ -220,6 +242,9 @@ function buildLines(config: PromptConfig): string[] {
     : [`Backend: ${labelOf('backends', backend)} (${descriptionOf('backends', backend)})`];
   if (!matchIntent(config) && (frontend !== 'none' || hasVisualUi(config))) lines.push(`Frontend: ${labelOf('frontends', frontend)} (${descriptionOf('frontends', frontend)})`);
   if (!matchIntent(config) && WEB_FRONTENDS.includes(frontend)) lines.push(`Styling: ${labelOf('styling', asString(getPath(config, 'stack.styling')))} (${descriptionOf('styling', asString(getPath(config, 'stack.styling')))})`);
+  if (!matchIntent(config) && (shipServer(config) === 'vercel' || shipClients(config).includes('vercel_web'))) {
+    lines.push(`Vercel framework preset: ${labelOf('vercelFrameworks', asString(getPath(config, 'target.vercel.framework')))} (${descriptionOf('vercelFrameworks', asString(getPath(config, 'target.vercel.framework')))})`);
+  }
   const storage = ({ vercel: 'Vercel Blob', aws: 'S3' } as Record<string, string>)[shipServer(config)] ?? 'a local `uploads/` directory outside the web root';
   const queue = asString(getPath(config, 'data.cache')) === 'redis' ? `a Redis-backed queue (${backend === 'python' ? 'RQ' : 'BullMQ'})` : 'a jobs table polled by a worker process';
   const integrationLines: Record<string, string> = {
@@ -273,7 +298,7 @@ function languagesFromClients(config: PromptConfig): string[] {
   const found: string[] = [];
   if (shipServer(config) !== 'none') found.push('python');
   const clients = shipClients(config);
-  if (clients.some(id => id === 'local_web' || id === 'vercel_web' || id === 'rhel' || id === 'debian' || id === 'windows')) found.push('typescript');
+  if (clients.some(id => id === 'local_web' || id === 'vercel_web' || id === 'rhel' || id === 'debian' || id === 'windows') || macUsesTauri(clients)) found.push('typescript');
   return found;
 }
 
