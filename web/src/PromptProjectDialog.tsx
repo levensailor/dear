@@ -1,11 +1,12 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { groupColumns } from './buttonGroup.ts';
 import {
   asList, evaluate, getPath, mergeConfig, missingRequired, promptPills, promptSheetGroups, promptThemes, setPath,
   type CatalogField, type CatalogGroup, type Json, type PromptCatalog, type PromptConfig, type PromptTheme,
 } from './promptCatalog.ts';
 import { promptHasSecrets, promptSecret } from './promptStore.ts';
 
-const CHIP_LIMIT = 6;
+const ON_OFF = [{ id: 'on', label: 'On' }, { id: 'off', label: 'Off' }];
 const DROP_GROUP = new Set(['repository', 'variables', 'surfaces', 'theme', 'checks', 'logs', 'integrations', 'documentation', 'providers', 'store']);
 
 const sectionIcons: Record<string, string[]> = {
@@ -57,10 +58,6 @@ function fieldOptions(field: CatalogField, config: PromptConfig) {
   if (!field.options_from) return options;
   const allowed = new Set(asList(getPath(config, field.options_from)));
   return options.filter(option => allowed.has(option.id));
-}
-
-function useChips(field: CatalogField): boolean {
-  return (field.kind === 'select' || field.kind === 'multiselect') && (field.options?.length ?? 0) > 0 && (field.options?.length ?? 0) <= CHIP_LIMIT;
 }
 
 export function PromptProjectDialog({ componentID, config, catalog, noteID, onClose, onChange, onSecret }: {
@@ -146,7 +143,7 @@ function GroupBlock({ group, componentLabel, config, noteID, onChange, onSecret 
   onChange: (key: string, value: Json) => void;
   onSecret: (path: string, value: string) => void;
 }) {
-  const fields = group.fields.filter(field => evaluate(field.visible_when, config));
+  const fields = group.fields.filter(field => evaluate(field.visible_when, config) && !(field.options_from && fieldOptions(field, config).length === 0));
   const setup = (group.instructions?.length ?? 0) > 0 || (group.links?.length ?? 0) > 0;
   return (
     <section className="prompts-group">
@@ -178,7 +175,7 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
   onSecret: (path: string, value: string) => void;
 }) {
   const value = getPath(config, field.key);
-  const labeled = showFieldLabel(field, group, componentLabel);
+  const labeled = field.kind === 'boolean' || showFieldLabel(field, group, componentLabel);
   const help = field.hint || field.description;
   const options = fieldOptions(field, config);
   const wrap = (control: ReactNode, span = false) => (
@@ -206,21 +203,6 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
     );
   }
 
-  if (field.key === 'ui.density') {
-    const selected = typeof value === 'string' ? value : 'compact';
-    return wrap(
-      <div className="prompts-density" role="radiogroup" aria-label={field.label}>
-        {options.map(option => (
-          <button type="button" key={option.id} role="radio" aria-checked={selected === option.id} className={`prompts-density-card${selected === option.id ? ' on' : ''}`} onClick={() => onChange(field.key, option.id)}>
-            <span className={`prompts-density-sample ${option.id}`} aria-hidden="true"><i /><i /><i /></span>
-            {option.label}
-          </button>
-        ))}
-      </div>,
-      true,
-    );
-  }
-
   if (field.kind === 'color' || field.key === 'ui.accent_override') {
     const current = typeof value === 'string' ? value : '';
     return wrap(
@@ -240,45 +222,19 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
     return wrap(<input type="password" aria-label={field.label} defaultValue={promptSecret(noteID, field.key)} onBlur={event => onSecret(field.key, event.target.value)} />);
   }
   if (field.kind === 'boolean') {
-    return (
-      <div className="prompts-field prompts-span">
-        <label className="check">
-          <input type="checkbox" checked={value === true} onChange={event => onChange(field.key, event.target.checked)} />
-          {field.label}
-        </label>
-        {help && <p className="prompts-muted">{help}</p>}
-      </div>
-    );
-  }
-  if (useChips(field) || field.kind === 'multiselect') {
-    const selected = field.kind === 'multiselect'
-      ? (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
-      : [typeof value === 'string' ? value : ''];
-    const buttonGroup = field.key === 'ui.surfaces' || field.key === 'ui.locale';
-    return wrap(
-      <div className={buttonGroup ? 'prompts-button-group' : 'prompts-chips'} role={field.kind === 'multiselect' ? 'group' : 'radiogroup'} aria-label={field.label}>
-        {options.map(option => {
-          const on = selected.includes(option.id);
-          return (
-            <button type="button" key={option.id} role={field.kind === 'multiselect' ? 'checkbox' : 'radio'} aria-checked={on} aria-pressed={on} className={`prompts-choice${on ? ' on' : ''}`} onClick={() => {
-              if (field.kind !== 'multiselect') { onChange(field.key, option.id); return; }
-              let next = on ? selected.filter(id => id !== option.id) : [...selected.filter(id => id !== option.id), option.id];
-              if (!on && option.exclusive) next = [option.id];
-              else if (!on) next = next.filter(id => !options.find(item => item.id === id)?.exclusive);
-              onChange(field.key, next);
-            }}>{option.label}</button>
-          );
-        })}
-      </div>,
-      field.kind === 'multiselect' || field.key === 'ui.locale',
-    );
+    return wrap(<ButtonGroup label={field.label} options={ON_OFF} selected={[value === true ? 'on' : 'off']} onPick={id => onChange(field.key, id === 'on')} />, true);
   }
   if (field.kind === 'select') {
-    return wrap(
-      <select aria-label={field.label} value={typeof value === 'string' ? value : ''} onChange={event => onChange(field.key, event.target.value)}>
-        {options.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
-      </select>,
-    );
+    const sample = field.key === 'ui.density' ? densitySample : undefined;
+    return wrap(<ButtonGroup label={field.label} options={options} selected={typeof value === 'string' ? [value] : []} sample={sample} onPick={id => onChange(field.key, id)} />, true);
+  }
+  if (field.kind === 'multiselect') {
+    const selected = asList(value);
+    const exclusive = (id: string) => options.find(option => option.id === id)?.exclusive === true;
+    return wrap(<ButtonGroup label={field.label} options={options} selected={selected} multiple onPick={id => {
+      if (selected.includes(id)) onChange(field.key, selected.filter(item => item !== id));
+      else onChange(field.key, exclusive(id) ? [id] : [...selected.filter(item => !exclusive(item)), id]);
+    }} />, true);
   }
   if (field.kind === 'number') {
     return wrap(<input type="number" aria-label={field.label} value={typeof value === 'number' ? value : 0} onChange={event => onChange(field.key, Number(event.target.value))} />);
@@ -291,6 +247,52 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
     return wrap(<textarea aria-label={field.label} value={rows.join('\n')} onChange={event => onChange(field.key, event.target.value.split('\n').map(line => line.trim()).filter(Boolean))} />, true);
   }
   return wrap(<input aria-label={field.label} value={typeof value === 'string' ? value : ''} placeholder={field.placeholder ?? ''} onChange={event => onChange(field.key, event.target.value)} />);
+}
+
+/** One setting's choices. Every label stays on one line, so a list too long for one row wraps into even rows. */
+function ButtonGroup({ label, options, selected, multiple = false, sample, onPick }: {
+  label: string;
+  options: { id: string; label: string }[];
+  selected: string[];
+  multiple?: boolean;
+  sample?: (id: string) => ReactNode;
+  onPick: (id: string) => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(options.length || 1);
+  const labels = options.map(option => option.label).join('\n');
+  useLayoutEffect(() => {
+    const group = ref.current;
+    if (!group) return;
+    const fit = () => {
+      // Buttons stretch to fill their column. Letting go of that for a moment gives the width each one needs.
+      group.style.justifyItems = 'start';
+      const widths = Array.from(group.children, button => button.getBoundingClientRect().width);
+      group.style.justifyItems = '';
+      setColumns(groupColumns(widths, group.getBoundingClientRect().width, parseFloat(getComputedStyle(group).columnGap)));
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(group);
+    return () => observer.disconnect();
+  }, [labels]);
+  return (
+    <div ref={ref} className="prompts-button-group" role={multiple ? 'group' : 'radiogroup'} aria-label={label} style={{ gridTemplateColumns: `repeat(${columns}, minmax(max-content, 1fr))` }}>
+      {options.map(option => {
+        const on = selected.includes(option.id);
+        return (
+          <button type="button" key={option.id} role={multiple ? 'checkbox' : 'radio'} aria-checked={on} className={`${sample ? 'prompts-density-card' : 'prompts-choice'}${on ? ' on' : ''}`} onClick={() => onPick(option.id)}>
+            {sample?.(option.id)}
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function densitySample(id: string) {
+  return <span className={`prompts-density-sample ${id}`} aria-hidden="true"><i /><i /><i /></span>;
 }
 
 function EnvTable({ field, config, noteID, onChange, onSecret }: {

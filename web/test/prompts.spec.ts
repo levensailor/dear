@@ -199,7 +199,7 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
   const layout = await sheet.evaluate(node => {
     const samples = [...node.querySelectorAll('.prompts-theme-sample')].map(sample => sample.getBoundingClientRect());
     const last = samples.reduce((lowest, box) => box.bottom > lowest.bottom ? box : lowest);
-    const densityBox = node.querySelector('.prompts-density')?.getBoundingClientRect();
+    const densityBox = node.querySelector('[aria-label="Density"]')?.getBoundingClientRect();
     const surfaces = [...node.querySelectorAll('[aria-label="Surfaces"] .prompts-choice')].map(button => button.getBoundingClientRect());
     const language = [...node.querySelectorAll('[aria-label="Language"] .prompts-choice')].map(button => button.getBoundingClientRect());
     const helper = [...node.querySelectorAll('.prompts-muted')].find(item => item.textContent?.includes('Pick externalized strings now'));
@@ -227,4 +227,82 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
   await expect(sheet.getByText('Custom domains apply when Ship is Vercel or AWS. Pick one of those targets to set DNS here.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(sheet).toHaveCount(0);
+});
+
+test('every choice in the Project dialog is one full-width button group', async ({ page }) => {
+  await openPrompts(page);
+  await page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: 'Prompts', exact: true }).click();
+  const board = page.locator('.prompts');
+  await expect(board.locator('.prompts-preview')).toContainText('Add a GitHub Actions workflow');
+  await board.getByRole('button', { name: /Repo/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Project' });
+  const openTab = (name: string) => sheet.getByRole('tab', { name: new RegExp(`^${name}\\b`) }).click();
+  const group = (name: string) => sheet.getByLabel(name, { exact: true });
+  const pick = (name: string, option: string) => group(name).getByText(option, { exact: true }).click();
+  // Groups narrower than their section, or with a button that leaves the group, cuts its label, or wraps it.
+  const misfits = () => sheet.evaluate(node => [...node.querySelectorAll('.prompts-button-group')].filter(item => {
+    const box = item.getBoundingClientRect();
+    const section = item.closest('.prompts-group')!.getBoundingClientRect();
+    const buttons = [...item.children] as HTMLElement[];
+    return Math.abs(box.width - section.width) > 1 || buttons.some(button => button.scrollWidth > button.clientWidth + 1
+      || button.getBoundingClientRect().right > box.right + 1 || button.offsetHeight !== buttons[0].offsetHeight);
+  }).map(item => item.getAttribute('aria-label')));
+  const rowSizes = (name: string) => group(name).evaluate(node => {
+    const rows = new Map<number, number>();
+    for (const button of node.children) {
+      const top = Math.round(button.getBoundingClientRect().top);
+      rows.set(top, (rows.get(top) ?? 0) + 1);
+    }
+    return [...rows.values()];
+  });
+  const checkTab = async () => {
+    expect(await sheet.locator('.prompts-button-group').count()).toBeGreaterThan(0);
+    await expect(sheet.locator('select, input[type="checkbox"]')).toHaveCount(0);
+    expect(await misfits()).toEqual([]);
+  };
+
+  await pick('CI pipeline', 'Off');
+  await expect(group('CI pipeline').getByRole('radio', { name: 'Off' })).toHaveAttribute('aria-checked', 'true');
+  await checkTab();
+
+  await openTab('Persona');
+  await pick('Sign-in providers', 'Local');
+  await expect(group('Default for new sign-ups')).toHaveCount(0);
+  await pick('Common personas', 'Owner');
+  await pick('Common personas', 'Admin');
+  await expect(group('Default for new sign-ups').getByRole('radio')).toHaveText(['Owner', 'Admin']);
+  await pick('Default for new sign-ups', 'Admin');
+  await checkTab();
+  const personas = await rowSizes('Common personas');
+  expect(personas.length).toBeGreaterThan(1);
+  expect(new Set(personas.slice(0, -1)).size).toBe(1);
+
+  await openTab('UI');
+  await pick('Surfaces', 'CLI');
+  await expect(group('Surfaces').locator('[aria-checked="true"]')).toHaveText(['Web', 'CLI']);
+  await pick('Surfaces', 'API only');
+  await expect(group('Surfaces').locator('[aria-checked="true"]')).toHaveText(['API only']);
+  await pick('Surfaces', 'Web');
+  await expect(group('Surfaces').locator('[aria-checked="true"]')).toHaveText(['Web']);
+
+  await openTab('Logs');
+  for (const name of ['Syslog', 'REST API', 'Database']) await pick('Destinations', name);
+  await checkTab();
+  for (const name of ['UI', 'Data', 'QA', 'Integrations', 'Artifacts']) {
+    await openTab(name);
+    await checkTab();
+  }
+  await openTab('Ship');
+  for (const target of ['Vercel', 'App Store', 'Systemd', 'Container', 'AWS']) {
+    await pick('Target', target);
+    await checkTab();
+  }
+  await pick('Region', 'us-west-2 Oregon');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(misfits).toEqual([]);
+  await page.setViewportSize({ width: 1400, height: 900 });
+
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(board.locator('.prompts-preview')).not.toContainText('Add a GitHub Actions workflow');
+  await expect(board.locator('.prompts-preview')).toContainText('us-west-2');
 });

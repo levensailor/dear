@@ -4689,7 +4689,7 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-row-title { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; }
 .prompts-count { flex: 0 0 auto; min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--dear-accent, #5B6CFF); color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
 .prompts-fields { display: grid; gap: 10px; }
-.prompts-field { display: grid; gap: 4px; font-size: 12px; font-weight: 800; }
+.prompts-field { display: grid; gap: 6px; font-size: 12px; font-weight: 800; }
 .prompts-field input { padding: 8px 10px; font-weight: 500; font-size: 14px; }
 .prompts-preview { flex: 0 1 auto; min-height: 60px; max-height: 40vh; overflow: auto; margin: 14px 0 0; padding: 12px; border: 1px dashed var(--line-strong, #ded2c3); border-radius: 12px; white-space: pre-wrap; word-break: break-word; font: 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .prompts-copy { margin-top: 12px; align-self: stretch; background: var(--dear-accent, #5B6CFF); border-color: var(--dear-accent, #5B6CFF); color: #fff; }
@@ -4760,26 +4760,25 @@ textarea::placeholder { color: var(--subtle); }
 .prompts-project-tab em { margin-left: auto; font-style: normal; font-size: 11px; color: var(--dear-accent, #5B6CFF); }
 .prompts-project-body { min-width: 0; min-height: 0; overflow: auto; padding: 16px; }
 .prompts-project-grid { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
-.prompts-group { min-width: 0; margin-top: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; align-items: start; }
-.prompts-group h4 { margin: 0; font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; grid-column: 1 / -1; }
-.prompts-group > p, .prompts-setup { grid-column: 1 / -1; margin: 0; }
-.prompts-group .prompts-field { margin-top: 0; }
-.prompts-span { grid-column: 1 / -1; }
-.prompts-field select, .prompts-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; color: var(--text); background: transparent; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; font: inherit; font-weight: 500; }
-.prompts-field.check, .prompts-field .check { display: flex; align-items: center; justify-content: flex-start; gap: 8px; font-weight: 500; }
+/* Text, number, and key fields pair up, and one without a partner fills the row. Everything else takes a full row. */
+.prompts-group { min-width: 0; display: flex; flex-wrap: wrap; gap: 14px 16px; align-items: flex-start; }
+.prompts-group > * { flex: 1 1 100%; min-width: 0; margin: 0; }
+.prompts-group > .prompts-field:not(.prompts-span) { flex-basis: 40%; }
+.prompts-group h4 { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
+.prompts-field textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; color: var(--text); background: transparent; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; font: inherit; font-weight: 500; }
+.prompts-field .check { display: flex; align-items: center; justify-content: flex-start; gap: 8px; font-weight: 500; }
 .prompts-field input[type="checkbox"], .prompts-env-table input[type="checkbox"] { width: auto; padding: 0; border-radius: 4px; }
-.prompts-chips, .prompts-density, .prompts-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.prompts-button-group { display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; align-items: stretch; }
-.prompts-button-group .prompts-choice { flex: 1 1 0; min-width: 0; white-space: nowrap; padding: 8px 14px; text-align: center; }
-.prompts-field .prompts-muted { width: 100%; }
+.prompts-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.prompts-button-group { display: grid; gap: 8px; min-width: 0; }
+.prompts-field .prompts-muted { margin: 0; font-weight: 500; }
 .shell .prompts-choice, .shell .prompts-density-card, .shell .prompts-theme-card, .shell .prompts-swatch, .shell .prompts-project-tab {
   min-height: 0;
   letter-spacing: normal;
   text-transform: none;
 }
-.shell .prompts-choice, .prompts-choice { padding: 6px 10px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.shell .prompts-choice, .prompts-choice { padding: 8px 10px; white-space: nowrap; border: 1px solid var(--line-strong, #ded2c3); border-radius: 999px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .prompts-choice.on, .prompts-density-card.on, .prompts-theme-card.on, .prompts-swatch.on { outline: 2px solid var(--dear-accent, #5B6CFF); outline-offset: 1px; }
-.shell .prompts-density-card, .prompts-density-card { display: grid; gap: 6px; justify-items: start; align-items: start; padding: 8px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 700; min-width: 92px; cursor: pointer; }
+.shell .prompts-density-card, .prompts-density-card { display: grid; grid-template-rows: 1fr auto; gap: 6px; place-items: center; padding: 8px; white-space: nowrap; border: 1px solid var(--line-strong, #ded2c3); border-radius: 12px; background: transparent; color: var(--text); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .prompts-density-sample { display: grid; width: 72px; border: 1px solid var(--line-strong, #ded2c3); border-radius: 6px; }
 .prompts-density-sample i { display: block; height: 6px; background: var(--text); opacity: 0.35; }
 .prompts-density-sample.compact { gap: 2px; padding: 4px; }
@@ -4818,7 +4817,8 @@ textarea::placeholder { color: var(--subtle); }
   .prompts-project { grid-template-columns: 1fr; }
   .prompts-project-rail { flex-direction: row; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--line-strong, #ded2c3); }
   .prompts-project-tab { width: auto; white-space: nowrap; }
-  .prompts-project-grid, .prompts-group, .prompts-theme-gallery { grid-template-columns: 1fr; }
+  .prompts-project-grid, .prompts-theme-gallery { grid-template-columns: 1fr; }
+  .prompts-group > .prompts-field:not(.prompts-span) { flex-basis: 100%; }
 }
 
 .inspiration-board { flex: 1; min-height: 0; height: calc(100dvh - 6.5rem); background: transparent; }

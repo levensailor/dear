@@ -15,7 +15,6 @@ struct PromptProjectSheet: View {
     @State private var revealed: Set<Int> = []
 
     private let dropGroup: Set<String> = ["repository", "variables", "surfaces", "theme", "checks", "logs", "integrations", "documentation", "providers", "store"]
-    private let chipLimit = 6
 
     init(componentID: String, noteID: UUID, identities: PromptCatalog.Identities, onClose: (() -> Void)? = nil) {
         self.componentID = componentID
@@ -152,7 +151,7 @@ struct PromptProjectSheet: View {
     private func groupBlock(_ group: [String: Any]) -> some View {
         let title = group["title"] as? String ?? ""
         let componentLabel = component["label"] as? String ?? ""
-        let fields = PromptCatalog.dicts(group["fields"]).filter { PromptCatalog.evaluate(PromptCatalog.dict($0["visible_when"]), draft) }
+        let fields = PromptCatalog.dicts(group["fields"]).filter { isVisible($0) }
         let instructions = group["instructions"] as? [String] ?? []
         let links = PromptCatalog.dicts(group["links"])
         return VStack(alignment: .leading, spacing: 8) {
@@ -177,23 +176,21 @@ struct PromptProjectSheet: View {
         }
     }
 
-    /// Short fields share a row. Theme, density, and other wide fields take the full width, in catalog order.
+    /// A choice that draws its options from another field waits until that field has a pick.
+    private func isVisible(_ field: [String: Any]) -> Bool {
+        guard PromptCatalog.evaluate(PromptCatalog.dict(field["visible_when"]), draft) else { return false }
+        return !(field["options_from"] is String) || !filteredOptions(field).isEmpty
+    }
+
+    /// Text, number, and key fields pair up, and one without a partner fills the row. Everything else takes a full
+    /// row, in catalog order.
     private func fieldStack(_ fields: [[String: Any]], groupTitle: String, componentLabel: String) -> some View {
-        let columns = compact ? 1 : 2
-        return VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array(fieldRows(fields, columns: columns).enumerated()), id: \.offset) { _, row in
-                if row.count == 1, spans(row[0]) {
-                    fieldView(row[0], groupTitle: groupTitle, componentLabel: componentLabel)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(Array(row.enumerated()), id: \.offset) { _, field in
-                            fieldView(field, groupTitle: groupTitle, componentLabel: componentLabel)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        if row.count < columns {
-                            Color.clear.frame(maxWidth: .infinity)
-                        }
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(Array(fieldRows(fields, columns: compact ? 1 : 2).enumerated()), id: \.offset) { _, row in
+                HStack(alignment: .top, spacing: 12) {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, field in
+                        fieldView(field, groupTitle: groupTitle, componentLabel: componentLabel)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
@@ -226,7 +223,7 @@ struct PromptProjectSheet: View {
     }
 
     private func spans(_ field: [String: Any]) -> Bool {
-        span(for: field) > 1
+        !["text", "number", "secret"].contains(field["kind"] as? String ?? "text")
     }
 
     @ViewBuilder private func linkView(_ link: [String: Any]) -> some View {
@@ -263,9 +260,17 @@ struct PromptProjectSheet: View {
                 if showLabel { Text(label).font(.system(size: 12, weight: .heavy)) }
                 SecureField(label, text: secretBinding(key))
             } else if kind == "boolean" {
-                Toggle(label, isOn: boolBinding(key))
-            } else if kind == "select" || kind == "multiselect" {
-                choiceField(label: label, key: key, field: field, multiple: kind == "multiselect", showLabel: showLabel)
+                buttonGroup(label, items: Self.onOff, selected: [PromptCatalog.bool(draft, key) ? "on" : "off"]) { option in
+                    PromptCatalog.set(&draft, key, option.id == "on")
+                }
+            } else if kind == "select" {
+                buttonGroup(label, showLabel: showLabel, items: filteredOptions(field), selected: [PromptCatalog.string(draft, key)]) { option in
+                    PromptCatalog.set(&draft, key, option.id)
+                }
+            } else if kind == "multiselect" {
+                buttonGroup(label, showLabel: showLabel, items: filteredOptions(field), selected: Set(PromptCatalog.list(draft, key))) { option in
+                    listContains(key, option.id, exclusive: option.exclusive).wrappedValue.toggle()
+                }
             } else if kind == "number" {
                 if showLabel { Text(label).font(.system(size: 12, weight: .heavy)) }
                 Stepper("\(PromptCatalog.int(draft, key))", value: intBinding(key))
@@ -316,17 +321,19 @@ struct PromptProjectSheet: View {
         let selected = PromptCatalog.string(draft, key)
         return VStack(alignment: .leading, spacing: 6) {
             if showLabel { Text(label).font(.system(size: 12, weight: .heavy)) }
-            HStack(spacing: 8) {
+            ButtonGroupLayout {
                 ForEach(options(field), id: \.id) { option in
                     let on = selected == option.id
                     Button {
                         PromptCatalog.set(&draft, key, option.id)
                     } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            densityPreview(option.id)
-                            Text(option.label).font(.system(size: 12, weight: .semibold))
+                        VStack(spacing: 6) {
+                            densityPreview(option.id).frame(maxHeight: .infinity)
+                            Text(option.label).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                         }
                         .padding(8)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .contentShape(Rectangle())
                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? theme.accentColor : theme.textColor.opacity(0.16), lineWidth: on ? 2 : 1))
                     }
                     .buttonStyle(.plain)
@@ -334,6 +341,8 @@ struct PromptProjectSheet: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
         }
     }
 
@@ -380,34 +389,22 @@ struct PromptProjectSheet: View {
         }
     }
 
-    private func choiceField(label: String, key: String, field: [String: Any], multiple: Bool, showLabel: Bool) -> some View {
-        let items = filteredOptions(field)
-        let useChips = multiple || items.count <= chipLimit
-        return VStack(alignment: .leading, spacing: 6) {
+    /// One setting's choices: its label, then one group of buttons as wide as the dialog.
+    private func buttonGroup(_ label: String, showLabel: Bool = true, items: [Option], selected: Set<String>, pick: @escaping (Option) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
             if showLabel { Text(label).font(.system(size: 12, weight: .heavy)) }
-            if key == "ui.surfaces" || key == "ui.locale" {
-                buttonGroup(items: items, selected: multiple ? Set(PromptCatalog.list(draft, key)) : Set([PromptCatalog.string(draft, key)])) { option in
-                    if multiple {
-                        listContains(key, option.id, exclusive: option.exclusive).wrappedValue.toggle()
-                    } else {
-                        PromptCatalog.set(&draft, key, option.id)
-                    }
+            ButtonGroupLayout {
+                ForEach(items, id: \.id) { option in
+                    let on = selected.contains(option.id)
+                    Button(option.label) { pick(option) }
+                        .buttonStyle(PromptsButtonStyle(tint: on ? .accent : .plain, wide: true))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .accessibilityAddTraits(on ? .isSelected : [])
                 }
-            } else if useChips {
-                chipWrap(items: items, selected: multiple ? Set(PromptCatalog.list(draft, key)) : Set([PromptCatalog.string(draft, key)])) { option in
-                    if multiple {
-                        listContains(key, option.id, exclusive: option.exclusive).wrappedValue.toggle()
-                    } else {
-                        PromptCatalog.set(&draft, key, option.id)
-                    }
-                }
-            } else {
-                Picker(label, selection: stringBinding(key)) {
-                    ForEach(items, id: \.self) { Text($0.label).tag($0.id) }
-                }
-                .labelsHidden()
-                .accessibilityLabel(label)
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(label)
         }
     }
 
@@ -444,14 +441,6 @@ struct PromptProjectSheet: View {
         }
     }
 
-    private func span(for field: [String: Any]) -> Int {
-        let key = field["key"] as? String ?? ""
-        let kind = field["kind"] as? String ?? ""
-        if compact { return 1 }
-        if key == "ui.theme" || key == "ui.density" || key == "ui.accent_override" || key == "ui.locale" || kind == "envlist" || kind == "list" || kind == "multiselect" { return 2 }
-        return 1
-    }
-
     private func showGroupTitle(_ title: String, componentLabel: String) -> Bool {
         let value = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         return value != componentLabel.lowercased() && !dropGroup.contains(value)
@@ -482,38 +471,11 @@ struct PromptProjectSheet: View {
         return items.filter { allowed.contains($0.id) }
     }
 
-    private struct Option: Hashable { var id: String; var label: String; var exclusive: Bool }
-
-    private func chipWrap(items: [Option], selected: Set<String>, pick: @escaping (Option) -> Void) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 88), spacing: 6, alignment: .leading)], alignment: .leading, spacing: 6) {
-            ForEach(items, id: \.id) { option in
-                let on = selected.contains(option.id)
-                Button(option.label) { pick(option) }
-                    .buttonStyle(PromptsButtonStyle(tint: on ? .accent : .plain))
-                    .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-    }
-
-    private func buttonGroup(items: [Option], selected: Set<String>, pick: @escaping (Option) -> Void) -> some View {
-        HStack(spacing: 6) {
-            ForEach(items, id: \.id) { option in
-                let on = selected.contains(option.id)
-                Button(option.label) { pick(option) }
-                    .buttonStyle(PromptsButtonStyle(tint: on ? .accent : .plain, wide: true))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
-                    .accessibilityAddTraits(on ? .isSelected : [])
-            }
-        }
-    }
+    private struct Option: Hashable { var id: String; var label: String; var exclusive = false }
+    private static let onOff = [Option(id: "on", label: "On"), Option(id: "off", label: "Off")]
 
     private func stringBinding(_ key: String) -> Binding<String> {
         Binding(get: { PromptCatalog.string(draft, key) }, set: { PromptCatalog.set(&draft, key, $0) })
-    }
-    private func boolBinding(_ key: String) -> Binding<Bool> {
-        Binding(get: { PromptCatalog.bool(draft, key) }, set: { PromptCatalog.set(&draft, key, $0) })
     }
     private func intBinding(_ key: String) -> Binding<Int> {
         Binding(get: { PromptCatalog.int(draft, key) }, set: { PromptCatalog.set(&draft, key, $0) })
