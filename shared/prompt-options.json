@@ -347,28 +347,6 @@
       "description": "OCI image pushed to a registry and run with Docker, OrbStack, Podman, or Kubernetes."
     }
   ],
-  "localRuntimes": [
-    {
-      "id": "uv",
-      "label": "uv (Python)",
-      "description": "uv run for Python apps."
-    },
-    {
-      "id": "npm",
-      "label": "npm (Node)",
-      "description": "npm run dev for Node apps."
-    },
-    {
-      "id": "swift",
-      "label": "Swift",
-      "description": "swift run / Xcode for Swift apps."
-    },
-    {
-      "id": "docker_compose",
-      "label": "Docker Compose",
-      "description": "docker compose up for multi-service apps."
-    }
-  ],
   "vercelFrameworks": [
     {
       "id": "nextjs",

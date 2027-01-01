@@ -209,8 +209,7 @@ enum PromptProject {
         case "none":
             return ["Server: none. The clients do not call a server of their own."]
         case "local":
-            let reload = PromptCatalog.bool(config, "target.local.hot_reload") ? " with hot reload" : ""
-            return ["Server: run the API locally with \(PromptCatalog.labelOf("localRuntimes", PromptCatalog.string(config, "target.local.runtime"))) on port \(PromptCatalog.int(config, "target.local.port", 8000))\(reload). No deployment."]
+            return ["Server: run the API locally. No deployment."]
         case "vercel":
             let storage = PromptCatalog.string(config, "target.vercel.storage")
             let extra = storage != "none" ? ", provision \(PromptCatalog.labelOf("vercelStorage", storage)) through the Vercel Marketplace" : ""

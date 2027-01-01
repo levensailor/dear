@@ -8,6 +8,8 @@
 
 - 11:19 EST — Prompts Ship uses Tauri when macOS is chosen with Windows or Linux, keeps Swift when macOS stands alone, and lets the Mac be notarized while the other Apple clients go through the App Store.
 
+- 12:15 EST — Prompts Ship drops the local runtime, port, and hot reload settings on macOS, iOS, and web.
+
 ## 2026-12-31
 
 ### Changed

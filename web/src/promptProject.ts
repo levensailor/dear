@@ -160,8 +160,7 @@ function serverLines(config: PromptConfig): string[] {
   const server = shipServer(config);
   if (server === 'none') return ['Server: none. The clients do not call a server of their own.'];
   if (server === 'local') {
-    const reload = asBool(getPath(config, 'target.local.hot_reload')) ? ' with hot reload' : '';
-    return [`Server: run the API locally with ${labelOf('localRuntimes', asString(getPath(config, 'target.local.runtime')))} on port ${asNumber(getPath(config, 'target.local.port'), 8000)}${reload}. No deployment.`];
+    return ['Server: run the API locally. No deployment.'];
   }
   if (server === 'vercel') {
     const storage = asString(getPath(config, 'target.vercel.storage'));
