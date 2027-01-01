@@ -68,7 +68,7 @@ import { boardBody, boardNoteID, boardNoteIn, freshDoc, isBoardListing, isKanban
 import { shareFilename, splitSecretSegments } from './shareSecrets.ts';
 import { KanbanBoardView, KanbanMenu, type BoardChange } from './kanban/Board.tsx';
 import { KanbanStore } from './kanban/store.ts';
-import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, parseMap, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
+import { freshDoc as freshMap, isMapListing, isMindMapFolder, mapBody, mapNoteID, mapNoteIn, mindMapRoots, parseMap, relabelMap, renameMap, seedNodes, defaultMapName } from './mindmap/model.ts';
 import { closedMap, closedMapsIn, mapTabsIn, newMapName, newTabRank, planMindMapMerge, reopenedMap, reorderedTabs, rerankedMap, type MergeMap } from './mindmap/tabs.ts';
 import { MindMapLinkStore, MindMapStore } from './mindmap/store.ts';
 import { MindMapView } from './mindmap/MindMapView.tsx';
@@ -1914,25 +1914,27 @@ function App() {
       await attempt(server);
     }
   };
-  /** Saves a map note with a new body or path. A newer copy on the server gets the same change instead. */
+  /** Saves a map note with a new body or path and returns it as saved. A newer copy on the server gets the same change instead. */
   const saveMapNote = async (note: Note, change: (body: string) => string | undefined, path?: string) => {
     const save = persist.current;
     if (!save) throw new Error('Not signed in');
     const attempt = async (base: Note) => {
       const body = change(base.body);
-      if (body !== undefined || path) await save(path ? { ...base, path } : base, body ?? base.body);
+      return body !== undefined || path ? await save(path ? { ...base, path } : base, body ?? base.body) : base;
     };
     const loaded = note.partial ? await load.current?.(note.id) : note;
     if (!loaded) throw new Error('Map not loaded');
     try {
-      await attempt(loaded);
+      return await attempt(loaded);
     } catch (error) {
       if (errorCode(error) !== 'CONFLICT') throw error;
       const server = await load.current?.(note.id);
       if (!server) throw error;
-      await attempt(server);
+      return await attempt(server);
     }
   };
+  /** Saves the text at a map's center, with its styles and line breaks. Its plain text is the map name, so the tab and sidebar follow. */
+  const labelMindMap = (note: Note, label: string) => saveMapNote(note, body => relabelMap(body, label));
   /** A blank map at the end of the folder's tabs, named Mind Map or the next free number. */
   const createMapTab = async (folder: string) => {
     if (demo || !persist.current) return;
@@ -3559,7 +3561,7 @@ function App() {
           onMove={(id, index) => moveMapTab(mapTop, id, index)}
           render={(tab, editRoot, doneEditingRoot) => tab.note.partial
             ? <p className="kanban-wait">Loading map…</p>
-            : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onRename={renameMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
+            : <MindMapView key={tab.id} note={tab.note} store={mindMapStore} links={mindMapLinks} dark={theme.isDark} onLabel={labelMindMap} editRoot={editRoot} onEditRoot={doneEditingRoot} />}
         /> : topten ? <TopTenTiles notes={visible} watch={watchRows} publicDB={shareDB.current as unknown as import('./toptenSocial.ts').PublicCKDB | null} onSlot={(note, slot, value) => { void saveTopTenSlot(note, slot, value); }} onReorder={(note, entries) => { void saveTopTenEntries(note, entries); }} onAdd={() => { setTopTenError(''); setTopTenTopic(''); }} onRemove={note => { void removeNotes([note.id]); }} /> : house ? <HouseTiles notes={visible} watch={watchRows} onEdit={editHouse} onReset={note => { void resetHouse(note); }} onFrequency={(note, every, unit) => { void saveHouseFrequency(note, every, unit); }} onAdd={() => { setHouseError(''); setHouseForm(blankHouse()); }} onRemove={note => { void removeNotes([note.id]); }} /> : countdown ? <CountdownView notes={countdownNotes} canEdit={!demo && !!persist.current} onAdd={() => { setCountdownError(''); setCountdownForm(blankCountdown()); }} onEdit={editCountdown} onRemove={note => { void removeNotes([note.id]); }} /> : gifts ? <GiftsView notes={giftNotes} configID={giftsConfigNoteID} saving={saving} onSaveGift={saveGift} onTrash={items => { void removeNotes(items.map(note => note.id)); }} onSaveConfig={saveGiftsConfig} onUnfurl={unfurlGift} /> : songs ? <SongsView notes={songNotes} onSave={(note, songTitle, lyrics, fields) => { void saveSong(note, songTitle, lyrics, fields); }} onCreate={() => { void createSong(); }} onDelete={note => { void removeNotes([note.id]); }} onReorder={ordered => { void reorderSongs(ordered); }} /> : lightr ? <LightrView notes={lightrNotes} onSave={(note, wrapTitle, design) => { void saveLightr(note, wrapTitle, design); }} onCreate={() => { void createLightr(); }} onDelete={note => { void removeNotes([note.id]); }} /> : prompts ? <PromptsView notes={promptNotes} ticketDB={demo ? null : shareDB.current} onSave={(note, promptTitle, instructions, context) => { void savePrompt(note, promptTitle, instructions, context); }} onCreate={(name, body, config) => { void createPrompt(name, body, config); }} onDelete={note => { void removeNotes([note.id]); }} onCopy={copyPrompt} onConfig={savePromptMenus} onSecret={savePromptSecretValue} /> : recipes && !recipeShown ? <RecipesView notes={recipeNotes} onOpen={note => { open(note.id); setRecipeOpen(note.id); }} onCreate={askForNote} onImport={() => paprikaFiles.current?.click()} onDelete={note => { void removeNotes([note.id]); }} canEdit={!demo && !!persist.current} />
         : inspiration ? (inspirationNote && !inspirationNote.partial
           ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />

@@ -26,11 +26,32 @@ struct MindMapPainter {
 
     static let badgeRadius: CGFloat = 10
     static let handleRadius: CGFloat = 6
-    /// The title's room inside a node's box, on each side.
-    static let titleInset = CGSize(width: 12, height: 4)
+    /// The room between a node's side and its text.
+    static let titleInset: CGFloat = 12
 
     static func titleSize(root: Bool) -> CGFloat { root ? 16 : 13 }
-    static func titleWeight(root: Bool) -> Font.Weight { root ? .bold : .regular }
+    static func lineHeight(root: Bool) -> CGFloat { CGFloat(root ? MindMap.layout.rootLineHeight : MindMap.layout.lineHeight) }
+
+    /// A main node's text is bold to begin with, so bold there is a weight heavier.
+    static func titleFont(_ marks: MindMap.Marks, root: Bool) -> Font {
+        let bold = marks.contains(.bold)
+        let weight: Font.Weight = root ? (bold ? .black : .bold) : (bold ? .bold : .regular)
+        let font = Font.system(size: titleSize(root: root), weight: weight)
+        return marks.contains(.italic) ? font.italic() : font
+    }
+
+    /// One drawn line of a title, each run in its own style.
+    static func titleText(_ line: [MindMap.TextRun], root: Bool) -> AttributedString {
+        let single: Text.LineStyle = .single
+        var out = AttributedString()
+        for run in line {
+            var part = AttributedString(run.text)
+            part.swiftUI.font = titleFont(run.marks, root: root)
+            if run.marks.contains(.underline) { part.swiftUI.underlineStyle = single }
+            out.append(part)
+        }
+        return out
+    }
 
     func drawsTitle(_ node: MindMap.Placed) -> Bool { node.id != editingID }
 
@@ -148,15 +169,7 @@ struct MindMapPainter {
             let ring = Path(roundedRect: rect.insetBy(dx: -3, dy: -3), cornerRadius: root ? 17 : 13)
             context.stroke(ring, with: .color(accentColor.opacity(0.6)), lineWidth: 2.5)
         }
-        if drawsTitle(node) {
-            let label = Text(node.title)
-                .font(.system(size: Self.titleSize(root: root), weight: Self.titleWeight(root: root)))
-                .foregroundStyle(root ? backgroundColor : textColor)
-            let inner = rect.insetBy(dx: Self.titleInset.width, dy: Self.titleInset.height)
-            let resolved = context.resolve(label)
-            let size = resolved.measure(in: inner.size)
-            context.draw(resolved, in: CGRect(x: inner.midX - size.width / 2, y: inner.midY - size.height / 2, width: size.width, height: size.height))
-        }
+        if drawsTitle(node) { drawTitle(node, color: root ? backgroundColor : textColor, in: context) }
         guard Self.foldable(node) else { return }
         let center = Self.badgeCenter(node)
         let r = Self.badgeRadius
@@ -168,6 +181,25 @@ struct MindMapPainter {
             context.fill(circle, with: .color(backgroundColor))
             context.stroke(circle, with: .color(branch), lineWidth: 2)
             context.draw(Text("−").font(.system(size: 11, weight: .bold)).foregroundStyle(textColor), at: center)
+        }
+    }
+
+    /// A node's text, line by line about its center, on the lines the layout gave it room for. A line too wide for the node
+    /// is drawn narrower, so no text is left out.
+    private func drawTitle(_ node: MindMap.Placed, color: Color, in context: GraphicsContext) {
+        let root = node.depth == 0
+        let lines = MindMap.titleLines(node.title)
+        let room = CGFloat(node.width) - Self.titleInset * 2
+        let unbounded = CGSize(width: CGFloat(10_000), height: CGFloat(1_000))
+        for (row, line) in lines.enumerated() where !line.isEmpty {
+            let text = context.resolve(Text(Self.titleText(line, root: root)).foregroundStyle(color))
+            let width = text.measure(in: unbounded).width
+            guard width > 0 else { continue }
+            let offset = (CGFloat(row) - CGFloat(lines.count - 1) / 2) * Self.lineHeight(root: root)
+            var place = context
+            place.translateBy(x: CGFloat(node.x), y: CGFloat(node.y) + offset)
+            if width > room { place.scaleBy(x: room / width, y: 1) }
+            place.draw(text, at: .zero, anchor: .center)
         }
     }
 

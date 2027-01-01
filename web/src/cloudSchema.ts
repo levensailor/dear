@@ -8,6 +8,7 @@ import {
   boardMarker as mapMarker, cleanColor, cleanLinkColor, cleanLinkWidth, cleanMarker, connectionFields as connectionFieldGroups, newConnection,
   newNodeTitle, nodeFields as nodeFieldGroups, positioned, type ConnectionField, type MapConnection, type MapNode, type NodeField,
 } from './mindmap/model.ts';
+import { cleanTitle } from './mindmap/text.ts';
 
 export const notesZone = 'Notes';
 export const nodeRecordType = 'MindMapNode';
@@ -307,7 +308,7 @@ export function nodeFromFields(recordName: string, fields: FieldBag | undefined,
     board: boardId.toUpperCase(),
     parent: typeof fields?.parent?.value === 'string' ? fields.parent.value : '',
     rank,
-    title: typeof fields?.title?.value === 'string' && fields.title.value.trim() ? fields.title.value : newNodeTitle,
+    title: typeof fields?.title?.value === 'string' ? (cleanTitle(fields.title.value) || newNodeTitle) : newNodeTitle,
     collapsed: fieldNumber(fields?.collapsed?.value, 0) !== 0,
     color: typeof fields?.color?.value === 'string' ? cleanColor(fields.color.value) : '',
     rev: fieldNumber(fields?.rev?.value, 1),

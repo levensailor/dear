@@ -1,4 +1,5 @@
-import { arrowHead, boundsWithLinks, dotRadius, linkDash, rootID, textLinkColor, type LinkPath, type MapLayout } from './model.ts';
+import { arrowHead, boundsWithLinks, dotRadius, layoutSpec, linkDash, rootID, textLinkColor, type LayoutNode, type LinkPath, type MapLayout } from './model.ts';
+import { markBits, titleLines } from './text.ts';
 
 /**
  * PNG and PDF files of a whole map, drawn from the layout rather than captured from the screen, so the file holds every
@@ -16,6 +17,8 @@ export const pdfScale = 3;
 export const maxPixels = 8192;
 export const maxArea = 16_000_000;
 export const badgeRadius = 10;
+/** The room between a node's side and its text. */
+const titleInset = 12;
 
 export const exportFormats: readonly { format: ExportFormat; title: string }[] = [
   { format: 'png', title: 'PNG Image' },
@@ -132,6 +135,41 @@ function drawLinkLabel(ctx: CanvasRenderingContext2D, link: LinkPath, theme: Exp
   ctx.restore();
 }
 
+/** A node's text, line by line about its center. A line too wide for the node is drawn narrower, so the file leaves no text out. */
+function drawTitle(ctx: CanvasRenderingContext2D, node: LayoutNode, color: string, font: string) {
+  const root = node.depth === 0;
+  const size = root ? 16 : 13;
+  const lineHeight = root ? layoutSpec.rootLineHeight : layoutSpec.lineHeight;
+  const lines = titleLines(node.title);
+  const room = node.width - titleInset * 2;
+  ctx.save();
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = color;
+  lines.forEach((line, row) => {
+    const runs = line.map(({ text, marks }) => {
+      const weight = marks & markBits.bold ? (root ? 900 : 700) : root ? 700 : 400;
+      const style = `${marks & markBits.italic ? 'italic ' : ''}${weight} ${size}px ${font}`;
+      ctx.font = style;
+      return { text, style, width: ctx.measureText(text).width, underlined: (marks & markBits.underline) !== 0 };
+    });
+    const total = runs.reduce((sum, run) => sum + run.width, 0);
+    if (!total) return;
+    ctx.save();
+    ctx.translate(node.x, node.y + (row - (lines.length - 1) / 2) * lineHeight);
+    ctx.scale(Math.min(1, room / total), 1);
+    let x = -total / 2;
+    for (const run of runs) {
+      ctx.font = run.style;
+      ctx.fillText(run.text, x, 0);
+      if (run.underlined) ctx.fillRect(x, size * 0.42, run.width, size / 13);
+      x += run.width;
+    }
+    ctx.restore();
+  });
+  ctx.restore();
+}
+
 /** Draws the map in layout coordinates: connectors and cross connections, then nodes with fold badges, then connection titles. */
 export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme: ExportTheme, links: readonly LinkPath[] = []) {
   const byID = new Map(layout.nodes.map(node => [node.id, node]));
@@ -172,9 +210,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, layout: MapLayout, theme:
       ctx.strokeStyle = branch;
       ctx.stroke();
     }
-    ctx.font = `${root ? 700 : 400} ${root ? 16 : 13}px ${theme.font}`;
-    ctx.fillStyle = root ? theme.background : theme.text;
-    ctx.fillText(fitted(ctx, node.title, node.width - 24), node.x, node.y);
+    drawTitle(ctx, node, root ? theme.background : theme.text, theme.font);
     if (node.id === rootID || node.children === 0) continue;
     const cx = node.x + (node.side < 0 ? -1 : 1) * node.width / 2;
     ctx.font = `700 11px ${theme.font}`;

@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type FormEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import {
   Controls, EdgeLabelRenderer, Handle, Position, ReactFlow, ReactFlowProvider, useReactFlow, ViewportPortal,
   type Edge, type EdgeProps, type Node, type NodeChange, type NodeProps, type Viewport,
@@ -7,12 +7,14 @@ import '@xyflow/react/dist/style.css';
 import type { Note } from '../library.ts';
 import {
   addChildNode, addMainNode, addSiblingAboveNode, addSiblingNode, arrowHead, canConnect, canReparent, clickSelection, curveLink, deleteNodes, deleteSingleNode, deleteSubtree,
-  detachNode, dotRadius, dragPreview, dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, layoutMap,
-  linkDash, linkHandleRadius, linkMarkers, linkPaths, maxLinkWidth, minLinkWidth, MindMapHistory, moveNode, moveRoot, navigateMap, newConnection, newNodeTitle, nodeBounds,
-  palette, parseMap, renameNode, reorderNode, reparentNode, resetPositions, restyleLink, retitleLink, revealRect, rootID, shiftNode, textLinkColor,
+  detachNode, dotRadius, dragPreview, dragSet, edgeScrollSpeed, effectiveParents, focusNodes, foldNodes, hasPosition, insertParentNode, labelName, layoutMap,
+  linkDash, linkHandleRadius, linkMarkers, linkPaths, mapLabel, maxLinkWidth, minLinkWidth, MindMapHistory, moveNode, moveRoot, navigateMap, newConnection, newNodeTitle, nodeBounds,
+  palette, parseMap, renameNode, reorderNode, reparentNode, resetPositions, restyleLink, retitleLink, revealRect, rootID, shiftNode, styleNodes, textLinkColor,
   toggleCollapsed, trashLink, trashLinksTouching, trashNode,
   type LayoutNode, type LinkPath, type LinkStyle, type MapConnection, type MapNode, type NavDirection,
 } from './model.ts';
+import { cleanTitle, markBits, plainSource, plainTitle, titleLines, titleMarks, type Mark, type TextRun } from './text.ts';
+import { TitleEditor, type TitleEditorHandle } from './TitleEditor.tsx';
 import type { MindMapLinkStore, MindMapStore } from './store.ts';
 import { downloadBlob, exportFileName, exportFormats, exportMap, themeOf, type ExportFormat } from './export.ts';
 
@@ -22,11 +24,14 @@ type MapNodeData = {
   editing: boolean;
   dropTarget: boolean;
   optionHeld: boolean;
+  /** Where the open title puts what the header's style buttons can do to it. */
+  editor: RefObject<TitleEditorHandle | null>;
   onSelect: (id: string, extend: boolean) => void;
   onStartEdit: (id: string) => void;
   onCommitEdit: (id: string, title: string) => void;
   onCancelEdit: () => void;
   onDraft: (id: string, title: string) => void;
+  onMarks: (marks: number) => void;
   onToggle: (id: string) => void;
   onAddChild: (id: string) => void;
   onRemove: (id: string) => void;
@@ -49,35 +54,40 @@ const navKeys: Record<string, NavDirection> = {
   ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
 };
 
+/** The header's text styles, in the order and with the keys every editor uses. */
+const textStyles: readonly { mark: Mark; name: string; key: string }[] = [
+  { mark: 'bold', name: 'Bold', key: 'B' }, { mark: 'italic', name: 'Italic', key: 'I' }, { mark: 'underline', name: 'Underline', key: 'U' },
+];
+const modKey = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl+';
+
+function styledRun({ text, marks }: TextRun): ReactNode {
+  let out: ReactNode = text;
+  if (marks & markBits.underline) out = <u>{out}</u>;
+  if (marks & markBits.italic) out = <em>{out}</em>;
+  if (marks & markBits.bold) out = <strong>{out}</strong>;
+  return out;
+}
+
+/** A node's text on the lines the layout gave it room for. */
+const NodeTitle = memo(function NodeTitle({ title }: { title: string }) {
+  return (
+    <span className="mindmap-title">
+      {titleLines(title).map((line, row) => <span key={row} className="mindmap-line">{line.map((run, at) => <Fragment key={at}>{styledRun(run)}</Fragment>)}</span>)}
+    </span>
+  );
+});
+
 const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
-  const { item, selected, editing, dropTarget, optionHeld, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onDraft, onToggle, onAddChild, onRemove, onMenu } = data;
+  const { item, selected, editing, dropTarget, optionHeld, editor, onSelect, onStartEdit, onCommitEdit, onCancelEdit, onDraft, onMarks, onToggle, onAddChild, onRemove, onMenu } = data;
   const root = item.depth === 0;
   const foldable = item.id !== rootID && item.children > 0;
-  const label = item.collapsed ? `Expand ${item.title}, ${item.hidden} hidden` : `Collapse ${item.title}`;
-  const [draft, setDraft] = useState(item.title);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const committed = useRef(false);
+  const name = plainTitle(item.title);
+  const label = item.collapsed ? `Expand ${name}, ${item.hidden} hidden` : `Collapse ${name}`;
   const wellFolds = optionHeld && selected && foldable;
   const left = item.side < 0;
   /** While editing, the layout draws this node with the draft title, so the title it opened with is kept apart. */
   const openTitle = useRef(item.title);
   if (!editing) openTitle.current = item.title;
-
-  useEffect(() => {
-    if (!editing) return;
-    committed.current = false;
-    setDraft(openTitle.current);
-    requestAnimationFrame(() => {
-      inputRef.current?.focus({ preventScroll: true });
-      inputRef.current?.select();
-    });
-  }, [editing]);
-
-  const commit = () => {
-    if (committed.current) return;
-    committed.current = true;
-    onCommitEdit(item.id, draft);
-  };
 
   const classes = [
     'mindmap-node',
@@ -104,24 +114,17 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
       <Handle id="l-src" type="source" position={Position.Left} style={handleStyle} isConnectable={false} />
       <Handle id="r-src" type="source" position={Position.Right} style={handleStyle} isConnectable={false} />
       {editing ? (
-        <input
-          ref={inputRef}
-          className="mindmap-inline-input nodrag nopan"
-          aria-label="Node title"
-          value={draft}
+        <TitleEditor
+          ref={editor}
+          title={openTitle.current}
           placeholder={newNodeTitle}
-          spellCheck={false}
-          onChange={event => { setDraft(event.target.value); onDraft(item.id, event.target.value); }}
-          onBlur={commit}
-          onClick={event => event.stopPropagation()}
-          onKeyDown={event => {
-            event.stopPropagation();
-            if (event.key === 'Enter') { event.preventDefault(); commit(); }
-            if (event.key === 'Escape') { event.preventDefault(); committed.current = true; onCancelEdit(); }
-          }}
+          onDraft={title => onDraft(item.id, title)}
+          onCommit={title => onCommitEdit(item.id, title)}
+          onCancel={onCancelEdit}
+          onMarks={onMarks}
         />
       ) : (
-        <span className="mindmap-title">{item.title}</span>
+        <NodeTitle title={item.title} />
       )}
       {foldable && <button type="button" className={`mindmap-fold nodrag nopan ${left ? 'mindmap-fold-left' : ''}`} aria-label={label} aria-expanded={!item.collapsed} onClick={event => { event.stopPropagation(); onToggle(item.id); }}>
         {item.collapsed ? <span className="mindmap-badge">{item.hidden}</span> : <span aria-hidden="true">−</span>}
@@ -129,7 +132,7 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
       {!editing && <button
         type="button"
         className={['mindmap-well', 'nodrag', 'nopan', left ? 'mindmap-well-left' : '', foldable ? 'mindmap-well-far' : '', wellFolds ? 'mindmap-well-fold' : ''].filter(Boolean).join(' ')}
-        aria-label={wellFolds ? `${item.collapsed ? 'Unfold' : 'Fold'} ${item.title}` : `Add child to ${item.title}`}
+        aria-label={wellFolds ? `${item.collapsed ? 'Unfold' : 'Fold'} ${name}` : `Add child to ${name}`}
         onClick={event => { event.stopPropagation(); if (wellFolds) onToggle(item.id); else onAddChild(item.id); }}
         onDoubleClick={event => event.stopPropagation()}
         data-glyph={wellGlyph}
@@ -137,7 +140,7 @@ const MindNode = memo(function MindNode({ data }: NodeProps<DrawnNode>) {
       {!editing && item.id !== rootID && <button
         type="button"
         className={['mindmap-remove', 'nodrag', 'nopan', left ? 'mindmap-remove-right' : ''].filter(Boolean).join(' ')}
-        aria-label={item.children > 0 ? `Delete ${item.title} and its subnodes` : `Delete ${item.title}`}
+        aria-label={item.children > 0 ? `Delete ${name} and its subnodes` : `Delete ${name}`}
         onClick={event => { event.stopPropagation(); onRemove(item.id); }}
         onDoubleClick={event => event.stopPropagation()}
       />}
@@ -250,9 +253,14 @@ const LinkEdge = memo(function LinkEdge({ data }: EdgeProps<DrawnLink>) {
 
 const edgeTypes = { link: LinkEdge };
 
-/** `editRoot` opens the map name for typing once, for a map just made with the tab bar's plus; `onEditRoot` clears it. */
+/**
+ * `onLabel` saves the text at the map's center, with its styles and line breaks, and returns the saved note. Its plain
+ * text is the map name. `editRoot` opens the map name for typing once, for a map just made with the tab bar's plus;
+ * `onEditRoot` clears it.
+ */
 type Props = {
-  note: Note; store: MindMapStore; links: MindMapLinkStore; dark: boolean; onRename: (note: Note, name: string) => Promise<unknown>;
+  note: Note; store: MindMapStore; links: MindMapLinkStore; dark: boolean;
+  onLabel: (note: Note, label: string) => Promise<Note | undefined>;
   editRoot?: boolean; onEditRoot?: () => void;
 };
 
@@ -278,7 +286,7 @@ export function MindMapView(props: Props) {
   return <ReactFlowProvider><MindMapCanvas {...props} /></ReactFlowProvider>;
 }
 
-function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoot }: Props) {
+function MindMapCanvas({ note, store, links, dark, onLabel, editRoot, onEditRoot }: Props) {
   const all = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const allLinks = useSyncExternalStore(links.subscribe, links.getSnapshot);
   const nodeStatus = useSyncExternalStore(store.subscribe, () => store.status());
@@ -286,9 +294,15 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
   const status = nodeStatus || linkStatus;
   const flow = useReactFlow();
   const doc = useMemo(() => parseMap(note.body), [note.body]);
-  const [shownName, setShownName] = useState<string | null>(null);
-  const name = shownName ?? doc?.name ?? note.title;
-  if (shownName !== null && shownName === doc?.name) setShownName(null);
+  /** New text for the center shows at once, until this page has the note its save made, whose time is `saved`. */
+  const [newLabel, setNewLabel] = useState<{ text: string; saved?: number } | null>(null);
+  const label = newLabel?.text ?? (doc ? mapLabel(doc) : plainSource(note.title));
+  const name = labelName(label);
+  if (newLabel?.saved !== undefined && note.modified >= newLabel.saved) setNewLabel(null);
+  const labelSaves = useRef<Promise<void>>(Promise.resolve());
+  const labelNote = useRef<Note | undefined>(undefined);
+  const latest = useRef({ note, onLabel });
+  latest.current = { note, onLabel };
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState('');
   const editingHeader = useRef(false);
@@ -298,6 +312,9 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
   const [editingID, setEditingID] = useState<string | null>(null);
   /** The open title as typed, so the edited node grows by the layout's width rules. */
   const [editDraft, setEditDraft] = useState<{ id: string; title: string } | null>(null);
+  const titleEditor = useRef<TitleEditorHandle | null>(null);
+  /** The styles of the text selected in the open title, or of what is typed next. */
+  const [editMarks, setEditMarks] = useState(0);
   const [focusID, setFocusID] = useState<string | null>(null);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [optionHeld, setOptionHeld] = useState(false);
@@ -331,16 +348,16 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
   const board = note.id.toUpperCase();
   const nodes = useMemo(() => [...all.values()].filter(node => node.board.toUpperCase() === board), [all, board]);
   const boardLinks = useMemo(() => [...allLinks.values()].filter(link => link.board.toUpperCase() === board), [allLinks, board]);
-  const fullLayout = useMemo(() => layoutMap(name, nodes), [name, nodes]);
+  const fullLayout = useMemo(() => layoutMap(label, nodes), [label, nodes]);
   const real = useCallback((id: string) => (id === rootID && focusID ? focusID : id), [focusID]);
   const editingRoot = editingID === rootID && !focusID;
-  const shapedName = editingRoot && editDraft?.id === rootID ? editDraft.title : name;
+  const shapedLabel = editingRoot && editDraft?.id === rootID ? editDraft.title : label;
   const shapedNodes = useMemo(() => {
     if (!editingID || editDraft?.id !== editingID || editingRoot) return nodes;
     const target = real(editingID);
     return nodes.map(node => (node.id === target ? { ...node, title: editDraft.title } : node));
   }, [nodes, editingID, editDraft, real, editingRoot]);
-  const shapedFull = useMemo(() => (shapedNodes === nodes && shapedName === name ? fullLayout : layoutMap(shapedName, shapedNodes)), [shapedNodes, nodes, fullLayout, name, shapedName]);
+  const shapedFull = useMemo(() => (shapedNodes === nodes && shapedLabel === label ? fullLayout : layoutMap(shapedLabel, shapedNodes)), [shapedNodes, nodes, fullLayout, label, shapedLabel]);
   const focused = focusID ? shapedNodes.find(node => node.id === focusID && !node.trashed) : undefined;
   const layout = useMemo(() => {
     if (!focused) return shapedFull;
@@ -348,6 +365,13 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     return layoutMap(focused.title, focusNodes(shapedNodes, focused.id, color));
   }, [focused, shapedFull, shapedNodes]);
   const primary = selection[selection.length - 1] ?? rootID;
+
+  /** What the header's style buttons show: the open title's styles, or the ones every selected node has throughout. */
+  const shownMarks = useMemo(() => {
+    if (editingID) return editMarks;
+    const titles = layout.nodes.filter(item => selection.includes(item.id)).map(item => item.title);
+    return titles.length ? titles.reduce((marks, title) => marks & titleMarks(title), titleMarks(titles[0])) : 0;
+  }, [editingID, editMarks, layout, selection]);
 
   useEffect(() => { setEditDraft(null); }, [editingID]);
   const handleDraft = useCallback((id: string, title: string) => setEditDraft({ id, title }), []);
@@ -506,6 +530,28 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     historyRef.current.push({ before, after, selectBefore, selectAfter, ...(linksAfter?.length ? { linksBefore, linksAfter } : {}) });
     setHistoryTick(tick => tick + 1);
   }, []);
+
+  /** Saves run one after another, each from the note the last one made, so quick changes and undo land in order. */
+  const saveLabel = useCallback((text: string) => {
+    const change = { text };
+    setNewLabel(change);
+    labelSaves.current = labelSaves.current.then(async () => {
+      const { note: shown, onLabel: save } = latest.current;
+      const last = labelNote.current;
+      const saved = await save(last && last.modified >= shown.modified ? last : shown, text).catch(() => undefined);
+      if (saved) labelNote.current = saved;
+      setNewLabel(current => (current !== change ? current : saved ? { text, saved: saved.modified } : null));
+    });
+  }, []);
+
+  /** Saves new text for the map's center, with any nodes that changed along with it, as one undo step. */
+  const applyLabel = useCallback((next: string, after: MapNode[] = []) => {
+    const before = after.map(item => store.node(item.id)).filter((item): item is MapNode => !!item);
+    historyRef.current.push({ before, after, selectBefore: real(primary), selectAfter: real(primary), labelBefore: label, labelAfter: next });
+    setHistoryTick(tick => tick + 1);
+    store.changeAll(after);
+    saveLabel(next);
+  }, [store, real, primary, label, saveLabel]);
 
   /**
    * Saves one edit as one undo step. A node that did not exist before undoes to trashed. Deleting a node trashes the
@@ -671,11 +717,8 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
   const handleCommitEdit = useCallback((id: string, title: string) => {
     setEditingID(null);
     if (id === rootID && !focusID) {
-      const next = title.trim().replace(/\s+/g, ' ');
-      if (next && next !== name) {
-        setShownName(next);
-        void Promise.resolve(onRename(note, next)).catch(() => setShownName(null));
-      }
+      const next = cleanTitle(title);
+      if (labelName(next) && next !== label) applyLabel(next);
       focusCanvas();
       return;
     }
@@ -689,12 +732,24 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
       }
     }
     focusCanvas();
-  }, [store, record, focusCanvas, real, focusID, name, note, onRename]);
+  }, [store, record, focusCanvas, real, focusID, label, applyLabel]);
 
   const handleCancelEdit = useCallback(() => {
     setEditingID(null);
     focusCanvas();
   }, [focusCanvas]);
+
+  /** Styles the text selected in the open title, or with none open the whole text of every selected node. */
+  const handleMark = useCallback((mark: Mark) => {
+    if (editingID) { titleEditor.current?.toggle(mark); return; }
+    const ids = selection.map(real);
+    const styled = styleNodes(nodes, ids, mark, Date.now(), ids.includes(rootID) ? label : undefined);
+    if (styled.label !== undefined) { applyLabel(styled.label, styled.nodes); return; }
+    if (!styled.nodes.length) return;
+    const before = styled.nodes.map(item => store.node(item.id)).filter((item): item is MapNode => !!item);
+    record(before, styled.nodes, real(primary), real(primary));
+    store.changeAll(styled.nodes);
+  }, [editingID, selection, real, nodes, label, applyLabel, store, record, primary]);
 
   const handleToggle = useCallback((id: string) => {
     const current = store.node(real(id));
@@ -881,22 +936,24 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     if (!entry) return;
     store.applySnapshots(entry.before);
     links.applySnapshots(entry.linksBefore ?? []);
+    if (entry.labelBefore !== undefined) saveLabel(entry.labelBefore);
     selectOne(drawnID(entry.selectBefore));
     setEditingID(null);
     setEditingLink(null);
     setHistoryTick(tick => tick + 1);
-  }, [store, links, selectOne, drawnID]);
+  }, [store, links, saveLabel, selectOne, drawnID]);
 
   const handleRedo = useCallback(() => {
     const entry = historyRef.current.popRedo();
     if (!entry) return;
     store.applySnapshots(entry.after);
     links.applySnapshots(entry.linksAfter ?? []);
+    if (entry.labelAfter !== undefined) saveLabel(entry.labelAfter);
     selectOne(drawnID(entry.selectAfter));
     setEditingID(null);
     setEditingLink(null);
     setHistoryTick(tick => tick + 1);
-  }, [store, links, selectOne, drawnID]);
+  }, [store, links, saveLabel, selectOne, drawnID]);
 
   const openMenu = useCallback((id: string, x: number, y: number) => {
     const box = canvasRef.current?.getBoundingClientRect();
@@ -940,6 +997,12 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     if (mod && key.toLowerCase() === 'y') {
       event.preventDefault();
       handleRedo();
+      return;
+    }
+    const style = mod && !event.altKey && !event.shiftKey ? textStyles.find(item => item.key.toLowerCase() === key.toLowerCase()) : undefined;
+    if (style) {
+      event.preventDefault();
+      handleMark(style.mark);
       return;
     }
     if (!selection.length && key !== 'Escape' && !(key in navKeys)) return;
@@ -1008,7 +1071,7 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
       handleStartEdit(primary);
     }
   }, [editingID, editingLink, renaming, menu, linkMenu, connectFrom, selectedLink, startConnect, deleteLink, startLinkTitle,
-    layout, selection, primary, focusID, selectOne, exitFocus, openMenuAtNode, handleUndo, handleRedo, handleReorder, handleShift,
+    layout, selection, primary, focusID, selectOne, exitFocus, openMenuAtNode, handleUndo, handleRedo, handleMark, handleReorder, handleShift,
     handleInsertParent, handleAddChild, handleAddSibling, handleAddMain, handleResetPositions, handleDetach, handleDeleteSingle, handleDeleteSelected,
     handleDelete, handleFoldSelection, handleStartEdit]);
 
@@ -1146,11 +1209,13 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
         editing: editingID === item.id,
         dropTarget: dropTargetID === item.id,
         optionHeld,
+        editor: titleEditor,
         onSelect: handleSelect,
         onStartEdit: handleStartEdit,
         onCommitEdit: handleCommitEdit,
         onCancelEdit: handleCancelEdit,
         onDraft: handleDraft,
+        onMarks: setEditMarks,
         onToggle: handleToggle,
         onAddChild: handleAddChild,
         onRemove: handleRemove,
@@ -1177,7 +1242,7 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
 
   const linkLabel = useCallback((path: LinkPath) => {
     const link = drawnLinks.find(item => item.id === path.id);
-    const title = (id: string) => shown.nodes.find(item => item.id === id)?.title ?? '';
+    const title = (id: string) => plainTitle(shown.nodes.find(item => item.id === id)?.title ?? '');
     const ends = link ? `${title(link.from)} to ${title(link.to)}` : '';
     return path.title ? `Connection ${path.title}, ${ends}` : `Connection, ${ends}`;
   }, [drawnLinks, shown]);
@@ -1251,14 +1316,12 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     editingHeader.current = false;
     const next = draft.trim().replace(/\s+/g, ' ');
     setRenaming(false);
-    if (!next || next === name) return;
-    setShownName(next);
-    void Promise.resolve(onRename(note, next)).catch(() => setShownName(null));
+    if (next && next !== name) applyLabel(plainSource(next));
   };
 
   const activeLink = selectedLink ? boardLinks.find(link => link.id === selectedLink && !link.trashed) : undefined;
   const menuLink = linkMenu ? boardLinks.find(link => link.id === linkMenu.id && !link.trashed) : undefined;
-  const connectName = connectFrom ? layout.nodes.find(item => item.id === connectFrom)?.title ?? name : '';
+  const connectName = connectFrom ? plainTitle(layout.nodes.find(item => item.id === connectFrom)?.title ?? label) : '';
   const connectStart = connectDrag ? layout.nodes.find(item => item.id === connectDrag.from) : undefined;
   const menuItem = menu ? layout.nodes.find(item => item.id === menu.id) : undefined;
   const menuIsRoot = menu?.id === rootID;
@@ -1271,6 +1334,8 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
     action();
     focusCanvas();
   };
+  /** A press on a style button leaves the keyboard where it is, so an open title stays open with its text selected. */
+  const keepFocus = (event: ReactMouseEvent) => event.preventDefault();
 
   return (
     <section ref={sectionRef} className="mindmap" aria-label={`Mind map ${name}`}>
@@ -1291,6 +1356,28 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
           >{connectFrom ? 'Cancel Connection' : 'Create Connection'}</button>
           <button type="button" className="btn-subtle" aria-label="Undo" disabled={!historyRef.current.canUndo} onClick={handleUndo}>Undo</button>
           <button type="button" className="btn-subtle" aria-label="Redo" disabled={!historyRef.current.canRedo} onClick={handleRedo}>Redo</button>
+          <div className="mindmap-format" role="group" aria-label="Text style">
+            {textStyles.map(item => <button
+              key={item.mark}
+              type="button"
+              className={`btn-toggle mindmap-format-${item.mark}`}
+              aria-label={item.name}
+              aria-pressed={(shownMarks & markBits[item.mark]) !== 0}
+              title={`${item.name} (${modKey}${item.key})`}
+              disabled={!editingID && !selection.length}
+              onMouseDown={keepFocus}
+              onClick={() => handleMark(item.mark)}
+            >{item.key}</button>)}
+            <button
+              type="button"
+              className="btn-toggle"
+              aria-label="Line Break"
+              title="Line Break (Shift-Return)"
+              disabled={!editingID}
+              onMouseDown={keepFocus}
+              onClick={() => titleEditor.current?.insertBreak()}
+            ><span aria-hidden="true">↵</span></button>
+          </div>
           <div ref={exportRef} className="mindmap-export">
             <button type="button" className="btn-subtle" aria-haspopup="menu" aria-expanded={exportOpen} disabled={exporting} onClick={() => setExportOpen(open => !open)}>{exporting ? 'Exporting…' : 'Export'}</button>
             {exportOpen && <div className="repo-menu" role="menu" aria-label="Export map">
@@ -1301,8 +1388,8 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
       </header>
       {focused && <nav className="mindmap-focus" aria-label="Focus path">
         <button type="button" className="btn-subtle" onClick={exitFocus}>{name}</button>
-        {trail.map(node => <span key={node.id} className="mindmap-crumb"><span aria-hidden="true">›</span><button type="button" className="btn-subtle" onClick={() => enterFocus(node.id)}>{node.title}</button></span>)}
-        <span className="mindmap-crumb"><span aria-hidden="true">›</span><span aria-current="location">{focused.title}</span></span>
+        {trail.map(node => <span key={node.id} className="mindmap-crumb"><span aria-hidden="true">›</span><button type="button" className="btn-subtle" onClick={() => enterFocus(node.id)}>{plainTitle(node.title)}</button></span>)}
+        <span className="mindmap-crumb"><span aria-hidden="true">›</span><span aria-current="location">{plainTitle(focused.title)}</span></span>
         <button type="button" className="btn-subtle mindmap-exit-focus" onClick={exitFocus}>Exit Focus</button>
       </nav>}
       {status && <p className="kanban-status" role="status">{status}</p>}
@@ -1427,7 +1514,7 @@ function MindMapCanvas({ note, store, links, dark, onRename, editRoot, onEditRoo
           ref={menuRef}
           className="repo-menu mindmap-menu"
           role="menu"
-          aria-label={`Actions for ${menuItem.title}`}
+          aria-label={`Actions for ${plainTitle(menuItem.title)}`}
           style={{ left: menu.x, top: menu.y }}
           onKeyDown={event => {
             if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;

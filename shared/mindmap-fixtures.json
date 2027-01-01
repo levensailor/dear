@@ -3,14 +3,17 @@
   "layout": {
     "nodeHeight": 34,
     "rootHeight": 48,
+    "lineHeight": 16,
+    "rootLineHeight": 20,
     "charWidth": 8,
     "rootCharWidth": 10,
     "paddingX": 28,
     "minWidth": 72,
-    "maxWidth": 240,
-    "rootMaxWidth": 280,
+    "maxWidth": 348,
+    "rootMaxWidth": 428,
     "levelGap": 56,
-    "siblingGap": 14
+    "siblingGap": 14,
+    "wrapAt": 40
   },
   "palette": [
     "#E8590C",
@@ -207,8 +210,215 @@
     {
       "input": "#   Spaced   name  \n<!-- dear-mindmap {\"v\":0} -->\n",
       "canonical": "# Spaced   name\n\n<!-- dear-mindmap {\"v\":1} -->\n"
+    },
+    {
+      "input": "# Work plans\n\n<!-- dear-mindmap {\"label\":\"**Work**\\nplans\",\"home\":\"Maps\",\"v\":1} -->\n",
+      "canonical": "# Work plans\n\n<!-- dear-mindmap {\"v\":1,\"home\":\"Maps\",\"label\":\"**Work**\\nplans\"} -->\n"
+    },
+    {
+      "input": "# Trips\n\n<!-- dear-mindmap {\"v\":1,\"label\":\"**Work**\\nplans\"} -->\n",
+      "canonical": "# Trips\n\n<!-- dear-mindmap {\"v\":1} -->\n"
+    },
+    {
+      "input": "# Trips\n\n<!-- dear-mindmap {\"v\":1,\"label\":\"Trips\"} -->\n",
+      "canonical": "# Trips\n\n<!-- dear-mindmap {\"v\":1} -->\n"
+    },
+    {
+      "input": "# 5 * 3 = \"15\"\n\n<!-- dear-mindmap {\"v\":1,\"label\":\"*5 \\\\* 3 = \\\"15\\\"*\"} -->\n",
+      "canonical": "# 5 * 3 = \"15\"\n\n<!-- dear-mindmap {\"v\":1,\"label\":\"*5 \\\\* 3 = \\\"15\\\"*\"} -->\n"
     }
   ],
+  "labels": [
+    {
+      "name": "styles go beside the plain name",
+      "body": "# Plans\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a1\"} -->\n",
+      "label": "  *Plans* ",
+      "expected": "# Plans\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a1\",\"label\":\"*Plans*\"} -->\n",
+      "shown": "*Plans*"
+    },
+    {
+      "name": "a line break is a space in the name",
+      "body": "# Plans\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a1\"} -->\n",
+      "label": "Trip\nto Oslo",
+      "expected": "# Trip to Oslo\n\n<!-- dear-mindmap {\"v\":1,\"rank\":\"a1\",\"label\":\"Trip\\nto Oslo\"} -->\n",
+      "shown": "Trip\nto Oslo"
+    },
+    {
+      "name": "a plain label is only the name",
+      "body": "# Plans\n\n<!-- dear-mindmap {\"v\":1,\"label\":\"*Plans*\"} -->\n",
+      "label": "Plans",
+      "expected": "# Plans\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "shown": "Plans"
+    },
+    {
+      "name": "the same label changes nothing",
+      "body": "# Plans\n\n<!-- dear-mindmap {\"v\":1,\"label\":\"*Plans*\"} -->\n",
+      "label": "*Plans*",
+      "expected": null,
+      "shown": "*Plans*"
+    },
+    {
+      "name": "a blank label changes nothing",
+      "body": "# Plans\n\n<!-- dear-mindmap {\"v\":1} -->\n",
+      "label": " \n ",
+      "expected": null,
+      "shown": "Plans"
+    }
+  ],
+  "text": {
+    "parse": [
+      {
+        "source": "Goals",
+        "runs": [["Goals", 0]],
+        "stored": "Goals",
+        "plain": "Goals"
+      },
+      {
+        "source": "**Bold**, *italic*, and <u>underlined</u>",
+        "runs": [["Bold", 1], [", ", 0], ["italic", 2], [", and ", 0], ["underlined", 4]],
+        "stored": "**Bold**, *italic*, and <u>underlined</u>",
+        "plain": "Bold, italic, and underlined"
+      },
+      {
+        "source": "***Both** then italic*",
+        "runs": [["Both", 3], [" then italic", 2]],
+        "stored": "***Both** then italic*",
+        "plain": "Both then italic"
+      },
+      {
+        "source": "***<u>All three</u>***",
+        "runs": [["All three", 7]],
+        "stored": "***<u>All three</u>***",
+        "plain": "All three"
+      },
+      {
+        "source": "un**believ**able",
+        "runs": [["un", 0], ["believ", 1], ["able", 0]],
+        "stored": "un**believ**able",
+        "plain": "unbelievable"
+      },
+      {
+        "source": "5 * 3 = 15 and 2 ** 4",
+        "runs": [["5 * 3 = 15 and 2 ** 4", 0]],
+        "stored": "5 * 3 = 15 and 2 ** 4",
+        "plain": "5 * 3 = 15 and 2 ** 4"
+      },
+      {
+        "source": "An open **star and a <u>tag",
+        "runs": [["An open **star and a <u>tag", 0]],
+        "stored": "An open **star and a <u>tag",
+        "plain": "An open **star and a <u>tag"
+      },
+      {
+        "source": "**spaced **out",
+        "runs": [["**spaced **out", 0]],
+        "stored": "**spaced **out",
+        "plain": "**spaced **out"
+      },
+      {
+        "source": "\\*not italic\\* in C:\\new",
+        "runs": [["*not italic* in C:\\new", 0]],
+        "stored": "\\*not italic\\* in C:\\\\new",
+        "plain": "*not italic* in C:\\new"
+      },
+      {
+        "source": "**First\nsecond**\n\nThird",
+        "runs": [["First\nsecond", 1], ["\n\nThird", 0]],
+        "stored": "**First\nsecond**\n\nThird",
+        "plain": "First second Third"
+      },
+      {
+        "source": "  Padded \r\n  second\tline \n\n",
+        "runs": [["  Padded \r\n  second\tline \n\n", 0]],
+        "stored": "Padded\n  second line",
+        "plain": "Padded second line"
+      },
+      {
+        "source": "🧠 *ideas* — “quoted”",
+        "runs": [["🧠 ", 0], ["ideas", 2], [" — “quoted”", 0]],
+        "stored": "🧠 *ideas* — “quoted”",
+        "plain": "🧠 ideas — “quoted”"
+      }
+    ],
+    "format": [
+      {
+        "name": "a style leaves out the white space at its ends",
+        "text": "make it pop now",
+        "marks": [[5, 12, 1]],
+        "stored": "make **it pop** now"
+      },
+      {
+        "name": "styles that overlap",
+        "text": "one two three",
+        "marks": [[0, 4, 1], [4, 7, 3], [7, 13, 2]],
+        "stored": "**one *two** three*"
+      },
+      {
+        "name": "one style ends where another starts",
+        "text": "ab",
+        "marks": [[0, 1, 4], [1, 2, 1]],
+        "stored": "<u>a</u>**b**"
+      },
+      {
+        "name": "characters that look like markup",
+        "text": "a*b\\c <u>",
+        "marks": [[0, 9, 1]],
+        "stored": "**a\\*b\\\\c \\<u>**"
+      },
+      {
+        "name": "a style on white space alone is no style",
+        "text": "a b",
+        "marks": [[1, 2, 7]],
+        "stored": "a b"
+      }
+    ],
+    "wrap": [
+      { "text": "", "lines": [""] },
+      { "text": "Short", "lines": ["Short"] },
+      {
+        "text": "1234567890123456789012345678901234567890",
+        "lines": ["1234567890123456789012345678901234567890"]
+      },
+      {
+        "text": "12345678901234567890123456789012345678901",
+        "lines": ["1234567890123456789012345678901234567890", "1"]
+      },
+      {
+        "text": "An extremely long branch title that will clamp at the maximum width",
+        "lines": ["An extremely long branch title that will", "clamp at the maximum width"]
+      },
+      {
+        "text": "The quick brown fox jumps over the lazy dog while the small cat watches from the top of the garden wall",
+        "lines": ["The quick brown fox jumps over the lazy", "dog while the small cat watches from the", "top of the garden wall"]
+      },
+      { "text": "First line\n\nThird line", "lines": ["First line", "", "Third line"] },
+      { "text": "Trailing break\n", "lines": ["Trailing break", ""] },
+      {
+        "text": "Plan the launch party for every customer   and their teams",
+        "lines": ["Plan the launch party for every customer", "and their teams"]
+      },
+      {
+        "text": "Plan the launch party for every customer   ",
+        "lines": ["Plan the launch party for every customer"]
+      },
+      {
+        "text": "  abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrs",
+        "lines": ["  abcdefghijklmnopqrstuvwxyzabcdefghijkl", "mnopqrs"]
+      },
+      { "text": "🧠🧠🧠🧠", "limit": 3, "lines": ["🧠🧠🧠", "🧠"] },
+      { "text": "🧠🧠 🧠🧠", "limit": 3, "lines": ["🧠🧠", "🧠🧠"] }
+    ],
+    "toggle": [
+      { "mark": "bold", "titles": ["Goals"], "expected": ["**Goals**"] },
+      { "mark": "bold", "titles": ["**Goals**"], "expected": ["Goals"] },
+      { "mark": "bold", "titles": ["**Goals**", "Plans"], "expected": ["**Goals**", "**Plans**"] },
+      { "mark": "bold", "titles": ["**Goals**", "**Plans**"], "expected": ["Goals", "Plans"] },
+      { "mark": "bold", "titles": ["a **b** c"], "expected": ["**a b c**"] },
+      { "mark": "italic", "titles": ["**one** two"], "expected": ["***one** two*"] },
+      { "mark": "underline", "titles": ["First\nsecond"], "expected": ["<u>First\nsecond</u>"] },
+      { "mark": "underline", "titles": ["*5 \\* 3*"], "expected": ["*<u>5 \\* 3</u>*"] }
+    ]
+  },
   "notMaps": [
     "# Just a note",
     "<!-- dear-mindmap {bad json} -->",
@@ -1347,7 +1557,7 @@
       }
     },
     {
-      "name": "widths follow code points and clamp",
+      "name": "long titles wrap after 40 characters, and widths follow the code points of the longest line",
       "title": "A very long central topic that keeps going and going",
       "nodes": [
         {
@@ -1377,8 +1587,8 @@
             "parent": "",
             "x": 0,
             "y": 0,
-            "width": 280,
-            "height": 48,
+            "width": 388,
+            "height": 68,
             "depth": 0,
             "side": 0,
             "branch": -1,
@@ -1391,7 +1601,7 @@
             "id": "W1",
             "title": "🧠",
             "parent": "root",
-            "x": 232,
+            "x": 286,
             "y": 0,
             "width": 72,
             "height": 34,
@@ -1407,10 +1617,10 @@
             "id": "W3",
             "title": "An extremely long branch title that will clamp at the maximum width",
             "parent": "W1",
-            "x": 444,
+            "x": 552,
             "y": 0,
-            "width": 240,
-            "height": 34,
+            "width": 348,
+            "height": 50,
             "depth": 2,
             "side": 1,
             "branch": 0,
@@ -1423,7 +1633,7 @@
             "id": "W2",
             "title": "Résumé ideas",
             "parent": "root",
-            "x": -258,
+            "x": -312,
             "y": 0,
             "width": 124,
             "height": 34,
@@ -1457,10 +1667,208 @@
           }
         ],
         "bounds": {
-          "minX": -320,
-          "minY": -24,
-          "maxX": 564,
-          "maxY": 24
+          "minX": -374,
+          "minY": -34,
+          "maxX": 726,
+          "maxY": 34
+        }
+      }
+    },
+    {
+      "name": "line breaks make a node taller, its siblings move apart for it, and styles do not change its size",
+      "title": "Trip",
+      "nodes": [
+        {
+          "id": "A",
+          "parent": "",
+          "rank": "a0",
+          "title": "Flights\nand trains"
+        },
+        {
+          "id": "B",
+          "parent": "",
+          "rank": "a1",
+          "title": "**Hotels**"
+        },
+        {
+          "id": "C",
+          "parent": "",
+          "rank": "a2",
+          "title": "*Food* and <u>drink</u>"
+        },
+        {
+          "id": "A1",
+          "parent": "A",
+          "rank": "a0",
+          "title": "One\n\nThree"
+        },
+        {
+          "id": "A2",
+          "parent": "A",
+          "rank": "a1",
+          "title": "Return"
+        },
+        {
+          "id": "M",
+          "parent": "",
+          "rank": "a3",
+          "title": "Side\nproject",
+          "floating": true,
+          "dy": 240
+        }
+      ],
+      "expected": {
+        "nodes": [
+          {
+            "id": "root",
+            "title": "Trip",
+            "parent": "",
+            "x": 0,
+            "y": 0,
+            "width": 72,
+            "height": 48,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 3
+          },
+          {
+            "id": "A",
+            "title": "Flights\nand trains",
+            "parent": "root",
+            "x": 146,
+            "y": -24,
+            "width": 108,
+            "height": 50,
+            "depth": 1,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 2
+          },
+          {
+            "id": "A1",
+            "title": "One\n\nThree",
+            "parent": "A",
+            "x": 292,
+            "y": -48,
+            "width": 72,
+            "height": 66,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "A2",
+            "title": "Return",
+            "parent": "A",
+            "x": 294,
+            "y": 16,
+            "width": 76,
+            "height": 34,
+            "depth": 2,
+            "side": 1,
+            "branch": 0,
+            "color": "#E8590C",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "B",
+            "title": "**Hotels**",
+            "parent": "root",
+            "x": 130,
+            "y": 64,
+            "width": 76,
+            "height": 34,
+            "depth": 1,
+            "side": 1,
+            "branch": 1,
+            "color": "#1C7ED6",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "C",
+            "title": "*Food* and <u>drink</u>",
+            "parent": "root",
+            "x": -162,
+            "y": 0,
+            "width": 140,
+            "height": 34,
+            "depth": 1,
+            "side": -1,
+            "branch": 2,
+            "color": "#2F9E44",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          },
+          {
+            "id": "M",
+            "title": "Side\nproject",
+            "parent": "",
+            "x": 0,
+            "y": 240,
+            "width": 98,
+            "height": 68,
+            "depth": 0,
+            "side": 0,
+            "branch": -1,
+            "color": "",
+            "collapsed": false,
+            "hidden": 0,
+            "children": 0
+          }
+        ],
+        "edges": [
+          {
+            "from": "root",
+            "to": "A",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "A1",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "A",
+            "to": "A2",
+            "color": "#E8590C",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "B",
+            "color": "#1C7ED6",
+            "side": 1
+          },
+          {
+            "from": "root",
+            "to": "C",
+            "color": "#2F9E44",
+            "side": -1
+          }
+        ],
+        "bounds": {
+          "minX": -232,
+          "minY": -81,
+          "maxX": 332,
+          "maxY": 274
         }
       }
     },

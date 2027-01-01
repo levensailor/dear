@@ -1,6 +1,7 @@
 import { byRank, clean, rankBetween, ranks, validRank } from '../kanban/model.ts';
 import starter from '../../../shared/mindmap-starter.json' with { type: 'json' };
 import { uuidV5 } from '../uuid.ts';
+import { cleanTitle, plainSource, plainTitle, titleSize, toggleTitles, wrapAt, type Mark } from './text.ts';
 
 /**
  * A mind map is one board note that holds its name, plus one MindMapNode record per node. The Mac and iPhone mirror
@@ -17,12 +18,14 @@ const mapNamespace = '6d1f4a2b-8c3e-4b5a-9f60-7a8b9c0d1e2f';
 
 /**
  * `rank` orders the map among its integration's tabs and is empty for a map saved before tabs. `home` is the folder a
- * closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open.
+ * closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open. `label` is
+ * the name as the map's center shows it, when that has styles or line breaks the plain name cannot hold.
  */
-export type MapDoc = { name: string; version: number; rank?: string; home?: string };
+export type MapDoc = { name: string; version: number; rank?: string; home?: string; label?: string };
 
 /**
- * One MindMapNode record. `parent` is empty for a main branch. `trashed` is 0 or the removal time in ms.
+ * One MindMapNode record. `title` is in the form `text.ts` reads, with line breaks and styles. `parent` is empty for a
+ * main branch. `trashed` is 0 or the removal time in ms.
  * `dx` and `dy` move a node and its subtree away from its automatic slot; absent means automatic layout. A `floating`
  * node with no parent is a main node of its own beside the map name, and its `dx` and `dy` are where it sits.
  */
@@ -34,9 +37,10 @@ export type MapNode = {
 export type NodeField = 'placement' | 'title' | 'collapsed' | 'color' | 'trashed' | 'position';
 export const nodeFields: readonly NodeField[] = ['placement', 'title', 'collapsed', 'color', 'trashed', 'position'];
 
+/** A one-line node is `nodeHeight` tall and each more line adds `lineHeight`. The widest line holds `wrapAt` characters. */
 export const layoutSpec = {
-  nodeHeight: 34, rootHeight: 48, charWidth: 8, rootCharWidth: 10, paddingX: 28,
-  minWidth: 72, maxWidth: 240, rootMaxWidth: 280, levelGap: 56, siblingGap: 14,
+  nodeHeight: 34, rootHeight: 48, lineHeight: 16, rootLineHeight: 20, charWidth: 8, rootCharWidth: 10, paddingX: 28,
+  minWidth: 72, maxWidth: 348, rootMaxWidth: 428, levelGap: 56, siblingGap: 14, wrapAt,
 } as const;
 
 /** A new main node sits this far below the map. */
@@ -72,6 +76,22 @@ function heading(body: string): string {
   return clean(line?.replace(/^#\s+/, '') ?? '') || defaultMapName;
 }
 
+/** The map name a label stands for: its text on one line. */
+export function labelName(label: string): string {
+  return clean(plainTitle(label));
+}
+
+/** A label worth keeping beside `name`: one that reads as that name and has something the name cannot hold. */
+function keptLabel(label: unknown, name: string): string {
+  const shown = typeof label === 'string' ? cleanTitle(label) : '';
+  return shown && labelName(shown) === name && shown !== plainSource(name) ? shown : '';
+}
+
+/** What the map's center shows, in the form a node title has. */
+export function mapLabel(doc: MapDoc): string {
+  return doc.label || plainSource(doc.name);
+}
+
 export function parseMap(body: string): MapDoc | undefined {
   const start = body.indexOf(boardMarker);
   if (start < 0) return;
@@ -80,18 +100,21 @@ export function parseMap(body: string): MapDoc | undefined {
   let raw: unknown;
   try { raw = JSON.parse(body.slice(start + boardMarker.length, end)); } catch { return; }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return;
-  const { v, rank, home } = raw as { v?: unknown; rank?: unknown; home?: unknown };
+  const { v, rank, home, label } = raw as { v?: unknown; rank?: unknown; home?: unknown; label?: unknown };
+  const name = heading(body);
+  const shown = keptLabel(label, name);
   return {
-    name: heading(body),
+    name,
     version: typeof v === 'number' && Number.isFinite(v) && v >= 1 ? Math.floor(v) : 1,
     rank: typeof rank === 'string' && validRank(rank) ? rank : '',
     home: typeof home === 'string' ? clean(home) : '',
+    ...(shown ? { label: shown } : {}),
   };
 }
 
-/** A JSON string that cannot end the marker: quotes and backslashes are escaped, and so is every `>`. */
+/** A JSON string that cannot end the marker: quotes, backslashes, and line breaks are escaped, and so is every `>`. */
 function jsonString(value: string): string {
-  return `"${value.replace(/["\\>]/g, ch => (ch === '>' ? '\\u003e' : `\\${ch}`))}"`;
+  return `"${value.replace(/["\\>\n]/g, ch => (ch === '>' ? '\\u003e' : ch === '\n' ? '\\n' : `\\${ch}`))}"`;
 }
 
 /** The one canonical text for a map note, the same bytes on every client. */
@@ -100,7 +123,10 @@ export function mapBody(doc: MapDoc): string {
   if (doc.rank && validRank(doc.rank)) fields += `,"rank":"${doc.rank}"`;
   const home = clean(doc.home ?? '');
   if (home) fields += `,"home":${jsonString(home)}`;
-  return `# ${clean(doc.name) || defaultMapName}\n\n${boardMarker}{${fields}}${markerEnd}\n`;
+  const name = clean(doc.name) || defaultMapName;
+  const label = keptLabel(doc.label, name);
+  if (label) fields += `,"label":${jsonString(label)}`;
+  return `# ${name}\n\n${boardMarker}{${fields}}${markerEnd}\n`;
 }
 
 export function renameMap(body: string, name: string): string | undefined {
@@ -108,6 +134,15 @@ export function renameMap(body: string, name: string): string | undefined {
   const label = clean(name);
   if (!doc || !label || label === doc.name) return;
   return mapBody({ ...doc, name: label });
+}
+
+/** The map note with a new center: the text with its styles and line breaks, and the plain name that goes with it. */
+export function relabelMap(body: string, source: string): string | undefined {
+  const doc = parseMap(body);
+  const label = cleanTitle(source);
+  const name = labelName(label);
+  if (!doc || !name || label === mapLabel(doc)) return;
+  return mapBody({ ...doc, name, label });
 }
 
 /** A map note is a board, not a note, so All Notes leaves it out, including before its body loads. */
@@ -226,7 +261,7 @@ export function cleanColor(value: string): string {
 }
 
 export function newNode(board: string, parent: string, rank: string, title: string, now: number, id = newID()): MapNode {
-  return { id, board: board.toUpperCase(), parent, rank, title: clean(title) || newNodeTitle, collapsed: false, color: '', rev: 1, trashed: 0, modified: now };
+  return { id, board: board.toUpperCase(), parent, rank, title: cleanTitle(title) || newNodeTitle, collapsed: false, color: '', rev: 1, trashed: 0, modified: now };
 }
 
 export type StarterEntry = { key: string; parent: string; title: string };
@@ -319,16 +354,15 @@ export type LayoutEdge = { from: string; to: string; color: string; side: -1 | 1
 export type Bounds = { minX: number; minY: number; maxX: number; maxY: number };
 export type MapLayout = { nodes: LayoutNode[]; edges: LayoutEdge[]; bounds: Bounds };
 
-function codePoints(value: string): number {
-  let count = 0;
-  for (const _ of value) count++;
-  return count;
-}
-
-export function nodeWidth(title: string, root = false): number {
+/** A node's frame: as wide as its longest line, and taller by a line height for each line after the first. */
+export function nodeSize(title: string, root = false): { width: number; height: number } {
   const s = layoutSpec;
-  const width = codePoints(title) * (root ? s.rootCharWidth : s.charWidth) + s.paddingX;
-  return Math.min(Math.max(width, s.minWidth), root ? s.rootMaxWidth : s.maxWidth);
+  const { columns, lines } = titleSize(title);
+  const width = columns * (root ? s.rootCharWidth : s.charWidth) + s.paddingX;
+  return {
+    width: Math.min(Math.max(width, s.minWidth), root ? s.rootMaxWidth : s.maxWidth),
+    height: (root ? s.rootHeight : s.nodeHeight) + (lines - 1) * (root ? s.rootLineHeight : s.lineHeight),
+  };
 }
 
 /**
@@ -359,6 +393,7 @@ export function effectiveParents(nodes: readonly MapNode[]): Map<string, string>
   return parent;
 }
 
+/** Lays out a map. `title` is the center's text, in the form a node title has. */
 export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
   const s = layoutSpec;
   const live = nodes.filter(node => !node.trashed);
@@ -376,7 +411,7 @@ export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
   const measure = (node: MapNode): number => {
     const shown = open(node) ? childrenOf(node.id) : [];
     const block = shown.reduce((sum, child) => sum + measure(child), 0) + s.siblingGap * Math.max(0, shown.length - 1);
-    const size = Math.max(s.nodeHeight, block);
+    const size = Math.max(nodeSize(node.title).height, block);
     extent.set(node.id, size);
     return size;
   };
@@ -384,19 +419,19 @@ export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
   const mains = tops.filter(node => !node.floating);
   const floats = tops.filter(node => node.floating);
   for (const node of tops) measure(node);
-  const label = clean(title) || defaultMapName;
-  const rootWidth = nodeWidth(label, true);
-  const out: LayoutNode[] = [{ id: rootID, title: label, parent: '', x: 0, y: 0, width: rootWidth, height: s.rootHeight, depth: 0, side: 0, branch: -1, color: '', collapsed: false, hidden: 0, children: mains.length }];
+  const label = plainTitle(title) ? title : defaultMapName;
+  const root = nodeSize(label, true);
+  const out: LayoutNode[] = [{ id: rootID, title: label, parent: '', x: 0, y: 0, width: root.width, height: root.height, depth: 0, side: 0, branch: -1, color: '', collapsed: false, hidden: 0, children: mains.length }];
   const edges: LayoutEdge[] = [];
   const colorOf = (node: MapNode, inherited: string) => cleanColor(node.color) || inherited;
   const place = (node: MapNode, parentID: string, parentX: number, parentWidth: number, slotY: number, side: 1 | -1, depth: number, branch: number, inherited: string) => {
-    const width = nodeWidth(node.title);
+    const { width, height } = nodeSize(node.title);
     const x = parentX + side * (parentWidth / 2 + s.levelGap + width / 2) + finite(node.dx);
     const y = slotY + finite(node.dy);
     const color = colorOf(node, inherited);
     const all = childrenOf(node.id);
     const folded = !open(node);
-    out.push({ id: node.id, title: node.title, parent: parentID, x, y, width, height: s.nodeHeight, depth, side, branch, color, collapsed: folded, hidden: folded ? descendants(node.id) : 0, children: all.length });
+    out.push({ id: node.id, title: node.title, parent: parentID, x, y, width, height, depth, side, branch, color, collapsed: folded, hidden: folded ? descendants(node.id) : 0, children: all.length });
     edges.push({ from: parentID, to: node.id, color, side });
     if (folded) return;
     stack(all, node.id, x, width, y, side, depth + 1, branch, color);
@@ -425,14 +460,14 @@ export function layoutMap(title: string, nodes: readonly MapNode[]): MapLayout {
       });
     }
   };
-  spread(mains, rootID, 0, 0, rootWidth, '');
+  spread(mains, rootID, 0, 0, root.width, '');
   for (const main of floats) {
-    const width = nodeWidth(main.title, true);
+    const { width, height } = nodeSize(main.title, true);
     const x = finite(main.dx), y = finite(main.dy);
     const color = cleanColor(main.color);
     const all = childrenOf(main.id);
     const folded = !open(main);
-    out.push({ id: main.id, title: main.title, parent: '', x, y, width, height: s.rootHeight, depth: 0, side: 0, branch: -1, color, collapsed: folded, hidden: folded ? descendants(main.id) : 0, children: all.length });
+    out.push({ id: main.id, title: main.title, parent: '', x, y, width, height, depth: 0, side: 0, branch: -1, color, collapsed: folded, hidden: folded ? descendants(main.id) : 0, children: all.length });
     if (!folded) spread(all, main.id, x, y, width, color);
   }
   return { nodes: out, edges, bounds: boundsOf(out) };
@@ -448,9 +483,22 @@ export function boundsOf(nodes: readonly LayoutNode[]): Bounds {
 // MARK: Editing
 
 export function renameNode(node: MapNode, title: string, now: number): MapNode | undefined {
-  const next = clean(title);
-  if (!next || next === node.title) return;
+  const next = cleanTitle(title);
+  if (!next || next === cleanTitle(node.title)) return;
   return { ...node, title: next, rev: node.rev + 1, modified: now };
+}
+
+/**
+ * Switches a style on the whole text of the chosen nodes, and of the map's center when `label` is given: on for all of
+ * them, or off when every one already has it. Only what changed comes back.
+ */
+export function styleNodes(nodes: readonly MapNode[], ids: Iterable<string>, mark: Mark, now: number, label?: string): { nodes: MapNode[]; label?: string } {
+  const wanted = new Set(ids);
+  const chosen = nodes.filter(node => !node.trashed && wanted.has(node.id));
+  const titles = toggleTitles([...chosen.map(node => node.title), ...(label === undefined ? [] : [label])], mark);
+  const changed = chosen.flatMap((node, index) => (titles[index] === node.title ? [] : [bump(node, now, { title: titles[index] })]));
+  const next = label === undefined ? undefined : titles[chosen.length];
+  return { nodes: changed, ...(next !== undefined && next !== label ? { label: next } : {}) };
 }
 
 /** A node's children in rank order. The map name's children leave out floating main nodes. */
@@ -1124,7 +1172,8 @@ export function boundsWithLinks(layout: MapLayout, paths: readonly LinkPath[]): 
 
 /**
  * One undo step. Deleting nodes trashes the connections that end at them in the same step, so undo brings them back
- * together; a connection edit alone has no node changes.
+ * together; a connection edit alone has no node changes. The labels are the map's center before and after, when the step
+ * changed it.
  */
 export type UndoEntry = {
   before: MapNode[];
@@ -1133,6 +1182,8 @@ export type UndoEntry = {
   selectAfter: string;
   linksBefore?: MapConnection[];
   linksAfter?: MapConnection[];
+  labelBefore?: string;
+  labelAfter?: string;
 };
 
 export class MindMapHistory {

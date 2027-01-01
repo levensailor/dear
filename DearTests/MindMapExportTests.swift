@@ -74,7 +74,7 @@ final class MindMapExportTests: XCTestCase {
         let long = MindMap.layoutMap(title: "Plans", nodes: [node("goals", rank: "a0", title: "Goals for the whole year")])
         let width = { (layout: MindMap.Layout) in layout.nodes.first { $0.id == "goals" }?.width ?? 0 }
         XCTAssertGreaterThan(width(long), width(short))
-        XCTAssertEqual(width(long), MindMap.nodeWidth("Goals for the whole year"))
+        XCTAssertEqual(width(long), MindMap.nodeSize("Goals for the whole year").width)
     }
 
     func testAVeryLargeMapKeepsThePNGWithinTheSizeLimit() {

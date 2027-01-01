@@ -77,6 +77,7 @@ async function openMap(page: Page, extra: ExtraMap[] = []) {
 }
 
 const saves = (page: Page) => page.evaluate(() => (window as unknown as { saves: Saved[] }).saves);
+const selectedText = (page: Page) => page.evaluate(() => document.getSelection()?.toString() ?? '');
 const viewport = (page: Page) => page.locator('.react-flow__viewport').getAttribute('style');
 
 test('the starter map draws the central topic, every branch, and a color per main branch', async ({ page }) => {
@@ -196,7 +197,7 @@ test('the plus adds a blank map named Mind Map with its name open, and renaming 
   await openMap(page);
   await page.getByRole('button', { name: 'New map' }).click();
   const input = page.getByRole('textbox', { name: 'Node title' });
-  await expect(input).toHaveValue('Mind Map');
+  await expect(input).toHaveText('Mind Map');
   await expect(tabs(page)).toHaveText([mapName, 'Mind Map']);
   await expect(tabs(page).nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.react-flow__node')).toHaveCount(1);
@@ -330,11 +331,11 @@ test('adding and renaming a node edits its title in place, shown once in the nod
   await page.keyboard.press('Tab');
   const input = page.getByRole('textbox', { name: 'Node title' });
   await expect(input).toBeVisible();
-  await expect(input).toHaveValue('Idea');
+  await expect(input).toHaveText('Idea');
   const editing = page.locator('.mindmap-node', { has: input });
   await expect(editing.locator('.mindmap-title')).toHaveCount(0);
   await expect(page.locator('.mindmap-title:visible', { hasText: /^Idea$/ })).toHaveCount(0);
-  await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
+  await expect.poll(() => selectedText(page)).toBe('Idea');
   const style = await input.evaluate(element => {
     const own = getComputedStyle(element);
     const node = getComputedStyle(element.closest('.mindmap-node')!);
@@ -356,8 +357,8 @@ test('adding and renaming a node edits its title in place, shown once in the nod
   await expect(renamed.locator('.mindmap-title')).toHaveCount(1);
 
   await renamed.dblclick();
-  await expect(input).toHaveValue('A much longer milestone title');
-  await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionStart === 0 && element.selectionEnd === element.value.length)).toBe(true);
+  await expect(input).toHaveText('A much longer milestone title');
+  await expect.poll(() => selectedText(page)).toBe('A much longer milestone title');
   await expect(editing.locator('.mindmap-title')).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(renamed.locator('.mindmap-title')).toHaveCount(1);
@@ -732,15 +733,15 @@ test('Delete removes the highlighted node and its subnodes, but edits text while
   await mapNode(page, 'This year').click();
   await page.keyboard.press('F2');
   const input = page.getByRole('textbox', { name: 'Node title' });
-  await expect(input).toHaveValue('This year');
+  await expect(input).toHaveText('This year');
   await expect(input).toBeFocused();
-  await expect.poll(() => input.evaluate((element: HTMLInputElement) => element.selectionEnd === element.value.length && element.selectionStart === 0)).toBe(true);
+  await expect.poll(() => selectedText(page)).toBe('This year');
   await input.fill('This years');
   await input.press('Backspace');
-  await expect(input).toHaveValue('This year');
+  await expect(input).toHaveText('This year');
   await input.press('ArrowLeft');
   await input.press('Delete');
-  await expect(input).toHaveValue('This yea');
+  await expect(input).toHaveText('This yea');
   await input.press('Escape');
   await expect(mapNode(page, 'This year')).toBeVisible();
   await expect(page.locator('.react-flow__node')).toHaveCount(starterNodes.length + 2);
@@ -927,6 +928,175 @@ test('clicking a node, its fold control, or its well, or panning the canvas, kee
   await goals.getByRole('button', { name: 'Add child to Goals' }).click();
   await expect(page.getByRole('textbox', { name: 'Node title' })).toBeVisible();
   await expect(selectedNodes(page)).toHaveCount(1);
+});
+
+const titleInput = (page: Page) => page.getByRole('textbox', { name: 'Node title' });
+const styleButton = (page: Page, name: string) => page.getByRole('group', { name: 'Text style' }).getByRole('button', { name });
+const titleSaves = async (page: Page, from: number, id: string) => (await nodeSaves(page, from, id)).flatMap(record => (record.fields.title ? [record.fields.title.value] : []));
+/** A node by its id, so it is still found after its title changes. */
+async function nodeByTitle(page: Page, title: string) {
+  const id = (await mapNode(page, title).getAttribute('data-node'))!;
+  return { id, node: page.locator(`.mindmap-node[data-node="${id}"]`) };
+}
+/** Opens a node's title, with all of it selected and ready to type over. */
+async function openTitle(page: Page, node: ReturnType<Page['locator']>, text: string) {
+  await node.dblclick();
+  await expect.poll(() => selectedText(page)).toBe(text);
+}
+
+test('a title wraps after 40 characters as it is typed and once it is saved, and Shift-Return or Line Break adds a line', async ({ page }) => {
+  await openMap(page);
+  const { id, node } = await nodeByTitle(page, 'Goals');
+  const input = titleInput(page);
+  const oneLine = (await node.boundingBox())!.height;
+  const before = (await saves(page)).length;
+  await expect(styleButton(page, 'Line Break')).toBeDisabled();
+
+  await openTitle(page, node, 'Goals');
+  await page.keyboard.type('Ship the new release before the end of the month');
+  await expect(input.locator('.mindmap-wrap')).toHaveCount(1);
+  await expect(input).toHaveText('Ship the new release before the end of the month');
+  await expect.poll(async () => (await node.boundingBox())!.height / oneLine).toBeCloseTo(50 / 34, 1);
+
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('Then rest');
+  await styleButton(page, 'Line Break').click();
+  await expect(input).toBeFocused();
+  await page.keyboard.type('and plan');
+  await expect.poll(async () => (await node.boundingBox())!.height / oneLine).toBeCloseTo(82 / 34, 1);
+  await page.keyboard.press('Enter');
+  await expect(input).toHaveCount(0);
+  await expect(node.locator('.mindmap-line')).toHaveText(['Ship the new release before the end of', 'the month', 'Then rest', 'and plan']);
+  await expect.poll(() => titleSaves(page, before, id)).toEqual(['Ship the new release before the end of the month\nThen rest\nand plan']);
+  await expect.poll(async () => (await node.boundingBox())!.height / oneLine).toBeCloseTo(82 / 34, 1);
+  await expect(page.getByRole('button', { name: 'Collapse Ship the new release before the end of the month Then rest and plan' })).toBeVisible();
+});
+
+test('Backspace at the start of a wrapped line joins the words, and typing anywhere wraps the lines again', async ({ page }) => {
+  await openMap(page);
+  const { node } = await nodeByTitle(page, 'Goals');
+  const input = titleInput(page);
+  await openTitle(page, node, 'Goals');
+  await page.keyboard.type('Ship the new release before the end of the month');
+  for (let i = 0; i < 'the month'.length; i++) await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Backspace');
+  await expect(input).toHaveText('Ship the new release before the end ofthe month');
+  await page.keyboard.type(' all of ');
+  await expect(input).toHaveText('Ship the new release before the end of all of the month');
+  await expect(input.locator('.mindmap-wrap')).toHaveCount(1);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(input).toHaveText('Ship the new release before the end ofthe month');
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect(input).toHaveText('Ship the new release before the end of all of the month');
+  await page.keyboard.press('Escape');
+  await expect(node.locator('.mindmap-title')).toHaveText('Goals');
+});
+
+test('Control or Command with B, I, and U, and the header buttons, style every selected node as one undo step', async ({ page }) => {
+  await openMap(page);
+  const goals = await nodeByTitle(page, 'Goals');
+  const ideas = await nodeByTitle(page, 'Ideas');
+  const before = (await saves(page)).length;
+  await goals.node.click();
+  await expect(styleButton(page, 'Bold')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(goals.node.locator('.mindmap-title strong')).toHaveText('Goals');
+  await expect(styleButton(page, 'Bold')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => titleSaves(page, before, goals.id)).toEqual(['**Goals**']);
+
+  await ideas.node.click({ modifiers: ['Shift'] });
+  await expect(styleButton(page, 'Bold')).toHaveAttribute('aria-pressed', 'false');
+  await styleButton(page, 'Underline').click();
+  await expect(goals.node.locator('.mindmap-title strong u')).toHaveText('Goals');
+  await expect(ideas.node.locator('.mindmap-title u')).toHaveText('Ideas');
+  await page.keyboard.press('ControlOrMeta+i');
+  await expect(ideas.node.locator('.mindmap-title em u')).toHaveText('Ideas');
+  await expect.poll(() => titleSaves(page, before, ideas.id)).toEqual(['<u>Ideas</u>', '*<u>Ideas</u>*']);
+
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(ideas.node.locator('.mindmap-title').locator('em, u, strong')).toHaveCount(0);
+  await expect(goals.node.locator('.mindmap-title u')).toHaveCount(0);
+  await expect(goals.node.locator('.mindmap-title strong')).toHaveText('Goals');
+});
+
+test('in an open title the styles apply to the selected text, or with none selected to what is typed next', async ({ page }) => {
+  await openMap(page);
+  const { id, node } = await nodeByTitle(page, 'Goals');
+  const input = titleInput(page);
+  const before = (await saves(page)).length;
+  await openTitle(page, node, 'Goals');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ControlOrMeta+i');
+  await expect(styleButton(page, 'Italic')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.type(' now');
+  await page.keyboard.press('ControlOrMeta+i');
+  await page.keyboard.type(' or later');
+  await expect(input.locator('i')).toHaveText('now');
+  await expect(styleButton(page, 'Italic')).toHaveAttribute('aria-pressed', 'false');
+
+  for (let i = 0; i < 'later'.length; i++) await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(() => selectedText(page)).toBe('later');
+  await styleButton(page, 'Bold').click();
+  await expect(input).toBeFocused();
+  await expect(input.locator('b')).toHaveText('later');
+  await expect.poll(() => selectedText(page)).toBe('later');
+  await expect(styleButton(page, 'Bold')).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('ControlOrMeta+u');
+  await expect(input.locator('b u')).toHaveText('later');
+
+  await page.keyboard.press('Enter');
+  await expect.poll(() => titleSaves(page, before, id)).toEqual(['Goals *now* or **<u>later</u>**']);
+  await expect(node.locator('.mindmap-title')).toHaveText('Goals now or later');
+  await expect(node.locator('.mindmap-title strong u')).toHaveText('later');
+});
+
+test('pasted text keeps its line breaks and leaves its formatting behind, and typed stars stay stars', async ({ page }) => {
+  await openMap(page);
+  const { id, node } = await nodeByTitle(page, 'Goals');
+  const input = titleInput(page);
+  const before = (await saves(page)).length;
+  await openTitle(page, node, 'Goals');
+  await input.evaluate(element => {
+    const data = new DataTransfer();
+    data.setData('text/plain', 'One\r\nTwo');
+    data.setData('text/html', '<h1>One</h1><h1>Two</h1>');
+    element.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await page.keyboard.type(' *is* two');
+  await page.keyboard.press('Enter');
+  await expect(node.locator('.mindmap-line')).toHaveText(['One', 'Two *is* two']);
+  await expect.poll(() => titleSaves(page, before, id)).toEqual(['One\nTwo \\*is\\* two']);
+});
+
+test('the map name takes line breaks and styles at the center, while its tab and sidebar name stay one plain line', async ({ page }) => {
+  await openMap(page);
+  const root = page.locator('.mindmap-root');
+  const before = (await saves(page)).length;
+  const bodies = async () => (await noteSaves(page, before)).map(record => String(record.fields.body?.value));
+  await openTitle(page, root, mapName);
+  await page.keyboard.type('Plans');
+  await page.keyboard.press('Shift+Enter');
+  await page.keyboard.type('for 2027');
+  await page.keyboard.press('Enter');
+  await expect(root.locator('.mindmap-line')).toHaveText(['Plans', 'for 2027']);
+  await expect(tabs(page)).toHaveText(['Plans for 2027']);
+  await expect(page.locator('.mindmap-name')).toHaveText('Plans for 2027');
+  await expect(page.getByRole('navigation', { name: 'Note collections' }).getByRole('button', { name: /^Plans for 2027/ })).toBeVisible();
+  await expect.poll(bodies).toEqual(['# Plans for 2027\n\n<!-- dear-mindmap {"v":1,"label":"Plans\\nfor 2027"} -->\n']);
+
+  // Two changes at once save in order, and undoing them both puts the saved note back.
+  await page.keyboard.press('ControlOrMeta+i');
+  await page.keyboard.press('ControlOrMeta+u');
+  await expect(root.locator('.mindmap-line em u')).toHaveText(['Plans', 'for 2027']);
+  await page.keyboard.press('ControlOrMeta+z');
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(root.locator('.mindmap-title').locator('em, u')).toHaveCount(0);
+  await expect.poll(async () => (await bodies()).slice(-1)).toEqual(['# Plans for 2027\n\n<!-- dear-mindmap {"v":1,"label":"Plans\\nfor 2027"} -->\n']);
+  await expect.poll(async () => (await bodies()).length).toBe(5);
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(root).toHaveText(mapName);
+  await expect(tabs(page)).toHaveText([mapName]);
 });
 
 test('clicking empty canvas while a title is open saves the title, then clears the selection', async ({ page }) => {

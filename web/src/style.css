@@ -5149,13 +5149,13 @@ textarea::placeholder { color: var(--subtle); }
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 14px;
+  padding: 0 10px;
   border: 2px solid var(--branch);
   border-radius: 10px;
   background: color-mix(in srgb, var(--branch) 12%, var(--dear-background));
   color: var(--dear-text);
   font-size: 13px;
-  line-height: 1.2;
+  line-height: 16px;
   box-sizing: border-box;
 }
 
@@ -5166,13 +5166,28 @@ textarea::placeholder { color: var(--subtle); }
   color: var(--dear-background);
   font-size: 16px;
   font-weight: 700;
+  line-height: 20px;
 }
 
+/* The map model breaks the lines and sizes the node for them, so each line is drawn as it comes and never wraps again. */
 .mindmap-title {
+  display: block;
+  max-width: 100%;
+  text-align: center;
+}
+
+.mindmap-line {
+  display: block;
+  height: 1lh;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  white-space: pre;
 }
+
+/* A main node's text is bold to begin with, so bold there is a weight heavier. */
+.mindmap-node :is(strong, b) { font-weight: 700; }
+.mindmap-root :is(strong, b) { font-weight: 900; }
+.mindmap-node u { text-underline-offset: 2px; }
 
 .shell .mindmap-fold {
   position: absolute;
@@ -5215,9 +5230,30 @@ textarea::placeholder { color: var(--subtle); }
 .mindmap-actions {
   margin-left: auto;
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
 }
+
+.mindmap-format {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.shell .mindmap-format .btn-toggle {
+  min-width: 2rem;
+  padding: 0.34rem 0.5rem;
+  font-size: 0.82rem;
+}
+
+.shell .mindmap-format .btn-toggle:not([aria-pressed="true"]) {
+  border-color: color-mix(in srgb, var(--dear-text) 14%, transparent);
+}
+
+.shell .mindmap-format .mindmap-format-bold { font-weight: 800; }
+.shell .mindmap-format .mindmap-format-italic { font-style: italic; }
+.shell .mindmap-format .mindmap-format-underline { text-decoration: underline; text-underline-offset: 2px; }
 
 .mindmap-export {
   position: relative;
@@ -5512,20 +5548,33 @@ textarea::placeholder { color: var(--subtle); }
   margin-left: auto;
 }
 
+/* An open title. It is as wide as its longest line, so the page never adds a wrap of its own to the map's. */
 .mindmap-inline-input {
-  width: 100%;
-  min-width: 48px;
+  position: relative;
+  flex: none;
+  width: max-content;
+  min-width: 100%;
+  min-height: 1lh;
   border: none;
   outline: none;
   background: transparent;
   color: inherit;
   font: inherit;
   text-align: center;
+  white-space: pre;
   padding: 0;
   margin: 0;
   border-radius: 0;
   box-shadow: none;
-  appearance: none;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Where the map wraps the open title. The break is only drawn, so the text keeps the space that was typed. */
+.mindmap-wrap::after {
+  content: '\A';
+  white-space: pre;
 }
 
 .semantic-mode-btn {
@@ -5572,9 +5621,12 @@ textarea::placeholder { color: var(--subtle); }
   box-shadow: none;
 }
 
-.mindmap-inline-input::placeholder {
-  color: inherit;
+.mindmap-inline-input[data-empty]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset: 0;
   opacity: 0.5;
+  pointer-events: none;
 }
 
 .gifts-csv-dialog {
@@ -6204,7 +6256,7 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
   & .markdown-body ::selection { background: var(--dear-accent); color: var(--dear-on-accent); }
 
   /* Focus uses an independent outline, leaving selection and press edges intact. */
-  & :is(button, a, summary, select, input:not(.search input, .mindmap-inline-input), .kanban-card,
+  & :is(button, a, summary, select, input:not(.search input), .kanban-card,
         .kanban-editor textarea, .skill-name-card textarea, .prompts textarea, .songs textarea,
         .house-wheel-scroll):focus-visible,
   & .search:focus-within {
@@ -6381,7 +6433,7 @@ body:has(.shell[data-chrome]:not([data-chrome="liquid"])[data-scheme="dark"]) { 
     }
   }
   &:is([data-chrome="cisco"], [data-chrome="playstation"]) {
-    & :is(button, a, summary, select, input:not(.search input, .mindmap-inline-input), .kanban-card):focus-visible,
+    & :is(button, a, summary, select, input:not(.search input), .kanban-card):focus-visible,
     & .search:focus-within {
       box-shadow: var(--row-edge, inset 0 0 transparent), 0 0 0 1px var(--text), 0 0 0 3px var(--blood-paper);
     }

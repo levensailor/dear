@@ -4,6 +4,8 @@
 
 ### Added
 
+- 8:32 EST — Mind map nodes wrap after 40 characters, can hold more than one line, and take bold, italic, and underline from buttons next to Undo and Redo or from Command or Control with B, I, and U, on macOS, iOS, and web.
+
 - 7:30 EST — Every choice in the Prompts Project dialog is a full-width button group on macOS, iOS, and web, including on and off settings, regions, and personas.
 
 - 7:01 EST — Prompts theme samples show each theme name and description, Surfaces and Language are single button groups, and Lo-Fi, Neo-Nostalgia, and Windows 98 are gone from the theme list.

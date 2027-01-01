@@ -14,15 +14,18 @@ enum MindMap {
     private static let namespace = UUID(uuidString: "6D1F4A2B-8C3E-4B5A-9F60-7A8B9C0D1E2F")!
 
     /// `rank` orders the map among its integration's tabs and is empty for a map saved before tabs. `home` is the folder a
-    /// closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open.
+    /// closed map came from, so restoring it from the Trash brings its tab back; it is empty while the map is open. `label`
+    /// is the name as the map's center shows it, when that has styles or line breaks the plain name cannot hold.
     struct Doc: Equatable, Sendable {
         var name: String
         var version: Int
         var rank: String = ""
         var home: String = ""
+        var label: String = ""
     }
 
-    /// One MindMapNode record. `parent` is empty for a main branch; `trashed` is 0 or the removal time in ms.
+    /// One MindMapNode record. `title` is in the form `MindMapText.swift` reads, with line breaks and styles. `parent` is
+    /// empty for a main branch; `trashed` is 0 or the removal time in ms.
     /// `dx` and `dy` move a node and its subtree away from its automatic slot; zero means automatic layout. A `floating`
     /// node with no parent is a main node of its own beside the map name, and its `dx` and `dy` are where it sits.
     struct Node: Equatable, Identifiable, Codable, Sendable {
@@ -55,12 +58,15 @@ enum MindMap {
     static let minZoom: Double = 0.2
 
     struct Spec: Equatable, Codable, Sendable {
-        var nodeHeight: Double, rootHeight: Double, charWidth: Double, rootCharWidth: Double, paddingX: Double
+        var nodeHeight: Double, rootHeight: Double, lineHeight: Double, rootLineHeight: Double
+        var charWidth: Double, rootCharWidth: Double, paddingX: Double
         var minWidth: Double, maxWidth: Double, rootMaxWidth: Double, levelGap: Double, siblingGap: Double
+        var wrapAt: Int
     }
 
-    static let layout = Spec(nodeHeight: 34, rootHeight: 48, charWidth: 8, rootCharWidth: 10, paddingX: 28,
-                             minWidth: 72, maxWidth: 240, rootMaxWidth: 280, levelGap: 56, siblingGap: 14)
+    /// A one-line node is `nodeHeight` tall and each more line adds `lineHeight`. The widest line holds `wrapAt` characters.
+    static let layout = Spec(nodeHeight: 34, rootHeight: 48, lineHeight: 16, rootLineHeight: 20, charWidth: 8, rootCharWidth: 10, paddingX: 28,
+                             minWidth: 72, maxWidth: 348, rootMaxWidth: 428, levelGap: 56, siblingGap: 14, wrapAt: wrapAt)
 
     /// Main-branch colors, in branch order. A node's own `color` overrides it for that node and its subtree.
     static let palette = ["#E8590C", "#1C7ED6", "#2F9E44", "#AE3EC9", "#F08C00", "#0C8599", "#D6336C", "#5C7CFA"]
@@ -104,6 +110,18 @@ enum MindMap {
         return defaultMapName
     }
 
+    /// The map name a label stands for: its text on one line.
+    static func labelName(_ label: String) -> String { Kanban.clean(plainTitle(label)) }
+
+    /// A label worth keeping beside `name`: one that reads as that name and has something the name cannot hold.
+    private static func keptLabel(_ label: String, name: String) -> String {
+        let shown = cleanTitle(label)
+        return !shown.isEmpty && labelName(shown) == name && shown != plainSource(name) ? shown : ""
+    }
+
+    /// What the map's center shows, in the form a node title has.
+    static func label(_ doc: Doc) -> String { doc.label.isEmpty ? plainSource(doc.name) : doc.label }
+
     static func parse(_ body: String) -> Doc? {
         guard let start = body.range(of: boardMarker),
               let end = body.range(of: markerEnd, range: start.upperBound..<body.endIndex),
@@ -116,16 +134,18 @@ enum MindMap {
         }
         let rank = (raw["rank"] as? String).flatMap { Kanban.validRank($0) ? $0 : nil } ?? ""
         let home = (raw["home"] as? String).map(Kanban.clean) ?? ""
-        return Doc(name: heading(body), version: version, rank: rank, home: home)
+        let name = heading(body)
+        return Doc(name: name, version: version, rank: rank, home: home, label: keptLabel(raw["label"] as? String ?? "", name: name))
     }
 
-    /// A JSON string that cannot end the marker: quotes and backslashes are escaped, and so is every `>`.
+    /// A JSON string that cannot end the marker: quotes, backslashes, and line breaks are escaped, and so is every `>`.
     private static func jsonString(_ value: String) -> String {
         var out = "\""
         for scalar in value.unicodeScalars {
             switch scalar {
             case "\"": out += "\\\""
             case "\\": out += "\\\\"
+            case "\n": out += "\\n"
             case ">": out += "\\u003e"
             default: out.unicodeScalars.append(scalar)
             }
@@ -135,18 +155,31 @@ enum MindMap {
 
     /// The one canonical text for a map note, the same bytes on every client.
     static func body(_ doc: Doc) -> String {
-        let name = Kanban.clean(doc.name)
+        let cleaned = Kanban.clean(doc.name)
+        let name = cleaned.isEmpty ? defaultMapName : cleaned
         var fields = "\"v\":\(max(1, doc.version))"
         if Kanban.validRank(doc.rank) { fields += ",\"rank\":\"\(doc.rank)\"" }
         let home = Kanban.clean(doc.home)
         if !home.isEmpty { fields += ",\"home\":\(jsonString(home))" }
-        return "# \(name.isEmpty ? defaultMapName : name)\n\n\(boardMarker){\(fields)}\(markerEnd)\n"
+        let label = keptLabel(doc.label, name: name)
+        if !label.isEmpty { fields += ",\"label\":\(jsonString(label))" }
+        return "# \(name)\n\n\(boardMarker){\(fields)}\(markerEnd)\n"
     }
 
     static func rename(_ body: String, to name: String) -> String? {
         let label = Kanban.clean(name)
         guard var doc = parse(body), !label.isEmpty, label != doc.name else { return nil }
         doc.name = label
+        return Self.body(doc)
+    }
+
+    /// The map note with a new center: the text with its styles and line breaks, and the plain name that goes with it.
+    static func relabeled(_ body: String, to source: String) -> String? {
+        let next = cleanTitle(source)
+        let name = labelName(next)
+        guard var doc = parse(body), !name.isEmpty, next != label(doc) else { return nil }
+        doc.name = name
+        doc.label = next
         return Self.body(doc)
     }
 
@@ -164,7 +197,7 @@ enum MindMap {
     }
 
     static func newNode(board: String, parent: String, rank: String, title: String, now: Int64, id: String = Kanban.newID()) -> Node {
-        let label = Kanban.clean(title)
+        let label = cleanTitle(title)
         return Node(id: id, board: board.uppercased(), parent: parent, rank: rank, title: label.isEmpty ? newNodeTitle : label,
                     collapsed: false, color: "", rev: 1, trashed: 0, modified: now)
     }
@@ -291,11 +324,14 @@ enum MindMap {
         var bounds: Bounds
     }
 
-    /// Width from the title's code points, the same count `for…of` gives on the web.
-    static func nodeWidth(_ title: String, root: Bool = false) -> Double {
+    /// A node's frame: as wide as its longest line, counted in code points as `for…of` does on the web, and taller by a line
+    /// height for each line after the first.
+    static func nodeSize(_ title: String, root: Bool = false) -> (width: Double, height: Double) {
         let s = layout
-        let width = Double(title.unicodeScalars.count) * (root ? s.rootCharWidth : s.charWidth) + s.paddingX
-        return min(max(width, s.minWidth), root ? s.rootMaxWidth : s.maxWidth)
+        let size = titleSize(title)
+        let width = Double(size.columns) * (root ? s.rootCharWidth : s.charWidth) + s.paddingX
+        return (min(max(width, s.minWidth), root ? s.rootMaxWidth : s.maxWidth),
+                (root ? s.rootHeight : s.nodeHeight) + Double(size.lines - 1) * (root ? s.rootLineHeight : s.lineHeight))
     }
 
     /// Each live node's parent in the drawn tree. A node whose parent is missing or trashed becomes a main branch,
@@ -328,6 +364,7 @@ enum MindMap {
         return parent
     }
 
+    /// Lays out a map. `title` is the center's text, in the form a node title has.
     static func layoutMap(title: String, nodes: [Node]) -> Layout {
         let s = layout
         let live = nodes.filter { $0.trashed == 0 }
@@ -342,7 +379,7 @@ enum MindMap {
         func measure(_ node: Node) -> Double {
             let shown = open(node) ? childrenOf(node.id) : []
             let block = shown.reduce(0.0) { $0 + measure($1) } + s.siblingGap * Double(max(0, shown.count - 1))
-            let size = max(s.nodeHeight, block)
+            let size = max(nodeSize(node.title).height, block)
             extent[node.id] = size
             return size
         }
@@ -350,21 +387,20 @@ enum MindMap {
         let mains = tops.filter { !$0.floating }
         let floats = tops.filter(\.floating)
         for node in tops { _ = measure(node) }
-        let cleaned = Kanban.clean(title)
-        let label = cleaned.isEmpty ? defaultMapName : cleaned
-        let rootWidth = nodeWidth(label, root: true)
-        var out = [Placed(id: rootID, title: label, parent: "", x: 0, y: 0, width: rootWidth, height: s.rootHeight, depth: 0, side: 0,
+        let label = plainTitle(title).isEmpty ? defaultMapName : title
+        let root = nodeSize(label, root: true)
+        var out = [Placed(id: rootID, title: label, parent: "", x: 0, y: 0, width: root.width, height: root.height, depth: 0, side: 0,
                           branch: -1, color: "", collapsed: false, hidden: 0, children: mains.count)]
         var edges: [Edge] = []
         func place(_ node: Node, parentID: String, parentX: Double, parentWidth: Double, slotY: Double, side: Int, depth: Int, branch: Int, inherited: String) {
-            let width = nodeWidth(node.title)
+            let (width, height) = nodeSize(node.title)
             let x = parentX + Double(side) * (parentWidth / 2 + s.levelGap + width / 2) + node.dx
             let y = slotY + node.dy
             let own = cleanColor(node.color)
             let color = own.isEmpty ? inherited : own
             let all = childrenOf(node.id)
             let folded = !open(node)
-            out.append(Placed(id: node.id, title: node.title, parent: parentID, x: x, y: y, width: width, height: s.nodeHeight, depth: depth,
+            out.append(Placed(id: node.id, title: node.title, parent: parentID, x: x, y: y, width: width, height: height, depth: depth,
                               side: side, branch: branch, color: color, collapsed: folded, hidden: folded ? descendants(node.id) : 0, children: all.count))
             edges.append(Edge(from: parentID, to: node.id, color: color, side: side))
             if folded { return }
@@ -395,13 +431,13 @@ enum MindMap {
                 }
             }
         }
-        spread(mains, parentID: rootID, centerX: 0, centerY: 0, parentWidth: rootWidth, own: "")
+        spread(mains, parentID: rootID, centerX: 0, centerY: 0, parentWidth: root.width, own: "")
         for main in floats {
-            let width = nodeWidth(main.title, root: true)
+            let (width, height) = nodeSize(main.title, root: true)
             let color = cleanColor(main.color)
             let all = childrenOf(main.id)
             let folded = !open(main)
-            out.append(Placed(id: main.id, title: main.title, parent: "", x: main.dx, y: main.dy, width: width, height: s.rootHeight, depth: 0, side: 0,
+            out.append(Placed(id: main.id, title: main.title, parent: "", x: main.dx, y: main.dy, width: width, height: height, depth: 0, side: 0,
                               branch: -1, color: color, collapsed: folded, hidden: folded ? descendants(main.id) : 0, children: all.count))
             if !folded { spread(all, parentID: main.id, centerX: main.dx, centerY: main.dy, parentWidth: width, own: color) }
         }
@@ -430,13 +466,26 @@ enum MindMap {
     }
 
     static func renamed(_ node: Node, title: String, now: Int64) -> Node? {
-        let label = Kanban.clean(title)
-        guard !label.isEmpty, label != node.title else { return nil }
+        let label = cleanTitle(title)
+        guard !label.isEmpty, label != cleanTitle(node.title) else { return nil }
         var next = node
         next.title = label
         next.rev += 1
         next.modified = now
         return next
+    }
+
+    /// Switches a style on the whole text of the chosen nodes, and of the map's center when `label` is given: on for all of
+    /// them, or off when every one already has it. Only what changed comes back.
+    static func styled(_ ids: [String], with mark: Marks, in nodes: [Node], label: String? = nil, now: Int64) -> (nodes: [Node], label: String?) {
+        let wanted = Set(ids)
+        let chosen = nodes.filter { $0.trashed == 0 && wanted.contains($0.id) }
+        let titles = toggleTitles(chosen.map(\.title) + (label.map { [$0] } ?? []), mark)
+        let changed = zip(chosen, titles).compactMap { node, title -> Node? in
+            title == node.title ? nil : bumped(node, now: now) { $0.title = title }
+        }
+        let next = label == nil ? nil : titles.last
+        return (changed, next == label ? nil : next)
     }
 
     /// A node's children in rank order. The map name's children leave out floating main nodes.
@@ -889,7 +938,8 @@ enum MindMap {
         return selection.count > 1 ? selection.filter { $0 != hit } : selection
     }
 
-    /// One undo step. Connections ride along, so deleting a node and the connections it trashed undo together.
+    /// One undo step. Connections ride along, so deleting a node and the connections it trashed undo together. The labels are
+    /// the map's center before and after, when the step changed it.
     struct UndoEntry: Equatable, Sendable {
         var before: [Node]
         var after: [Node]
@@ -897,6 +947,8 @@ enum MindMap {
         var selectAfter: String
         var linksBefore: [Connection] = []
         var linksAfter: [Connection] = []
+        var labelBefore: String?
+        var labelAfter: String?
     }
 
     struct History: Sendable {

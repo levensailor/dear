@@ -135,6 +135,8 @@ test('an offset and a main node round-trip through CloudKit fields, and an old r
   assert.deepEqual(Object.keys(nodeFields(moved, ['position'])).sort(), ['board', 'floating', 'modified', 'offsetX', 'offsetY', 'rev']);
   const old = nodeFromFields('OLD', { board: { value: { recordName: 'b' } }, parent: { value: '' }, rank: { value: 'a0' }, title: { value: 'Old' }, collapsed: { value: 0 }, color: { value: '' }, rev: { value: 1 }, trashed: { value: 0 }, modified: { value: 5 } })!;
   assert.deepEqual(old, { id: 'OLD', board: 'B', parent: '', rank: 'a0', title: 'Old', collapsed: false, color: '', rev: 1, trashed: 0, modified: 5 });
+  const wrapped = nodeFromFields('WRAP', { board: { value: { recordName: 'b' } }, parent: { value: '' }, rank: { value: 'a0' }, title: { value: '  **Goals**\nfor 2027  ' }, collapsed: { value: 0 }, color: { value: '' }, rev: { value: 1 }, trashed: { value: 0 }, modified: { value: 5 } })!;
+  assert.equal(wrapped.title, '**Goals**\nfor 2027');
   assert.equal(layoutMap('Map', [old]).nodes[1].x, nodeSlot([old], layoutMap('Map', [old]), 'OLD')!.x, 'no offset means the automatic slot');
 });
 

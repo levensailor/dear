@@ -39,6 +39,8 @@ targets:
       - path: Dear/Integrations/TopTenSocialModel.swift
       - path: Dear/Integrations/ReadwiseModel.swift
       - path: Dear/Integrations/MindMap/MindMapModel.swift
+      - path: Dear/Integrations/MindMap/MindMapText.swift
+      - path: Dear/Integrations/MindMap/MindMapTitleEditor.swift
       - path: Dear/Integrations/MindMap/MindMapExport.swift
       - path: Dear/Integrations/MindMap/MindMapTabs.swift
       - path: Dear/Integrations/SkillCheck.swift

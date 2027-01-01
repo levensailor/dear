@@ -645,7 +645,7 @@ final class CloudSync: CKSyncEngineDelegate {
     /// automatically.
     static func node(from rec: CKRecord) -> MindMap.Node? {
         guard let board = (rec["board"] as? CKRecord.Reference)?.recordID.recordName, !board.isEmpty else { return nil }
-        let title = (rec["title"] as? String).map(Kanban.clean) ?? ""
+        let title = (rec["title"] as? String).map(MindMap.cleanTitle) ?? ""
         let rank = rec["rank"] as? String ?? ""
         let node = MindMap.Node(id: rec.recordID.recordName, board: board.uppercased(), parent: rec["parent"] as? String ?? "",
                                 rank: Kanban.validRank(rank) ? rank : "", title: title.isEmpty ? MindMap.newNodeTitle : title,
