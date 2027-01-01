@@ -4,7 +4,7 @@
 
 ### Changed
 
-- 10:55 EST — Songs and song numbers use the same slight corner radius as the rest of the app on macOS, iOS, and web.
+- 11:05 EST — Songs and song numbers use the same slight corner radius as the rest of the app on macOS, iOS, and web.
 
 ### Added
 
