@@ -249,57 +249,6 @@ THEMES = [
         ),
     ),
     Theme(
-        "windows_98",
-        "Windows 98",
-        "late-90s desktop chrome: gray bevels, navy title bars, and pixel-precise controls.",
-        "Desktop teal #008080; window face #C0C0C0; highlight #FFFFFF; shadow #808080; dark shadow #000000; title bar gradient #000080 → #1084D0 with white text; "
-        "selection #000080 with white text. No other accent colors.",
-        "'MS Sans Serif', 'Pixelated MS Sans Serif', Tahoma, Geneva at 11–12 px, weights 400 and 700 only; title bars bold 11 px. The 98.css font stack gives the most faithful result.",
-        "Floating windows on the teal desktop, each with a title bar, menu bar, and status bar. 4 px unit; 6–8 px padding; controls on a strict grid; taskbar fixed at the bottom with a Start button.",
-        "Square corners. Raised bevel: 1 px #FFFFFF top-left, 1 px #808080 plus 1 px #000000 bottom-right; inputs and lists use the inverse sunken bevel on white. "
-        "Dotted 1 px focus rectangle. No shadows or gradients except the title bar. The 98.css library implements all of this.",
-        "None beyond instant state changes; menus open without animation. Optional 150 ms outline 'zoom' when a window opens.",
-        ThemePreview(
-            background=["#008080"], surface="#C0C0C0", text="#000000", muted="#404040", accent="#000080", on_accent="#FFFFFF",
-            border="#000000", border_width=1, bevel=True, font="system98", heading_weight="bold",
-            nav_fill=["#000080", "#1084D0"], nav_text="#FFFFFF",
-        ),
-    ),
-    Theme(
-        "lofi",
-        "Lo-Fi",
-        "8-bit pixel art with a tiny palette and ordered dithering instead of gradients.",
-        "Four-tone handheld palette #0F380F, #306230, #8BAC0F, #9BBC0F (or PICO-8's fixed 16 colors); nothing outside the palette. "
-        "Replace every gradient with 2×2 or 4×4 Bayer dithering between neighboring tones.",
-        "Pixel fonts at integer sizes only: 'Press Start 2P' for headings (8/16/24 px), 'VT323' or 'Silkscreen' for body at 16–20 px. "
-        "Turn off font smoothing (-webkit-font-smoothing: none) and render images with image-rendering: pixelated.",
-        "Everything snaps to an 8 px pixel grid; tile-based panels like a game HUD; scale assets by whole multiples (2x, 3x, 4x) only.",
-        "No anti-aliased curves: square or stepped pixel corners; 2–4 px solid borders in the darkest tone; drop shadows are a hard 4 px block in the darkest tone. "
-        "Icons are 16×16 sprites; photos get an ordered-dither filter.",
-        "Frame-stepped animation at 8–12 fps with steps() easing; blinking cursors and sprite bob loops; no tweened easing. Pause loops for reduced motion.",
-        ThemePreview(
-            background=["#9BBC0F"], surface="#8BAC0F", text="#0F380F", muted="#306230", accent="#306230", on_accent="#9BBC0F",
-            border="#0F380F", border_width=3, shadow="#0F380F", shadow_x=4, shadow_y=4, font="pixel", heading_weight="heavy", uppercase=True,
-            decoration="dither", extras=["#306230"],
-        ),
-    ),
-    Theme(
-        "neo_nostalgia",
-        "Neo-Nostalgia",
-        "warm, familiar 70s–90s touches rebuilt with modern polish.",
-        "Cream #F6EAD7; burnt orange #E4572E; mustard #F3A712; avocado #6A8D3A; teal #2A9D8F; espresso text #3B2416. "
-        "Retro stripe bands (orange, mustard, teal) as accents; subtle film-grain noise at 4% over large surfaces.",
-        "Display: 'Cooper Black', 'Recoleta', or 'Gloock', soft chunky serifs at 40–72 px; body 'DM Sans' 16 px. A script face ('Pacifico') for one-word stickers only.",
-        "Modern 12-column grid (max 1200 px) with nostalgic artifacts layered in: polaroid-framed images, stripe dividers, rounded TV-screen panels. 8 px unit; roomy 24–32 px padding.",
-        "Generous 16–28 px radius (TV-screen corners); 2 px espresso outlines on key cards; flat long shadows 0 6px 0 in mustard; sunburst and rainbow-stripe motifs.",
-        "Warm and gentle: 250–400 ms ease-out, stickers rotate in slightly, optional VHS-style hover jitter. Respect prefers-reduced-motion.",
-        ThemePreview(
-            background=["#F6EAD7"], surface="#FFF8EC", text="#3B2416", muted="#7A5C45", accent="#E4572E", on_accent="#FFFFFF",
-            border="#3B2416", border_width=2, radius=22, control_radius=999, shadow="#F3A712", shadow_y=6, font="serif", heading_weight="heavy",
-            decoration="stripes", extras=["#E4572E", "#F3A712", "#2A9D8F"],
-        ),
-    ),
-    Theme(
         "sketch",
         "Sketch Art",
         "hand-drawn notebook UI that looks sketched with a marker.",

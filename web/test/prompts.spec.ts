@@ -76,7 +76,7 @@ test('a prompt compiles the project menus and copies with one tap', async ({ pag
   await sheet.getByRole('tab', { name: /^UI\b/ }).click();
   await expect(sheet).toBeVisible();
   await expect(sheet.getByRole('tab', { name: /^UI\b/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(sheet.locator('.prompts-theme-sample')).toHaveCount(17);
+  await expect(sheet.locator('.prompts-theme-sample')).toHaveCount(14);
   await expect(sheet.getByRole('option', { name: 'Brutalist' })).toBeVisible();
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(sheet).toHaveCount(0);
@@ -174,9 +174,19 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
     await expect(sheet.getByRole('heading', { name: label, exact: true })).toHaveCount(0);
   }
   await sheet.getByRole('tab', { name: /^UI\b/ }).click();
-  await expect(sheet.locator('.prompts-theme-sample')).toHaveCount(17);
+  await expect(sheet.locator('.prompts-theme-sample')).toHaveCount(14);
   const sample = sheet.locator('.prompts-theme-sample').first();
   await expect(sample).toHaveCSS('min-height', '184px');
+  await expect(sample.locator('.prompts-theme-heading')).toHaveText('Brutalist');
+  await expect(sample.locator('.prompts-theme-desc')).toContainText('raw, honest, high-contrast UI');
+  await expect(sheet.getByRole('option', { name: 'Windows 98' })).toHaveCount(0);
+  await expect(sheet.getByRole('option', { name: 'Lo-Fi' })).toHaveCount(0);
+  await expect(sheet.getByRole('option', { name: 'Neo-Nostalgia' })).toHaveCount(0);
+  await expect(sheet.locator('.prompts-theme-name')).toHaveCount(0);
+  await expect(sheet.locator('.prompts-theme-desc')).toHaveCount(14);
+  for (const desc of await sheet.locator('.prompts-theme-desc').all()) {
+    await expect(desc).not.toHaveText('');
+  }
   const sampleBox = await sample.boundingBox();
   expect(sampleBox?.height ?? 0).toBeGreaterThanOrEqual(184);
   const secondBox = await sheet.locator('.prompts-theme-sample').nth(1).boundingBox();
@@ -190,9 +200,26 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
     const samples = [...node.querySelectorAll('.prompts-theme-sample')].map(sample => sample.getBoundingClientRect());
     const last = samples.reduce((lowest, box) => box.bottom > lowest.bottom ? box : lowest);
     const densityBox = node.querySelector('.prompts-density')?.getBoundingClientRect();
-    return { lastBottom: last.bottom, densityTop: densityBox?.top ?? 0 };
+    const surfaces = [...node.querySelectorAll('[aria-label="Surfaces"] .prompts-choice')].map(button => button.getBoundingClientRect());
+    const language = [...node.querySelectorAll('[aria-label="Language"] .prompts-choice')].map(button => button.getBoundingClientRect());
+    const helper = [...node.querySelectorAll('.prompts-muted')].find(item => item.textContent?.includes('Pick externalized strings now'));
+    const languageField = helper?.closest('.prompts-field')?.getBoundingClientRect();
+    const body = node.querySelector('.prompts-project-body')?.getBoundingClientRect();
+    const helperBox = helper?.getBoundingClientRect();
+    return {
+      lastBottom: last.bottom,
+      densityTop: densityBox?.top ?? 0,
+      surfacesSameRow: surfaces.length === 5 && surfaces.every(box => Math.abs(box.y - surfaces[0].y) < 2),
+      languageSameRow: language.length === 2 && Math.abs(language[0].y - language[1].y) < 2,
+      languageWide: language.every(box => box.width >= 140),
+      helperSpans: !!helperBox && !!languageField && !!body && Math.abs(helperBox.width - languageField.width) < 4 && helperBox.width > body.width * 0.7,
+    };
   });
   expect(layout.densityTop).toBeGreaterThanOrEqual(layout.lastBottom - 1);
+  expect(layout.surfacesSameRow).toBe(true);
+  expect(layout.languageSameRow).toBe(true);
+  expect(layout.languageWide).toBe(true);
+  expect(layout.helperSpans).toBe(true);
   await lastSample.scrollIntoViewIfNeeded();
   await expect(sheet.locator('.prompts-project-body')).toHaveCSS('overflow-y', 'auto');
   await sheet.getByRole('tab', { name: /^Ship\b/ }).click();

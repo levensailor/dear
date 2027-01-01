@@ -4,6 +4,8 @@
 
 ### Added
 
+- 7:01 EST — Prompts theme samples show each theme name and description, Surfaces and Language are single button groups, and Lo-Fi, Neo-Nostalgia, and Windows 98 are gone from the theme list.
+
 - 4:20 EST — The Prompts Project dialog puts theme samples side by side, and Density sits under the gallery instead of beside it.
 
 - 12:40 EST — Prompts opens one Project dialog from any settings pill, with icon tabs, consolidated forms, and theme sample screens on the Mac, iPhone, and web.

@@ -3,7 +3,7 @@
     "id": "brutalist",
     "label": "Brutalist",
     "summary": "raw, honest, high-contrast UI that shows its structure.",
-    "markdown": "**Brutalist** — raw, honest, high-contrast UI that shows its structure.\n\n- **Palette:** Paper #FFFFFF, ink #000000, one loud accent #FFDC00 for primary actions and selection, danger #FF3B30. Dark mode inverts paper and ink; keep the accent. Contrast at least 7:1 for text.\n- **Typography:** Monospace everywhere: 'JetBrains Mono', 'SF Mono', ui-monospace. Weights 400 and 800 only. Scale 12/14/18/28/44 px. Labels and buttons UPPERCASE with 0.02em tracking.\n- **Layout:** Visible grid with 1–2 px rules between regions. 4 px spacing unit; padding 4–8 px. Dense, left-aligned, no centered hero blocks. Tables over cards.\n- **Shapes and shadows:** Square corners (radius 0). Borders 2 px solid ink. Hard offset shadow 4px 4px 0 #000 on raised elements; no blur.\n- **Motion:** Almost none. Press = translate(2px, 2px) and drop the shadow, 60 ms linear. No fades or springs.",
+    "markdown": "**Brutalist** \u2014 raw, honest, high-contrast UI that shows its structure.\n\n- **Palette:** Paper #FFFFFF, ink #000000, one loud accent #FFDC00 for primary actions and selection, danger #FF3B30. Dark mode inverts paper and ink; keep the accent. Contrast at least 7:1 for text.\n- **Typography:** Monospace everywhere: 'JetBrains Mono', 'SF Mono', ui-monospace. Weights 400 and 800 only. Scale 12/14/18/28/44 px. Labels and buttons UPPERCASE with 0.02em tracking.\n- **Layout:** Visible grid with 1\u20132 px rules between regions. 4 px spacing unit; padding 4\u20138 px. Dense, left-aligned, no centered hero blocks. Tables over cards.\n- **Shapes and shadows:** Square corners (radius 0). Borders 2 px solid ink. Hard offset shadow 4px 4px 0 #000 on raised elements; no blur.\n- **Motion:** Almost none. Press = translate(2px, 2px) and drop the shadow, 60 ms linear. No fades or springs.",
     "preview": {
       "background": [
         "#FFFFFF"
@@ -39,7 +39,7 @@
     "id": "memphis",
     "label": "Memphis",
     "summary": "1980s Memphis Group: playful clashing color and geometric confetti.",
-    "markdown": "**Memphis** — 1980s Memphis Group: playful clashing color and geometric confetti.\n\n- **Palette:** Background #FFF8E7; primaries #FF4F81 (pink), #2EC4B6 (teal), #FFBF00 (yellow), #3D5AFE (blue); ink #1A1A1A. Use 3 colors max per component; patterns (squiggles, dots, zigzags) in two-tone.\n- **Typography:** Display: 'Bungee', 'Archivo Black'; body: 'Inter', system-ui at 16 px. Headlines 40–64 px, tight 1.0 line height, slight rotation (-2deg) allowed on hero text.\n- **Layout:** Asymmetric grid with overlapping decorative shapes behind content. Spacing unit 8 px; generous 24–32 px section padding. Keep reading areas calm; decoration lives in margins.\n- **Shapes and shadows:** Mix circles, triangles, and pill shapes. Radius 0 or full. 3 px ink outlines; flat offset shadows 6px 6px 0 in a contrasting primary.\n- **Motion:** Bouncy: cubic-bezier(.34,1.56,.64,1), 250–350 ms. Shapes wobble on hover (rotate ±4deg). Respect prefers-reduced-motion.",
+    "markdown": "**Memphis** \u2014 1980s Memphis Group: playful clashing color and geometric confetti.\n\n- **Palette:** Background #FFF8E7; primaries #FF4F81 (pink), #2EC4B6 (teal), #FFBF00 (yellow), #3D5AFE (blue); ink #1A1A1A. Use 3 colors max per component; patterns (squiggles, dots, zigzags) in two-tone.\n- **Typography:** Display: 'Bungee', 'Archivo Black'; body: 'Inter', system-ui at 16 px. Headlines 40\u201364 px, tight 1.0 line height, slight rotation (-2deg) allowed on hero text.\n- **Layout:** Asymmetric grid with overlapping decorative shapes behind content. Spacing unit 8 px; generous 24\u201332 px section padding. Keep reading areas calm; decoration lives in margins.\n- **Shapes and shadows:** Mix circles, triangles, and pill shapes. Radius 0 or full. 3 px ink outlines; flat offset shadows 6px 6px 0 in a contrasting primary.\n- **Motion:** Bouncy: cubic-bezier(.34,1.56,.64,1), 250\u2013350 ms. Shapes wobble on hover (rotate \u00b14deg). Respect prefers-reduced-motion.",
     "preview": {
       "background": [
         "#FFF8E7"
@@ -79,7 +79,7 @@
     "id": "neumorphism",
     "label": "Neumorphism",
     "summary": "soft UI extruded from a single-color surface.",
-    "markdown": "**Neumorphism** — soft UI extruded from a single-color surface.\n\n- **Palette:** Surface #E6E9EF; light shadow #FFFFFF; dark shadow #A3B1C6; text #2D3748; accent #5B8DEF used sparingly. Low contrast by nature, so add 2 px accent focus rings and keep body text at least 4.5:1.\n- **Typography:** 'Nunito', 'SF Pro Rounded', system-ui. Weights 400/600/700. Scale 13/15/18/24/32 px. Never rely on shadow alone for meaning.\n- **Layout:** Centered cards on a single surface color. 8 px unit; 24 px card padding; 16 px gaps. Few elements per screen.\n- **Shapes and shadows:** Radius 16–24 px. Raised: box-shadow 8px 8px 16px #A3B1C6, -8px -8px 16px #FFFFFF. Pressed: same values inset. No borders.\n- **Motion:** Ease-out 200 ms between raised and pressed states. Toggles slide with ease-in-out 180 ms.",
+    "markdown": "**Neumorphism** \u2014 soft UI extruded from a single-color surface.\n\n- **Palette:** Surface #E6E9EF; light shadow #FFFFFF; dark shadow #A3B1C6; text #2D3748; accent #5B8DEF used sparingly. Low contrast by nature, so add 2 px accent focus rings and keep body text at least 4.5:1.\n- **Typography:** 'Nunito', 'SF Pro Rounded', system-ui. Weights 400/600/700. Scale 13/15/18/24/32 px. Never rely on shadow alone for meaning.\n- **Layout:** Centered cards on a single surface color. 8 px unit; 24 px card padding; 16 px gaps. Few elements per screen.\n- **Shapes and shadows:** Radius 16\u201324 px. Raised: box-shadow 8px 8px 16px #A3B1C6, -8px -8px 16px #FFFFFF. Pressed: same values inset. No borders.\n- **Motion:** Ease-out 200 ms between raised and pressed states. Toggles slide with ease-in-out 180 ms.",
     "preview": {
       "background": [
         "#E6E9EF"
@@ -115,7 +115,7 @@
     "id": "flat",
     "label": "Flat",
     "summary": "clean flat design: solid color, no depth effects.",
-    "markdown": "**Flat** — clean flat design: solid color, no depth effects.\n\n- **Palette:** Background #FFFFFF; surface #F4F5F7; text #172B4D; primary #0052CC; success #36B37E; warning #FFAB00; danger #DE350B. Every color pairing passes WCAG AA.\n- **Typography:** 'Inter', 'SF Pro Text', system-ui. Weights 400/500/700. Scale 12/14/16/20/24/32 px; line height 1.5 for body.\n- **Layout:** 12-column grid, max width 1200 px. 8 px unit. Cards and lists separated by whitespace instead of borders.\n- **Shapes and shadows:** Radius 4–6 px. No shadows (or a single 1 px #DFE1E6 border). Icons are single-color glyphs.\n- **Motion:** Fast and functional: 120–150 ms ease-out color and opacity transitions only.",
+    "markdown": "**Flat** \u2014 clean flat design: solid color, no depth effects.\n\n- **Palette:** Background #FFFFFF; surface #F4F5F7; text #172B4D; primary #0052CC; success #36B37E; warning #FFAB00; danger #DE350B. Every color pairing passes WCAG AA.\n- **Typography:** 'Inter', 'SF Pro Text', system-ui. Weights 400/500/700. Scale 12/14/16/20/24/32 px; line height 1.5 for body.\n- **Layout:** 12-column grid, max width 1200 px. 8 px unit. Cards and lists separated by whitespace instead of borders.\n- **Shapes and shadows:** Radius 4\u20136 px. No shadows (or a single 1 px #DFE1E6 border). Icons are single-color glyphs.\n- **Motion:** Fast and functional: 120\u2013150 ms ease-out color and opacity transitions only.",
     "preview": {
       "background": [
         "#FFFFFF"
@@ -151,7 +151,7 @@
     "id": "bento_box",
     "label": "Bento Box",
     "summary": "modular tiles of different sizes, like a bento lunch box.",
-    "markdown": "**Bento Box** — modular tiles of different sizes, like a bento lunch box.\n\n- **Palette:** Background #F5F5F7 (dark: #0B0B0F); tiles #FFFFFF (dark: #1C1C22); text #111111; one accent #6E56CF; give one hero tile a gradient (#6E56CF → #E5484D).\n- **Typography:** 'Geist', 'Inter', system-ui. Big numbers and headlines 32–56 px weight 700; captions 12–13 px weight 500 in #6B7280.\n- **Layout:** CSS grid with 4–6 columns and dense packing; tiles span 1×1, 2×1, 2×2. Gap 12–16 px; tile padding 20–24 px. Each tile holds exactly one idea or metric.\n- **Shapes and shadows:** Radius 20–28 px on tiles, 12 px inside. Shadow 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06). 1 px hairline borders in dark mode.\n- **Motion:** Tiles fade-and-rise on load (opacity 0→1, translateY 8px→0, 300 ms, 40 ms stagger). Hover scales 1.02 with ease-out 200 ms.",
+    "markdown": "**Bento Box** \u2014 modular tiles of different sizes, like a bento lunch box.\n\n- **Palette:** Background #F5F5F7 (dark: #0B0B0F); tiles #FFFFFF (dark: #1C1C22); text #111111; one accent #6E56CF; give one hero tile a gradient (#6E56CF \u2192 #E5484D).\n- **Typography:** 'Geist', 'Inter', system-ui. Big numbers and headlines 32\u201356 px weight 700; captions 12\u201313 px weight 500 in #6B7280.\n- **Layout:** CSS grid with 4\u20136 columns and dense packing; tiles span 1\u00d71, 2\u00d71, 2\u00d72. Gap 12\u201316 px; tile padding 20\u201324 px. Each tile holds exactly one idea or metric.\n- **Shapes and shadows:** Radius 20\u201328 px on tiles, 12 px inside. Shadow 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06). 1 px hairline borders in dark mode.\n- **Motion:** Tiles fade-and-rise on load (opacity 0\u21921, translateY 8px\u21920, 300 ms, 40 ms stagger). Hover scales 1.02 with ease-out 200 ms.",
     "preview": {
       "background": [
         "#F5F5F7"
@@ -190,7 +190,7 @@
     "id": "dimensional_layering",
     "label": "Dimensional Layering",
     "summary": "depth through stacked translucent planes and parallax.",
-    "markdown": "**Dimensional Layering** — depth through stacked translucent planes and parallax.\n\n- **Palette:** Base #0F172A; layers rgba(255,255,255,.06/.10/.16); text #E2E8F0; accent #38BDF8 with glow rgba(56,189,248,.35). Light mode: base #EEF2F7 with white layers.\n- **Typography:** 'Satoshi', 'Inter', system-ui. Weights 400/600/800. Headlines 36–60 px with -0.02em tracking.\n- **Layout:** Three z-planes: background, content cards, floating controls. 8 px unit. Overlap planes by 16–32 px to show depth.\n- **Shapes and shadows:** Radius 16 px. Glass: backdrop-filter blur(16px) saturate(140%), 1 px rgba(255,255,255,.12) border. Elevation shadows grow per layer: 0 4px 12px, 0 12px 32px, 0 24px 64px rgba(0,0,0,.35).\n- **Motion:** Parallax on scroll (background 0.3x, cards 1x). Lift on hover translateZ / translateY(-4px), 250 ms cubic-bezier(.2,.8,.2,1). Disable parallax for reduced motion.",
+    "markdown": "**Dimensional Layering** \u2014 depth through stacked translucent planes and parallax.\n\n- **Palette:** Base #0F172A; layers rgba(255,255,255,.06/.10/.16); text #E2E8F0; accent #38BDF8 with glow rgba(56,189,248,.35). Light mode: base #EEF2F7 with white layers.\n- **Typography:** 'Satoshi', 'Inter', system-ui. Weights 400/600/800. Headlines 36\u201360 px with -0.02em tracking.\n- **Layout:** Three z-planes: background, content cards, floating controls. 8 px unit. Overlap planes by 16\u201332 px to show depth.\n- **Shapes and shadows:** Radius 16 px. Glass: backdrop-filter blur(16px) saturate(140%), 1 px rgba(255,255,255,.12) border. Elevation shadows grow per layer: 0 4px 12px, 0 12px 32px, 0 24px 64px rgba(0,0,0,.35).\n- **Motion:** Parallax on scroll (background 0.3x, cards 1x). Lift on hover translateZ / translateY(-4px), 250 ms cubic-bezier(.2,.8,.2,1). Disable parallax for reduced motion.",
     "preview": {
       "background": [
         "#0F172A",
@@ -227,7 +227,7 @@
     "id": "y2k",
     "label": "Y2K",
     "summary": "late-90s optimism: chrome, bubbles, and translucent plastic.",
-    "markdown": "**Y2K** — late-90s optimism: chrome, bubbles, and translucent plastic.\n\n- **Palette:** Background gradient #C9F0FF → #F5D0FE; chrome #E5E7EB → #9CA3AF; accents #00E5FF, #FF2BD6, #A3FF12; text #1E1B4B.\n- **Typography:** Display: 'Syne', 'Michroma', or a bubbly rounded face; body: 'Inter'. Headlines with chrome gradient fill and 1 px white inner highlight.\n- **Layout:** Floating windows and pill toolbars over the gradient. 8 px unit. Center-weighted hero with orbiting decorative stars.\n- **Shapes and shadows:** Pills and blobs (radius 999 px). Glossy highlight: linear-gradient(180deg, rgba(255,255,255,.8), transparent 50%). Soft colored glows 0 0 24px accent.\n- **Motion:** Shimmer sweep on buttons (2 s loop, paused for reduced motion). Pop-in scale .9→1, 220 ms cubic-bezier(.34,1.56,.64,1).",
+    "markdown": "**Y2K** \u2014 late-90s optimism: chrome, bubbles, and translucent plastic.\n\n- **Palette:** Background gradient #C9F0FF \u2192 #F5D0FE; chrome #E5E7EB \u2192 #9CA3AF; accents #00E5FF, #FF2BD6, #A3FF12; text #1E1B4B.\n- **Typography:** Display: 'Syne', 'Michroma', or a bubbly rounded face; body: 'Inter'. Headlines with chrome gradient fill and 1 px white inner highlight.\n- **Layout:** Floating windows and pill toolbars over the gradient. 8 px unit. Center-weighted hero with orbiting decorative stars.\n- **Shapes and shadows:** Pills and blobs (radius 999 px). Glossy highlight: linear-gradient(180deg, rgba(255,255,255,.8), transparent 50%). Soft colored glows 0 0 24px accent.\n- **Motion:** Shimmer sweep on buttons (2 s loop, paused for reduced motion). Pop-in scale .9\u21921, 220 ms cubic-bezier(.34,1.56,.64,1).",
     "preview": {
       "background": [
         "#C9F0FF",
@@ -267,7 +267,7 @@
     "id": "vaporwave",
     "label": "Vaporwave",
     "summary": "neon-dusk retro computing with grid horizons.",
-    "markdown": "**Vaporwave** — neon-dusk retro computing with grid horizons.\n\n- **Palette:** Background #1A0B2E; neon pink #FF71CE; cyan #01CDFE; mint #05FFA1; lavender #B967FF; sun gradient #FFB86C → #FF71CE. Text #F8F7FF; keep neon for accents and headings only.\n- **Typography:** Display: 'Monoton', 'VT323' or a wide italic serif; body: 'IBM Plex Mono' 15 px. Optional full-width katakana as decoration only.\n- **Layout:** Perspective grid floor at the bottom of hero sections; content in centered retro windows. 8 px unit.\n- **Shapes and shadows:** Radius 0–4 px window chrome with title bars. Neon glow text-shadow 0 0 8px currentColor. Scanline overlay at 4% opacity.\n- **Motion:** Slow synth easing: 600–800 ms ease-in-out. Grid scrolls toward the viewer (paused for reduced motion). Hover = glow intensifies.",
+    "markdown": "**Vaporwave** \u2014 neon-dusk retro computing with grid horizons.\n\n- **Palette:** Background #1A0B2E; neon pink #FF71CE; cyan #01CDFE; mint #05FFA1; lavender #B967FF; sun gradient #FFB86C \u2192 #FF71CE. Text #F8F7FF; keep neon for accents and headings only.\n- **Typography:** Display: 'Monoton', 'VT323' or a wide italic serif; body: 'IBM Plex Mono' 15 px. Optional full-width katakana as decoration only.\n- **Layout:** Perspective grid floor at the bottom of hero sections; content in centered retro windows. 8 px unit.\n- **Shapes and shadows:** Radius 0\u20134 px window chrome with title bars. Neon glow text-shadow 0 0 8px currentColor. Scanline overlay at 4% opacity.\n- **Motion:** Slow synth easing: 600\u2013800 ms ease-in-out. Grid scrolls toward the viewer (paused for reduced motion). Hover = glow intensifies.",
     "preview": {
       "background": [
         "#1A0B2E",
@@ -306,7 +306,7 @@
     "id": "e_ink",
     "label": "E-Ink",
     "summary": "paper-like, calm, and readable, inspired by e-readers.",
-    "markdown": "**E-Ink** — paper-like, calm, and readable, inspired by e-readers.\n\n- **Palette:** Paper #F4F1EA; ink #1B1B1B; secondary #5C5C5C; rule #D6D2C4; single accent #2F4F4F. No pure white, no saturated color.\n- **Typography:** Serif body: 'Literata', 'Iowan Old Style', Georgia, 18 px, line height 1.6, measure 60–72 characters. UI labels in 'Inter' 13 px.\n- **Layout:** Single reading column, max width 680 px, wide margins. 8 px unit. Pagination or long scroll with clear section breaks.\n- **Shapes and shadows:** Radius 2 px. No shadows or gradients; 1 px rules in #D6D2C4. Dithered illustrations only.\n- **Motion:** No animation. State changes are instant (simulates e-ink refresh). Optional 100 ms full-page fade on navigation.",
+    "markdown": "**E-Ink** \u2014 paper-like, calm, and readable, inspired by e-readers.\n\n- **Palette:** Paper #F4F1EA; ink #1B1B1B; secondary #5C5C5C; rule #D6D2C4; single accent #2F4F4F. No pure white, no saturated color.\n- **Typography:** Serif body: 'Literata', 'Iowan Old Style', Georgia, 18 px, line height 1.6, measure 60\u201372 characters. UI labels in 'Inter' 13 px.\n- **Layout:** Single reading column, max width 680 px, wide margins. 8 px unit. Pagination or long scroll with clear section breaks.\n- **Shapes and shadows:** Radius 2 px. No shadows or gradients; 1 px rules in #D6D2C4. Dithered illustrations only.\n- **Motion:** No animation. State changes are instant (simulates e-ink refresh). Optional 100 ms full-page fade on navigation.",
     "preview": {
       "background": [
         "#F4F1EA"
@@ -342,7 +342,7 @@
     "id": "deformable",
     "label": "Deformable",
     "summary": "squishy, elastic UI where elements stretch and morph under interaction.",
-    "markdown": "**Deformable** — squishy, elastic UI where elements stretch and morph under interaction.\n\n- **Palette:** Background #FAFAFA (dark: #111113); blobs #7C3AED, #F97316, #10B981; text #18181B. Gradients flow between blob colors.\n- **Typography:** 'Clash Display', 'Space Grotesk' for headings 40–72 px; body 'Inter' 16 px. Variable fonts can animate weight on hover (400→700).\n- **Layout:** Organic layout with blob-shaped containers; 8 px unit. Keep forms and text in calm rectangular regions.\n- **Shapes and shadows:** SVG blob shapes and radius morphing (border-radius 40% 60% 55% 45% / 50% 40% 60% 50%). Soft shadow 0 20px 40px rgba(124,58,237,.18).\n- **Motion:** Spring physics (stiffness 300, damping 20): buttons squash to scaleX 1.08 / scaleY .92 on press, blobs morph over 4–8 s loops. Use Framer Motion or CSS @property transitions; respect prefers-reduced-motion.",
+    "markdown": "**Deformable** \u2014 squishy, elastic UI where elements stretch and morph under interaction.\n\n- **Palette:** Background #FAFAFA (dark: #111113); blobs #7C3AED, #F97316, #10B981; text #18181B. Gradients flow between blob colors.\n- **Typography:** 'Clash Display', 'Space Grotesk' for headings 40\u201372 px; body 'Inter' 16 px. Variable fonts can animate weight on hover (400\u2192700).\n- **Layout:** Organic layout with blob-shaped containers; 8 px unit. Keep forms and text in calm rectangular regions.\n- **Shapes and shadows:** SVG blob shapes and radius morphing (border-radius 40% 60% 55% 45% / 50% 40% 60% 50%). Soft shadow 0 20px 40px rgba(124,58,237,.18).\n- **Motion:** Spring physics (stiffness 300, damping 20): buttons squash to scaleX 1.08 / scaleY .92 on press, blobs morph over 4\u20138 s loops. Use Framer Motion or CSS @property transitions; respect prefers-reduced-motion.",
     "preview": {
       "background": [
         "#FAFAFA"
@@ -381,7 +381,7 @@
     "id": "maximalism",
     "label": "Maximalism",
     "summary": "more is more: rich color, layered pattern, oversized type, and dense overlapping composition.",
-    "markdown": "**Maximalism** — more is more: rich color, layered pattern, oversized type, and dense overlapping composition.\n\n- **Palette:** Base #FFF1E0; saturated set #FF3D7F (magenta), #FF8A00 (tangerine), #00B3A4 (jade), #5B2EFF (ultraviolet), #FFE14D (lemon); ink #1B0F2E. Each section gets its own background; pattern fills (stripes, dots, checkers) use two brand colors. Body text always sits on a solid panel at 4.5:1 or better.\n- **Typography:** Display: 'Bricolage Grotesque', 'Anton', or a heavy condensed face at 64–120 px, mixing weights and italics inside one headline; body 'Inter' 16 px. Layer type over shapes and imagery; pair outlined and filled versions of the same word.\n- **Layout:** Dense collage grid where elements break the grid: cards overlap by 16–40 px, stickers and badges sit on corners, marquee bands cross sections. 8 px unit with tight 8–12 px gaps. Give every section one focal point so the density still reads.\n- **Shapes and shadows:** Mixed radii (0, 12 px, full) in the same view; 3 px ink outlines; stacked two-color offset shadows (4px 4px 0 magenta, 8px 8px 0 ultraviolet). Patterned fills on large surfaces.\n- **Motion:** Energetic: marquee tickers, rotating stickers, scroll-triggered reveals 300–450 ms with overshoot. Freeze marquees and rotation for prefers-reduced-motion.",
+    "markdown": "**Maximalism** \u2014 more is more: rich color, layered pattern, oversized type, and dense overlapping composition.\n\n- **Palette:** Base #FFF1E0; saturated set #FF3D7F (magenta), #FF8A00 (tangerine), #00B3A4 (jade), #5B2EFF (ultraviolet), #FFE14D (lemon); ink #1B0F2E. Each section gets its own background; pattern fills (stripes, dots, checkers) use two brand colors. Body text always sits on a solid panel at 4.5:1 or better.\n- **Typography:** Display: 'Bricolage Grotesque', 'Anton', or a heavy condensed face at 64\u2013120 px, mixing weights and italics inside one headline; body 'Inter' 16 px. Layer type over shapes and imagery; pair outlined and filled versions of the same word.\n- **Layout:** Dense collage grid where elements break the grid: cards overlap by 16\u201340 px, stickers and badges sit on corners, marquee bands cross sections. 8 px unit with tight 8\u201312 px gaps. Give every section one focal point so the density still reads.\n- **Shapes and shadows:** Mixed radii (0, 12 px, full) in the same view; 3 px ink outlines; stacked two-color offset shadows (4px 4px 0 magenta, 8px 8px 0 ultraviolet). Patterned fills on large surfaces.\n- **Motion:** Energetic: marquee tickers, rotating stickers, scroll-triggered reveals 300\u2013450 ms with overshoot. Freeze marquees and rotation for prefers-reduced-motion.",
     "preview": {
       "background": [
         "#FFF1E0"
@@ -422,127 +422,10 @@
     }
   },
   {
-    "id": "windows_98",
-    "label": "Windows 98",
-    "summary": "late-90s desktop chrome: gray bevels, navy title bars, and pixel-precise controls.",
-    "markdown": "**Windows 98** — late-90s desktop chrome: gray bevels, navy title bars, and pixel-precise controls.\n\n- **Palette:** Desktop teal #008080; window face #C0C0C0; highlight #FFFFFF; shadow #808080; dark shadow #000000; title bar gradient #000080 → #1084D0 with white text; selection #000080 with white text. No other accent colors.\n- **Typography:** 'MS Sans Serif', 'Pixelated MS Sans Serif', Tahoma, Geneva at 11–12 px, weights 400 and 700 only; title bars bold 11 px. The 98.css font stack gives the most faithful result.\n- **Layout:** Floating windows on the teal desktop, each with a title bar, menu bar, and status bar. 4 px unit; 6–8 px padding; controls on a strict grid; taskbar fixed at the bottom with a Start button.\n- **Shapes and shadows:** Square corners. Raised bevel: 1 px #FFFFFF top-left, 1 px #808080 plus 1 px #000000 bottom-right; inputs and lists use the inverse sunken bevel on white. Dotted 1 px focus rectangle. No shadows or gradients except the title bar. The 98.css library implements all of this.\n- **Motion:** None beyond instant state changes; menus open without animation. Optional 150 ms outline 'zoom' when a window opens.",
-    "preview": {
-      "background": [
-        "#008080"
-      ],
-      "surface": "#C0C0C0",
-      "text": "#000000",
-      "muted": "#404040",
-      "accent": "#000080",
-      "on_accent": "#FFFFFF",
-      "border": "#000000",
-      "border_width": 1.0,
-      "radius": 0.0,
-      "control_radius": 0.0,
-      "shadow": null,
-      "shadow_x": 0.0,
-      "shadow_y": 0.0,
-      "shadow_blur": 0.0,
-      "highlight": null,
-      "glow": false,
-      "bevel": true,
-      "border_style": "solid",
-      "font": "system98",
-      "heading_weight": "bold",
-      "uppercase": false,
-      "hero": [],
-      "nav_fill": [
-        "#000080",
-        "#1084D0"
-      ],
-      "nav_text": "#FFFFFF",
-      "decoration": "none",
-      "extras": []
-    }
-  },
-  {
-    "id": "lofi",
-    "label": "Lo-Fi",
-    "summary": "8-bit pixel art with a tiny palette and ordered dithering instead of gradients.",
-    "markdown": "**Lo-Fi** — 8-bit pixel art with a tiny palette and ordered dithering instead of gradients.\n\n- **Palette:** Four-tone handheld palette #0F380F, #306230, #8BAC0F, #9BBC0F (or PICO-8's fixed 16 colors); nothing outside the palette. Replace every gradient with 2×2 or 4×4 Bayer dithering between neighboring tones.\n- **Typography:** Pixel fonts at integer sizes only: 'Press Start 2P' for headings (8/16/24 px), 'VT323' or 'Silkscreen' for body at 16–20 px. Turn off font smoothing (-webkit-font-smoothing: none) and render images with image-rendering: pixelated.\n- **Layout:** Everything snaps to an 8 px pixel grid; tile-based panels like a game HUD; scale assets by whole multiples (2x, 3x, 4x) only.\n- **Shapes and shadows:** No anti-aliased curves: square or stepped pixel corners; 2–4 px solid borders in the darkest tone; drop shadows are a hard 4 px block in the darkest tone. Icons are 16×16 sprites; photos get an ordered-dither filter.\n- **Motion:** Frame-stepped animation at 8–12 fps with steps() easing; blinking cursors and sprite bob loops; no tweened easing. Pause loops for reduced motion.",
-    "preview": {
-      "background": [
-        "#9BBC0F"
-      ],
-      "surface": "#8BAC0F",
-      "text": "#0F380F",
-      "muted": "#306230",
-      "accent": "#306230",
-      "on_accent": "#9BBC0F",
-      "border": "#0F380F",
-      "border_width": 3.0,
-      "radius": 0.0,
-      "control_radius": 0.0,
-      "shadow": "#0F380F",
-      "shadow_x": 4.0,
-      "shadow_y": 4.0,
-      "shadow_blur": 0.0,
-      "highlight": null,
-      "glow": false,
-      "bevel": false,
-      "border_style": "solid",
-      "font": "pixel",
-      "heading_weight": "heavy",
-      "uppercase": true,
-      "hero": [],
-      "nav_fill": [],
-      "nav_text": null,
-      "decoration": "dither",
-      "extras": [
-        "#306230"
-      ]
-    }
-  },
-  {
-    "id": "neo_nostalgia",
-    "label": "Neo-Nostalgia",
-    "summary": "warm, familiar 70s–90s touches rebuilt with modern polish.",
-    "markdown": "**Neo-Nostalgia** — warm, familiar 70s–90s touches rebuilt with modern polish.\n\n- **Palette:** Cream #F6EAD7; burnt orange #E4572E; mustard #F3A712; avocado #6A8D3A; teal #2A9D8F; espresso text #3B2416. Retro stripe bands (orange, mustard, teal) as accents; subtle film-grain noise at 4% over large surfaces.\n- **Typography:** Display: 'Cooper Black', 'Recoleta', or 'Gloock', soft chunky serifs at 40–72 px; body 'DM Sans' 16 px. A script face ('Pacifico') for one-word stickers only.\n- **Layout:** Modern 12-column grid (max 1200 px) with nostalgic artifacts layered in: polaroid-framed images, stripe dividers, rounded TV-screen panels. 8 px unit; roomy 24–32 px padding.\n- **Shapes and shadows:** Generous 16–28 px radius (TV-screen corners); 2 px espresso outlines on key cards; flat long shadows 0 6px 0 in mustard; sunburst and rainbow-stripe motifs.\n- **Motion:** Warm and gentle: 250–400 ms ease-out, stickers rotate in slightly, optional VHS-style hover jitter. Respect prefers-reduced-motion.",
-    "preview": {
-      "background": [
-        "#F6EAD7"
-      ],
-      "surface": "#FFF8EC",
-      "text": "#3B2416",
-      "muted": "#7A5C45",
-      "accent": "#E4572E",
-      "on_accent": "#FFFFFF",
-      "border": "#3B2416",
-      "border_width": 2.0,
-      "radius": 22.0,
-      "control_radius": 999.0,
-      "shadow": "#F3A712",
-      "shadow_x": 0.0,
-      "shadow_y": 6.0,
-      "shadow_blur": 0.0,
-      "highlight": null,
-      "glow": false,
-      "bevel": false,
-      "border_style": "solid",
-      "font": "serif",
-      "heading_weight": "heavy",
-      "uppercase": false,
-      "hero": [],
-      "nav_fill": [],
-      "nav_text": null,
-      "decoration": "stripes",
-      "extras": [
-        "#E4572E",
-        "#F3A712",
-        "#2A9D8F"
-      ]
-    }
-  },
-  {
     "id": "sketch",
     "label": "Sketch Art",
     "summary": "hand-drawn notebook UI that looks sketched with a marker.",
-    "markdown": "**Sketch Art** — hand-drawn notebook UI that looks sketched with a marker.\n\n- **Palette:** Paper #FDFBF5 with faint blue rules #D6E4F0 and a red margin line #F4A6A6; graphite ink #2B2B2B; highlighter accent #FFE66D; secondary marker #4D96FF.\n- **Typography:** 'Kalam', 'Patrick Hand', or 'Caveat' for headings 28–48 px; body 'Patrick Hand' at 18 px; never more than two hand fonts. Long-form text can fall back to a neat face like 'Inter' when readability suffers.\n- **Layout:** Notebook page: content sits on ruled lines with slightly imperfect alignment (±1–2 px offsets, ±1° rotation on cards). 8 px unit; arrows and doodles annotate key actions.\n- **Shapes and shadows:** Wobbly borders drawn with rough.js or SVG filters (feTurbulence + feDisplacementMap); 2 px graphite strokes drawn twice with a slight offset; highlighter fills behind selected items; no drop shadows, only scribbled underlines.\n- **Motion:** Line-drawing reveals (stroke-dashoffset) 400–600 ms; hover wiggle ±1°. Respect prefers-reduced-motion.",
+    "markdown": "**Sketch Art** \u2014 hand-drawn notebook UI that looks sketched with a marker.\n\n- **Palette:** Paper #FDFBF5 with faint blue rules #D6E4F0 and a red margin line #F4A6A6; graphite ink #2B2B2B; highlighter accent #FFE66D; secondary marker #4D96FF.\n- **Typography:** 'Kalam', 'Patrick Hand', or 'Caveat' for headings 28\u201348 px; body 'Patrick Hand' at 18 px; never more than two hand fonts. Long-form text can fall back to a neat face like 'Inter' when readability suffers.\n- **Layout:** Notebook page: content sits on ruled lines with slightly imperfect alignment (\u00b11\u20132 px offsets, \u00b11\u00b0 rotation on cards). 8 px unit; arrows and doodles annotate key actions.\n- **Shapes and shadows:** Wobbly borders drawn with rough.js or SVG filters (feTurbulence + feDisplacementMap); 2 px graphite strokes drawn twice with a slight offset; highlighter fills behind selected items; no drop shadows, only scribbled underlines.\n- **Motion:** Line-drawing reveals (stroke-dashoffset) 400\u2013600 ms; hover wiggle \u00b11\u00b0. Respect prefers-reduced-motion.",
     "preview": {
       "background": [
         "#FDFBF5"
@@ -580,8 +463,8 @@
   {
     "id": "cisco",
     "label": "Cisco",
-    "summary": "Cisco Code Exchange: soft navy–cyan aurora hero, Cisco Blue pills, and clean DevNet chrome.",
-    "markdown": "**Cisco** — Cisco Code Exchange: soft navy–cyan aurora hero, Cisco Blue pills, and clean DevNet chrome.\n\n- **Palette:** Page #F0F0F0 with cool tint #F8FDFF; surfaces #FFFFFF; ink #0D274D; muted #707273; Cisco Blue #0076D5 for primary actions and links; secondary navy #1E4471 for outlines and dark chrome; borders #D0D0D0; hero aurora #0D274D → #0076D5 with soft cyan glow #5EC8F2. Optional highlight #FFEA3C sparingly (badges only). Keep body text ≥4.5:1 on light panels.\n- **Typography:** Sans everywhere: CiscoSans if available, else 'SF Pro', system-ui. Weights 400/600/700. Hero titles 36–56 px bold white on the aurora; body 15–16 px; chips and buttons sentence case, never all-caps.\n- **Layout:** White top chrome, full-bleed aurora hero with centered search, then a dark (#0A0A0A) tile grid of ghost cards. 8 px unit; generous 24–40 px section padding; search and filters dominate the first viewport.\n- **Shapes and shadows:** Pill controls (radius 999) for search, primary buttons, and filter chips; cards and tiles 16–24 px. 1 px #D0D0D0 borders on light surfaces; ghost tiles use 1 px translucent white/blue strokes on black. Soft shadow 0 8px 24px rgba(13,39,77,0.12); glow on hero orbs, not hard offsets.\n- **Motion:** Calm DevNet motion: 200–280 ms ease-out fades and soft scale on tile hover; hero orbs drift slowly. Respect prefers-reduced-motion (freeze orbs).",
+    "summary": "Cisco Code Exchange: soft navy\u2013cyan aurora hero, Cisco Blue pills, and clean DevNet chrome.",
+    "markdown": "**Cisco** \u2014 Cisco Code Exchange: soft navy\u2013cyan aurora hero, Cisco Blue pills, and clean DevNet chrome.\n\n- **Palette:** Page #F0F0F0 with cool tint #F8FDFF; surfaces #FFFFFF; ink #0D274D; muted #707273; Cisco Blue #0076D5 for primary actions and links; secondary navy #1E4471 for outlines and dark chrome; borders #D0D0D0; hero aurora #0D274D \u2192 #0076D5 with soft cyan glow #5EC8F2. Optional highlight #FFEA3C sparingly (badges only). Keep body text \u22654.5:1 on light panels.\n- **Typography:** Sans everywhere: CiscoSans if available, else 'SF Pro', system-ui. Weights 400/600/700. Hero titles 36\u201356 px bold white on the aurora; body 15\u201316 px; chips and buttons sentence case, never all-caps.\n- **Layout:** White top chrome, full-bleed aurora hero with centered search, then a dark (#0A0A0A) tile grid of ghost cards. 8 px unit; generous 24\u201340 px section padding; search and filters dominate the first viewport.\n- **Shapes and shadows:** Pill controls (radius 999) for search, primary buttons, and filter chips; cards and tiles 16\u201324 px. 1 px #D0D0D0 borders on light surfaces; ghost tiles use 1 px translucent white/blue strokes on black. Soft shadow 0 8px 24px rgba(13,39,77,0.12); glow on hero orbs, not hard offsets.\n- **Motion:** Calm DevNet motion: 200\u2013280 ms ease-out fades and soft scale on tile hover; hero orbs drift slowly. Respect prefers-reduced-motion (freeze orbs).",
     "preview": {
       "background": [
         "#F0F0F0",
@@ -625,7 +508,7 @@
     "id": "momentum",
     "label": "Momentum",
     "summary": "Webex Momentum Design + Momentum UI: cyan primary, gray canvas, Inter, soft elevation, semantic tokens.",
-    "markdown": "**Momentum** — Webex Momentum Design + Momentum UI: cyan primary, gray canvas, Inter, soft elevation, semantic tokens.\n\n- **Palette:** Sources: current tokens in github.com/momentum-design/momentum-design (@momentum-design/tokens); classic component libs in github.com/momentum-design/momentum-ui (@momentum-ui/core, react, web-components — tokens/icons packages deprecated, migrate to @momentum-design/*). Stable light canvas: secondary #F7F7F7 / $md-gray-05–10, tertiary #EDEDED, solid primary #FFFFFF; text #1A1A1A / $md-gray-100 with muted #707070 ($md-gray-60); outline ≈ #00000075. Classic Momentum UI primary fill is cyan $md-blue-60 #007AA3 (hover $md-blue-70 #005E7D, pressed #064157) with light label — use this for filled CTAs and the brand accent; supporting ramp $md-blue-40 #07C1F5 → $md-blue-50 #00A0D1. Newer stable theme also offers near-black button.primary plus accent #1170CF for links/focus; prefer semantic --mds-color-theme-* (or legacy $md-*) over raw hex. Status: green #00AB50 / red #FF503C / mint #00D6A2. Dark: gray-100 canvas, white-alpha text. Optional glass white-alpha 40/60/80.\n- **Typography:** Stack: Momentum, Inter, Arial, Helvetica Neue, Helvetica, sans-serif (@momentum-design/fonts; Inter replaced CiscoSansTT for product UI). 16 px base, Major Third (1.25) rounded to 4 px. Roles: body (12/14/16), heading, headline; default body-midsize-medium (14/20, weight 500). Weights 400/500/700. Sentence case.\n- **Layout:** Token spacing (pad/gap 4–16 px; 8 px control v-pad, 12 px h-pad). Build with Momentum UI components or @momentum-design/components; flat content on solid.primary/secondary; dialogs/popovers/toasts at elevation.3. Prefer semantic layout; stable or fluid density contracts.\n- **Shapes and shadows:** Radius: 2xs 2 / xs 4 / sm 8 / md 12 / lg 16 / full pill — cards sm–md, pills and avatars full. 1 px theme borders. Elevation.1 = 0 2px 8px rgba(0,0,0,0.2) resting cards; .2 hover; .3 overlays; .4 rare. Glass: background.glass.{light,medium,heavy} + blur as the soft alternative to hard shadows.\n- **Motion:** Efficient, precise, responsive (Momentum motion): orientation over ornament; exits faster than entrances; smaller = faster; user-initiated snappy (motion.fast). Use --mds-motion-* durations (instant/fast/normal/relaxed/slow) and easing (standard/entrance/exit/linear). Respect prefers-reduced-motion.",
+    "markdown": "**Momentum** \u2014 Webex Momentum Design + Momentum UI: cyan primary, gray canvas, Inter, soft elevation, semantic tokens.\n\n- **Palette:** Sources: current tokens in github.com/momentum-design/momentum-design (@momentum-design/tokens); classic component libs in github.com/momentum-design/momentum-ui (@momentum-ui/core, react, web-components \u2014 tokens/icons packages deprecated, migrate to @momentum-design/*). Stable light canvas: secondary #F7F7F7 / $md-gray-05\u201310, tertiary #EDEDED, solid primary #FFFFFF; text #1A1A1A / $md-gray-100 with muted #707070 ($md-gray-60); outline \u2248 #00000075. Classic Momentum UI primary fill is cyan $md-blue-60 #007AA3 (hover $md-blue-70 #005E7D, pressed #064157) with light label \u2014 use this for filled CTAs and the brand accent; supporting ramp $md-blue-40 #07C1F5 \u2192 $md-blue-50 #00A0D1. Newer stable theme also offers near-black button.primary plus accent #1170CF for links/focus; prefer semantic --mds-color-theme-* (or legacy $md-*) over raw hex. Status: green #00AB50 / red #FF503C / mint #00D6A2. Dark: gray-100 canvas, white-alpha text. Optional glass white-alpha 40/60/80.\n- **Typography:** Stack: Momentum, Inter, Arial, Helvetica Neue, Helvetica, sans-serif (@momentum-design/fonts; Inter replaced CiscoSansTT for product UI). 16 px base, Major Third (1.25) rounded to 4 px. Roles: body (12/14/16), heading, headline; default body-midsize-medium (14/20, weight 500). Weights 400/500/700. Sentence case.\n- **Layout:** Token spacing (pad/gap 4\u201316 px; 8 px control v-pad, 12 px h-pad). Build with Momentum UI components or @momentum-design/components; flat content on solid.primary/secondary; dialogs/popovers/toasts at elevation.3. Prefer semantic layout; stable or fluid density contracts.\n- **Shapes and shadows:** Radius: 2xs 2 / xs 4 / sm 8 / md 12 / lg 16 / full pill \u2014 cards sm\u2013md, pills and avatars full. 1 px theme borders. Elevation.1 = 0 2px 8px rgba(0,0,0,0.2) resting cards; .2 hover; .3 overlays; .4 rare. Glass: background.glass.{light,medium,heavy} + blur as the soft alternative to hard shadows.\n- **Motion:** Efficient, precise, responsive (Momentum motion): orientation over ornament; exits faster than entrances; smaller = faster; user-initiated snappy (motion.fast). Use --mds-motion-* durations (instant/fast/normal/relaxed/slow) and easing (standard/entrance/exit/linear). Respect prefers-reduced-motion.",
     "preview": {
       "background": [
         "#F7F7F7"

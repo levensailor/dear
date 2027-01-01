@@ -191,7 +191,6 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
 
   if (field.key === 'ui.theme') {
     const selected = typeof value === 'string' ? value : promptThemes[0]?.id ?? '';
-    const theme = promptThemes.find(item => item.id === selected) ?? promptThemes[0];
     const density = String(getPath(config, 'ui.density') ?? 'compact');
     const accent = typeof getPath(config, 'ui.accent_override') === 'string' ? String(getPath(config, 'ui.accent_override')) : '';
     return (
@@ -200,11 +199,9 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
           {promptThemes.map(item => (
             <button type="button" key={item.id} role="option" aria-selected={item.id === selected} aria-label={item.label} className={`prompts-theme-card${item.id === selected ? ' on' : ''}`} onClick={() => onChange(field.key, item.id)}>
               <ThemeSample theme={item} density={density} accentOverride={accent} />
-              <span className="prompts-theme-name">{item.label}</span>
             </button>
           ))}
         </div>
-        {theme && <p className="prompts-muted">{theme.summary}</p>}
       </div>
     );
   }
@@ -257,8 +254,9 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
     const selected = field.kind === 'multiselect'
       ? (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : [])
       : [typeof value === 'string' ? value : ''];
+    const buttonGroup = field.key === 'ui.surfaces' || field.key === 'ui.locale';
     return wrap(
-      <div className="prompts-chips" role={field.kind === 'multiselect' ? 'group' : 'radiogroup'} aria-label={field.label}>
+      <div className={buttonGroup ? 'prompts-button-group' : 'prompts-chips'} role={field.kind === 'multiselect' ? 'group' : 'radiogroup'} aria-label={field.label}>
         {options.map(option => {
           const on = selected.includes(option.id);
           return (
@@ -272,7 +270,7 @@ function Field({ field, group, componentLabel, config, noteID, onChange, onSecre
           );
         })}
       </div>,
-      field.kind === 'multiselect',
+      field.kind === 'multiselect' || field.key === 'ui.locale',
     );
   }
   if (field.kind === 'select') {
@@ -367,9 +365,10 @@ function ThemeSample({ theme, density, accentOverride }: { theme: PromptTheme; d
       }}
     >
       <span className="prompts-theme-nav" style={{ background: accent, color: onAccent, borderRadius: Math.min(control, 12) }}>Nav</span>
-      <span className="prompts-theme-heading">Title</span>
+      <span className="prompts-theme-heading">{theme.label}</span>
       <span className="prompts-theme-body" style={{ color: previewColor(preview, 'muted', '#666666') }}>Body line</span>
       <span className="prompts-theme-cardlet" style={{ background: previewColor(preview, 'surface', '#ffffff'), borderColor: previewColor(preview, 'border', '#111111'), borderRadius: radius }}>
+        <span className="prompts-theme-desc" style={{ color: previewColor(preview, 'muted', '#666666') }}>{theme.summary}</span>
         <span className="prompts-theme-go" style={{ background: accent, color: onAccent, borderRadius: Math.min(control, 12) }}>Go</span>
       </span>
     </span>

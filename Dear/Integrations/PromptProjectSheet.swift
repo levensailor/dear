@@ -280,7 +280,11 @@ struct PromptProjectSheet: View {
                 TextField(label, text: stringBinding(key))
             }
             if let help, !help.isEmpty, key != "ui.theme" {
-                Text(help).font(.system(size: 11)).foregroundStyle(muted).lineLimit(2)
+                Text(help)
+                    .font(.system(size: 11))
+                    .foregroundStyle(muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -289,7 +293,6 @@ struct PromptProjectSheet: View {
         let selected = PromptCatalog.string(draft, "ui.theme")
         let density = PromptCatalog.string(draft, "ui.density")
         let accent = PromptCatalog.string(draft, "ui.accent_override")
-        let themeInfo = PromptCatalog.theme(selected)
         return VStack(alignment: .leading, spacing: 8) {
             LazyVGrid(columns: compact ? [GridItem(.flexible())] : [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(PromptCatalog.themes, id: \.themeID) { item in
@@ -298,10 +301,7 @@ struct PromptProjectSheet: View {
                     Button {
                         PromptCatalog.set(&draft, "ui.theme", id)
                     } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            PromptThemeSample(theme: item, density: density, accentOverride: accent)
-                            Text(item["label"] as? String ?? id).font(.system(size: 12, weight: .semibold))
-                        }
+                        PromptThemeSample(theme: item, density: density, accentOverride: accent)
                     }
                     .buttonStyle(.plain)
                     .overlay(RoundedRectangle(cornerRadius: 8).stroke(on ? theme.accentColor : Color.clear, lineWidth: 2))
@@ -309,9 +309,6 @@ struct PromptProjectSheet: View {
                     .accessibilityAddTraits(on ? .isSelected : [])
                 }
             }
-            Text(themeInfo["summary"] as? String ?? "")
-                .font(.system(size: 12))
-                .foregroundStyle(muted)
         }
     }
 
@@ -388,7 +385,15 @@ struct PromptProjectSheet: View {
         let useChips = multiple || items.count <= chipLimit
         return VStack(alignment: .leading, spacing: 6) {
             if showLabel { Text(label).font(.system(size: 12, weight: .heavy)) }
-            if useChips {
+            if key == "ui.surfaces" || key == "ui.locale" {
+                buttonGroup(items: items, selected: multiple ? Set(PromptCatalog.list(draft, key)) : Set([PromptCatalog.string(draft, key)])) { option in
+                    if multiple {
+                        listContains(key, option.id, exclusive: option.exclusive).wrappedValue.toggle()
+                    } else {
+                        PromptCatalog.set(&draft, key, option.id)
+                    }
+                }
+            } else if useChips {
                 chipWrap(items: items, selected: multiple ? Set(PromptCatalog.list(draft, key)) : Set([PromptCatalog.string(draft, key)])) { option in
                     if multiple {
                         listContains(key, option.id, exclusive: option.exclusive).wrappedValue.toggle()
@@ -443,7 +448,7 @@ struct PromptProjectSheet: View {
         let key = field["key"] as? String ?? ""
         let kind = field["kind"] as? String ?? ""
         if compact { return 1 }
-        if key == "ui.theme" || key == "ui.density" || key == "ui.accent_override" || kind == "envlist" || kind == "list" || kind == "multiselect" { return 2 }
+        if key == "ui.theme" || key == "ui.density" || key == "ui.accent_override" || key == "ui.locale" || kind == "envlist" || kind == "list" || kind == "multiselect" { return 2 }
         return 1
     }
 
@@ -485,6 +490,20 @@ struct PromptProjectSheet: View {
                 let on = selected.contains(option.id)
                 Button(option.label) { pick(option) }
                     .buttonStyle(PromptsButtonStyle(tint: on ? .accent : .plain))
+                    .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+    }
+
+    private func buttonGroup(items: [Option], selected: Set<String>, pick: @escaping (Option) -> Void) -> some View {
+        HStack(spacing: 6) {
+            ForEach(items, id: \.id) { option in
+                let on = selected.contains(option.id)
+                Button(option.label) { pick(option) }
+                    .buttonStyle(PromptsButtonStyle(tint: on ? .accent : .plain, wide: true))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(maxWidth: .infinity)
                     .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
@@ -585,6 +604,8 @@ private struct PromptThemeSample: View {
         let onAccent = color(preview, "on_accent", fallback: "FFFFFF")
         let pad: CGFloat = density == "spacious" ? 28 : density == "comfortable" ? 20 : 12
         let radius = number(preview, "radius", 8)
+        let title = theme["label"] as? String ?? ""
+        let summary = theme["summary"] as? String ?? ""
         VStack(alignment: .leading, spacing: 8) {
             Text("Nav")
                 .font(.system(size: 20, weight: .bold))
@@ -592,10 +613,14 @@ private struct PromptThemeSample: View {
                 .padding(.horizontal, 12)
                 .frame(height: 32)
                 .background(accent, in: RoundedRectangle(cornerRadius: min(number(preview, "control_radius", radius), 12)))
-            Text("Title").font(.system(size: 26, weight: .heavy))
+            Text(title).font(.system(size: 22, weight: .heavy)).lineLimit(2)
             Text("Body line").font(.system(size: 22)).foregroundStyle(color(preview, "muted", fallback: "666666"))
-            HStack {
-                Spacer()
+            HStack(alignment: .center, spacing: 8) {
+                Text(summary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(color(preview, "muted", fallback: "666666"))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text("Go")
                     .font(.system(size: 20, weight: .bold))
                     .foregroundStyle(onAccent)
