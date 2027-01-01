@@ -4,6 +4,8 @@
 
 ### Changed
 
+- 11:20 EST — Songs show the setlist number in the top right of each title row, titles sit on the left, and the separate number column is gone on macOS, iOS, and web.
+
 - 11:05 EST — Songs and song numbers use the same slight corner radius as the rest of the app on macOS, iOS, and web.
 
 ### Added

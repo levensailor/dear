@@ -32,7 +32,7 @@ async function openSongs(page: Page) {
   await expect(page.locator('.songs-row')).toHaveCount(titles.length);
 }
 
-test('a song name fills the width of its pill without changing the pill', async ({ page }) => {
+test('a song name fills the width of its row without changing the row', async ({ page }) => {
   await openSongs(page);
   const rows = page.locator('.songs-row');
   const measured = await rows.evaluateAll(buttons => buttons.map(button => {
@@ -44,6 +44,7 @@ test('a song name fills the width of its pill without changing the pill', async 
       height: box.height,
       width: box.width,
       size: parseFloat(getComputedStyle(title).fontSize),
+      align: getComputedStyle(title).textAlign,
       fits: text.getBoundingClientRect().width <= title.getBoundingClientRect().width,
       lineHeight: title.getBoundingClientRect().height,
     };
@@ -54,15 +55,33 @@ test('a song name fills the width of its pill without changing the pill', async 
   expect(long.size).toBeLessThan(medium.size);
   expect(long.size).toBeGreaterThanOrEqual(songTitleSize.min);
   expect(short.fits && medium.fits).toBe(true);
+  expect(measured.every(row => row.align === 'left')).toBe(true);
   for (const row of measured) {
     expect(row.height).toBeCloseTo(30, 0);
-    expect(row.width).toBeCloseTo(136, 0);
+    expect(row.width).toBeCloseTo(188, 0);
     expect(row.lineHeight).toBeLessThanOrEqual(row.height);
   }
 });
 
-test('song names and song numbers use the same slight corner radius as the rest of the app', async ({ page }) => {
+test('song names use the same slight corner radius as the rest of the app, with the number in the top right', async ({ page }) => {
   await openSongs(page);
+  await expect(page.locator('.songs-handle')).toHaveCount(0);
   await expect(page.locator('.songs-row').first()).toHaveCSS('border-radius', '8px');
-  await expect(page.locator('.songs-handle').first()).toHaveCSS('border-radius', '8px');
+  const placed = await page.locator('.songs-row').evaluateAll(rows => rows.map(row => {
+    const box = row.getBoundingClientRect();
+    const number = row.querySelector<HTMLElement>('.songs-row-index')!;
+    const mark = number.getBoundingClientRect();
+    return {
+      text: number.textContent,
+      top: mark.top - box.top,
+      right: box.right - mark.right,
+    };
+  }));
+  expect(placed.map(row => row.text)).toEqual(['1', '2', '3']);
+  for (const row of placed) {
+    expect(row.top).toBeGreaterThanOrEqual(0);
+    expect(row.top).toBeLessThan(8);
+    expect(row.right).toBeGreaterThanOrEqual(4);
+    expect(row.right).toBeLessThan(12);
+  }
 });

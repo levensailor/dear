@@ -142,9 +142,9 @@ export function SongsView({ notes, onSave, onCreate, onDelete, onReorder }: Prop
         {ordered.map((note, index) => {
           const song = readSong(note);
           return <li key={note.id} onDragOver={event => event.preventDefault()} onDrop={() => moveSong(note.id)}>
-            <button type="button" className="songs-handle" draggable aria-label={`Drag ${song.title} to reorder`} onDragStart={() => setDrag({ kind: 'song', id: note.id })} onDragEnd={() => setDrag(current => current?.kind === 'song' ? null : current)}>{index + 1}</button>
-            <button type="button" className={note.id === selected?.id ? 'songs-row selected' : 'songs-row'} onClick={() => { loaded.current = ''; setSelectedID(note.id); }}>
+            <button type="button" className={note.id === selected?.id ? 'songs-row selected' : 'songs-row'} draggable aria-label={`${song.title}, song ${index + 1}`} onClick={() => { loaded.current = ''; setSelectedID(note.id); }} onDragStart={() => setDrag({ kind: 'song', id: note.id })} onDragEnd={() => setDrag(current => current?.kind === 'song' ? null : current)}>
               <SongTitle text={song.title} />
+              <span className="songs-row-index" aria-hidden="true">{index + 1}</span>
               {note.partial && <span className="songs-muted">Loading</span>}
             </button>
           </li>;

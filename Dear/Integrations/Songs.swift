@@ -674,7 +674,7 @@ private struct SongsWrap: Layout {
     }
 }
 
-/// A numbered row to drag by, and the song's name centered in a slightly rounded row that it fills.
+/// A slightly rounded song row: the name sits on the left, and the setlist number sits in the top-right corner.
 private struct SongRow: View {
     @Environment(\.dearTheme) private var theme
     @Environment(\.dearChrome) private var chrome
@@ -692,28 +692,29 @@ private struct SongRow: View {
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: chrome.geometry.row, style: .continuous) }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text("\(index)")
-                .font(.system(size: 12.3, weight: .semibold))
-                .frame(width: 42, height: 30)
-                .background(theme.backgroundColor.opacity(0.72), in: shape)
-                .overlay(shape.strokeBorder(theme.textColor.opacity(0.14), lineWidth: 1))
-                .contentShape(shape)
-                .onDrag(onDrag)
-                .accessibilityLabel("Drag \(title) to reorder")
-            Button(action: onSelect) {
+        Button(action: onSelect) {
+            ZStack(alignment: .topTrailing) {
                 Text(title)
                     .font(.system(size: titleMax, weight: .medium))
                     .lineLimit(1)
                     .minimumScaleFactor(min(1, Self.titleMin / titleMax))
-                    .padding(.horizontal, 11.25)
-                    .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30)
-                    .background(theme.backgroundColor.opacity(0.72), in: shape)
-                    .overlay(shape.strokeBorder(selected ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected ? 2 : 1))
-                    .contentShape(shape)
+                    .padding(.leading, 11.25)
+                    .padding(.trailing, 22)
+                    .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .leading)
+                Text("\(index)")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(theme.textColor.opacity(0.72))
+                    .padding(.top, 2)
+                    .padding(.trailing, 6)
+                    .accessibilityHidden(true)
             }
-            .buttonStyle(.plain)
+            .background(theme.backgroundColor.opacity(0.72), in: shape)
+            .overlay(shape.strokeBorder(selected ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected ? 2 : 1))
+            .contentShape(shape)
         }
+        .buttonStyle(.plain)
+        .onDrag(onDrag)
+        .accessibilityLabel("\(title), song \(index)")
         .onDrop(of: [UTType.text], isTargeted: nil) { providers in
             guard !providers.isEmpty else { return false }
             drop()
