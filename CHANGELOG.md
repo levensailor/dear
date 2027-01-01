@@ -2,6 +2,10 @@
 
 ## 2026-12-31
 
+### Changed
+
+- 10:55 EST — Songs and song numbers use the same slight corner radius as the rest of the app on macOS, iOS, and web.
+
 ### Added
 
 - 8:32 EST — Mind map nodes wrap after 40 characters, can hold more than one line, and take bold, italic, and underline from buttons next to Undo and Redo or from Command or Control with B, I, and U, on macOS, iOS, and web.

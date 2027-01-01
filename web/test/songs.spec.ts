@@ -60,3 +60,9 @@ test('a song name fills the width of its pill without changing the pill', async 
     expect(row.lineHeight).toBeLessThanOrEqual(row.height);
   }
 });
+
+test('song names and song numbers use the same slight corner radius as the rest of the app', async ({ page }) => {
+  await openSongs(page);
+  await expect(page.locator('.songs-row').first()).toHaveCSS('border-radius', '8px');
+  await expect(page.locator('.songs-handle').first()).toHaveCSS('border-radius', '8px');
+});

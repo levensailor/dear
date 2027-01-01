@@ -674,9 +674,10 @@ private struct SongsWrap: Layout {
     }
 }
 
-/// A numbered capsule to drag by, and the song's name centered in a capsule that it fills.
+/// A numbered row to drag by, and the song's name centered in a slightly rounded row that it fills.
 private struct SongRow: View {
     @Environment(\.dearTheme) private var theme
+    @Environment(\.dearChrome) private var chrome
     let index: Int
     let title: String
     let selected: Bool
@@ -684,18 +685,20 @@ private struct SongRow: View {
     let onDrag: () -> NSItemProvider
     let drop: () -> Void
 
-    /// Same as the web pill: 30 points tall, names as large as 20 points and shrunk until they fit its width.
+    /// Same as the web row: 30 points tall, names as large as 20 points and shrunk until they fit its width.
     @ScaledMetric(relativeTo: .title3) private var titleMax: CGFloat = 20
     private static let titleMin: CGFloat = 9
+    /// Matches the rest of the app: Liquid Glass rows use 8 points, and each design system keeps its own row radius.
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: chrome.geometry.row, style: .continuous) }
 
     var body: some View {
         HStack(spacing: 8) {
             Text("\(index)")
                 .font(.system(size: 12.3, weight: .semibold))
                 .frame(width: 42, height: 30)
-                .background(theme.backgroundColor.opacity(0.72), in: Capsule())
-                .overlay(Capsule().strokeBorder(theme.textColor.opacity(0.14), lineWidth: 1))
-                .contentShape(Capsule())
+                .background(theme.backgroundColor.opacity(0.72), in: shape)
+                .overlay(shape.strokeBorder(theme.textColor.opacity(0.14), lineWidth: 1))
+                .contentShape(shape)
                 .onDrag(onDrag)
                 .accessibilityLabel("Drag \(title) to reorder")
             Button(action: onSelect) {
@@ -705,9 +708,9 @@ private struct SongRow: View {
                     .minimumScaleFactor(min(1, Self.titleMin / titleMax))
                     .padding(.horizontal, 11.25)
                     .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30)
-                    .background(theme.backgroundColor.opacity(0.72), in: Capsule())
-                    .overlay(Capsule().strokeBorder(selected ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected ? 2 : 1))
-                    .contentShape(Capsule())
+                    .background(theme.backgroundColor.opacity(0.72), in: shape)
+                    .overlay(shape.strokeBorder(selected ? theme.textColor : theme.textColor.opacity(0.14), lineWidth: selected ? 2 : 1))
+                    .contentShape(shape)
             }
             .buttonStyle(.plain)
         }
