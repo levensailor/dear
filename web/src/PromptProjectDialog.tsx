@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { groupColumns } from './buttonGroup.ts';
 import {
-  asList, evaluate, getPath, mergeConfig, missingRequired, promptPills, promptSheetGroups, promptThemes, setPath,
+  asList, evaluate, getPath, mergeConfig, missingRequired, promptPills, promptSheetGroups, promptThemes, setPath, surfacesFromClients,
   type CatalogField, type CatalogGroup, type Json, type PromptCatalog, type PromptConfig, type PromptTheme,
 } from './promptCatalog.ts';
 import { promptHasSecrets, promptSecret } from './promptStore.ts';
@@ -78,6 +78,7 @@ export function PromptProjectDialog({ componentID, config, catalog, noteID, onCl
   const update = (key: string, value: Json) => {
     const next = mergeConfig(draft);
     setPath(next, key, value);
+    if (key === 'ship.clients') setPath(next, 'ui.surfaces', surfacesFromClients(asList(value)));
     setDraft(next);
   };
 

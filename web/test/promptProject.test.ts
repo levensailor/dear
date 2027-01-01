@@ -36,6 +36,18 @@ test('prompt notes keep title, instructions, and context', () => {
   });
 });
 
+test('old ship targets migrate to clients and a server', () => {
+  const local = mergeConfig({ target: { kind: 'local' }, ui: { surfaces: ['web'] }, stack: { backend: 'python', frontend: 'none' } });
+  assert.deepEqual(local.ship, { clients: ['local_web'], server: 'local' });
+  assert.equal((local.stack as { match_intent: boolean }).match_intent, false);
+  const vercel = mergeConfig({ target: { kind: 'vercel' }, ui: { surfaces: ['web'] } });
+  assert.deepEqual(vercel.ship, { clients: ['vercel_web'], server: 'vercel' });
+  const store = mergeConfig({ target: { kind: 'app_store', app_store: { platform: 'universal' } }, stack: { backend: 'none' } });
+  assert.deepEqual(store.ship, { clients: ['ios', 'macos'], server: 'none' });
+  const aws = mergeConfig({ target: { kind: 'aws' }, ui: { surfaces: ['web', 'macos'] } });
+  assert.deepEqual(aws.ship, { clients: ['local_web', 'macos'], server: 'aws' });
+});
+
 test('prompt notes keep folder context', () => {
   const body = promptNoteBody('Harbor', 'Build a notes inbox.', [{ kind: 'folder', value: 'docs' }]);
   assert.deepEqual(readPromptNote({ title: 'Harbor', body }), {

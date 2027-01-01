@@ -200,7 +200,6 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
     const samples = [...node.querySelectorAll('.prompts-theme-sample')].map(sample => sample.getBoundingClientRect());
     const last = samples.reduce((lowest, box) => box.bottom > lowest.bottom ? box : lowest);
     const densityBox = node.querySelector('[aria-label="Density"]')?.getBoundingClientRect();
-    const surfaces = [...node.querySelectorAll('[aria-label="Surfaces"] .prompts-choice')].map(button => button.getBoundingClientRect());
     const language = [...node.querySelectorAll('[aria-label="Language"] .prompts-choice')].map(button => button.getBoundingClientRect());
     const helper = [...node.querySelectorAll('.prompts-muted')].find(item => item.textContent?.includes('Pick externalized strings now'));
     const languageField = helper?.closest('.prompts-field')?.getBoundingClientRect();
@@ -209,22 +208,21 @@ test('a settings pill opens the Project dialog on that tab', async ({ page }) =>
     return {
       lastBottom: last.bottom,
       densityTop: densityBox?.top ?? 0,
-      surfacesSameRow: surfaces.length === 5 && surfaces.every(box => Math.abs(box.y - surfaces[0].y) < 2),
       languageSameRow: language.length === 2 && Math.abs(language[0].y - language[1].y) < 2,
       languageWide: language.every(box => box.width >= 140),
       helperSpans: !!helperBox && !!languageField && !!body && Math.abs(helperBox.width - languageField.width) < 4 && helperBox.width > body.width * 0.7,
     };
   });
   expect(layout.densityTop).toBeGreaterThanOrEqual(layout.lastBottom - 1);
-  expect(layout.surfacesSameRow).toBe(true);
   expect(layout.languageSameRow).toBe(true);
   expect(layout.languageWide).toBe(true);
   expect(layout.helperSpans).toBe(true);
   await lastSample.scrollIntoViewIfNeeded();
   await expect(sheet.locator('.prompts-project-body')).toHaveCSS('overflow-y', 'auto');
   await sheet.getByRole('tab', { name: /^Ship\b/ }).click();
-  await expect(sheet.getByRole('radio', { name: 'Local' })).toBeVisible();
-  await expect(sheet.getByText('Custom domains apply when Ship is Vercel or AWS. Pick one of those targets to set DNS here.')).toBeVisible();
+  await expect(sheet.getByRole('checkbox', { name: 'Local web' })).toBeVisible();
+  await expect(sheet.getByRole('radio', { name: 'Local', exact: true })).toBeVisible();
+  await expect(sheet.getByText('Custom domains apply when the client is Vercel web or the server is Vercel or AWS.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(sheet).toHaveCount(0);
 });
@@ -278,12 +276,8 @@ test('every choice in the Project dialog is one full-width button group', async 
   expect(new Set(personas.slice(0, -1)).size).toBe(1);
 
   await openTab('UI');
-  await pick('Surfaces', 'CLI');
-  await expect(group('Surfaces').locator('[aria-checked="true"]')).toHaveText(['Web', 'CLI']);
-  await pick('Surfaces', 'API only');
-  await expect(group('Surfaces').locator('[aria-checked="true"]')).toHaveText(['API only']);
-  await pick('Surfaces', 'Web');
-  await expect(group('Surfaces').locator('[aria-checked="true"]')).toHaveText(['Web']);
+  await expect(group('Language')).toBeVisible();
+  await expect(sheet.getByLabel('Surfaces')).toHaveCount(0);
 
   await openTab('Logs');
   for (const name of ['Syslog', 'REST API', 'Database']) await pick('Destinations', name);
@@ -293,10 +287,13 @@ test('every choice in the Project dialog is one full-width button group', async 
     await checkTab();
   }
   await openTab('Ship');
-  for (const target of ['Vercel', 'App Store', 'Systemd', 'Container', 'AWS']) {
-    await pick('Target', target);
+  await pick('Match the intent', 'Off');
+  for (const server of ['Vercel', 'Systemd', 'Container', 'AWS']) {
+    await pick('Server', server);
     await checkTab();
   }
+  await pick('Clients', 'iOS');
+  await checkTab();
   await pick('Region', 'us-west-2 Oregon');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(misfits).toEqual([]);

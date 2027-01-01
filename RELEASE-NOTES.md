@@ -1,4 +1,4 @@
-The Songs list no longer has a separate column of number buttons.
-Each song number sits in the top right of that song's title row.
-Song titles are left aligned on Mac, iPhone, and web.
-You can drag a song by its whole row to change the setlist order.
+Ship now lets you pick several clients and a separate server host.
+Clients include local web, Vercel web, macOS, iOS, iPadOS, tvOS, RHEL, Debian, and Windows.
+The stack matches the project intent unless you override the backend, frontend, and styling.
+Older projects keep their previous target and stack after they load.

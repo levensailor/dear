@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-01
+
+### Changed
+
+- 10:43 EST — Prompts Ship picks several clients and a separate server, and the stack matches the intent unless you override it, on macOS, iOS, and web.
+
 ## 2026-12-31
 
 ### Changed

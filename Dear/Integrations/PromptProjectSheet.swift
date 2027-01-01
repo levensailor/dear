@@ -502,6 +502,7 @@ struct PromptProjectSheet: View {
                 next.removeAll { $0 == id }
             }
             PromptCatalog.set(&draft, key, next)
+            if key == "ship.clients" { PromptCatalog.applyShip(&draft) }
         })
     }
     private func filteredOptionsFor(_ key: String) -> [Option] {

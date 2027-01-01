@@ -179,12 +179,27 @@
     {
       "id": "ios",
       "label": "iOS",
-      "description": "iPhone and iPad app."
+      "description": "iPhone app."
+    },
+    {
+      "id": "ipados",
+      "label": "iPadOS",
+      "description": "iPad app."
     },
     {
       "id": "macos",
       "label": "macOS",
       "description": "Native Mac app."
+    },
+    {
+      "id": "tvos",
+      "label": "tvOS",
+      "description": "Apple TV app."
+    },
+    {
+      "id": "desktop",
+      "label": "Desktop",
+      "description": "Tauri app wrapping the web UI."
     },
     {
       "id": "cli",
@@ -280,6 +295,25 @@
       "label": "Externalized strings",
       "description": "Every user-facing string lives in locale files, so a second language is translation only."
     }
+  ],
+  "clients": [
+    { "id": "local_web", "label": "Local web", "description": "Browser UI served on this Mac." },
+    { "id": "vercel_web", "label": "Vercel web", "description": "Browser UI deployed to Vercel." },
+    { "id": "macos", "label": "macOS", "description": "Native SwiftUI Mac app." },
+    { "id": "ios", "label": "iOS", "description": "Native SwiftUI iPhone app." },
+    { "id": "ipados", "label": "iPadOS", "description": "Native SwiftUI iPad app." },
+    { "id": "tvos", "label": "tvOS", "description": "Native SwiftUI Apple TV app." },
+    { "id": "rhel", "label": "RHEL", "description": "Tauri desktop app wrapping the web UI, packaged for RHEL." },
+    { "id": "debian", "label": "Debian", "description": "Tauri desktop app wrapping the web UI, packaged for Debian." },
+    { "id": "windows", "label": "Windows", "description": "Tauri desktop app wrapping the web UI, packaged for Windows." }
+  ],
+  "servers": [
+    { "id": "none", "label": "None", "description": "The clients do not call a server of their own." },
+    { "id": "local", "label": "Local", "description": "API runs on this Mac." },
+    { "id": "systemd", "label": "Systemd", "description": "API runs as a systemd unit on a Linux host." },
+    { "id": "vercel", "label": "Vercel", "description": "API runs on Vercel." },
+    { "id": "aws", "label": "AWS", "description": "API runs on AWS." },
+    { "id": "container", "label": "Container", "description": "API runs in a container." }
   ],
   "targets": [
     {

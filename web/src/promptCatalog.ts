@@ -23,6 +23,7 @@ export type CatalogCondition = {
   key?: string | null;
   equals?: Json;
   contains?: string | null;
+  missing?: string | null;
   one_of?: string[] | null;
   all?: CatalogCondition[] | null;
   any?: CatalogCondition[] | null;
@@ -61,7 +62,10 @@ export const emptyIdentities: PromptIdentities = {
 };
 
 export const WEB_FRONTENDS = ['react', 'nextjs'];
-export const VISUAL_SURFACES = new Set(['web', 'ios', 'macos']);
+export const VISUAL_SURFACES = new Set(['web', 'ios', 'ipados', 'macos', 'tvos', 'desktop']);
+export const APPLE_CLIENTS = ['macos', 'ios', 'ipados', 'tvos'];
+export const WEB_CLIENTS = ['local_web', 'vercel_web'];
+export const DESKTOP_CLIENTS = ['rhel', 'debian', 'windows'];
 export const SECRET_PATHS = [
   'scm.pat', 'auth.google.client_secret', 'auth.google.refresh_token', 'auth.microsoft.client_secret', 'auth.microsoft.refresh_token',
   'auth.webex.client_secret', 'auth.webex.bot_token', 'auth.webex.refresh_token', 'auth.apple.private_key',
@@ -128,7 +132,10 @@ export function asList(value: Json | undefined): string[] {
 
 export function mergeConfig(raw: unknown): PromptConfig {
   const base = cloneConfig();
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    applyShip(base);
+    return base;
+  }
   const incoming = raw as PromptConfig;
   const walk = (target: PromptConfig, source: PromptConfig) => {
     for (const [key, value] of Object.entries(source)) {
@@ -140,6 +147,7 @@ export function mergeConfig(raw: unknown): PromptConfig {
     }
   };
   walk(base, incoming);
+  migrateShip(base, incoming);
   for (const path of SECRET_PATHS) setPath(base, path, null);
   const env = getPath(base, 'env.vars');
   if (Array.isArray(env)) {
@@ -159,6 +167,7 @@ export function evaluate(condition: CatalogCondition | null | undefined, data: P
   const value = getPath(data, condition.key);
   if (condition.equals !== undefined && condition.equals !== null && value !== condition.equals) return false;
   if (condition.contains && !(Array.isArray(value) && value.includes(condition.contains))) return false;
+  if (condition.missing && Array.isArray(value) && value.includes(condition.missing)) return false;
   if (condition.one_of && !condition.one_of.includes(typeof value === 'string' ? value : '')) return false;
   return true;
 }
@@ -227,8 +236,76 @@ export function missingRequired(config: PromptConfig, hasSecret: Record<string, 
   return missing;
 }
 
+export function shipClients(config: PromptConfig): string[] {
+  return asList(getPath(config, 'ship.clients'));
+}
+
+export function shipServer(config: PromptConfig): string {
+  return asString(getPath(config, 'ship.server')) || 'none';
+}
+
+export function matchIntent(config: PromptConfig): boolean {
+  return getPath(config, 'stack.match_intent') !== false;
+}
+
+export function surfacesFromClients(clients: string[]): string[] {
+  const surfaces: string[] = [];
+  if (clients.some(id => WEB_CLIENTS.includes(id))) surfaces.push('web');
+  if (clients.includes('ios')) surfaces.push('ios');
+  if (clients.includes('ipados')) surfaces.push('ipados');
+  if (clients.includes('macos')) surfaces.push('macos');
+  if (clients.includes('tvos')) surfaces.push('tvos');
+  if (clients.some(id => DESKTOP_CLIENTS.includes(id))) surfaces.push('desktop');
+  return surfaces.length ? surfaces : ['api'];
+}
+
+export function applyShip(config: PromptConfig): void {
+  setPath(config, 'ui.surfaces', surfacesFromClients(shipClients(config)));
+}
+
+function clientsFromSurfaces(surfaces: string[], webClient: string): string[] {
+  const clients: string[] = [];
+  if (surfaces.includes('web') || surfaces.includes('cli')) clients.push(webClient);
+  if (surfaces.includes('ios')) clients.push('ios');
+  if (surfaces.includes('macos')) clients.push('macos');
+  return clients;
+}
+
+function migrateShip(config: PromptConfig, incoming: PromptConfig): void {
+  const hadClients = Array.isArray(getPath(incoming, 'ship.clients'));
+  if (!hadClients && typeof getPath(incoming, 'target.kind') === 'string') {
+    const kind = asString(getPath(incoming, 'target.kind'));
+    const surfaces = asList(getPath(config, 'ui.surfaces'));
+    const backend = asString(getPath(config, 'stack.backend'));
+    if (kind === 'local') {
+      setPath(config, 'ship.clients', clientsFromSurfaces(surfaces, 'local_web'));
+      setPath(config, 'ship.server', 'local');
+    } else if (kind === 'vercel') {
+      setPath(config, 'ship.clients', ['vercel_web']);
+      setPath(config, 'ship.server', 'vercel');
+    } else if (kind === 'app_store') {
+      const platform = asString(getPath(config, 'target.app_store.platform'));
+      const clients = platform === 'macos' ? ['macos'] : platform === 'universal' ? ['ios', 'macos'] : ['ios'];
+      setPath(config, 'ship.clients', clients);
+      setPath(config, 'ship.server', backend && backend !== 'none' ? 'local' : 'none');
+    } else if (kind === 'aws' || kind === 'systemd' || kind === 'container') {
+      setPath(config, 'ship.clients', clientsFromSurfaces(surfaces, 'local_web'));
+      setPath(config, 'ship.server', kind);
+    }
+    if (getPath(incoming, 'stack.match_intent') === undefined) setPath(config, 'stack.match_intent', false);
+  }
+  applyShip(config);
+}
+
 export function languages(config: PromptConfig): string[] {
   const found: string[] = [];
+  if (matchIntent(config)) {
+    const clients = shipClients(config);
+    if (shipServer(config) !== 'none') found.push('python');
+    if (clients.some(id => WEB_CLIENTS.includes(id) || DESKTOP_CLIENTS.includes(id))) found.push('typescript');
+    if (clients.some(id => APPLE_CLIENTS.includes(id))) found.push('swift');
+    return found;
+  }
   if (asString(getPath(config, 'stack.backend')) === 'python') found.push('python');
   if (asString(getPath(config, 'stack.backend')) === 'node' || WEB_FRONTENDS.includes(asString(getPath(config, 'stack.frontend')))) found.push('typescript');
   if (asString(getPath(config, 'stack.frontend')) === 'swiftui') found.push('swift');
@@ -236,6 +313,7 @@ export function languages(config: PromptConfig): string[] {
 }
 
 export function hasHttpApi(config: PromptConfig): boolean {
+  if (matchIntent(config)) return shipServer(config) !== 'none';
   return asString(getPath(config, 'stack.backend')) !== 'none' || asString(getPath(config, 'stack.frontend')) === 'nextjs' || asList(getPath(config, 'ui.surfaces')).includes('api');
 }
 
@@ -270,9 +348,13 @@ export function summaries(config: PromptConfig): Record<string, string> {
   }
   const theme = themeById(asString(getPath(config, 'ui.theme')));
   const interfaceLabel = hasVisualUi(config) ? theme.label : asList(getPath(config, 'ui.surfaces')).map(id => labelOf('surfaces', id)).join(', ');
-  const buildParts = [['backends', asString(getPath(config, 'stack.backend'))], ['frontends', asString(getPath(config, 'stack.frontend'))]]
-    .filter(([, value]) => value !== 'none')
-    .map(([name, value]) => labelOf(name, value));
+  const clients = shipClients(config).map(id => labelOf('clients', id));
+  const server = labelOf('servers', shipServer(config));
+  const buildParts = matchIntent(config)
+    ? []
+    : [['backends', asString(getPath(config, 'stack.backend'))], ['frontends', asString(getPath(config, 'stack.frontend'))]]
+      .filter(([, value]) => value !== 'none')
+      .map(([name, value]) => labelOf(name, value));
   let data = labelOf('dataStores', asString(getPath(config, 'data.store')));
   if (asString(getPath(config, 'data.cache')) !== 'none') data += ` + ${labelOf('caches', asString(getPath(config, 'data.cache')))}`;
   const checks = unitFrameworks(config).map(id => labelOf('unitTests', id));
@@ -285,7 +367,7 @@ export function summaries(config: PromptConfig): Record<string, string> {
     ui: interfaceLabel,
     data,
     quality: checks.join(' + ') || 'none',
-    ship: `${buildParts.join(' + ') || 'none'} · ${labelOf('targets', asString(getPath(config, 'target.kind')))}`,
+    ship: `${[...buildParts, clients.join(', ') || 'none', server].filter(Boolean).join(' · ')}`,
     integrations: asList(getPath(config, 'stack.integrations')).map(id => labelOf('integrations', id)).join(', ') || 'none',
     dns: asString(getPath(config, 'stack.domain_name')).trim() || asString(getPath(config, 'target.aws.domain')).trim() || 'none',
     logs: asList(getPath(config, 'logs.destinations')).map(id => labelOf('logDestinations', id)).join(', ') || 'none',

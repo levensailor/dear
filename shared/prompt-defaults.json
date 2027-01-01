@@ -54,6 +54,12 @@
       "redirect_uri": null
     }
   },
+  "ship": {
+    "clients": [
+      "local_web"
+    ],
+    "server": "local"
+  },
   "ui": {
     "surfaces": [
       "web"
@@ -126,6 +132,7 @@
     "authorization": "single_role"
   },
   "stack": {
+    "match_intent": true,
     "backend": "python",
     "frontend": "none",
     "styling": "none",

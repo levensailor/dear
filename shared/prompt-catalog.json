@@ -1,5 +1,5 @@
 {
-  "version": "0.15.0",
+  "version": "0.16.0",
   "components": [
     {
       "id": "scm",
@@ -1311,70 +1311,12 @@
       "groups": [
         {
           "id": "surfaces",
-          "title": "Surfaces",
-          "description": "Accessible labels, full keyboard use, and readable contrast are always part of the prompt.",
+          "title": "Language",
+          "description": "Surfaces follow the clients chosen on Ship. Accessible labels, full keyboard use, and readable contrast are always part of the prompt.",
           "instructions": [],
           "links": [],
           "visible_when": null,
           "fields": [
-            {
-              "key": "ui.surfaces",
-              "label": "Surfaces",
-              "kind": "multiselect",
-              "required": true,
-              "description": "Multiple choice. 'API only' is exclusive and clears the others.",
-              "hint": null,
-              "placeholder": null,
-              "options": [
-                {
-                  "id": "web",
-                  "label": "Web",
-                  "description": "Browser UI.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "ios",
-                  "label": "iOS",
-                  "description": "iPhone and iPad app.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "macos",
-                  "label": "macOS",
-                  "description": "Native Mac app.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "cli",
-                  "label": "CLI",
-                  "description": "Command-line tool with --help and exit codes.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "api",
-                  "label": "API only",
-                  "description": "Headless service; no user interface. Selecting this clears the others.",
-                  "details": null,
-                  "exclusive": true,
-                  "preview": null
-                }
-              ],
-              "instructions": [],
-              "links": [],
-              "env": null,
-              "prefill_source": null,
-              "visible_when": null,
-              "options_from": null,
-              "accent_from": null
-            },
             {
               "key": "ui.locale",
               "label": "Language",
@@ -1427,7 +1369,23 @@
               {
                 "key": "ui.surfaces",
                 "equals": null,
+                "contains": "web",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ui.surfaces",
+                "equals": null,
                 "contains": "ios",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ui.surfaces",
+                "equals": null,
+                "contains": "ipados",
                 "one_of": null,
                 "all": null,
                 "any": null
@@ -1443,7 +1401,15 @@
               {
                 "key": "ui.surfaces",
                 "equals": null,
-                "contains": "web",
+                "contains": "tvos",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ui.surfaces",
+                "equals": null,
+                "contains": "desktop",
                 "one_of": null,
                 "all": null,
                 "any": null
@@ -2641,18 +2607,211 @@
     {
       "id": "ship",
       "label": "Ship",
-      "description": "Languages, frameworks, where the app runs, and how you can tell it is healthy.",
+      "description": "Clients, the server host, the stack, and how you can tell it is healthy.",
       "selection": "settings",
       "empty_state": null,
       "groups": [
         {
-          "id": "languages",
-          "title": "Languages and frameworks",
-          "description": "",
+          "id": "clients",
+          "title": "Clients",
+          "description": "Where people use the app. Pick every client this project ships.",
           "instructions": [],
           "links": [],
           "visible_when": null,
           "fields": [
+            {
+              "key": "ship.clients",
+              "label": "Clients",
+              "kind": "multiselect",
+              "required": true,
+              "description": "Multiple choice. Apple clients are native SwiftUI. RHEL, Debian, and Windows are Tauri apps that wrap the web UI.",
+              "hint": null,
+              "placeholder": null,
+              "options": [
+                {
+                  "id": "local_web",
+                  "label": "Local web",
+                  "description": "Browser UI served on this Mac.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "vercel_web",
+                  "label": "Vercel web",
+                  "description": "Browser UI deployed to Vercel.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "macos",
+                  "label": "macOS",
+                  "description": "Native SwiftUI Mac app.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "ios",
+                  "label": "iOS",
+                  "description": "Native SwiftUI iPhone app.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "ipados",
+                  "label": "iPadOS",
+                  "description": "Native SwiftUI iPad app.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "tvos",
+                  "label": "tvOS",
+                  "description": "Native SwiftUI Apple TV app.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "rhel",
+                  "label": "RHEL",
+                  "description": "Tauri desktop app wrapping the web UI, packaged for RHEL.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "debian",
+                  "label": "Debian",
+                  "description": "Tauri desktop app wrapping the web UI, packaged for Debian.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "windows",
+                  "label": "Windows",
+                  "description": "Tauri desktop app wrapping the web UI, packaged for Windows.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                }
+              ],
+              "instructions": [],
+              "links": [],
+              "env": null,
+              "prefill_source": null,
+              "visible_when": null,
+              "options_from": null,
+              "accent_from": null
+            }
+          ]
+        },
+        {
+          "id": "server",
+          "title": "Server",
+          "description": "Where the API runs. Independent of the clients.",
+          "instructions": [],
+          "links": [],
+          "visible_when": null,
+          "fields": [
+            {
+              "key": "ship.server",
+              "label": "Server",
+              "kind": "select",
+              "required": true,
+              "description": "Single choice.",
+              "hint": null,
+              "placeholder": null,
+              "options": [
+                {
+                  "id": "none",
+                  "label": "None",
+                  "description": "The clients do not call a server of their own.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "local",
+                  "label": "Local",
+                  "description": "API runs on this Mac.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "systemd",
+                  "label": "Systemd",
+                  "description": "API runs as a systemd unit on a Linux host.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "vercel",
+                  "label": "Vercel",
+                  "description": "API runs on Vercel.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "aws",
+                  "label": "AWS",
+                  "description": "API runs on AWS.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                },
+                {
+                  "id": "container",
+                  "label": "Container",
+                  "description": "API runs in a container.",
+                  "details": null,
+                  "exclusive": false,
+                  "preview": null
+                }
+              ],
+              "instructions": [],
+              "links": [],
+              "env": null,
+              "prefill_source": null,
+              "visible_when": null,
+              "options_from": null,
+              "accent_from": null
+            }
+          ]
+        },
+        {
+          "id": "languages",
+          "title": "Stack",
+          "description": "Match the intent unless you override the backend, frontend, and styling.",
+          "instructions": [],
+          "links": [],
+          "visible_when": null,
+          "fields": [
+            {
+              "key": "stack.match_intent",
+              "label": "Match the intent",
+              "kind": "boolean",
+              "required": false,
+              "description": "On: the agent chooses language, framework, and package manager from the instructions and the selected clients. Off: use the backend, frontend, and styling below.",
+              "hint": null,
+              "placeholder": null,
+              "options": [],
+              "instructions": [],
+              "links": [],
+              "env": null,
+              "prefill_source": null,
+              "visible_when": null,
+              "options_from": null,
+              "accent_from": null
+            },
             {
               "key": "stack.backend",
               "label": "Backend",
@@ -2691,7 +2850,14 @@
               "links": [],
               "env": null,
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": "stack.match_intent",
+                "equals": false,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -2741,7 +2907,14 @@
               "links": [],
               "env": null,
               "prefill_source": null,
-              "visible_when": null,
+              "visible_when": {
+                "key": "stack.match_intent",
+                "equals": false,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
               "options_from": null,
               "accent_from": null
             },
@@ -2776,92 +2949,33 @@
               "env": null,
               "prefill_source": null,
               "visible_when": {
-                "key": "stack.frontend",
+                "key": null,
                 "equals": null,
                 "contains": null,
-                "one_of": [
-                  "react",
-                  "nextjs"
+                "one_of": null,
+                "all": [
+                  {
+                    "key": "stack.match_intent",
+                    "equals": false,
+                    "contains": null,
+                    "one_of": null,
+                    "all": null,
+                    "any": null
+                  },
+                  {
+                    "key": "stack.frontend",
+                    "equals": null,
+                    "contains": null,
+                    "one_of": [
+                      "react",
+                      "nextjs"
+                    ],
+                    "all": null,
+                    "any": null
+                  }
                 ],
-                "all": null,
                 "any": null
               },
-              "options_from": null,
-              "accent_from": null
-            }
-          ]
-        },
-        {
-          "id": "kind",
-          "title": "Deploy target",
-          "description": "",
-          "instructions": [],
-          "links": [],
-          "visible_when": null,
-          "fields": [
-            {
-              "key": "target.kind",
-              "label": "Target",
-              "kind": "select",
-              "required": true,
-              "description": "Single choice.",
-              "hint": null,
-              "placeholder": null,
-              "options": [
-                {
-                  "id": "local",
-                  "label": "Local",
-                  "description": "Runs on this Mac only. No deploy step.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "vercel",
-                  "label": "Vercel",
-                  "description": "Serverless deploys with preview URLs per branch.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "aws",
-                  "label": "AWS",
-                  "description": "EC2, Lambda, ECS Fargate, or App Runner using your ~/.aws profile.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "app_store",
-                  "label": "App Store",
-                  "description": "iOS or macOS app distributed through App Store Connect, TestFlight, or notarized download.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "systemd",
-                  "label": "Systemd",
-                  "description": "Long-running service on a Linux host managed by a systemd unit.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                },
-                {
-                  "id": "container",
-                  "label": "Container",
-                  "description": "OCI image pushed to a registry and run with Docker, OrbStack, Podman, or Kubernetes.",
-                  "details": null,
-                  "exclusive": false,
-                  "preview": null
-                }
-              ],
-              "instructions": [],
-              "links": [],
-              "env": null,
-              "prefill_source": null,
-              "visible_when": null,
               "options_from": null,
               "accent_from": null
             }
@@ -2874,12 +2988,29 @@
           "instructions": [],
           "links": [],
           "visible_when": {
-            "key": "target.kind",
-            "equals": "local",
+            "key": null,
+            "equals": null,
             "contains": null,
             "one_of": null,
             "all": null,
-            "any": null
+            "any": [
+              {
+                "key": "ship.server",
+                "equals": "local",
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "local_web",
+                "one_of": null,
+                "all": null,
+                "any": null
+              }
+            ]
           },
           "fields": [
             {
@@ -2991,12 +3122,29 @@
             }
           ],
           "visible_when": {
-            "key": "target.kind",
-            "equals": "vercel",
+            "key": null,
+            "equals": null,
             "contains": null,
             "one_of": null,
             "all": null,
-            "any": null
+            "any": [
+              {
+                "key": "ship.server",
+                "equals": "vercel",
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "vercel_web",
+                "one_of": null,
+                "all": null,
+                "any": null
+              }
+            ]
           },
           "fields": [
             {
@@ -3274,7 +3422,7 @@
             }
           ],
           "visible_when": {
-            "key": "target.kind",
+            "key": "ship.server",
             "equals": "aws",
             "contains": null,
             "one_of": null,
@@ -3568,12 +3716,45 @@
             }
           ],
           "visible_when": {
-            "key": "target.kind",
-            "equals": "app_store",
+            "key": null,
+            "equals": null,
             "contains": null,
             "one_of": null,
             "all": null,
-            "any": null
+            "any": [
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "macos",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "ios",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "ipados",
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "tvos",
+                "one_of": null,
+                "all": null,
+                "any": null
+              }
+            ]
           },
           "fields": [
             {
@@ -3808,7 +3989,7 @@
           ],
           "links": [],
           "visible_when": {
-            "key": "target.kind",
+            "key": "ship.server",
             "equals": "systemd",
             "contains": null,
             "one_of": null,
@@ -4001,7 +4182,7 @@
             }
           ],
           "visible_when": {
-            "key": "target.kind",
+            "key": "ship.server",
             "equals": "container",
             "contains": null,
             "one_of": null,
@@ -4276,7 +4457,7 @@
               "env": null,
               "prefill_source": null,
               "visible_when": {
-                "key": "target.kind",
+                "key": "ship.server",
                 "equals": null,
                 "contains": null,
                 "one_of": [
@@ -4611,12 +4792,29 @@
             }
           ],
           "visible_when": {
-            "key": "target.kind",
-            "equals": "vercel",
+            "key": null,
+            "equals": null,
             "contains": null,
             "one_of": null,
             "all": null,
-            "any": null
+            "any": [
+              {
+                "key": "ship.server",
+                "equals": "vercel",
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": "vercel_web",
+                "one_of": null,
+                "all": null,
+                "any": null
+              }
+            ]
           },
           "fields": [
             {
@@ -4728,7 +4926,7 @@
             }
           ],
           "visible_when": {
-            "key": "target.kind",
+            "key": "ship.server",
             "equals": "aws",
             "contains": null,
             "one_of": null,
@@ -4758,20 +4956,38 @@
         {
           "id": "no_public_dns",
           "title": "No public DNS",
-          "description": "Custom domains apply when Ship is Vercel or AWS. Pick one of those targets to set DNS here.",
+          "description": "Custom domains apply when the client is Vercel web or the server is Vercel or AWS.",
           "instructions": [],
           "links": [],
           "visible_when": {
-            "key": "target.kind",
+            "key": null,
             "equals": null,
             "contains": null,
-            "one_of": [
-              "local",
-              "app_store",
-              "systemd",
-              "container"
+            "one_of": null,
+            "all": [
+              {
+                "key": "ship.server",
+                "equals": null,
+                "contains": null,
+                "one_of": [
+                  "none",
+                  "local",
+                  "systemd",
+                  "container"
+                ],
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.clients",
+                "equals": null,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": null,
+                "missing": "vercel_web"
+              }
             ],
-            "all": null,
             "any": null
           },
           "fields": []
@@ -6016,6 +6232,28 @@
             "all": null,
             "any": [
               {
+                "key": "stack.match_intent",
+                "equals": true,
+                "contains": null,
+                "one_of": null,
+                "all": null,
+                "any": null
+              },
+              {
+                "key": "ship.server",
+                "equals": null,
+                "contains": null,
+                "one_of": [
+                  "local",
+                  "vercel",
+                  "aws",
+                  "systemd",
+                  "container"
+                ],
+                "all": null,
+                "any": null
+              },
+              {
                 "key": "stack.backend",
                 "equals": null,
                 "contains": null,
@@ -6030,14 +6268,6 @@
                 "key": "stack.frontend",
                 "equals": "nextjs",
                 "contains": null,
-                "one_of": null,
-                "all": null,
-                "any": null
-              },
-              {
-                "key": "ui.surfaces",
-                "equals": null,
-                "contains": "api",
                 "one_of": null,
                 "all": null,
                 "any": null

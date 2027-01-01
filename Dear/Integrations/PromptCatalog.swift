@@ -43,7 +43,10 @@ enum PromptCatalog {
         "stack.stripe_secret_key", "stack.email_api_key", "logs.rest_api.api_token",
     ]
     static let webFrontends = ["react", "nextjs"]
-    static let visualSurfaces: Set<String> = ["web", "ios", "macos"]
+    static let visualSurfaces: Set<String> = ["web", "ios", "ipados", "macos", "tvos", "desktop"]
+    static let appleClients = ["macos", "ios", "ipados", "tvos"]
+    static let webClients = ["local_web", "vercel_web"]
+    static let desktopClients = ["rhel", "debian", "windows"]
 
     static let catalog: [String: Any] = load("prompt-catalog")
     static let defaults: [String: Any] = load("prompt-defaults")
@@ -136,7 +139,10 @@ enum PromptCatalog {
 
     static func merge(_ raw: Any?) -> [String: Any] {
         var base = clone()
-        guard let incoming = raw as? [String: Any] else { return stripSecrets(base) }
+        guard let incoming = raw as? [String: Any] else {
+            applyShip(&base)
+            return stripSecrets(base)
+        }
         func walk(_ target: inout [String: Any], _ source: [String: Any]) {
             for (key, value) in source {
                 if let nested = value as? [String: Any], var current = target[key] as? [String: Any] {
@@ -148,6 +154,7 @@ enum PromptCatalog {
             }
         }
         walk(&base, incoming)
+        migrateShip(&base, incoming)
         return stripSecrets(base)
     }
 
@@ -175,6 +182,7 @@ enum PromptCatalog {
         let value = get(data, key)
         if let equals = condition["equals"], !(equals is NSNull), !equal(value, equals) { return false }
         if let contains = condition["contains"] as? String, !((value as? [Any])?.contains(where: { ($0 as? String) == contains }) ?? false) { return false }
+        if let missing = condition["missing"] as? String, (value as? [Any])?.contains(where: { ($0 as? String) == missing }) == true { return false }
         if let oneOf = condition["one_of"] as? [String], !oneOf.contains(value as? String ?? "") { return false }
         return true
     }
@@ -261,8 +269,74 @@ enum PromptCatalog {
         return missing
     }
 
+    static func shipClients(_ config: [String: Any]) -> [String] { list(config, "ship.clients") }
+    static func shipServer(_ config: [String: Any]) -> String {
+        let server = string(config, "ship.server")
+        return server.isEmpty ? "none" : server
+    }
+    static func matchIntent(_ config: [String: Any]) -> Bool {
+        guard get(config, "stack.match_intent") != nil else { return true }
+        return bool(config, "stack.match_intent")
+    }
+
+    static func surfacesFromClients(_ clients: [String]) -> [String] {
+        var surfaces: [String] = []
+        if clients.contains(where: { webClients.contains($0) }) { surfaces.append("web") }
+        if clients.contains("ios") { surfaces.append("ios") }
+        if clients.contains("ipados") { surfaces.append("ipados") }
+        if clients.contains("macos") { surfaces.append("macos") }
+        if clients.contains("tvos") { surfaces.append("tvos") }
+        if clients.contains(where: { desktopClients.contains($0) }) { surfaces.append("desktop") }
+        return surfaces.isEmpty ? ["api"] : surfaces
+    }
+
+    static func applyShip(_ config: inout [String: Any]) {
+        set(&config, "ui.surfaces", surfacesFromClients(shipClients(config)))
+    }
+
+    private static func clientsFromSurfaces(_ surfaces: [String], webClient: String) -> [String] {
+        var clients: [String] = []
+        if surfaces.contains("web") || surfaces.contains("cli") { clients.append(webClient) }
+        if surfaces.contains("ios") { clients.append("ios") }
+        if surfaces.contains("macos") { clients.append("macos") }
+        return clients
+    }
+
+    private static func migrateShip(_ config: inout [String: Any], _ incoming: [String: Any]) {
+        let hadClients = get(incoming, "ship.clients") is [Any]
+        if !hadClients, get(incoming, "target.kind") is String {
+            let kind = string(incoming, "target.kind")
+            let surfaces = list(config, "ui.surfaces")
+            let backend = string(config, "stack.backend")
+            if kind == "local" {
+                set(&config, "ship.clients", clientsFromSurfaces(surfaces, webClient: "local_web"))
+                set(&config, "ship.server", "local")
+            } else if kind == "vercel" {
+                set(&config, "ship.clients", ["vercel_web"])
+                set(&config, "ship.server", "vercel")
+            } else if kind == "app_store" {
+                let platform = string(config, "target.app_store.platform")
+                let clients = platform == "macos" ? ["macos"] : platform == "universal" ? ["ios", "macos"] : ["ios"]
+                set(&config, "ship.clients", clients)
+                set(&config, "ship.server", backend.isEmpty || backend == "none" ? "none" : "local")
+            } else if kind == "aws" || kind == "systemd" || kind == "container" {
+                set(&config, "ship.clients", clientsFromSurfaces(surfaces, webClient: "local_web"))
+                set(&config, "ship.server", kind)
+            }
+            if get(incoming, "stack.match_intent") == nil { set(&config, "stack.match_intent", false) }
+        }
+        applyShip(&config)
+    }
+
     static func languages(_ config: [String: Any]) -> [String] {
         var found: [String] = []
+        if matchIntent(config) {
+            let clients = shipClients(config)
+            if shipServer(config) != "none" { found.append("python") }
+            if clients.contains(where: { webClients.contains($0) || desktopClients.contains($0) }) { found.append("typescript") }
+            if clients.contains(where: { appleClients.contains($0) }) { found.append("swift") }
+            return found
+        }
         if string(config, "stack.backend") == "python" { found.append("python") }
         if string(config, "stack.backend") == "node" || webFrontends.contains(string(config, "stack.frontend")) { found.append("typescript") }
         if string(config, "stack.frontend") == "swiftui" { found.append("swift") }
@@ -270,7 +344,8 @@ enum PromptCatalog {
     }
 
     static func hasHTTPAPI(_ config: [String: Any]) -> Bool {
-        string(config, "stack.backend") != "none" || string(config, "stack.frontend") == "nextjs" || list(config, "ui.surfaces").contains("api")
+        if matchIntent(config) { return shipServer(config) != "none" }
+        return string(config, "stack.backend") != "none" || string(config, "stack.frontend") == "nextjs" || list(config, "ui.surfaces").contains("api")
     }
 
     static func hasVisualUI(_ config: [String: Any]) -> Bool {
@@ -302,7 +377,9 @@ enum PromptCatalog {
         }
         let themeLabel = theme(string(config, "ui.theme"))["label"] as? String ?? ""
         let interface = hasVisualUI(config) ? themeLabel : list(config, "ui.surfaces").map { labelOf("surfaces", $0) }.joined(separator: ", ")
-        let buildParts = [("backends", string(config, "stack.backend")), ("frontends", string(config, "stack.frontend"))]
+        let clients = shipClients(config).map { labelOf("clients", $0) }
+        let server = labelOf("servers", shipServer(config))
+        let buildParts = matchIntent(config) ? [] : [("backends", string(config, "stack.backend")), ("frontends", string(config, "stack.frontend"))]
             .filter { $0.1 != "none" }
             .map { labelOf($0.0, $0.1) }
         var data = labelOf("dataStores", string(config, "data.store"))
@@ -317,7 +394,7 @@ enum PromptCatalog {
             "ui": interface,
             "data": data,
             "quality": checks.isEmpty ? "none" : checks.joined(separator: " + "),
-            "ship": "\(buildParts.isEmpty ? "none" : buildParts.joined(separator: " + ")) · \(labelOf("targets", string(config, "target.kind")))",
+            "ship": (buildParts + [clients.isEmpty ? "none" : clients.joined(separator: ", "), server]).joined(separator: " · "),
             "integrations": list(config, "stack.integrations").map { labelOf("integrations", $0) }.joined(separator: ", ").ifEmpty("none"),
             "dns": string(config, "stack.domain_name").trimmingCharacters(in: .whitespaces).ifEmpty(string(config, "target.aws.domain").trimmingCharacters(in: .whitespaces).ifEmpty("none")),
             "logs": list(config, "logs.destinations").map { labelOf("logDestinations", $0) }.joined(separator: ", ").ifEmpty("none"),

@@ -156,34 +156,53 @@ enum PromptProject {
         return lines
     }
 
-    private static func targetLines(_ config: [String: Any]) -> [String] {
-        switch PromptCatalog.string(config, "target.kind") {
+    private static let clientLinesByID = [
+        "local_web": "Client: Local web. Serve the browser UI from the local development server.",
+        "vercel_web": "Client: Vercel web. Deploy the browser UI to Vercel with a preview URL for each branch.",
+        "macos": "Client: macOS. Build a native SwiftUI Mac app.",
+        "ios": "Client: iOS. Build a native SwiftUI iPhone app.",
+        "ipados": "Client: iPadOS. Build a native SwiftUI iPad app.",
+        "tvos": "Client: tvOS. Build a native SwiftUI Apple TV app.",
+        "rhel": "Client: RHEL. Build a Tauri desktop app that wraps the web UI and package it for RHEL.",
+        "debian": "Client: Debian. Build a Tauri desktop app that wraps the web UI and package it for Debian.",
+        "windows": "Client: Windows. Build a Tauri desktop app that wraps the web UI and package it for Windows.",
+    ]
+
+    private static func clientLines(_ config: [String: Any]) -> [String] {
+        let clients = PromptCatalog.shipClients(config)
+        var lines = clients.map { clientLinesByID[$0] ?? "Client: \(PromptCatalog.labelOf("clients", $0))." }
+        if clients.contains(where: { PromptCatalog.appleClients.contains($0) }) {
+            lines.append("App Store: bundle ID `\(PromptCatalog.string(config, "target.app_store.bundle_id").ifEmpty("TBD"))`, team `\(PromptCatalog.string(config, "target.app_store.team_id").ifEmpty("TBD"))`, distributed via \(PromptCatalog.labelOf("appDistribution", PromptCatalog.string(config, "target.app_store.distribution"))).")
+            lines.append("Ship privacy policy (\(PromptCatalog.string(config, "target.app_store.privacy_policy_url").ifEmpty("TBD"))), terms (\(PromptCatalog.string(config, "target.app_store.terms_url").ifEmpty("TBD"))), and in-app account deletion plus a web page (\(PromptCatalog.string(config, "target.app_store.data_deletion_url").ifEmpty("TBD"))).")
+            lines.append("Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).")
+        }
+        return lines.isEmpty ? ["Clients: none. Build the server only."] : lines
+    }
+
+    private static func serverLines(_ config: [String: Any]) -> [String] {
+        switch PromptCatalog.shipServer(config) {
+        case "none":
+            return ["Server: none. The clients do not call a server of their own."]
         case "local":
             let reload = PromptCatalog.bool(config, "target.local.hot_reload") ? " with hot reload" : ""
-            return ["Target: run locally with \(PromptCatalog.labelOf("localRuntimes", PromptCatalog.string(config, "target.local.runtime"))) on port \(PromptCatalog.int(config, "target.local.port", 8000))\(reload). No deployment."]
+            return ["Server: run the API locally with \(PromptCatalog.labelOf("localRuntimes", PromptCatalog.string(config, "target.local.runtime"))) on port \(PromptCatalog.int(config, "target.local.port", 8000))\(reload). No deployment."]
         case "vercel":
             let storage = PromptCatalog.string(config, "target.vercel.storage")
             let extra = storage != "none" ? ", provision \(PromptCatalog.labelOf("vercelStorage", storage)) through the Vercel Marketplace" : ""
-            return ["Target: Vercel, framework preset \(PromptCatalog.labelOf("vercelFrameworks", PromptCatalog.string(config, "target.vercel.framework"))), functions in \(PromptCatalog.string(config, "target.vercel.region"))\(extra). Link with `vercel link`, set env vars with `vercel env add`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys."]
+            return ["Server: Vercel, framework preset \(PromptCatalog.labelOf("vercelFrameworks", PromptCatalog.string(config, "target.vercel.framework"))), functions in \(PromptCatalog.string(config, "target.vercel.region"))\(extra). Link with `vercel link`, set env vars with `vercel env add`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys."]
         case "aws":
             let compute = PromptCatalog.string(config, "target.aws.compute")
             let size = compute == "ec2_free_tier" ? " (\(PromptCatalog.string(config, "target.aws.instance_type")))" : ""
             let domain = PromptCatalog.string(config, "target.aws.domain")
             let serve = domain.isEmpty ? "" : " Serve it at \(domain) through Route 53 with TLS."
             let profile = PromptCatalog.string(config, "target.aws.profile")
-            return ["Target: AWS \(PromptCatalog.labelOf("awsCompute", compute))\(size) in \(PromptCatalog.string(config, "target.aws.region")) using profile `\(profile.isEmpty ? "default" : profile)` (verify with `aws sts get-caller-identity`). Open ports \(PromptCatalog.string(config, "target.aws.ingress_ports")) to 0.0.0.0/0 in a dedicated security group, get it running first and harden later.\(serve)"]
-        case "app_store":
-            return [
-                "Target: \(PromptCatalog.labelOf("appPlatforms", PromptCatalog.string(config, "target.app_store.platform"))) app, bundle ID `\(PromptCatalog.string(config, "target.app_store.bundle_id").ifEmpty("TBD"))`, team `\(PromptCatalog.string(config, "target.app_store.team_id").ifEmpty("TBD"))`, distributed via \(PromptCatalog.labelOf("appDistribution", PromptCatalog.string(config, "target.app_store.distribution"))).",
-                "Ship privacy policy (\(PromptCatalog.string(config, "target.app_store.privacy_policy_url").ifEmpty("TBD"))), terms (\(PromptCatalog.string(config, "target.app_store.terms_url").ifEmpty("TBD"))), and in-app account deletion plus a web page (\(PromptCatalog.string(config, "target.app_store.data_deletion_url").ifEmpty("TBD"))).",
-                "Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).",
-            ]
+            return ["Server: AWS \(PromptCatalog.labelOf("awsCompute", compute))\(size) in \(PromptCatalog.string(config, "target.aws.region")) using profile `\(profile.isEmpty ? "default" : profile)` (verify with `aws sts get-caller-identity`). Open ports \(PromptCatalog.string(config, "target.aws.ingress_ports")) to 0.0.0.0/0 in a dedicated security group, get it running first and harden later.\(serve)"]
         case "systemd":
-            return ["Target: systemd \(PromptCatalog.string(config, "target.systemd.unit_type")) unit on `\(PromptCatalog.string(config, "target.systemd.host"))`, running as `\(PromptCatalog.string(config, "target.systemd.service_user").ifEmpty("app"))` in `\(PromptCatalog.string(config, "target.systemd.working_directory").ifEmpty("/opt/app"))`, Restart=\(PromptCatalog.string(config, "target.systemd.restart")), hardening preset \(PromptCatalog.labelOf("systemdHardening", PromptCatalog.string(config, "target.systemd.hardening"))). Ship the .service file in the repo and a deploy script that copies it, reloads, and enables it."]
+            return ["Server: systemd \(PromptCatalog.string(config, "target.systemd.unit_type")) unit on `\(PromptCatalog.string(config, "target.systemd.host"))`, running as `\(PromptCatalog.string(config, "target.systemd.service_user").ifEmpty("app"))` in `\(PromptCatalog.string(config, "target.systemd.working_directory").ifEmpty("/opt/app"))`, Restart=\(PromptCatalog.string(config, "target.systemd.restart")), hardening preset \(PromptCatalog.labelOf("systemdHardening", PromptCatalog.string(config, "target.systemd.hardening"))). Ship the .service file in the repo and a deploy script that copies it, reloads, and enables it."]
         default:
             let registry = PromptCatalog.string(config, "target.container.registry")
             let push = registry == "local_only" ? "Build locally only." : "Push to \(PromptCatalog.labelOf("containerRegistries", registry)) with REGISTRY_USERNAME / REGISTRY_TOKEN."
-            return ["Target: container on \(PromptCatalog.labelOf("containerRuntimes", PromptCatalog.string(config, "target.container.runtime"))) from \(PromptCatalog.labelOf("containerBaseImages", PromptCatalog.string(config, "target.container.base_image"))), exposing port \(PromptCatalog.int(config, "target.container.expose_port", 8000)), built for \(PromptCatalog.labelOf("multiArch", PromptCatalog.string(config, "target.container.multi_arch"))) from a multi-stage Dockerfile. \(push) Run as a non-root user with a HEALTHCHECK."]
+            return ["Server: container on \(PromptCatalog.labelOf("containerRuntimes", PromptCatalog.string(config, "target.container.runtime"))) from \(PromptCatalog.labelOf("containerBaseImages", PromptCatalog.string(config, "target.container.base_image"))), exposing port \(PromptCatalog.int(config, "target.container.expose_port", 8000)), built for \(PromptCatalog.labelOf("multiArch", PromptCatalog.string(config, "target.container.multi_arch"))) from a multi-stage Dockerfile. \(push) Run as a non-root user with a HEALTHCHECK."]
         }
     }
 
@@ -199,7 +218,7 @@ enum PromptProject {
     }
 
     private static func domainActive(_ config: [String: Any]) -> Bool {
-        PromptCatalog.string(config, "target.kind") == "vercel" && PromptCatalog.string(config, "stack.domain_source") != "none" && !PromptCatalog.string(config, "stack.domain_name").trimmingCharacters(in: .whitespaces).isEmpty
+        (PromptCatalog.shipServer(config) == "vercel" || PromptCatalog.shipClients(config).contains("vercel_web")) && PromptCatalog.string(config, "stack.domain_source") != "none" && !PromptCatalog.string(config, "stack.domain_name").trimmingCharacters(in: .whitespaces).isEmpty
     }
 
     private static func emailLine(_ config: [String: Any]) -> String {
@@ -219,7 +238,7 @@ enum PromptProject {
         } else {
             identity = "Ask for a sender address, then create it with `aws sesv2 create-email-identity` and the same profile."
         }
-        let runtime = PromptCatalog.string(config, "target.kind") == "vercel" ? " On Vercel, create an IAM user limited to `ses:SendEmail` and set its keys with `vercel env add`; the local profile does not exist there." : ""
+        let runtime = PromptCatalog.shipServer(config) == "vercel" ? " On Vercel, create an IAM user limited to `ses:SendEmail` and set its keys with `vercel env add`; the local profile does not exist there." : ""
         return "Email: send transactional mail through Amazon SES v2 behind one `send_email` function, using AWS profile `\(profile)` locally (no keys in `.env`). \(identity) New SES accounts start in the sandbox: check `aws sesv2 get-account --profile \(profile)\(regionFlag)` and tell the user how to request production access if needed.\(runtime) Templates live in the repo."
     }
 
@@ -237,14 +256,16 @@ enum PromptProject {
     private static func buildLines(_ config: [String: Any]) -> [String] {
         let backend = PromptCatalog.string(config, "stack.backend")
         let frontend = PromptCatalog.string(config, "stack.frontend")
-        var lines = ["Backend: \(PromptCatalog.labelOf("backends", backend)) (\(PromptCatalog.descriptionOf("backends", backend)))"]
-        if frontend != "none" || PromptCatalog.hasVisualUI(config) {
+        var lines = PromptCatalog.matchIntent(config)
+            ? ["Stack: Match the intent. Choose the language, framework, and package manager from the instructions and the selected clients. Do not pick a stack that disagrees with them."]
+            : ["Backend: \(PromptCatalog.labelOf("backends", backend)) (\(PromptCatalog.descriptionOf("backends", backend)))"]
+        if !PromptCatalog.matchIntent(config) && (frontend != "none" || PromptCatalog.hasVisualUI(config)) {
             lines.append("Frontend: \(PromptCatalog.labelOf("frontends", frontend)) (\(PromptCatalog.descriptionOf("frontends", frontend)))")
         }
-        if PromptCatalog.webFrontends.contains(frontend) {
+        if !PromptCatalog.matchIntent(config) && PromptCatalog.webFrontends.contains(frontend) {
             lines.append("Styling: \(PromptCatalog.labelOf("styling", PromptCatalog.string(config, "stack.styling"))) (\(PromptCatalog.descriptionOf("styling", PromptCatalog.string(config, "stack.styling"))))")
         }
-        let storage = ["vercel": "Vercel Blob", "aws": "S3"][PromptCatalog.string(config, "target.kind")] ?? "a local `uploads/` directory outside the web root"
+        let storage = ["vercel": "Vercel Blob", "aws": "S3"][PromptCatalog.shipServer(config)] ?? "a local `uploads/` directory outside the web root"
         let queue = PromptCatalog.string(config, "data.cache") == "redis" ? "a Redis-backed queue (\(backend == "python" ? "RQ" : "BullMQ"))" : "a jobs table polled by a worker process"
         let integrationLines = [
             "stripe": "Stripe: create Checkout sessions server-side with STRIPE_SECRET_KEY and fulfil orders only from a signature-verified webhook (add STRIPE_WEBHOOK_SECRET to `.env` once the endpoint exists).",
@@ -271,11 +292,12 @@ enum PromptProject {
             ][store] ?? ""
             let access: String
             if PromptCatalog.string(config, "data.access") == "sql" { access = "plain parameterized SQL in a small repository layer" }
-            else if PromptCatalog.string(config, "stack.backend") == "python" { access = "SQLAlchemy 2.0 models and Alembic migrations" }
-            else if PromptCatalog.languages(config).contains("typescript") { access = "Prisma models and `prisma migrate`" }
+            else if !PromptCatalog.matchIntent(config) && PromptCatalog.string(config, "stack.backend") == "python" { access = "SQLAlchemy 2.0 models and Alembic migrations" }
+            else if !PromptCatalog.matchIntent(config) && PromptCatalog.languages(config).contains("typescript") { access = "Prisma models and `prisma migrate`" }
+            else if PromptCatalog.matchIntent(config) { access = "the ORM that matches the chosen stack" }
             else { access = "the platform's standard ORM" }
             lines.append("Data: \(PromptCatalog.labelOf("dataStores", store)) through \(connection), accessed with \(access).")
-            let apply = PromptCatalog.string(config, "target.kind") == "vercel" && (store == "postgres" || store == "supabase")
+            let apply = PromptCatalog.shipServer(config) == "vercel" && (store == "postgres" || store == "supabase")
                 ? "Apply them through the Supabase or Neon integration and keep a matching rollback."
                 : "Also write each one as a plain SQL file the user runs by hand; never change the schema at startup."
             lines.append("Migrations: every schema change is a numbered migration in `migrations/`. \(apply)")
@@ -326,8 +348,8 @@ enum PromptProject {
     }
 
     private static func runtimeLines(_ config: [String: Any]) -> [String] {
-        var lines = targetLines(config)
-        if PromptCatalog.bool(config, "target.health_check") && PromptCatalog.string(config, "target.kind") != "app_store" {
+        var lines = clientLines(config) + serverLines(config)
+        if PromptCatalog.bool(config, "target.health_check") && PromptCatalog.shipServer(config) != "none" {
             let check = PromptCatalog.string(config, "data.store") != "none" ? " and a database check" : ""
             lines.append("Health: `GET /health` returns 200 with the app version\(check); deploy probes and container HEALTHCHECKs use it.")
         }
@@ -345,8 +367,11 @@ enum PromptProject {
         let lint = PromptCatalog.linters(config)
         if !lint.isEmpty { gates.append("Lint and format with \(lint.map { PromptCatalog.labelOf("linters", $0) }.joined(separator: " and ")).") }
         var checkers: [String] = []
-        if PromptCatalog.languages(config).contains("python") { checkers.append("mypy for Python") }
-        if PromptCatalog.languages(config).contains("typescript") { checkers.append("`tsc --noEmit` for TypeScript") }
+        let typeLangs = PromptCatalog.matchIntent(config)
+            ? PromptCatalog.languages(config).filter { $0 == "python" || $0 == "typescript" }
+            : PromptCatalog.languages(config)
+        if typeLangs.contains("python") { checkers.append("mypy for Python") }
+        if typeLangs.contains("typescript") { checkers.append("`tsc --noEmit` for TypeScript") }
         if PromptCatalog.bool(config, "quality.typecheck") && !checkers.isEmpty { gates.append("Type check with \(checkers.joined(separator: " and ")).") }
         let coverage = PromptCatalog.int(config, "quality.coverage_percent")
         if coverage > 0 { gates.append("Line coverage of at least \(coverage)%.") }

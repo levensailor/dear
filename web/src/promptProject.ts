@@ -1,6 +1,6 @@
 import {
   asBool, asList, asNumber, asString, catalogFields, catalogFor, descriptionOf, emptyIdentities, evaluate, getPath, hasHttpApi, hasVisualUi,
-  hasWebUi, labelOf, linters, mergeConfig, themeById, unitFrameworks, WEB_FRONTENDS, type PromptConfig,
+  hasWebUi, labelOf, linters, matchIntent, mergeConfig, shipClients, shipServer, themeById, unitFrameworks, WEB_FRONTENDS, type PromptConfig,
   type PromptContext, type PromptIdentities,
 } from './promptCatalog.ts';
 import { untitledPrompt } from './prompts.ts';
@@ -110,37 +110,56 @@ function authLines(config: PromptConfig): string[] {
   return lines;
 }
 
-function targetLines(config: PromptConfig): string[] {
-  const kind = asString(getPath(config, 'target.kind'));
-  if (kind === 'local') {
-    const reload = asBool(getPath(config, 'target.local.hot_reload')) ? ' with hot reload' : '';
-    return [`Target: run locally with ${labelOf('localRuntimes', asString(getPath(config, 'target.local.runtime')))} on port ${asNumber(getPath(config, 'target.local.port'), 8000)}${reload}. No deployment.`];
+const CLIENT_LINES: Record<string, string> = {
+  local_web: 'Client: Local web. Serve the browser UI from the local development server.',
+  vercel_web: 'Client: Vercel web. Deploy the browser UI to Vercel with a preview URL for each branch.',
+  macos: 'Client: macOS. Build a native SwiftUI Mac app.',
+  ios: 'Client: iOS. Build a native SwiftUI iPhone app.',
+  ipados: 'Client: iPadOS. Build a native SwiftUI iPad app.',
+  tvos: 'Client: tvOS. Build a native SwiftUI Apple TV app.',
+  rhel: 'Client: RHEL. Build a Tauri desktop app that wraps the web UI and package it for RHEL.',
+  debian: 'Client: Debian. Build a Tauri desktop app that wraps the web UI and package it for Debian.',
+  windows: 'Client: Windows. Build a Tauri desktop app that wraps the web UI and package it for Windows.',
+};
+
+function clientLines(config: PromptConfig): string[] {
+  const clients = shipClients(config);
+  const lines = clients.map(id => CLIENT_LINES[id] ?? `Client: ${labelOf('clients', id)}.`);
+  if (clients.some(id => id === 'macos' || id === 'ios' || id === 'ipados' || id === 'tvos')) {
+    lines.push(
+      `App Store: bundle ID \`${asString(getPath(config, 'target.app_store.bundle_id')) || 'TBD'}\`, team \`${asString(getPath(config, 'target.app_store.team_id')) || 'TBD'}\`, distributed via ${labelOf('appDistribution', asString(getPath(config, 'target.app_store.distribution')))}.`,
+      `Ship privacy policy (${asString(getPath(config, 'target.app_store.privacy_policy_url')) || 'TBD'}), terms (${asString(getPath(config, 'target.app_store.terms_url')) || 'TBD'}), and in-app account deletion plus a web page (${asString(getPath(config, 'target.app_store.data_deletion_url')) || 'TBD'}).`,
+      'Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).',
+    );
   }
-  if (kind === 'vercel') {
+  return lines.length ? lines : ['Clients: none. Build the server only.'];
+}
+
+function serverLines(config: PromptConfig): string[] {
+  const server = shipServer(config);
+  if (server === 'none') return ['Server: none. The clients do not call a server of their own.'];
+  if (server === 'local') {
+    const reload = asBool(getPath(config, 'target.local.hot_reload')) ? ' with hot reload' : '';
+    return [`Server: run the API locally with ${labelOf('localRuntimes', asString(getPath(config, 'target.local.runtime')))} on port ${asNumber(getPath(config, 'target.local.port'), 8000)}${reload}. No deployment.`];
+  }
+  if (server === 'vercel') {
     const storage = asString(getPath(config, 'target.vercel.storage'));
     const extra = storage !== 'none' ? `, provision ${labelOf('vercelStorage', storage)} through the Vercel Marketplace` : '';
-    return [`Target: Vercel, framework preset ${labelOf('vercelFrameworks', asString(getPath(config, 'target.vercel.framework')))}, functions in ${asString(getPath(config, 'target.vercel.region'))}${extra}. Link with \`vercel link\`, set env vars with \`vercel env add\`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys.`];
+    return [`Server: Vercel, framework preset ${labelOf('vercelFrameworks', asString(getPath(config, 'target.vercel.framework')))}, functions in ${asString(getPath(config, 'target.vercel.region'))}${extra}. Link with \`vercel link\`, set env vars with \`vercel env add\`, and deploy previews per branch. Use VERCEL_TOKEN only for non-interactive deploys.`];
   }
-  if (kind === 'aws') {
+  if (server === 'aws') {
     const compute = asString(getPath(config, 'target.aws.compute'));
     const size = compute === 'ec2_free_tier' ? ` (${asString(getPath(config, 'target.aws.instance_type'))})` : '';
     const domain = asString(getPath(config, 'target.aws.domain'));
     const serve = domain ? ` Serve it at ${domain} through Route 53 with TLS.` : '';
-    return [`Target: AWS ${labelOf('awsCompute', compute)}${size} in ${asString(getPath(config, 'target.aws.region'))} using profile \`${asString(getPath(config, 'target.aws.profile')) || 'default'}\` (verify with \`aws sts get-caller-identity\`). Open ports ${asString(getPath(config, 'target.aws.ingress_ports'))} to 0.0.0.0/0 in a dedicated security group, get it running first and harden later.${serve}`];
+    return [`Server: AWS ${labelOf('awsCompute', compute)}${size} in ${asString(getPath(config, 'target.aws.region'))} using profile \`${asString(getPath(config, 'target.aws.profile')) || 'default'}\` (verify with \`aws sts get-caller-identity\`). Open ports ${asString(getPath(config, 'target.aws.ingress_ports'))} to 0.0.0.0/0 in a dedicated security group, get it running first and harden later.${serve}`];
   }
-  if (kind === 'app_store') {
-    return [
-      `Target: ${labelOf('appPlatforms', asString(getPath(config, 'target.app_store.platform')))} app, bundle ID \`${asString(getPath(config, 'target.app_store.bundle_id')) || 'TBD'}\`, team \`${asString(getPath(config, 'target.app_store.team_id')) || 'TBD'}\`, distributed via ${labelOf('appDistribution', asString(getPath(config, 'target.app_store.distribution')))}.`,
-      `Ship privacy policy (${asString(getPath(config, 'target.app_store.privacy_policy_url')) || 'TBD'}), terms (${asString(getPath(config, 'target.app_store.terms_url')) || 'TBD'}), and in-app account deletion plus a web page (${asString(getPath(config, 'target.app_store.data_deletion_url')) || 'TBD'}).`,
-      'Automate uploads with the App Store Connect API key (ASC_KEY_ID, ASC_ISSUER_ID, ASC_PRIVATE_KEY).',
-    ];
-  }
-  if (kind === 'systemd') {
-    return [`Target: systemd ${asString(getPath(config, 'target.systemd.unit_type'))} unit on \`${asString(getPath(config, 'target.systemd.host'))}\`, running as \`${asString(getPath(config, 'target.systemd.service_user')) || 'app'}\` in \`${asString(getPath(config, 'target.systemd.working_directory')) || '/opt/app'}\`, Restart=${asString(getPath(config, 'target.systemd.restart'))}, hardening preset ${labelOf('systemdHardening', asString(getPath(config, 'target.systemd.hardening')))}. Ship the .service file in the repo and a deploy script that copies it, reloads, and enables it.`];
+  if (server === 'systemd') {
+    return [`Server: systemd ${asString(getPath(config, 'target.systemd.unit_type'))} unit on \`${asString(getPath(config, 'target.systemd.host'))}\`, running as \`${asString(getPath(config, 'target.systemd.service_user')) || 'app'}\` in \`${asString(getPath(config, 'target.systemd.working_directory')) || '/opt/app'}\`, Restart=${asString(getPath(config, 'target.systemd.restart'))}, hardening preset ${labelOf('systemdHardening', asString(getPath(config, 'target.systemd.hardening')))}. Ship the .service file in the repo and a deploy script that copies it, reloads, and enables it.`];
   }
   const registry = asString(getPath(config, 'target.container.registry'));
   const push = registry === 'local_only' ? 'Build locally only.' : `Push to ${labelOf('containerRegistries', registry)} with REGISTRY_USERNAME / REGISTRY_TOKEN.`;
-  return [`Target: container on ${labelOf('containerRuntimes', asString(getPath(config, 'target.container.runtime')))} from ${labelOf('containerBaseImages', asString(getPath(config, 'target.container.base_image')))}, exposing port ${asNumber(getPath(config, 'target.container.expose_port'), 8000)}, built for ${labelOf('multiArch', asString(getPath(config, 'target.container.multi_arch')))} from a multi-stage Dockerfile. ${push} Run as a non-root user with a HEALTHCHECK.`];
+  return [`Server: container on ${labelOf('containerRuntimes', asString(getPath(config, 'target.container.runtime')))} from ${labelOf('containerBaseImages', asString(getPath(config, 'target.container.base_image')))}, exposing port ${asNumber(getPath(config, 'target.container.expose_port'), 8000)}, built for ${labelOf('multiArch', asString(getPath(config, 'target.container.multi_arch')))} from a multi-stage Dockerfile. ${push} Run as a non-root user with a HEALTHCHECK.`];
 }
 
 function interfaceLines(config: PromptConfig): string[] {
@@ -157,7 +176,8 @@ function interfaceLines(config: PromptConfig): string[] {
 }
 
 function domainActive(config: PromptConfig): boolean {
-  return asString(getPath(config, 'target.kind')) === 'vercel' && asString(getPath(config, 'stack.domain_source')) !== 'none' && !!asString(getPath(config, 'stack.domain_name')).trim();
+  const vercel = shipServer(config) === 'vercel' || shipClients(config).includes('vercel_web');
+  return vercel && asString(getPath(config, 'stack.domain_source')) !== 'none' && !!asString(getPath(config, 'stack.domain_name')).trim();
 }
 
 function emailLine(config: PromptConfig): string {
@@ -177,7 +197,7 @@ function emailLine(config: PromptConfig): string {
   } else {
     identity = 'Ask for a sender address, then create it with `aws sesv2 create-email-identity` and the same profile.';
   }
-  const runtime = asString(getPath(config, 'target.kind')) === 'vercel' ? ' On Vercel, create an IAM user limited to `ses:SendEmail` and set its keys with `vercel env add`; the local profile does not exist there.' : '';
+  const runtime = shipServer(config) === 'vercel' ? ' On Vercel, create an IAM user limited to `ses:SendEmail` and set its keys with `vercel env add`; the local profile does not exist there.' : '';
   return `Email: send transactional mail through Amazon SES v2 behind one \`send_email\` function, using AWS profile \`${profile}\` locally (no keys in \`.env\`). ${identity} New SES accounts start in the sandbox: check \`aws sesv2 get-account --profile ${profile}${regionFlag}\` and tell the user how to request production access if needed.${runtime} Templates live in the repo.`;
 }
 
@@ -195,10 +215,12 @@ function domainLine(config: PromptConfig): string {
 function buildLines(config: PromptConfig): string[] {
   const backend = asString(getPath(config, 'stack.backend'));
   const frontend = asString(getPath(config, 'stack.frontend'));
-  const lines = [`Backend: ${labelOf('backends', backend)} (${descriptionOf('backends', backend)})`];
-  if (frontend !== 'none' || hasVisualUi(config)) lines.push(`Frontend: ${labelOf('frontends', frontend)} (${descriptionOf('frontends', frontend)})`);
-  if (WEB_FRONTENDS.includes(frontend)) lines.push(`Styling: ${labelOf('styling', asString(getPath(config, 'stack.styling')))} (${descriptionOf('styling', asString(getPath(config, 'stack.styling')))})`);
-  const storage = ({ vercel: 'Vercel Blob', aws: 'S3' } as Record<string, string>)[asString(getPath(config, 'target.kind'))] ?? 'a local `uploads/` directory outside the web root';
+  const lines = matchIntent(config)
+    ? ['Stack: Match the intent. Choose the language, framework, and package manager from the instructions and the selected clients. Do not pick a stack that disagrees with them.']
+    : [`Backend: ${labelOf('backends', backend)} (${descriptionOf('backends', backend)})`];
+  if (!matchIntent(config) && (frontend !== 'none' || hasVisualUi(config))) lines.push(`Frontend: ${labelOf('frontends', frontend)} (${descriptionOf('frontends', frontend)})`);
+  if (!matchIntent(config) && WEB_FRONTENDS.includes(frontend)) lines.push(`Styling: ${labelOf('styling', asString(getPath(config, 'stack.styling')))} (${descriptionOf('styling', asString(getPath(config, 'stack.styling')))})`);
+  const storage = ({ vercel: 'Vercel Blob', aws: 'S3' } as Record<string, string>)[shipServer(config)] ?? 'a local `uploads/` directory outside the web root';
   const queue = asString(getPath(config, 'data.cache')) === 'redis' ? `a Redis-backed queue (${backend === 'python' ? 'RQ' : 'BullMQ'})` : 'a jobs table polled by a worker process';
   const integrationLines: Record<string, string> = {
     stripe: 'Stripe: create Checkout sessions server-side with STRIPE_SECRET_KEY and fulfil orders only from a signature-verified webhook (add STRIPE_WEBHOOK_SECRET to `.env` once the endpoint exists).',
@@ -225,11 +247,12 @@ function dataLines(config: PromptConfig): string[] {
     }[store] ?? '';
     let access: string;
     if (asString(getPath(config, 'data.access')) === 'sql') access = 'plain parameterized SQL in a small repository layer';
-    else if (asString(getPath(config, 'stack.backend')) === 'python') access = 'SQLAlchemy 2.0 models and Alembic migrations';
-    else if (languagesHasTs(config)) access = 'Prisma models and `prisma migrate`';
+    else if (!matchIntent(config) && asString(getPath(config, 'stack.backend')) === 'python') access = 'SQLAlchemy 2.0 models and Alembic migrations';
+    else if (!matchIntent(config) && languagesHasTs(config)) access = 'Prisma models and `prisma migrate`';
+    else if (matchIntent(config)) access = 'the ORM that matches the chosen stack';
     else access = "the platform's standard ORM";
     lines.push(`Data: ${labelOf('dataStores', store)} through ${connection}, accessed with ${access}.`);
-    const apply = asString(getPath(config, 'target.kind')) === 'vercel' && (store === 'postgres' || store === 'supabase')
+    const apply = shipServer(config) === 'vercel' && (store === 'postgres' || store === 'supabase')
       ? 'Apply them through the Supabase or Neon integration and keep a matching rollback.'
       : 'Also write each one as a plain SQL file the user runs by hand; never change the schema at startup.';
     lines.push(`Migrations: every schema change is a numbered migration in \`migrations/\`. ${apply}`);
@@ -244,6 +267,14 @@ function dataLines(config: PromptConfig): string[] {
 
 function languagesHasTs(config: PromptConfig): boolean {
   return asString(getPath(config, 'stack.backend')) === 'node' || WEB_FRONTENDS.includes(asString(getPath(config, 'stack.frontend')));
+}
+
+function languagesFromClients(config: PromptConfig): string[] {
+  const found: string[] = [];
+  if (shipServer(config) !== 'none') found.push('python');
+  const clients = shipClients(config);
+  if (clients.some(id => id === 'local_web' || id === 'vercel_web' || id === 'rhel' || id === 'debian' || id === 'windows')) found.push('typescript');
+  return found;
 }
 
 function logsLines(config: PromptConfig): string[] {
@@ -281,8 +312,8 @@ function logsLines(config: PromptConfig): string[] {
 }
 
 function runtimeLines(config: PromptConfig): string[] {
-  const lines = targetLines(config);
-  if (asBool(getPath(config, 'target.health_check')) && asString(getPath(config, 'target.kind')) !== 'app_store') {
+  const lines = [...clientLines(config), ...serverLines(config)];
+  if (asBool(getPath(config, 'target.health_check')) && shipServer(config) !== 'none') {
     const check = asString(getPath(config, 'data.store')) !== 'none' ? ' and a database check' : '';
     lines.push(`Health: \`GET /health\` returns 200 with the app version${check}; deploy probes and container HEALTHCHECKs use it.`);
   }
@@ -297,10 +328,12 @@ function qualityLines(config: PromptConfig): string[] {
   if (hasWebUi(config) && asString(getPath(config, 'quality.browser')) === 'playwright') gates.push('Playwright end-to-end tests that walk every main user flow in a real browser.');
   const lint = linters(config);
   if (lint.length) gates.push(`Lint and format with ${lint.map(id => labelOf('linters', id)).join(' and ')}.`);
-  const langs = [
-    asString(getPath(config, 'stack.backend')) === 'python' ? 'python' : '',
-    languagesHasTs(config) ? 'typescript' : '',
-  ].filter(Boolean);
+  const langs = matchIntent(config)
+    ? languagesFromClients(config)
+    : [
+      asString(getPath(config, 'stack.backend')) === 'python' ? 'python' : '',
+      languagesHasTs(config) ? 'typescript' : '',
+    ].filter(Boolean);
   const checkers = [['python', 'mypy for Python'], ['typescript', '`tsc --noEmit` for TypeScript']].filter(([lang]) => langs.includes(lang)).map(([, tool]) => tool);
   if (asBool(getPath(config, 'quality.typecheck')) && checkers.length) gates.push(`Type check with ${checkers.join(' and ')}.`);
   const coverage = getPath(config, 'quality.coverage_percent');
