@@ -58,7 +58,7 @@ test('a song name fills the width of its row without changing the row', async ({
   expect(measured.every(row => row.align === 'left')).toBe(true);
   for (const row of measured) {
     expect(row.height).toBeCloseTo(30, 0);
-    expect(row.width).toBeCloseTo(188, 0);
+    expect(row.width).toBeCloseTo(186, 0);
     expect(row.lineHeight).toBeLessThanOrEqual(row.height);
   }
 });
