@@ -60,8 +60,9 @@ final class MindMapTextTests: XCTestCase {
                 if case .marks(let bits) = run[1] { return bits }
                 return -1
             }, item.source)
-            XCTAssertEqual(MindMap.formatText(value), item.stored, item.source)
-            XCTAssertEqual(MindMap.plainTitle(item.source), item.plain, item.source)
+            XCTAssertEqual(MindMap.cleanTitle(item.source), item.stored, item.source)
+            XCTAssertEqual(MindMap.cleanTitle(item.stored), item.stored, item.source)
+            XCTAssertEqual(MindMap.plainTitle(item.stored), item.plain, item.source)
         }
     }
 
