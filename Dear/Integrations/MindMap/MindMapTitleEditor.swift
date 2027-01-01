@@ -228,9 +228,9 @@ final class MindMapTitleView: UITextView {
         ]
         for flags: UIKeyModifierFlags in [.command, .control] {
             commands += [
-                UIKeyCommand(input: "b", modifierFlags: flags, action: #selector(toggleBold)),
-                UIKeyCommand(input: "i", modifierFlags: flags, action: #selector(toggleItalic)),
-                UIKeyCommand(input: "u", modifierFlags: flags, action: #selector(toggleUnderline)),
+                UIKeyCommand(input: "b", modifierFlags: flags, action: #selector(applyBold)),
+                UIKeyCommand(input: "i", modifierFlags: flags, action: #selector(applyItalic)),
+                UIKeyCommand(input: "u", modifierFlags: flags, action: #selector(applyUnderline)),
             ]
         }
         for command in commands { command.wantsPriorityOverSystemBehavior = true }
@@ -239,9 +239,9 @@ final class MindMapTitleView: UITextView {
 
     @objc private func addLine() { onBreak() }
     @objc private func leave() { onEscape() }
-    @objc private func toggleBold() { onMark(.bold) }
-    @objc private func toggleItalic() { onMark(.italic) }
-    @objc private func toggleUnderline() { onMark(.underline) }
+    @objc private func applyBold() { onMark(.bold) }
+    @objc private func applyItalic() { onMark(.italic) }
+    @objc private func applyUnderline() { onMark(.underline) }
 }
 #endif
 
@@ -482,7 +482,7 @@ extension MindMapTitleEditor: NSViewRepresentable {
 }
 #else
 extension MindMapTitleEditor: UIViewRepresentable {
-    func makeUIView(context: Context) -> MindMapTitleView { open(context.coordinator) }
+    func makeUIView(context: Context) -> MindMapTitleView { connect(context.coordinator) }
     func updateUIView(_ view: MindMapTitleView, context: Context) { update(context.coordinator) }
 }
 #endif
