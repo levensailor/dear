@@ -269,9 +269,9 @@ struct AccountBoard: View {
         if !bank.accounts.isEmpty || !bank.spending.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 if !bank.accounts.isEmpty {
-                    LinkedAccountStrip(snapshot: bank) {
+                    LinkedAccountStrip(snapshot: bank) { itemID in
                         Task {
-                            _ = await PlaidBank.unlink($0)
+                            _ = await PlaidBank.unlink(itemID)
                             bank = await PlaidBank.pull(notes: notes, sync: false) ?? PlaidBank.Snapshot()
                         }
                     }
