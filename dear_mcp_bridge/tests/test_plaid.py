@@ -130,6 +130,8 @@ class PlaidTests(unittest.TestCase):
         self.assertEqual(body["items"][0]["institution"], "First Platypus Bank")
         self.assertEqual(body["accounts"][0]["mask"], "3456")
         self.assertEqual(body["accounts"][0]["current"], "120.50")
+        self.assertEqual(body["accounts"][0]["available"], "100.25")
+        self.assertEqual(body["accounts"][0]["limit"], "")
         month = datetime.now(timezone.utc).strftime("%Y-%m")
         self.assertEqual(body["months"][0]["months"], [{"period": month, "amount": "40.00"}])
         self.assertEqual(body["subscriptions"][0]["merchant"], "Netflix")

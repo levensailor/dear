@@ -8,6 +8,8 @@
 
 - 10:55 EST — Linking a bank syncs automatically and turns each recurring charge into an Accounts tile, merging with a matching Gmail tile when the provider or title is the same.
 
+- 11:19 EST — Linked bank accounts appear as full-width statistic cards: checking shows the statement balance, and credit cards show balance against the credit limit.
+
 ## 2027-01-01
 
 ### Changed

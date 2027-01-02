@@ -10,7 +10,8 @@ export const donePath = '/plaid/done';
 const linkKey = 'dear.plaid-link';
 
 export type PlaidItem = { item_id: string; institution: string; status: string };
-export type PlaidAccount = { item_id: string; account_id: string; name: string; mask: string; type: string; subtype: string; current: string; available: string; currency: string };
+export type PlaidAccount = { item_id: string; account_id: string; name: string; mask: string; type: string; subtype: string; current: string; available: string; limit: string; currency: string };
+export type AccountStatistic = { provider: string; name: string; mask: string; title: string; value: string; limit: string; ratio: number | null; credit: boolean };
 export type PlaidStream = { stream_id: string; merchant: string; amount: string; frequency: string; last_date: string; predicted_next_date: string; category: string };
 export type PlaidSpend = { category: string; amount: string };
 export type PlaidMonthRow = { note_id: string; months: BillPoint[] };
@@ -67,7 +68,7 @@ export function parseSnapshot(raw: unknown): PlaidSnapshot {
     return [{
       item_id: text(entry.item_id), account_id, name: text(entry.name), mask: text(entry.mask),
       type: text(entry.type), subtype: text(entry.subtype), current: money(entry.current),
-      available: money(entry.available), currency: text(entry.currency) || 'USD',
+      available: money(entry.available), limit: money(entry.limit), currency: text(entry.currency) || 'USD',
     }];
   }) : [];
   const upcoming = Array.isArray(row.upcoming) ? row.upcoming.flatMap(item => stream(item) ?? []) : [];
@@ -92,6 +93,36 @@ export function parseSnapshot(raw: unknown): PlaidSnapshot {
     return [{ note_id, months: points }];
   }) : [];
   return { items, accounts, upcoming, subscriptions, spending, months, reconnect: row.reconnect === true };
+}
+
+function cents(value: string): number | null {
+  if (!/^\d{1,6}\.\d{2}$/.test(value)) return null;
+  return Math.round(Number(value) * 100);
+}
+
+function moneyFromCents(value: number): string {
+  return (value / 100).toFixed(2);
+}
+
+/** Checking shows the statement balance. Credit shows balance against the limit. */
+export function accountStatistic(account: PlaidAccount, provider: string): AccountStatistic {
+  const credit = account.type === 'credit' || /credit/i.test(account.subtype);
+  const current = cents(account.current);
+  const available = cents(account.available);
+  const stored = cents(account.limit);
+  const limitCents = stored ?? (credit && current != null && available != null ? current + available : null);
+  const limit = limitCents == null ? '' : moneyFromCents(limitCents);
+  const ratio = credit && current != null && limitCents ? Math.min(1, Math.max(0, current / limitCents)) : null;
+  return {
+    provider: provider || 'Bank',
+    name: account.name || 'Account',
+    mask: account.mask,
+    title: credit ? 'Balance' : 'Statement balance',
+    value: account.current,
+    limit,
+    ratio: ratio == null ? null : Math.round(ratio * 10000) / 10000,
+    credit,
+  };
 }
 
 export function foldName(value: string): string {

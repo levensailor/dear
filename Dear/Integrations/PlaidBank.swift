@@ -17,7 +17,14 @@ enum PlaidBank {
     @MainActor private static var hostedSession: ASWebAuthenticationSession?
 
     struct Item: Equatable { var itemID: String; var institution: String; var status: String }
-    struct Account: Equatable { var itemID: String; var accountID: String; var name: String; var mask: String; var current: String }
+    struct Account: Equatable {
+        var itemID: String; var accountID: String; var name: String; var mask: String
+        var type: String; var subtype: String; var current: String; var available: String; var limit: String
+    }
+    struct AccountStat: Equatable {
+        var provider: String; var name: String; var mask: String; var title: String
+        var value: String; var limit: String; var ratio: Double?; var credit: Bool
+    }
     struct Stream: Equatable { var streamID: String; var merchant: String; var amount: String; var frequency: String; var predictedNextDate: String }
     struct Spend: Equatable { var category: String; var amount: String }
     struct MonthRow: Equatable { var noteID: String; var months: [(period: String, amount: String)]
@@ -44,7 +51,12 @@ enum PlaidBank {
         }
         snapshot.accounts = (row["accounts"] as? [[String: Any]] ?? []).compactMap { item in
             guard let id = item["account_id"] as? String, !id.isEmpty else { return nil }
-            return Account(itemID: item["item_id"] as? String ?? "", accountID: id, name: item["name"] as? String ?? "", mask: item["mask"] as? String ?? "", current: money(item["current"]))
+            return Account(
+                itemID: item["item_id"] as? String ?? "", accountID: id,
+                name: item["name"] as? String ?? "", mask: item["mask"] as? String ?? "",
+                type: item["type"] as? String ?? "", subtype: item["subtype"] as? String ?? "",
+                current: money(item["current"]), available: money(item["available"]), limit: money(item["limit"])
+            )
         }
         snapshot.upcoming = streams(row["upcoming"])
         snapshot.subscriptions = streams(row["subscriptions"])
@@ -63,6 +75,34 @@ enum PlaidBank {
         }
         snapshot.reconnect = row["reconnect"] as? Bool ?? false
         return snapshot
+    }
+
+    static func statistic(_ account: Account, provider: String) -> AccountStat {
+        let credit = account.type == "credit" || account.subtype.localizedCaseInsensitiveContains("credit")
+        let current = cents(account.current)
+        let available = cents(account.available)
+        let stored = cents(account.limit)
+        let limitCents = stored ?? (credit ? current.flatMap { current in available.map { current + $0 } } : nil)
+        let limit = limitCents.map { String(format: "%.2f", Double($0) / 100) } ?? ""
+        let ratio: Double? = {
+            guard credit, let current, let limitCents, limitCents > 0 else { return nil }
+            return min(1, max(0, Double(current) / Double(limitCents)))
+        }()
+        return AccountStat(
+            provider: provider.isEmpty ? "Bank" : provider,
+            name: account.name.isEmpty ? "Account" : account.name,
+            mask: account.mask,
+            title: credit ? "Balance" : "Statement balance",
+            value: account.current,
+            limit: limit,
+            ratio: ratio,
+            credit: credit
+        )
+    }
+
+    private static func cents(_ value: String) -> Int? {
+        guard money(value) == value, let amount = Double(value) else { return nil }
+        return Int((amount * 100).rounded())
     }
 
     static func foldName(_ value: String) -> String {

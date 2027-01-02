@@ -155,8 +155,8 @@ def replace_accounts(user_id: str, item_id: str, rows: list[dict[str, Any]]) -> 
             db.execute(
                 """INSERT INTO plaid_accounts
                    (user_id, item_id, account_id, name, official_name, mask, type, subtype,
-                    current_cents, available_cents, iso_currency)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    current_cents, available_cents, limit_cents, iso_currency)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (
                     user_id, item_id, account_id,
                     str(row.get("name") or "")[:80],
@@ -166,6 +166,7 @@ def replace_accounts(user_id: str, item_id: str, rows: list[dict[str, Any]]) -> 
                     str(row.get("subtype") or "")[:32],
                     _cents(balances.get("current")),
                     _cents(balances.get("available")),
+                    _cents(balances.get("limit")),
                     str(balances.get("iso_currency_code") or "USD")[:8],
                 ),
             )
@@ -302,7 +303,7 @@ def snapshot(user_id: str, tiles: list[dict[str, str]]) -> dict[str, Any]:
             (user_id,),
         )
         account_rows = db.fetchall(
-            "SELECT item_id, account_id, name, mask, type, subtype, current_cents, available_cents, iso_currency "
+            "SELECT item_id, account_id, name, mask, type, subtype, current_cents, available_cents, limit_cents, iso_currency "
             "FROM plaid_accounts WHERE user_id=? ORDER BY name",
             (user_id,),
         )
@@ -350,6 +351,7 @@ def snapshot(user_id: str, tiles: list[dict[str, str]]) -> dict[str, Any]:
             "subtype": row["subtype"],
             "current": _money(row["current_cents"]),
             "available": _money(row["available_cents"]),
+            "limit": _money(row["limit_cents"] if "limit_cents" in row.keys() else None),
             "currency": row["iso_currency"],
         } for row in account_rows],
         "upcoming": upcoming,

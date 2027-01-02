@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { accountFields, accountSignInURL, billHistoryText, chartValues, compareAccounts, lastPayment, parseBillHistory, paymentMonth, paymentSeries, sparklinePaths, type Note } from './library.ts';
-import type { PlaidSnapshot } from './plaid.ts';
+import { accountStatistic, type PlaidSnapshot } from './plaid.ts';
 import type { BridgeSettings } from './statements.ts';
 
 const chart = { width: 560, height: 200, pad: 12 };
@@ -146,15 +146,24 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
       {reconnect.institution} needs you to sign in again.
       <button type="button" className="btn-subtle" onClick={() => { void onLinkBank(reconnect.item_id).then(setSyncNote); }}>Reconnect</button>
     </p>}
-    {bank && bank.accounts.length > 0 && <section className="account-bank" aria-label="Linked accounts">
+    {bank && bank.accounts.length > 0 && <section className="account-bank account-stats" aria-label="Linked accounts">
       <h2>Linked accounts</h2>
-      <ul>
-        {bank.accounts.map(account => <li key={account.account_id}>
-          <strong>{account.name || 'Account'}</strong>
-          {account.mask ? <span> ···{account.mask}</span> : null}
-          <span> {account.current || '—'}</span>
-        </li>)}
-      </ul>
+      <div className="account-stat-grid">
+        {bank.accounts.map(account => {
+          const provider = bank.items.find(item => item.item_id === account.item_id)?.institution ?? 'Bank';
+          const stat = accountStatistic(account, provider);
+          return <article key={account.account_id} className="account-stat">
+            <p className="account-stat-provider">{stat.provider}</p>
+            <p className="account-stat-name">{stat.name}{stat.mask ? ` ···${stat.mask}` : ''}</p>
+            <p className="account-stat-title">{stat.title}</p>
+            <p className="account-stat-value">{stat.value || '—'}</p>
+            {stat.credit && stat.limit ? <>
+              <p className="account-stat-limit">of {stat.limit} limit</p>
+              <div className="account-stat-meter" aria-hidden="true"><span style={{ width: `${Math.round((stat.ratio ?? 0) * 100)}%` }} /></div>
+            </> : null}
+          </article>;
+        })}
+      </div>
       {onUnlinkBank && bank.items.map(item => <button key={item.item_id} type="button" className="btn-ghost" onClick={() => { void onUnlinkBank(item.item_id); }}>Unlink {item.institution}</button>)}
     </section>}
     {bank && bank.spending.length > 0 && <section className="account-bank" aria-label="Spending this month">

@@ -4,7 +4,7 @@
     "items": [{ "item_id": "item-a", "institution": "First Platypus Bank", "status": "ok" }],
     "accounts": [{
       "item_id": "item-a", "account_id": "acc-1", "name": "Checking", "mask": "3456",
-      "type": "depository", "subtype": "checking", "current": "120.50", "available": "100.25", "currency": "USD"
+      "type": "depository", "subtype": "checking", "current": "120.50", "available": "100.25", "limit": "", "currency": "USD"
     }],
     "upcoming": [{
       "stream_id": "st-1", "merchant": "Netflix", "amount": "15.49", "frequency": "MONTHLY",

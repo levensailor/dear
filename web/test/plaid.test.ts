@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { accountBody, billHistoryText, enteredBill } from '../src/library.ts';
-import { missingStreams, overlayPlaidHistory, parseSnapshot, tileMatchesMerchant, withPlaidMonths } from '../src/plaid.ts';
+import { accountStatistic, missingStreams, overlayPlaidHistory, parseSnapshot, tileMatchesMerchant, withPlaidMonths } from '../src/plaid.ts';
 import { applyStatements, statementsFromBody } from '../src/cloudSchema.ts';
 
 const fixtures = JSON.parse(readFileSync(new URL('../../shared/plaid-snapshot-fixtures.json', import.meta.url), 'utf8')) as {
@@ -14,10 +14,32 @@ test('the shared Plaid snapshot parses into accounts, upcoming, and months', () 
   const snapshot = parseSnapshot(fixtures.snapshot);
   assert.equal(snapshot.items[0]?.institution, 'First Platypus Bank');
   assert.equal(snapshot.accounts[0]?.current, '120.50');
+  assert.equal(accountStatistic(snapshot.accounts[0]!, 'First Platypus Bank').title, 'Statement balance');
+  assert.equal(accountStatistic(snapshot.accounts[0]!, 'First Platypus Bank').value, '120.50');
   assert.equal(snapshot.upcoming[0]?.predicted_next_date, '2027-01-02');
   assert.equal(snapshot.subscriptions[0]?.merchant, 'Netflix');
   assert.equal(snapshot.months[0]?.months[0]?.amount, '40.00');
   assert.equal(snapshot.reconnect, false);
+});
+
+test('a credit account shows balance against the credit limit', () => {
+  const card = accountStatistic({
+    item_id: 'item-a', account_id: 'acc-2', name: 'Platinum Card', mask: '0883',
+    type: 'credit', subtype: 'credit card', current: '18026.89', available: '1973.11', limit: '20000.00', currency: 'USD',
+  }, 'Wells Fargo');
+  assert.equal(card.provider, 'Wells Fargo');
+  assert.equal(card.title, 'Balance');
+  assert.equal(card.value, '18026.89');
+  assert.equal(card.limit, '20000.00');
+  assert.equal(card.ratio, 0.9013);
+});
+
+test('a credit account without a stored limit uses available plus balance', () => {
+  const card = accountStatistic({
+    item_id: 'item-a', account_id: 'acc-3', name: 'Credit Card', mask: '4071',
+    type: 'credit', subtype: 'credit card', current: '6088.75', available: '3911.25', limit: '', currency: 'USD',
+  }, 'Chase');
+  assert.equal(card.limit, '10000.00');
 });
 
 test('a Plaid month replaces the Gmail amount and leaves the typed bill', () => {

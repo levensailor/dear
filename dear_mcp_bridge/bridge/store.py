@@ -124,6 +124,7 @@ PLAID_ACCOUNTS_SQL = """CREATE TABLE IF NOT EXISTS plaid_accounts (
   subtype TEXT NOT NULL,
   current_cents INTEGER,
   available_cents INTEGER,
+  limit_cents INTEGER,
   iso_currency TEXT NOT NULL,
   PRIMARY KEY (user_id, account_id)
 )"""
@@ -222,6 +223,9 @@ class SqliteDatabase(Database):
             self.conn.execute("PRAGMA journal_mode=WAL")
             for statement in SCHEMA:
                 self.conn.execute(statement)
+            columns = {row[1] for row in self.conn.execute("PRAGMA table_info(plaid_accounts)")}
+            if "limit_cents" not in columns:
+                self.conn.execute("ALTER TABLE plaid_accounts ADD COLUMN limit_cents INTEGER")
             self.conn.commit()
         except BaseException:
             self.conn.close()
@@ -257,6 +261,7 @@ class PostgresDatabase(Database):
         try:
             for statement in SCHEMA:
                 self.conn.execute(statement)
+            self.conn.execute("ALTER TABLE plaid_accounts ADD COLUMN IF NOT EXISTS limit_cents INTEGER")
             self.conn.commit()
         except BaseException:
             self.conn.close()

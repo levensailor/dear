@@ -267,18 +267,12 @@ struct AccountBoard: View {
             .padding(.top, 8)
         }
         if !bank.accounts.isEmpty || !bank.spending.isEmpty {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 12) {
                 if !bank.accounts.isEmpty {
-                    Text("Linked accounts").font(.headline)
-                    ForEach(bank.accounts, id: \.accountID) { account in
-                        Text("\(account.name)\(account.mask.isEmpty ? "" : " ···\(account.mask)")  \(account.current.isEmpty ? "—" : account.current)")
-                    }
-                    ForEach(bank.items, id: \.itemID) { item in
-                        Button("Unlink \(item.institution)") {
-                            Task {
-                                _ = await PlaidBank.unlink(item.itemID)
-                                bank = await PlaidBank.pull(notes: notes, sync: false) ?? PlaidBank.Snapshot()
-                            }
+                    LinkedAccountStrip(snapshot: bank) {
+                        Task {
+                            _ = await PlaidBank.unlink($0)
+                            bank = await PlaidBank.pull(notes: notes, sync: false) ?? PlaidBank.Snapshot()
                         }
                     }
                 }
@@ -368,6 +362,63 @@ private struct GmailConfigSheet: View {
         #if os(macOS)
         .frame(width: 480, height: 420)
         #endif
+    }
+}
+
+private struct LinkedAccountStrip: View {
+    @Environment(\.dearTheme) private var theme
+    let snapshot: PlaidBank.Snapshot
+    let onUnlink: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Linked accounts").font(.headline)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12)], spacing: 12) {
+                ForEach(snapshot.accounts, id: \.accountID) { account in
+                    let provider = snapshot.items.first(where: { $0.itemID == account.itemID })?.institution ?? "Bank"
+                    let stat = PlaidBank.statistic(account, provider: provider)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(stat.provider)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(theme.secondaryColor)
+                        Text(stat.mask.isEmpty ? stat.name : "\(stat.name) ···\(stat.mask)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(theme.textColor)
+                            .lineLimit(2)
+                        Text(stat.title)
+                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .textCase(.uppercase)
+                            .foregroundStyle(theme.secondaryColor)
+                        Text(stat.value.isEmpty ? "—" : stat.value)
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(theme.textColor)
+                        if stat.credit, !stat.limit.isEmpty {
+                            Text("of \(stat.limit) limit")
+                                .font(.system(size: 12))
+                                .foregroundStyle(theme.secondaryColor)
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(theme.textColor.opacity(0.12))
+                                    Capsule().fill(theme.accentInk)
+                                        .frame(width: geo.size.width * CGFloat(stat.ratio ?? 0))
+                                }
+                            }
+                            .frame(height: 6)
+                        }
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
+                    .paperPlate()
+                }
+            }
+            HStack(spacing: 8) {
+                ForEach(snapshot.items, id: \.itemID) { item in
+                    Button("Unlink \(item.institution)") { onUnlink(item.itemID) }
+                        .designSecondaryButton()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
