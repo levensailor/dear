@@ -1,5 +1,4 @@
-The iPhone app compiles Plaid bank linking on Accounts.
-A linked bank still shows balances, upcoming charges, subscriptions, and spending.
-A bank month still replaces a Gmail statement for the same bill.
-Unlink still removes that bank from Plaid and the bill service.
-Gmail statement search stays available as a fallback.
+The project memory now records Plaid bank linking on Accounts.
+Raindrop is the bookmarks integration, and Chrome Bookmarks is retired.
+Countdown, Recipes, Wish List, and Readwise stay shared across Mac, iPhone, and web.
+Prompts Ship and the AI provider list are part of the saved project notes.
