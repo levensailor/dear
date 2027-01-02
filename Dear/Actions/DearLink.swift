@@ -9,6 +9,11 @@ import Security
 enum DearLink {
     static let scheme = "dear"
     static let version = "v1"
+
+    /// Hosted Plaid Link returns to `dear://plaid/done`. That is not a note link.
+    static func isPlaidCallback(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == scheme && url.host?.lowercased() == "plaid"
+    }
     /// Largest `text` a link may carry. A note record must stay well under CloudKit's 1 MB limit.
     static let maxTextBytes = 256 * 1024
     static let maxTitleLength = 500

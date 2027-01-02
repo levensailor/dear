@@ -8,6 +8,7 @@ from . import log as bill_log, plaid_api, plaidstore
 
 WEB_REDIRECT = "https://my.dearnotes.app/plaid/oauth"
 DONE_REDIRECT = "https://my.dearnotes.app/plaid/done"
+NATIVE_DONE = "dear://plaid/done"
 
 
 def _redirect(platform: str) -> str:
@@ -37,7 +38,7 @@ def create_link_token(user_id: str, platform: str, item_id: str = "") -> dict[st
         payload["transactions"] = {"days_requested": 180}
     if platform == "native":
         payload["hosted_link"] = {
-            "completion_redirect_uri": DONE_REDIRECT,
+            "completion_redirect_uri": NATIVE_DONE,
             "is_mobile_app": True,
         }
     data = plaid_api.call("/link/token/create", payload)

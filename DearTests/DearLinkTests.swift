@@ -102,6 +102,13 @@ final class DearLinkTests: XCTestCase {
         XCTAssertEqual(try failure("https://v1/open?id=\(id.uuidString)"), .notDearLink)
     }
 
+    func testPlaidHostedCallbackIsNotANoteLink() throws {
+        let url = try XCTUnwrap(URL(string: "dear://plaid/done"))
+        XCTAssertTrue(DearLink.isPlaidCallback(url))
+        XCTAssertEqual(try failure("dear://plaid/done"), .unsupportedVersion("plaid"))
+        XCTAssertFalse(DearLink.isPlaidCallback(try XCTUnwrap(URL(string: "dear://v1/open?id=\(id.uuidString)"))))
+    }
+
     func testTextTooLongIsRefused() throws {
         let text = String(repeating: "a", count: DearLink.maxTextBytes + 1)
         let url = DearLink.url(.append(id: id, text: text), token: token)

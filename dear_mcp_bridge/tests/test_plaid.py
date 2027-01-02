@@ -41,9 +41,11 @@ class PlaidTests(unittest.TestCase):
         cloudkit.spend_ticket_override = lambda ticket: self.tickets.pop(ticket, "")
         plaid_webhook.verify_override = lambda body, header: header == "ok"
         self.calls = []
+        self.payloads = []
 
         def fake(path, payload):
             self.calls.append(path)
+            self.payloads.append(payload)
             if path == "/link/token/create":
                 return {"link_token": "link-sandbox-1", "hosted_link_url": "https://hosted.example/link", "expiration": "soon"}
             if path == "/item/public_token/exchange":
@@ -103,6 +105,14 @@ class PlaidTests(unittest.TestCase):
     def test_missing_ticket_is_denied(self):
         response = self.client.post("/v1/plaid/snapshot", headers=READ, json={"ticket": "nope", "accounts": []})
         self.assertEqual(response.status_code, 403)
+
+    def test_native_link_token_returns_to_the_dear_scheme(self):
+        linked = self.post("/v1/plaid/link-token", {"platform": "native"})
+        self.assertEqual(linked.status_code, 200)
+        created = next(payload for path, payload in zip(self.calls, self.payloads) if path == "/link/token/create")
+        self.assertEqual(created["hosted_link"]["completion_redirect_uri"], "dear://plaid/done")
+        self.assertTrue(created["hosted_link"]["is_mobile_app"])
+        self.assertEqual(created["redirect_uri"], "https://my.dearnotes.app/plaid/done")
 
     def test_link_exchange_snapshot_and_isolation(self):
         linked = self.post("/v1/plaid/link-token", {"platform": "web"})

@@ -12,6 +12,9 @@ enum PlaidBank {
     static let ticketNote = "plaid-bank"
     static let oauthPath = "/plaid/oauth"
     static let donePath = "/plaid/done"
+    static let callbackScheme = "dear"
+    static let hostedDone = "dear://plaid/done"
+    @MainActor private static var hostedSession: ASWebAuthenticationSession?
 
     struct Item: Equatable { var itemID: String; var institution: String; var status: String }
     struct Account: Equatable { var itemID: String; var accountID: String; var name: String; var mask: String; var current: String }
@@ -99,8 +102,14 @@ enum PlaidBank {
               let linkToken = payload["link_token"] as? String, !linkToken.isEmpty else {
             return "Add the bridge address and read token first."
         }
-        let finished = await openHosted(url)
-        guard finished else { return "" }
+        switch await openHosted(url) {
+        case .finished:
+            break
+        case .canceled:
+            return ""
+        case .failed:
+            return "The bank sign-in window could not open."
+        }
         guard await post("/v1/plaid/complete", extra: ["link_token": linkToken]) != nil else {
             return "The bank could not be linked."
         }
@@ -176,15 +185,27 @@ enum PlaidBank {
         }
     }
 
+    private enum HostedResult { case finished, canceled, failed }
+
     @MainActor
-    private static func openHosted(_ url: URL) async -> Bool {
+    private static func openHosted(_ url: URL) async -> HostedResult {
         await withCheckedContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: url, callback: .https(host: "my.dearnotes.app", path: donePath)) { _, error in
-                continuation.resume(returning: error == nil)
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { callback, error in
+                hostedSession = nil
+                if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+                    continuation.resume(returning: .canceled)
+                    return
+                }
+                let finished = error == nil && callback?.absoluteString.hasPrefix(hostedDone) == true
+                continuation.resume(returning: finished ? .finished : .failed)
             }
+            hostedSession = session
             session.presentationContextProvider = HostedAnchor.shared
             session.prefersEphemeralWebBrowserSession = false
-            if !session.start() { continuation.resume(returning: false) }
+            if !session.start() {
+                hostedSession = nil
+                continuation.resume(returning: .failed)
+            }
         }
     }
 }
