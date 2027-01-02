@@ -63,6 +63,7 @@ enum PlaidBank {
     }
 
     /// Plaid months replace a Gmail month for the same period. The typed bill stays as it is.
+    @MainActor
     static func overlay(_ body: String, months: [(period: String, amount: String)]) -> String {
         guard !months.isEmpty else { return body }
         var byPeriod = Dictionary(uniqueKeysWithValues: Accounts.history(in: body).map { ($0.period, String(format: "%.2f", $0.amount)) })
@@ -75,6 +76,7 @@ enum PlaidBank {
         return withPlaidMonths(next, periods: months.map(\.period))
     }
 
+    @MainActor
     static func withPlaidMonths(_ body: String, periods: [String]) -> String {
         var known = Set(Accounts.field("plaid_months", in: body).split(separator: ",").map(String.init).filter { !$0.isEmpty })
         for period in periods where period.range(of: #"^20\d\d-(0[1-9]|1[0-2])$"#, options: .regularExpression) != nil {
