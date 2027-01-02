@@ -44,7 +44,7 @@ import { configBody, configFileBase, freshConfig, giftBody, giftsConfigID, gifts
 import { GiftsView } from './GiftsView.tsx';
 import { billSchedule } from './bills.ts';
 import { AccountTiles } from './AccountTiles.tsx';
-import { createLinkToken, donePath, exchangePublicToken, loadPlaid, oauthPath, overlayPlaidHistory, pullSnapshot, savedLinkToken, unlinkBank, withPlaidMonths, type PlaidSnapshot } from './plaid.ts';
+import { createLinkToken, donePath, exchangePublicToken, loadPlaid, missingStreams, oauthPath, overlayPlaidHistory, pullSnapshot, savedLinkToken, unlinkBank, withPlaidMonths, type PlaidSnapshot } from './plaid.ts';
 import { TopTenTiles } from './TopTenTiles.tsx';
 import { TopTenSocialPage } from './TopTenSocialPage.tsx';
 import { isTopTenFolder, isTopTenRoot, topTenBody, topTenFileBase, topTenFolder, topTenMissing, topTenRoots, withTopTenEntries, withTopTenEntry } from './topten.ts';
@@ -2440,10 +2440,8 @@ function App() {
       }
       const tickets = shareDB.current;
       if (stop || !tickets) return;
-      const snapshot = await pullSnapshot(tickets as unknown as import('./describe.ts').TicketDB, notes);
-      if (stop || !snapshot) return;
-      setBank(snapshot);
-      await applyBankMonths(notes, snapshot);
+      if (stop) return;
+      await refreshBank(notes, true);
     }).catch(() => {});
     return () => { stop = true; };
   }, [accounts, accountSyncKey, demo, integrationFolders]);
@@ -2457,6 +2455,36 @@ function App() {
       if (body !== note.body) await persist.current(note, body);
     }
   };
+  const seedBankTiles = async (notes: Note[], snapshot: PlaidSnapshot, folder: string) => {
+    if (!persist.current || !folder) return notes;
+    let libraryNotes = notesRef.current;
+    const created: Note[] = [];
+    for (const stream of missingStreams(notes, snapshot.upcoming)) {
+      const body = accountBody({ name: stream.merchant, provider: stream.merchant, account: '', signin: '', autopay: true, bill: stream.amount });
+      const path = uniquePath(libraryNotes, folder, accountFileBase(stream.merchant));
+      const note = noteFromFields(crypto.randomUUID().toUpperCase(), path, body, Date.now(), false);
+      libraryNotes = [...libraryNotes, note];
+      created.push(note);
+      await persist.current(note, body);
+    }
+    return [...notes, ...created];
+  };
+  const refreshBank = async (notes: Note[], sync: boolean) => {
+    const tickets = shareDB.current as unknown as import('./describe.ts').TicketDB | null;
+    if (!tickets) return;
+    let snapshot = await pullSnapshot(tickets, notes, sync);
+    if (sync && snapshot && snapshot.items.length && !snapshot.upcoming.length) {
+      await new Promise(resolve => setTimeout(resolve, 2000));
+      snapshot = await pullSnapshot(tickets, notes, true) ?? snapshot;
+    }
+    if (!snapshot) return;
+    const folder = notes[0]?.folder.split('/')[0] ?? '';
+    const nextNotes = await seedBankTiles(notes, snapshot, folder);
+    if (nextNotes.length !== notes.length) snapshot = await pullSnapshot(tickets, nextNotes, false) ?? snapshot;
+    setBank(snapshot);
+    await applyBankMonths(nextNotes, snapshot);
+    return snapshot;
+  };
   const syncAccounts = async () => {
     const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders));
     const result = await searchGmail(notes);
@@ -2467,14 +2495,7 @@ function App() {
         if (note) await persist.current(note, update.body);
       }
     }
-    const tickets = shareDB.current;
-    if (tickets) {
-      const snapshot = await pullSnapshot(tickets as unknown as import('./describe.ts').TicketDB, notes, true);
-      if (snapshot) {
-        setBank(snapshot);
-        await applyBankMonths(notes, snapshot);
-      }
-    }
+    await refreshBank(notes, true);
     return syncLabel(result);
   };
   const linkBank = async (itemId?: string) => {
@@ -2490,8 +2511,7 @@ function App() {
           void exchangePublicToken(tickets, publicToken, metadata.institution?.institution_id, metadata.institution?.name).then(async ok => {
             if (!ok) { resolve('The bank could not be linked.'); return; }
             const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders));
-            const snapshot = await pullSnapshot(tickets, notes, true);
-            if (snapshot) { setBank(snapshot); await applyBankMonths(notes, snapshot); }
+            await refreshBank(notes, true);
             resolve('Bank linked.');
           });
         },
@@ -2503,10 +2523,8 @@ function App() {
     const tickets = shareDB.current as unknown as import('./describe.ts').TicketDB | null;
     if (!tickets) return 'Sign in to sync a bank.';
     const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders));
-    const snapshot = await pullSnapshot(tickets, notes, true);
+    const snapshot = await refreshBank(notes, true);
     if (!snapshot) return 'The bank could not be synced.';
-    setBank(snapshot);
-    await applyBankMonths(notes, snapshot);
     return snapshot.items.length ? 'Bank synced.' : 'Link a bank first.';
   };
   const house = isHouseFolder(activeFolder, integrationFolders);
@@ -3658,7 +3676,7 @@ function App() {
         : inspiration ? (inspirationNote && !inspirationNote.partial
           ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />
           : <p className="kanban-wait">Loading board…</p>)
-        : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} statements={bridge} statementStatus={statementStatus} bank={bank} onLinkBank={demo ? undefined : linkBank} onSyncBank={demo ? undefined : syncBank} onUnlinkBank={demo ? undefined : async itemId => { const tickets = shareDB.current as unknown as import('./describe.ts').TicketDB | null; if (!tickets) return; await unlinkBank(tickets, itemId); const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders)); const snapshot = await pullSnapshot(tickets, notes); if (snapshot) setBank(snapshot); }} onAddSubscription={merchant => { setAccountError(''); setAccountForm({ ...blankAccount(), name: merchant, provider: merchant }); }} onSaveStatements={next => {
+        : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} statements={bridge} statementStatus={statementStatus} bank={bank} onLinkBank={demo ? undefined : linkBank} onSyncBank={demo ? undefined : syncBank} onUnlinkBank={demo ? undefined : async itemId => { const tickets = shareDB.current as unknown as import('./describe.ts').TicketDB | null; if (!tickets) return; await unlinkBank(tickets, itemId); const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders)); const snapshot = await pullSnapshot(tickets, notes); if (snapshot) setBank(snapshot); }} onSaveStatements={next => {
             const url = normalizeBridge(next.url);
             const token = next.token.trim();
             if (next.url.trim() && !url) { setStatementStatus('The bridge address must be https.'); return; }

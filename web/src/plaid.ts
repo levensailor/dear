@@ -94,6 +94,38 @@ export function parseSnapshot(raw: unknown): PlaidSnapshot {
   return { items, accounts, upcoming, subscriptions, spending, months, reconnect: row.reconnect === true };
 }
 
+export function foldName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+/** A Gmail tile matches a bank merchant when the title or provider is the same name. */
+export function tileMatchesMerchant(title: string, provider: string, merchant: string): boolean {
+  const needle = foldName(merchant);
+  if (!needle) return false;
+  return [title, provider].some(name => {
+    const hay = foldName(name);
+    return hay.length > 0 && (hay.includes(needle) || needle.includes(hay));
+  });
+}
+
+function noteProvider(body: string): string {
+  return (body.match(/^provider:[ \t]*"?(.*?)"?$/m)?.[1] ?? '').trim();
+}
+
+/** Recurring merchants that do not already have an Accounts tile. */
+export function missingStreams(notes: { title: string; body: string }[], streams: PlaidStream[]): PlaidStream[] {
+  const seen = new Set<string>();
+  const missing: PlaidStream[] = [];
+  for (const stream of streams) {
+    const key = foldName(stream.merchant);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    if (notes.some(note => tileMatchesMerchant(note.title, noteProvider(note.body), stream.merchant))) continue;
+    missing.push(stream);
+  }
+  return missing;
+}
+
 /** Plaid months replace a Gmail month for the same period. The typed bill stays as it is. */
 export function overlayPlaidHistory(body: string, months: BillPoint[], today?: string): string | undefined {
   if (!months.length) return;

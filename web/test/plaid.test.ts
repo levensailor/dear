@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { accountBody, billHistoryText, enteredBill } from '../src/library.ts';
-import { overlayPlaidHistory, parseSnapshot, withPlaidMonths } from '../src/plaid.ts';
+import { missingStreams, overlayPlaidHistory, parseSnapshot, tileMatchesMerchant, withPlaidMonths } from '../src/plaid.ts';
 import { applyStatements, statementsFromBody } from '../src/cloudSchema.ts';
 
 const fixtures = JSON.parse(readFileSync(new URL('../../shared/plaid-snapshot-fixtures.json', import.meta.url), 'utf8')) as {
@@ -30,6 +30,24 @@ test('a Plaid month replaces the Gmail amount and leaves the typed bill', () => 
   const rows = statementsFromBody('ACCOUNT', marked);
   assert.equal(rows.find(row => row.period === '2026-12')?.source, 'plaid');
   assert.equal(rows.find(row => row.period === '2026-11')?.source, 'gmail');
+});
+
+test('a recurring merchant matches a Gmail tile by provider or title', () => {
+  assert.equal(tileMatchesMerchant('Internet', 'AT&T', 'ATT'), true);
+  assert.equal(tileMatchesMerchant('Power', 'Duke Energy', 'Duke Energy'), true);
+  assert.equal(tileMatchesMerchant('Gym', 'Planet Fitness', 'Netflix'), false);
+});
+
+test('unmatched recurring merchants become new tiles', () => {
+  const notes = [
+    { title: 'Internet', body: accountBody({ name: 'Internet', provider: 'AT&T', account: '', signin: '', autopay: true, bill: '' }) },
+    { title: 'Power', body: accountBody({ name: 'Power', provider: 'Duke Energy', account: '', signin: '', autopay: true, bill: '' }) },
+  ];
+  const missing = missingStreams(notes, [
+    { stream_id: '1', merchant: 'AT&T', amount: '43.01', frequency: 'MONTHLY', last_date: '', predicted_next_date: '', category: '' },
+    { stream_id: '2', merchant: 'Netflix', amount: '15.49', frequency: 'MONTHLY', last_date: '', predicted_next_date: '', category: '' },
+  ]);
+  assert.deepEqual(missing.map(row => row.merchant), ['Netflix']);
 });
 
 test('a Plaid statement replaces a saved Gmail month', () => {

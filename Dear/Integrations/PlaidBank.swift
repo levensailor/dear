@@ -65,6 +65,31 @@ enum PlaidBank {
         return snapshot
     }
 
+    static func foldName(_ value: String) -> String {
+        value.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    static func tileMatches(_ note: Note, merchant: String) -> Bool {
+        let needle = foldName(merchant)
+        guard !needle.isEmpty else { return false }
+        return [note.title, Accounts.field("provider", in: note.body)].contains { name in
+            let hay = foldName(name)
+            return !hay.isEmpty && (hay.contains(needle) || needle.contains(hay))
+        }
+    }
+
+    static func missingStreams(_ snapshot: Snapshot, notes: [Note]) -> [Stream] {
+        var seen = Set<String>()
+        var missing: [Stream] = []
+        for stream in snapshot.upcoming {
+            let key = foldName(stream.merchant)
+            guard !key.isEmpty, seen.insert(key).inserted else { continue }
+            if notes.contains(where: { tileMatches($0, merchant: stream.merchant) }) { continue }
+            missing.append(stream)
+        }
+        return missing
+    }
+
     /// Plaid months replace a Gmail month for the same period. The typed bill stays as it is.
     @MainActor
     static func overlay(_ body: String, months: [(period: String, amount: String)]) -> String {
@@ -119,6 +144,16 @@ enum PlaidBank {
     @MainActor
     static func unlink(_ itemID: String) async -> Bool {
         await post("/v1/plaid/unlink", extra: ["item_id": itemID]) != nil
+    }
+
+    @MainActor
+    static func seed(_ snapshot: Snapshot, notes: [Note], folder: String, store: NoteStore) -> Bool {
+        var created = false
+        for stream in missingStreams(snapshot, notes: notes) {
+            let body = Accounts.body(title: stream.merchant, provider: stream.merchant, autopay: true, bill: stream.amount)
+            if store.createNamed(in: folder, body: body, name: stream.merchant) != nil { created = true }
+        }
+        return created
     }
 
     @MainActor

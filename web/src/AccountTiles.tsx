@@ -109,7 +109,7 @@ function GmailConfig({ statements, status, onSave, onConnect, onClose }: {
   </div>;
 }
 
-export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, statements, statementStatus, onSaveStatements, onConnectGmail, bank, onLinkBank, onSyncBank, onUnlinkBank, onAddSubscription }: {
+export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, statements, statementStatus, onSaveStatements, onConnectGmail, bank, onLinkBank, onSyncBank, onUnlinkBank }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
   onEdit: (note: Note) => void;
@@ -124,7 +124,6 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
   onLinkBank?: (itemId?: string) => Promise<string>;
   onSyncBank?: () => Promise<string>;
   onUnlinkBank?: (itemId: string) => Promise<void>;
-  onAddSubscription?: (merchant: string) => void;
 }) {
   const [searching, setSearching] = useState(false);
   const [syncNote, setSyncNote] = useState('');
@@ -157,23 +156,6 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
         </li>)}
       </ul>
       {onUnlinkBank && bank.items.map(item => <button key={item.item_id} type="button" className="btn-ghost" onClick={() => { void onUnlinkBank(item.item_id); }}>Unlink {item.institution}</button>)}
-    </section>}
-    {bank && bank.upcoming.length > 0 && <section className="account-bank" aria-label="Upcoming charges">
-      <h2>Upcoming</h2>
-      <ul>
-        {bank.upcoming.map(row => <li key={row.stream_id || row.merchant}>
-          <strong>{row.merchant}</strong> {row.amount}{row.predicted_next_date ? ` · ${row.predicted_next_date}` : ''}
-        </li>)}
-      </ul>
-    </section>}
-    {bank && bank.subscriptions.length > 0 && <section className="account-bank" aria-label="Subscriptions">
-      <h2>Subscriptions</h2>
-      <ul>
-        {bank.subscriptions.map(row => <li key={row.stream_id || row.merchant}>
-          <strong>{row.merchant}</strong> {row.amount} · {row.frequency.toLowerCase().replace('_', ' ')}
-          {onAddSubscription && <button type="button" className="btn-subtle" onClick={() => onAddSubscription(row.merchant)}>Add as tile</button>}
-        </li>)}
-      </ul>
     </section>}
     {bank && bank.spending.length > 0 && <section className="account-bank" aria-label="Spending this month">
       <h2>Spending this month</h2>

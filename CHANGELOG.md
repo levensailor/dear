@@ -6,6 +6,8 @@
 
 - 09:55 EST — Accounts can link a bank through Plaid on the Mac, iPhone, and web, showing balances, upcoming charges, subscriptions, and this month’s spending, and a bank month replaces a Gmail month on the same tile.
 
+- 10:55 EST — Linking a bank syncs automatically and turns each recurring charge into an Accounts tile, merging with a matching Gmail tile when the provider or title is the same.
+
 ## 2027-01-01
 
 ### Changed

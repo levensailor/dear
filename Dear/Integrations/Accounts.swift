@@ -220,10 +220,7 @@ struct AccountBoard: View {
                 banking = true
                 Task {
                     syncNote = await PlaidBank.link()
-                    if let snapshot = await PlaidBank.pull(notes: notes, sync: true) {
-                        bank = snapshot
-                        PlaidBank.apply(snapshot, notes: notes, store: store)
-                    }
+                    await refreshBank(sync: true, announce: true)
                     banking = false
                 }
             } label: {
@@ -235,13 +232,7 @@ struct AccountBoard: View {
             Button("Sync bank") {
                 banking = true
                 Task {
-                    if let snapshot = await PlaidBank.pull(notes: notes, sync: true) {
-                        bank = snapshot
-                        PlaidBank.apply(snapshot, notes: notes, store: store)
-                        syncNote = snapshot.items.isEmpty ? "Link a bank first." : "Bank synced."
-                    } else {
-                        syncNote = "The bank could not be synced."
-                    }
+                    await refreshBank(sync: true, announce: true)
                     banking = false
                 }
             }
@@ -266,10 +257,7 @@ struct AccountBoard: View {
                     banking = true
                     Task {
                         syncNote = await PlaidBank.link(itemID: reconnect.itemID)
-                        if let snapshot = await PlaidBank.pull(notes: notes, sync: true) {
-                            bank = snapshot
-                            PlaidBank.apply(snapshot, notes: notes, store: store)
-                        }
+                        await refreshBank(sync: true, announce: true)
                         banking = false
                     }
                 }
@@ -278,7 +266,7 @@ struct AccountBoard: View {
             .padding(.horizontal, 18)
             .padding(.top, 8)
         }
-        if !bank.accounts.isEmpty || !bank.upcoming.isEmpty || !bank.subscriptions.isEmpty || !bank.spending.isEmpty {
+        if !bank.accounts.isEmpty || !bank.spending.isEmpty {
             VStack(alignment: .leading, spacing: 10) {
                 if !bank.accounts.isEmpty {
                     Text("Linked accounts").font(.headline)
@@ -291,21 +279,6 @@ struct AccountBoard: View {
                                 _ = await PlaidBank.unlink(item.itemID)
                                 bank = await PlaidBank.pull(notes: notes, sync: false) ?? PlaidBank.Snapshot()
                             }
-                        }
-                    }
-                }
-                if !bank.upcoming.isEmpty {
-                    Text("Upcoming").font(.headline)
-                    ForEach(bank.upcoming, id: \.streamID) { row in
-                        Text("\(row.merchant)  \(row.amount)\(row.predictedNextDate.isEmpty ? "" : " · \(row.predictedNextDate)")")
-                    }
-                }
-                if !bank.subscriptions.isEmpty {
-                    Text("Subscriptions").font(.headline)
-                    ForEach(bank.subscriptions, id: \.streamID) { row in
-                        HStack {
-                            Text("\(row.merchant)  \(row.amount)")
-                            Button("Add as tile") { seedName = row.merchant; adding = true }
                         }
                     }
                 }
@@ -347,8 +320,33 @@ struct AccountBoard: View {
         .sheet(isPresented: $configuring) { GmailConfigSheet() }
         .task(id: notes.map { "\($0.id.uuidString)|\(Accounts.field("provider", in: $0.body))|\(Accounts.field("account", in: $0.body))" }.joined(separator: "\n")) {
             await Statements.syncTiles(notes, store: store)
-            if let snapshot = await PlaidBank.pull(notes: notes, sync: false) { bank = snapshot }
+            await refreshBank(sync: true)
         }
+    }
+
+    private func currentNotes() -> [Note] {
+        store.ordered
+            .filter { !$0.isTrashed && ($0.folder == folder || $0.folder.hasPrefix(folder + "/")) }
+            .sorted { Accounts.before($0.title, $1.title) }
+    }
+
+    private func refreshBank(sync: Bool, announce: Bool = false) async {
+        var snapshot = await PlaidBank.pull(notes: currentNotes(), sync: sync)
+        if sync, let first = snapshot, !first.items.isEmpty, first.upcoming.isEmpty {
+            try? await Task.sleep(for: .seconds(2))
+            snapshot = await PlaidBank.pull(notes: currentNotes(), sync: true) ?? first
+        }
+        guard var snapshot else {
+            if announce { syncNote = "The bank could not be synced." }
+            return
+        }
+        bank = snapshot
+        if PlaidBank.seed(snapshot, notes: currentNotes(), folder: folder, store: store) {
+            snapshot = await PlaidBank.pull(notes: currentNotes(), sync: false) ?? snapshot
+            bank = snapshot
+        }
+        PlaidBank.apply(snapshot, notes: currentNotes(), store: store)
+        if announce { syncNote = snapshot.items.isEmpty ? "Link a bank first." : "Bank synced." }
     }
 
 }

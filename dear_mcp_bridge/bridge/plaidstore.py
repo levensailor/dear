@@ -248,10 +248,15 @@ def remove_item(user_id: str, item_id: str) -> None:
         db.execute("DELETE FROM plaid_items WHERE user_id=? AND item_id=?", (user_id, item_id))
 
 
+def _fold(value: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", value.casefold())
+
+
 def _phrase_in(haystack: str, needle: str) -> bool:
-    if not needle:
+    left, right = _fold(haystack), _fold(needle)
+    if not left or not right:
         return False
-    return needle.casefold() in haystack.casefold()
+    return right in left or left in right
 
 
 def match_months(user_id: str, tiles: list[dict[str, str]]) -> list[dict[str, Any]]:
@@ -356,7 +361,7 @@ def snapshot(user_id: str, tiles: list[dict[str, str]]) -> dict[str, Any]:
 
 
 def clean_tiles(rows: list[Any]) -> list[dict[str, str]]:
-    if not isinstance(rows, list) or len(rows) > 40:
+    if not isinstance(rows, list) or len(rows) > 80:
         raise ValueError("invalid accounts")
     cleaned: list[dict[str, str]] = []
     seen: set[str] = set()
