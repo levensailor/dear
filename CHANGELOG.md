@@ -1,5 +1,11 @@
 # Changelog
 
+## 2027-01-02
+
+### Added
+
+- 09:55 EST — Accounts can link a bank through Plaid on the Mac, iPhone, and web, showing balances, upcoming charges, subscriptions, and this month’s spending, and a bank month replaces a Gmail month on the same tile.
+
 ## 2027-01-01
 
 ### Changed

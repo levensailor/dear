@@ -579,7 +579,8 @@ final class CloudSync: CKSyncEngineDelegate {
         rec["account"] = CKRecord.Reference(recordID: recordID(id.uuidString), action: .none)
         rec["period"] = parts[1] as CKRecordValue
         rec["amount"] = point.amount as CKRecordValue
-        rec["source"] = "gmail" as CKRecordValue
+        let plaid = Set(Accounts.field("plaid_months", in: note.body).split(separator: ",").map(String.init))
+        rec["source"] = (plaid.contains(parts[1]) ? "plaid" : "gmail") as CKRecordValue
         return rec
     }
 

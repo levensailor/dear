@@ -17,7 +17,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
 
-from . import gmail_api, log as bill_log, mailstore, oauth, scan, store
+from . import cloudkit, gmail_api, log as bill_log, mailstore, oauth, plaid_api, plaid_sync, plaid_webhook, plaidstore, scan, store
 from .mcp_server import current, mcp, principal_from_header
 
 store.configure_from_env()
@@ -359,6 +359,139 @@ async def bill_history(request: Request) -> JSONResponse:
     return _json(200, mailstore.history(), _cors(origin))
 
 
+async def _plaid_user(request: Request) -> tuple[str, dict, JSONResponse | None]:
+    origin = request.headers.get("origin", "")
+    cors = _cors(origin)
+    if len(read_token()) < 32:
+        return "", {}, _json(503, {"error": "read feed is not configured"}, cors)
+    if not _read_ok(request):
+        return "", {}, _json(401, {"error": "unauthorized"}, cors)
+    if not plaid_api.configured():
+        return "", {}, _json(503, {"error": "plaid is not configured"}, cors)
+    raw = await request.body()
+    if len(raw) > 64_000:
+        return "", {}, _json(400, {"error": "invalid request"}, cors)
+    try:
+        payload = json.loads(raw) if raw else {}
+    except ValueError:
+        return "", {}, _json(400, {"error": "invalid request"}, cors)
+    if not isinstance(payload, dict):
+        return "", {}, _json(400, {"error": "invalid request"}, cors)
+    ticket = str(payload.get("ticket") or "")
+    user_id = cloudkit.spend_ticket(ticket)
+    if not user_id:
+        return "", {}, _json(403, {"error": "denied"}, cors)
+    return user_id, payload, None
+
+
+async def plaid_link_token(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    user_id, payload, denied = await _plaid_user(request)
+    if denied:
+        return denied
+    platform = str(payload.get("platform") or "web")
+    if platform not in {"web", "native"}:
+        return _json(400, {"error": "invalid request"}, _cors(origin))
+    try:
+        created = plaid_sync.create_link_token(user_id, platform, str(payload.get("item_id") or ""))
+    except (ValueError, plaid_api.PlaidError):
+        bill_log.log.info("plaid link token failed")
+        return _json(502, {"error": "link_failed"}, _cors(origin))
+    return _json(200, created, _cors(origin))
+
+
+async def plaid_exchange(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    user_id, payload, denied = await _plaid_user(request)
+    if denied:
+        return denied
+    public = str(payload.get("public_token") or "")
+    if len(public) < 8:
+        return _json(400, {"error": "invalid request"}, _cors(origin))
+    try:
+        item_id = plaid_sync.exchange(
+            user_id, public,
+            str(payload.get("institution_id") or ""),
+            str(payload.get("institution_name") or ""),
+        )
+    except plaid_api.PlaidError:
+        bill_log.log.info("plaid exchange failed")
+        return _json(502, {"error": "exchange_failed"}, _cors(origin))
+    return _json(200, {"ok": True, "item_id": item_id}, _cors(origin))
+
+
+async def plaid_complete(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    user_id, payload, denied = await _plaid_user(request)
+    if denied:
+        return denied
+    link_token = str(payload.get("link_token") or "")
+    if len(link_token) < 8:
+        return _json(400, {"error": "invalid request"}, _cors(origin))
+    try:
+        item_id = plaid_sync.complete_link(user_id, link_token)
+    except (ValueError, plaid_api.PlaidError):
+        bill_log.log.info("plaid complete failed")
+        return _json(502, {"error": "complete_failed"}, _cors(origin))
+    return _json(200, {"ok": True, "item_id": item_id}, _cors(origin))
+
+
+async def plaid_snapshot(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    user_id, payload, denied = await _plaid_user(request)
+    if denied:
+        return denied
+    try:
+        tiles = plaidstore.clean_tiles(payload.get("accounts") or [])
+    except ValueError:
+        return _json(400, {"error": "invalid accounts"}, _cors(origin))
+    if payload.get("sync"):
+        plaid_sync.sync_user(user_id)
+    return _json(200, plaidstore.snapshot(user_id, tiles), _cors(origin))
+
+
+async def plaid_unlink(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    user_id, payload, denied = await _plaid_user(request)
+    if denied:
+        return denied
+    item_id = str(payload.get("item_id") or "")
+    try:
+        plaid_sync.unlink(user_id, item_id)
+    except ValueError:
+        return _json(400, {"error": "unknown item"}, _cors(origin))
+    return _json(200, {"ok": True}, _cors(origin))
+
+
+async def plaid_webhook_route(request: Request) -> JSONResponse:
+    raw = await request.body()
+    header = request.headers.get("plaid-verification", "")
+    if not plaid_webhook.verify(raw, header):
+        return _json(401, {"error": "unauthorized"})
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return _json(400, {"error": "invalid request"})
+    if not isinstance(payload, dict):
+        return _json(400, {"error": "invalid request"})
+    try:
+        plaid_sync.handle_webhook(payload)
+    except (ValueError, plaid_api.PlaidError):
+        bill_log.log.info("plaid webhook failed")
+    return _json(200, {"ok": True})
+
+
+async def plaid_cron(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    if len(os.environ.get("CRON_SECRET", "")) < 16 and len(read_token()) < 32:
+        return _json(503, {"error": "read feed is not configured"}, _cors(origin))
+    if not _read_ok(request):
+        return _json(401, {"error": "unauthorized"}, _cors(origin))
+    if not plaid_api.configured():
+        return _json(200, {"synced": 0}, _cors(origin))
+    return _json(200, {"synced": plaid_sync.sync_all()}, _cors(origin))
+
+
 async def gmail_scan(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
     if len(read_token()) < 32 and len(os.environ.get("CRON_SECRET", "")) < 16:
@@ -457,6 +590,13 @@ app = CORSGuard(Starlette(lifespan=lifespan, routes=[
     Route("/v1/gmail/scan", gmail_scan, methods=["GET", "POST", "OPTIONS"]),
     Route("/gmail/start", gmail_start),
     Route("/gmail/callback", gmail_callback),
+    Route("/v1/plaid/link-token", plaid_link_token, methods=["POST", "OPTIONS"]),
+    Route("/v1/plaid/exchange", plaid_exchange, methods=["POST", "OPTIONS"]),
+    Route("/v1/plaid/complete", plaid_complete, methods=["POST", "OPTIONS"]),
+    Route("/v1/plaid/snapshot", plaid_snapshot, methods=["POST", "OPTIONS"]),
+    Route("/v1/plaid/unlink", plaid_unlink, methods=["POST", "OPTIONS"]),
+    Route("/v1/plaid/webhook", plaid_webhook_route, methods=["POST"]),
+    Route("/v1/plaid/cron", plaid_cron, methods=["GET", "POST", "OPTIONS"]),
     Mount("/", app=mcp_app),
 ]))
 

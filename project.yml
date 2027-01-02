@@ -166,6 +166,9 @@ targets:
       - path: shared/bill-fixtures.json
         type: file
         buildPhase: resources
+      - path: shared/plaid-snapshot-fixtures.json
+        type: file
+        buildPhase: resources
       - path: shared/import-fixtures.json
         type: file
         buildPhase: resources

@@ -209,15 +209,16 @@ export function cardFields(card: Card, groups: readonly CardField[] = cardFieldG
   return fields;
 }
 
-export type CloudStatement = { id: string; accountId: string; period: string; amount: number; source: 'gmail' | 'entered' };
+export type CloudStatement = { id: string; accountId: string; period: string; amount: number; source: 'gmail' | 'entered' | 'plaid' };
 
 export function statementsFromBody(accountId: string, body: string): CloudStatement[] {
+  const plaid = new Set((body.match(/^plaid_months:[ \t]*"?([0-9,-]*)"?/m)?.[1] ?? '').split(',').filter(Boolean));
   return parseBillHistory(billHistoryText(body)).map(point => ({
     id: `${accountId}:${point.period}`,
     accountId,
     period: point.period,
     amount: Number(point.amount),
-    source: 'gmail' as const,
+    source: plaid.has(point.period) ? 'plaid' as const : 'gmail' as const,
   }));
 }
 
@@ -230,14 +231,26 @@ export function statementFields(row: CloudStatement): Record<string, CloudValue>
   };
 }
 
-/** Adds a Gmail month that the note does not already have. The typed bill is left as it is. */
+/** Adds a Gmail month the note does not already have. A Plaid month replaces that period. The typed bill is left as it is. */
 export function applyStatements(body: string, rows: readonly CloudStatement[]): string {
   const typed = enteredBill(body);
-  const known = new Set(parseBillHistory(billHistoryText(body)).map(point => point.period));
-  const added = rows.filter(row => row.source === 'gmail' && !known.has(row.period) && row.amount >= 0);
-  if (!added.length) return body;
-  const history = [...parseBillHistory(billHistoryText(body)), ...added.map(row => ({ period: row.period, amount: row.amount.toFixed(2) }))];
-  const line = history.sort((a, b) => a.period.localeCompare(b.period)).map(point => `${point.period}:${point.amount}`).join(',');
+  const history = parseBillHistory(billHistoryText(body));
+  const known = new Map(history.map(point => [point.period, point.amount]));
+  let changed = false;
+  for (const row of rows) {
+    if (row.amount < 0) continue;
+    if (row.source === 'plaid') {
+      if (known.get(row.period) !== row.amount.toFixed(2)) {
+        known.set(row.period, row.amount.toFixed(2));
+        changed = true;
+      }
+    } else if (row.source === 'gmail' && !known.has(row.period)) {
+      known.set(row.period, row.amount.toFixed(2));
+      changed = true;
+    }
+  }
+  if (!changed) return body;
+  const line = [...known.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([period, amount]) => `${period}:${amount}`).join(',');
   const next = body.includes('bill_history:')
     ? body.replace(/bill_history:\s*"[^"]*"/, `bill_history: "${line}"`)
     : body.replace(/^---\r?\n/, `---\nbill_history: "${line}"\n`);
@@ -448,6 +461,6 @@ export function statementFromFields(recordName: string, fields: FieldBag | undef
   if (!/^\d{4}-\d{2}$/.test(period) || !Number.isFinite(amount)) return;
   const account = fields?.account?.value;
   const accountId = account && typeof account === 'object' && 'recordName' in account ? String((account as { recordName?: string }).recordName ?? '') : recordName.split(':')[0];
-  const source = fields?.source?.value === 'entered' ? 'entered' : 'gmail';
+  const source = fields?.source?.value === 'entered' ? 'entered' : fields?.source?.value === 'plaid' ? 'plaid' : 'gmail';
   return { id: recordName, accountId, period, amount, source };
 }

@@ -34,7 +34,7 @@ On this Mac, Dear reads `~/.agents/skills/<name>/`, including `SKILL.md` and the
 
 ### Accounts
 
-A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. The last twelve months draw on the tile. Dear does not read your bank.
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid so balances, upcoming charges, subscriptions, and spending show above the tiles. A bank month replaces a Gmail month for the same bill. Unlink removes that bank from the bill service. The last twelve months draw on the tile.
 
 ### House
 
@@ -62,7 +62,7 @@ Add it from the marketplace. It finds passwords, PINs, keys, tokens, and card or
 
 ## Authentication
 
-Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Skills and the Dev folder use a folder you choose. Accounts does not sign in. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
+Dear itself signs in with the iCloud account already on this Mac. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on iPhone and the web. Skills and the Dev folder use a folder you choose. Accounts can search Gmail through the bill service, and Link bank opens Plaid so you can sign in at your bank. The Vault, for secrets found in notes, unlocks with Touch ID or the password you set for it.
 
 ## Security
 
@@ -108,7 +108,7 @@ Skill notes and the files in each skill folder sync here through iCloud. The lis
 
 ### Accounts
 
-A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. The last twelve months draw on the tile.
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid. Unlink removes that bank. The last twelve months draw on the tile.
 
 ### House
 
@@ -136,7 +136,7 @@ Add it from the marketplace. It finds passwords, PINs, keys, tokens, and card or
 
 ## Authentication
 
-Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Accounts does not sign in. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
+Dear signs in with the iCloud account on this iPhone or iPad. There is no separate Dear password. GitHub and GitLab use a personal access token that also works on the Mac and the web. Accounts can search Gmail through the bill service, and Link bank opens Plaid so you can sign in at your bank. The Vault unlocks with Face ID, Touch ID, or the password you set for it.
 
 ## Security
 
@@ -182,7 +182,7 @@ Skills appear here as a list. Opening a skill shows `SKILL.md` and the other fil
 
 ### Accounts
 
-Bills are tiles: provider, account number, sign-in link, autopay, and last payment. Add a bill with the plus tile. The X moves it to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. The last twelve months draw on the tile.
+Bills are tiles: provider, account number, sign-in link, autopay, and last payment. Add a bill with the plus tile. The X moves it to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid. Unlink removes that bank. The last twelve months draw on the tile.
 
 ### House
 

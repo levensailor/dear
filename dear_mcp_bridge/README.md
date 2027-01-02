@@ -1,6 +1,6 @@
 # Dear bill bridge
 
-One HTTPS app that stores monthly bill amounts. ChatGPT can still write a month. Dear reads the month-by-month history after Gmail finds a statement. The bridge does not write private CloudKit, and it does not talk to a bank.
+One HTTPS app that stores monthly bill amounts. ChatGPT can still write a month. Dear reads the month-by-month history after Gmail finds a statement. Link bank talks to Plaid. The bridge does not write private CloudKit.
 
 ```
 ChatGPT Finances → OAuth tool call → this app
@@ -19,6 +19,13 @@ ChatGPT Finances → OAuth tool call → this app
 | `GET/POST /v1/gmail/scan` | Daily cron, and Sync Gmail in Dear (`?now=1` scans at once) | `CRON_SECRET` or `DEAR_READ_TOKEN` |
 | `GET /gmail/start` | Dear settings | short-lived signature |
 | `GET /gmail/callback` | Google OAuth redirect | one-time `state` |
+| `POST /v1/plaid/link-token` | Dear | `DEAR_READ_TOKEN` and a spent `DearShare` ticket |
+| `POST /v1/plaid/exchange` | Dear web after Link | `DEAR_READ_TOKEN` and a spent ticket |
+| `POST /v1/plaid/complete` | Dear Mac and iPhone after Hosted Link | `DEAR_READ_TOKEN` and a spent ticket |
+| `POST /v1/plaid/snapshot` | Dear | `DEAR_READ_TOKEN` and a spent ticket |
+| `POST /v1/plaid/unlink` | Dear | `DEAR_READ_TOKEN` and a spent ticket |
+| `POST /v1/plaid/webhook` | Plaid | `Plaid-Verification` JWT |
+| `GET /v1/plaid/cron` | Daily Plaid sync | `CRON_SECRET` or `DEAR_READ_TOKEN` |
 | `GET /.well-known/oauth-protected-resource` | ChatGPT discovery | none |
 | `GET /.well-known/oauth-authorization-server` | ChatGPT discovery | none |
 | `GET/POST /oauth/authorize` | Owner consent | `BRIDGE_OWNER_SECRET` |
@@ -98,7 +105,11 @@ Example tool arguments:
 }
 ```
 
-That amount is an example. The bridge stores the monthly amount, provider, and provenance. It does not store transactions, bank logins, or CloudKit credentials.
+That amount is an example. The bridge stores the monthly amount, provider, and provenance. Gmail does not store bank logins. Plaid stores encrypted access tokens, transactions, and recurring charges per iCloud user. Bank passwords never reach this service.
+
+## Plaid
+
+Set `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=production`, and `PLAID_WEBHOOK_URL` on this Vercel project. Also set the CloudKit server-to-server keys so a signed-in Dear app can prove which iCloud library is linking. In the Plaid Dashboard, allow `https://my.dearnotes.app/plaid/oauth` and `https://my.dearnotes.app/plaid/done`, set the webhook to `PUBLIC_ISSUER_URL` plus `/v1/plaid/webhook`, and finish Compliance center before OAuth banks will connect. Each Dear request creates a two-minute public `DearShare` ticket named `plaid-bank`. This service deletes the ticket and keys the Item by the CloudKit user who created it. Unlink calls Plaid `/item/remove` and deletes that user’s rows.
 
 ## Gmail statements
 
@@ -121,4 +132,4 @@ pip install -r requirements.txt pytest
 python -m pytest -q
 ```
 
-Bridge checks runs the same command on Python 3.12 for every push that touches `dear_mcp_bridge/`; the suites are `unittest` classes, so `python -m unittest discover -s tests -v` also works. The tests use SQLite. They cover discovery, PKCE exchange, refresh rotation, a rejected scope, the owner subject, the optional dev bearer, a read feed that refuses an OAuth token, and a second upsert that replaces the amount; CORS for the web app's origins; Gmail provider, sender, and last-four matching, labeled-amount and PDF fallback rules, manual scans, and the signed, single-use connect link; and amount and period validation in the store. Request logs are not written for tokens or amounts.
+Bridge checks runs the same command on Python 3.12 for every push that touches `dear_mcp_bridge/`; the suites are `unittest` classes, so `python -m unittest discover -s tests -v` also works. The tests use SQLite. They cover discovery, PKCE exchange, refresh rotation, a rejected scope, the owner subject, the optional dev bearer, a read feed that refuses an OAuth token, and a second upsert that replaces the amount; CORS for the web app's origins; Gmail provider, sender, and last-four matching, labeled-amount and PDF fallback rules, manual scans, and the signed, single-use connect link; Plaid ticket isolation, snapshot matching, unlink, and webhook rejection; and amount and period validation in the store. Request logs are not written for tokens or amounts.

@@ -200,8 +200,12 @@ const sections = [
     <li>
       <strong>Accounts statement search</strong> is optional. If you connect a bill service in Settings, that service reads
       statement mail through the Gmail API and stores your Gmail authorization (encrypted), your Gmail address, the accounts
-      it matches (title, provider, and last four digits), and the monthly amounts it finds. {DEAR.productName} does not read
-      your bank.
+      it matches (title, provider, and last four digits), and the monthly amounts it finds.
+    </li>
+    <li>
+      <strong>Bank linking</strong> is optional. If you choose Link bank, Plaid connects the bank you pick. The bill service
+      stores an encrypted Plaid access token, account names and masks, balances, transactions, and recurring charges for your
+      iCloud library only. Dear never sees your bank password. Unlink removes that bank from Plaid and from the bill service.
     </li>
     <li>
       <strong>Optimize</strong> sends the compiled prompt to the AI provider you chose, using the key you saved. On the Mac,

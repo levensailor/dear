@@ -29,6 +29,8 @@ enum Statements {
     static var url: String { UserDefaults.standard.string(forKey: urlKey) ?? "" }
     static var token: String { Keychain.get(tokenAccount) ?? "" }
     static var enabled: Bool { UserDefaults.standard.bool(forKey: enabledKey) }
+    static func bridgeBase() -> String? { normalized(url) }
+    static func bridgeToken() -> String { token }
 
     /// Saves a bridge address, read token, and the mail switch. Returns a message when the values cannot be stored.
     static func save(url rawURL: String, token rawToken: String, enabled on: Bool) -> String? {
@@ -124,6 +126,9 @@ enum Statements {
         authorize(&register)
         guard (try? await APISession.shared.data(for: register)) != nil else { return }
         await applyHistory(store: store, base: base)
+        if let snapshot = await PlaidBank.pull(notes: notes, sync: false) {
+            PlaidBank.apply(snapshot, notes: notes, store: store)
+        }
     }
 
     private static func applyHistory(store: NoteStore, base: String) async {
@@ -175,6 +180,9 @@ enum Statements {
             return "Gmail could not be searched."
         }
         if payload.searched { await applyHistory(store: store, base: base) }
+        if let snapshot = await PlaidBank.pull(notes: open, sync: false) {
+            PlaidBank.apply(snapshot, notes: open, store: store)
+        }
         if !payload.searched { return "Connect Gmail in Settings." }
         if payload.matched == 0 { return "No new statement." }
         return payload.matched == 1 ? "Saved 1 statement." : "Saved \(payload.matched) statements."

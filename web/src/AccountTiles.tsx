@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { accountFields, accountSignInURL, billHistoryText, chartValues, compareAccounts, lastPayment, parseBillHistory, paymentMonth, paymentSeries, sparklinePaths, type Note } from './library.ts';
+import type { PlaidSnapshot } from './plaid.ts';
 import type { BridgeSettings } from './statements.ts';
 
 const chart = { width: 560, height: 200, pad: 12 };
@@ -53,7 +54,7 @@ function PaymentHistory({ note, onClose }: { note: Note; onClose: () => void }) 
   return <div className="skill-name-dialog" role="presentation" onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <section className="skill-name-card payment-history" role="dialog" aria-modal="true" aria-labelledby="payment-history-title">
       <h2 id="payment-history-title">{note.title}</h2>
-      <p>Payments found in Gmail, by month.</p>
+      <p>Payments by month.</p>
       {paths.length > 0 && <figure className="payment-chart">
         <svg viewBox={`0 0 ${chart.width} ${chart.height}`} role="img" aria-label={`${note.title} payments from ${paymentMonth(series[0].period)} to ${paymentMonth(series[series.length - 1].period)}`}>
           {paths.map((path, index) => <path key={index} d={path} />)}
@@ -108,7 +109,7 @@ function GmailConfig({ statements, status, onSave, onConnect, onClose }: {
   </div>;
 }
 
-export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, statements, statementStatus, onSaveStatements, onConnectGmail }: {
+export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, statements, statementStatus, onSaveStatements, onConnectGmail, bank, onLinkBank, onSyncBank, onUnlinkBank, onAddSubscription }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
   onEdit: (note: Note) => void;
@@ -119,20 +120,67 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
   statementStatus: string;
   onSaveStatements: (value: BridgeSettings) => void;
   onConnectGmail: (value: BridgeSettings) => void;
+  bank?: PlaidSnapshot;
+  onLinkBank?: (itemId?: string) => Promise<string>;
+  onSyncBank?: () => Promise<string>;
+  onUnlinkBank?: (itemId: string) => Promise<void>;
+  onAddSubscription?: (merchant: string) => void;
 }) {
   const [searching, setSearching] = useState(false);
   const [syncNote, setSyncNote] = useState('');
   const [history, setHistory] = useState<Note | null>(null);
   const [configuring, setConfiguring] = useState(false);
+  const [banking, setBanking] = useState(false);
   useEffect(() => { watch.current(notes.map(note => note.id)); }, [notes, watch]);
   const ordered = [...notes].sort((a, b) => compareAccounts(a.title, b.title));
   const shown = history ? notes.find(note => note.id === history.id) ?? history : null;
+  const reconnect = bank?.items.find(item => item.status !== 'ok');
   return <div className="account-grid accounts">
     <div className="account-sync">
       <button type="button" className="btn-primary-soft" disabled={searching} onClick={() => { setSearching(true); void onSync().then(setSyncNote).catch(() => setSyncNote('Gmail could not be searched.')).finally(() => setSearching(false)); }}>{searching ? 'Searching Gmail' : 'Sync Gmail'}</button>
       <button type="button" className="btn-subtle" onClick={() => setConfiguring(true)}>Configure Gmail</button>
+      {onLinkBank && <button type="button" className="btn-primary-soft" disabled={banking} onClick={() => { setBanking(true); void onLinkBank().then(setSyncNote).catch(() => setSyncNote('The bank could not be linked.')).finally(() => setBanking(false)); }}>{banking ? 'Linking bank' : 'Link bank'}</button>}
+      {onSyncBank && <button type="button" className="btn-subtle" disabled={banking} onClick={() => { setBanking(true); void onSyncBank().then(setSyncNote).catch(() => setSyncNote('The bank could not be synced.')).finally(() => setBanking(false)); }}>Sync bank</button>}
       {syncNote ? <p>{syncNote}</p> : null}
     </div>
+    {reconnect && onLinkBank && <p className="account-reconnect" role="status">
+      {reconnect.institution} needs you to sign in again.
+      <button type="button" className="btn-subtle" onClick={() => { void onLinkBank(reconnect.item_id).then(setSyncNote); }}>Reconnect</button>
+    </p>}
+    {bank && bank.accounts.length > 0 && <section className="account-bank" aria-label="Linked accounts">
+      <h2>Linked accounts</h2>
+      <ul>
+        {bank.accounts.map(account => <li key={account.account_id}>
+          <strong>{account.name || 'Account'}</strong>
+          {account.mask ? <span> ···{account.mask}</span> : null}
+          <span> {account.current || '—'}</span>
+        </li>)}
+      </ul>
+      {onUnlinkBank && bank.items.map(item => <button key={item.item_id} type="button" className="btn-ghost" onClick={() => { void onUnlinkBank(item.item_id); }}>Unlink {item.institution}</button>)}
+    </section>}
+    {bank && bank.upcoming.length > 0 && <section className="account-bank" aria-label="Upcoming charges">
+      <h2>Upcoming</h2>
+      <ul>
+        {bank.upcoming.map(row => <li key={row.stream_id || row.merchant}>
+          <strong>{row.merchant}</strong> {row.amount}{row.predicted_next_date ? ` · ${row.predicted_next_date}` : ''}
+        </li>)}
+      </ul>
+    </section>}
+    {bank && bank.subscriptions.length > 0 && <section className="account-bank" aria-label="Subscriptions">
+      <h2>Subscriptions</h2>
+      <ul>
+        {bank.subscriptions.map(row => <li key={row.stream_id || row.merchant}>
+          <strong>{row.merchant}</strong> {row.amount} · {row.frequency.toLowerCase().replace('_', ' ')}
+          {onAddSubscription && <button type="button" className="btn-subtle" onClick={() => onAddSubscription(row.merchant)}>Add as tile</button>}
+        </li>)}
+      </ul>
+    </section>}
+    {bank && bank.spending.length > 0 && <section className="account-bank" aria-label="Spending this month">
+      <h2>Spending this month</h2>
+      <ul>
+        {bank.spending.map(row => <li key={row.category}><strong>{row.category.replaceAll('_', ' ').toLowerCase()}</strong> {row.amount}</li>)}
+      </ul>
+    </section>}
     {ordered.map(note => {
       const fields = accountFields(note.title, note.body);
       const link = accountSignInURL(fields.signin);

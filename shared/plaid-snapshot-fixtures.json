@@ -1,0 +1,26 @@
+{
+  "note": "Plaid Accounts snapshot. web/src/plaid.ts and Dear/Integrations/PlaidBank.swift must parse these the same way.",
+  "snapshot": {
+    "items": [{ "item_id": "item-a", "institution": "First Platypus Bank", "status": "ok" }],
+    "accounts": [{
+      "item_id": "item-a", "account_id": "acc-1", "name": "Checking", "mask": "3456",
+      "type": "depository", "subtype": "checking", "current": "120.50", "available": "100.25", "currency": "USD"
+    }],
+    "upcoming": [{
+      "stream_id": "st-1", "merchant": "Netflix", "amount": "15.49", "frequency": "MONTHLY",
+      "last_date": "2026-12-02", "predicted_next_date": "2027-01-02", "category": "ENTERTAINMENT"
+    }],
+    "subscriptions": [{
+      "stream_id": "st-1", "merchant": "Netflix", "amount": "15.49", "frequency": "MONTHLY",
+      "last_date": "2026-12-02", "predicted_next_date": "2027-01-02", "category": "ENTERTAINMENT"
+    }],
+    "spending": [{ "category": "RENT_AND_UTILITIES", "amount": "40.00" }],
+    "months": [{ "note_id": "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE", "months": [{ "period": "2026-12", "amount": "40.00" }] }],
+    "reconnect": false
+  },
+  "overlay": {
+    "gmail": "2026-11:91.75,2026-12:97.30",
+    "plaid": [{ "period": "2026-12", "amount": "40.00" }],
+    "merged": "2026-11:91.75,2026-12:40.00"
+  }
+}

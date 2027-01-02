@@ -9,6 +9,10 @@
     {
       "path": "/v1/gmail/scan",
       "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/v1/plaid/cron",
+      "schedule": "20 13 * * *"
     }
   ]
 }

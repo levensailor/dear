@@ -173,7 +173,10 @@ struct AccountBoard: View {
     @State private var editing: Note?
     @State private var searching = false
     @State private var configuring = false
+    @State private var banking = false
     @State private var syncNote = ""
+    @State private var bank = PlaidBank.Snapshot()
+    @State private var seedName = ""
 
     /// Four across where the board used to fit three.
     private var wide: Bool {
@@ -213,6 +216,38 @@ struct AccountBoard: View {
             Button("Configure Gmail") { configuring = true }
                 .designSecondaryButton()
                 .accessibilityLabel("Configure Gmail")
+            Button {
+                banking = true
+                Task {
+                    syncNote = await PlaidBank.link()
+                    if let snapshot = await PlaidBank.pull(notes: notes, sync: true) {
+                        bank = snapshot
+                        PlaidBank.apply(snapshot, notes: notes, store: store)
+                    }
+                    banking = false
+                }
+            } label: {
+                Text(banking ? "Linking bank" : "Link bank")
+            }
+            .designPrimaryButton()
+            .disabled(banking)
+            .accessibilityLabel("Link bank")
+            Button("Sync bank") {
+                banking = true
+                Task {
+                    if let snapshot = await PlaidBank.pull(notes: notes, sync: true) {
+                        bank = snapshot
+                        PlaidBank.apply(snapshot, notes: notes, store: store)
+                        syncNote = snapshot.items.isEmpty ? "Link a bank first." : "Bank synced."
+                    } else {
+                        syncNote = "The bank could not be synced."
+                    }
+                    banking = false
+                }
+            }
+            .designSecondaryButton()
+            .disabled(banking)
+            .accessibilityLabel("Sync bank")
             if !syncNote.isEmpty {
                 Text(syncNote)
                     .font(.system(size: 12, weight: .medium))
@@ -223,6 +258,67 @@ struct AccountBoard: View {
         }
         .padding(.horizontal, 18)
         .padding(.top, 14)
+        if let reconnect = bank.items.first(where: { $0.status != "ok" }) {
+            HStack {
+                Text("\(reconnect.institution) needs you to sign in again.")
+                    .font(.system(size: 12, weight: .medium))
+                Button("Reconnect") {
+                    banking = true
+                    Task {
+                        syncNote = await PlaidBank.link(itemID: reconnect.itemID)
+                        if let snapshot = await PlaidBank.pull(notes: notes, sync: true) {
+                            bank = snapshot
+                            PlaidBank.apply(snapshot, notes: notes, store: store)
+                        }
+                        banking = false
+                    }
+                }
+                .designSecondaryButton()
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+        }
+        if !bank.accounts.isEmpty || !bank.upcoming.isEmpty || !bank.subscriptions.isEmpty || !bank.spending.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                if !bank.accounts.isEmpty {
+                    Text("Linked accounts").font(.headline)
+                    ForEach(bank.accounts, id: \.accountID) { account in
+                        Text("\(account.name)\(account.mask.isEmpty ? "" : " ···\(account.mask)")  \(account.current.isEmpty ? "—" : account.current)")
+                    }
+                    ForEach(bank.items, id: \.itemID) { item in
+                        Button("Unlink \(item.institution)") {
+                            Task {
+                                _ = await PlaidBank.unlink(item.itemID)
+                                bank = await PlaidBank.pull(notes: notes, sync: false) ?? PlaidBank.Snapshot()
+                            }
+                        }
+                    }
+                }
+                if !bank.upcoming.isEmpty {
+                    Text("Upcoming").font(.headline)
+                    ForEach(bank.upcoming, id: \.streamID) { row in
+                        Text("\(row.merchant)  \(row.amount)\(row.predictedNextDate.isEmpty ? "" : " · \(row.predictedNextDate)")")
+                    }
+                }
+                if !bank.subscriptions.isEmpty {
+                    Text("Subscriptions").font(.headline)
+                    ForEach(bank.subscriptions, id: \.streamID) { row in
+                        HStack {
+                            Text("\(row.merchant)  \(row.amount)")
+                            Button("Add as tile") { seedName = row.merchant; adding = true }
+                        }
+                    }
+                }
+                if !bank.spending.isEmpty {
+                    Text("Spending this month").font(.headline)
+                    ForEach(bank.spending, id: \.category) { row in
+                        Text("\(row.category.replacingOccurrences(of: "_", with: " ").lowercased())  \(row.amount)")
+                    }
+                }
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 8)
+        }
         ScrollView {
             LazyVGrid(columns: columns, spacing: 18) {
                 ForEach(notes) { note in
@@ -232,7 +328,7 @@ struct AccountBoard: View {
                         onRemove: { store.trash(note.id) }
                     )
                 }
-                Button { adding = true } label: {
+                Button { seedName = ""; adding = true } label: {
                 Text("+")
                     .font(.system(size: 64 * (wide ? 0.75 : 1), weight: .medium))
                     .foregroundStyle(theme.textColor)
@@ -246,11 +342,12 @@ struct AccountBoard: View {
         }
         }
         .dearSectionBackground(theme.backgroundColor, pane: .editor)
-        .sheet(isPresented: $adding) { AccountSheet(folder: folder, note: nil) }
+        .sheet(isPresented: $adding) { AccountSheet(folder: folder, note: nil, seed: seedName) }
         .sheet(item: $editing) { note in AccountSheet(folder: folder, note: note) }
         .sheet(isPresented: $configuring) { GmailConfigSheet() }
         .task(id: notes.map { "\($0.id.uuidString)|\(Accounts.field("provider", in: $0.body))|\(Accounts.field("account", in: $0.body))" }.joined(separator: "\n")) {
             await Statements.syncTiles(notes, store: store)
+            if let snapshot = await PlaidBank.pull(notes: notes, sync: false) { bank = snapshot }
         }
     }
 
@@ -512,13 +609,13 @@ private struct AccountSheet: View {
     @State private var autopay: Bool
     @State private var bill: String
 
-    init(folder: String, note: Note?) {
+    init(folder: String, note: Note?, seed: String = "") {
         self.folder = folder
         self.note = note
         let body = note?.body ?? ""
-        let title = note?.title ?? ""
+        let title = note?.title ?? seed
         _name = State(initialValue: title == "Untitled" ? "" : title)
-        _provider = State(initialValue: Accounts.field("provider", in: body))
+        _provider = State(initialValue: note == nil ? seed : Accounts.field("provider", in: body))
         _account = State(initialValue: Accounts.field("account", in: body))
         _signin = State(initialValue: Accounts.field("signin", in: body))
         _autopay = State(initialValue: Accounts.autopay(in: body))

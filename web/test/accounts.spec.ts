@@ -154,3 +154,10 @@ test('Sync Gmail and Configure Gmail are buttons, and a tile stays on its front'
   await expect(power.locator('.account-body')).toContainText('Progress Energy');
   await expect(page.getByText('Payments found in Gmail, by month.')).toHaveCount(0);
 });
+
+test('Link bank and Sync bank sit beside the Gmail buttons', async ({ page }) => {
+  const grid = await openAccounts(page);
+  await expect(grid.getByRole('button', { name: 'Link bank' })).toBeVisible();
+  await expect(grid.getByRole('button', { name: 'Sync bank' })).toBeVisible();
+  await expect(grid.getByRole('button', { name: 'Sync Gmail' })).toBeVisible();
+});

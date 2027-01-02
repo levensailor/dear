@@ -101,9 +101,73 @@ GMAIL_STATES_SQL = """CREATE TABLE IF NOT EXISTS gmail_states (
   expires_at TEXT NOT NULL
 )"""
 
+PLAID_ITEMS_SQL = """CREATE TABLE IF NOT EXISTS plaid_items (
+  user_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  access_token TEXT NOT NULL,
+  institution_id TEXT NOT NULL,
+  institution_name TEXT NOT NULL,
+  cursor TEXT NOT NULL,
+  status TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, item_id)
+)"""
+
+PLAID_ACCOUNTS_SQL = """CREATE TABLE IF NOT EXISTS plaid_accounts (
+  user_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  official_name TEXT NOT NULL,
+  mask TEXT NOT NULL,
+  type TEXT NOT NULL,
+  subtype TEXT NOT NULL,
+  current_cents INTEGER,
+  available_cents INTEGER,
+  iso_currency TEXT NOT NULL,
+  PRIMARY KEY (user_id, account_id)
+)"""
+
+PLAID_TRANSACTIONS_SQL = """CREATE TABLE IF NOT EXISTS plaid_transactions (
+  user_id TEXT NOT NULL,
+  transaction_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL,
+  merchant TEXT NOT NULL,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  pending INTEGER NOT NULL,
+  PRIMARY KEY (user_id, transaction_id)
+)"""
+
+PLAID_RECURRING_SQL = """CREATE TABLE IF NOT EXISTS plaid_recurring (
+  user_id TEXT NOT NULL,
+  stream_id TEXT NOT NULL,
+  item_id TEXT NOT NULL,
+  merchant TEXT NOT NULL,
+  description TEXT NOT NULL,
+  frequency TEXT NOT NULL,
+  last_amount_cents INTEGER NOT NULL,
+  last_date TEXT NOT NULL,
+  predicted_next_date TEXT NOT NULL,
+  is_active INTEGER NOT NULL,
+  category TEXT NOT NULL,
+  PRIMARY KEY (user_id, stream_id)
+)"""
+
+PLAID_LINKS_SQL = """CREATE TABLE IF NOT EXISTS plaid_link_sessions (
+  link_token_hash TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  expires_at TEXT NOT NULL
+)"""
+
 SCHEMA = (
     BILLS_SQL, CLIENTS_SQL, CODES_SQL, TOKENS_SQL,
     MAIL_ACCOUNTS_SQL, STATEMENTS_SQL, GMAIL_SQL, GMAIL_STATES_SQL,
+    PLAID_ITEMS_SQL, PLAID_ACCOUNTS_SQL, PLAID_TRANSACTIONS_SQL,
+    PLAID_RECURRING_SQL, PLAID_LINKS_SQL,
 )
 
 

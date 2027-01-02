@@ -1098,6 +1098,13 @@ kbd {
 }
 .account-sync button:disabled { cursor: default; }
 .account-sync p { margin: 0; color: var(--muted); font-size: 0.85rem; }
+.account-reconnect, .account-bank { grid-column: 1 / -1; }
+.account-reconnect { display: flex; align-items: center; gap: 0.75rem; margin: 0; }
+.account-bank { padding: 0.9rem 1rem; border: 1px solid color-mix(in srgb, var(--dear-text) 14%, transparent); border-radius: 14px; }
+.account-bank h2 { margin: 0 0 0.5rem; font-size: 0.95rem; }
+.account-bank ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.35rem; }
+.account-bank li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; }
+.account-bank button { margin-top: 0.55rem; }
 
 .clip-tools,
 .clip-ask,
