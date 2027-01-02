@@ -269,9 +269,9 @@ struct AccountBoard: View {
         if !bank.accounts.isEmpty || !bank.spending.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 if !bank.accounts.isEmpty {
-                    LinkedAccountStrip(snapshot: bank) { itemID in
+                    LinkedAccountStrip(snapshot: bank) { accountID in
                         Task {
-                            _ = await PlaidBank.unlink(itemID)
+                            _ = await PlaidBank.hideAccount(accountID)
                             bank = await PlaidBank.pull(notes: notes, sync: false) ?? PlaidBank.Snapshot()
                         }
                     }
@@ -405,16 +405,13 @@ private struct LinkedAccountStrip: View {
                             }
                             .frame(height: 6)
                         }
+                        Button("Unlink") { onUnlink(account.accountID) }
+                            .designSecondaryButton()
+                            .padding(.top, 4)
                     }
                     .padding(14)
                     .frame(maxWidth: .infinity, minHeight: 132, alignment: .topLeading)
                     .paperPlate()
-                }
-            }
-            HStack(spacing: 8) {
-                ForEach(snapshot.items, id: \.itemID) { item in
-                    Button("Unlink \(item.institution)") { onUnlink(item.itemID) }
-                        .designSecondaryButton()
                 }
             }
         }

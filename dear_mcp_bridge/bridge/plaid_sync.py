@@ -164,6 +164,19 @@ def sync_all() -> int:
     return count
 
 
+def hide_account(user_id: str, account_id: str) -> None:
+    item_id = plaidstore.item_for_account(user_id, account_id)
+    if not item_id:
+        raise ValueError("unknown account")
+    remaining = plaidstore.visible_account_ids(user_id, item_id)
+    if account_id not in remaining:
+        raise ValueError("unknown account")
+    if len(remaining) == 1:
+        unlink(user_id, item_id)
+        return
+    plaidstore.hide_account(user_id, item_id, account_id)
+
+
 def unlink(user_id: str, item_id: str) -> None:
     found = next((row for row in plaidstore.items(user_id) if row["item_id"] == item_id), None)
     if not found:

@@ -1116,6 +1116,7 @@ kbd {
 .account-stat-limit { margin-top: 0.25rem; font-size: 0.78rem; }
 .account-stat-meter { margin-top: 0.45rem; height: 0.38rem; border-radius: 999px; background: color-mix(in srgb, var(--dear-text) 12%, transparent); overflow: hidden; }
 .account-stat-meter span { display: block; height: 100%; background: var(--accent); }
+.account-stat-unlink { margin-top: 0.7rem; }
 
 .clip-tools,
 .clip-ask,

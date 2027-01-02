@@ -109,7 +109,7 @@ function GmailConfig({ statements, status, onSave, onConnect, onClose }: {
   </div>;
 }
 
-export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, statements, statementStatus, onSaveStatements, onConnectGmail, bank, onLinkBank, onSyncBank, onUnlinkBank }: {
+export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, statements, statementStatus, onSaveStatements, onConnectGmail, bank, onLinkBank, onSyncBank, onUnlinkAccount }: {
   notes: Note[];
   watch: { current: (ids: string[]) => void };
   onEdit: (note: Note) => void;
@@ -123,7 +123,7 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
   bank?: PlaidSnapshot;
   onLinkBank?: (itemId?: string) => Promise<string>;
   onSyncBank?: () => Promise<string>;
-  onUnlinkBank?: (itemId: string) => Promise<void>;
+  onUnlinkAccount?: (accountId: string) => Promise<void>;
 }) {
   const [searching, setSearching] = useState(false);
   const [syncNote, setSyncNote] = useState('');
@@ -161,10 +161,10 @@ export function AccountTiles({ notes, watch, onEdit, onAdd, onRemove, onSync, st
               <p className="account-stat-limit">of {stat.limit} limit</p>
               <div className="account-stat-meter" aria-hidden="true"><span style={{ width: `${Math.round((stat.ratio ?? 0) * 100)}%` }} /></div>
             </> : null}
+            {onUnlinkAccount && <button type="button" className="btn-ghost account-stat-unlink" onClick={() => { void onUnlinkAccount(account.account_id); }}>Unlink</button>}
           </article>;
         })}
       </div>
-      {onUnlinkBank && bank.items.map(item => <button key={item.item_id} type="button" className="btn-ghost" onClick={() => { void onUnlinkBank(item.item_id); }}>Unlink {item.institution}</button>)}
     </section>}
     {bank && bank.spending.length > 0 && <section className="account-bank" aria-label="Spending this month">
       <h2>Spending this month</h2>

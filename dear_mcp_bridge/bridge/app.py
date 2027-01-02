@@ -450,6 +450,19 @@ async def plaid_snapshot(request: Request) -> JSONResponse:
     return _json(200, plaidstore.snapshot(user_id, tiles), _cors(origin))
 
 
+async def plaid_hide_account(request: Request) -> JSONResponse:
+    origin = request.headers.get("origin", "")
+    user_id, payload, denied = await _plaid_user(request)
+    if denied:
+        return denied
+    account_id = str(payload.get("account_id") or "")
+    try:
+        plaid_sync.hide_account(user_id, account_id)
+    except ValueError:
+        return _json(400, {"error": "unknown account"}, _cors(origin))
+    return _json(200, {"ok": True}, _cors(origin))
+
+
 async def plaid_unlink(request: Request) -> JSONResponse:
     origin = request.headers.get("origin", "")
     user_id, payload, denied = await _plaid_user(request)
@@ -595,6 +608,7 @@ app = CORSGuard(Starlette(lifespan=lifespan, routes=[
     Route("/v1/plaid/complete", plaid_complete, methods=["POST", "OPTIONS"]),
     Route("/v1/plaid/snapshot", plaid_snapshot, methods=["POST", "OPTIONS"]),
     Route("/v1/plaid/unlink", plaid_unlink, methods=["POST", "OPTIONS"]),
+    Route("/v1/plaid/hide-account", plaid_hide_account, methods=["POST", "OPTIONS"]),
     Route("/v1/plaid/webhook", plaid_webhook_route, methods=["POST"]),
     Route("/v1/plaid/cron", plaid_cron, methods=["GET", "POST", "OPTIONS"]),
     Mount("/", app=mcp_app),

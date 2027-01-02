@@ -187,6 +187,11 @@ enum PlaidBank {
     }
 
     @MainActor
+    static func hideAccount(_ accountID: String) async -> Bool {
+        await post("/v1/plaid/hide-account", extra: ["account_id": accountID]) != nil
+    }
+
+    @MainActor
     static func seed(_ snapshot: Snapshot, notes: [Note], folder: String, store: NoteStore) -> Bool {
         var created = false
         for stream in missingStreams(snapshot, notes: notes) {

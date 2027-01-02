@@ -44,7 +44,7 @@ import { configBody, configFileBase, freshConfig, giftBody, giftsConfigID, gifts
 import { GiftsView } from './GiftsView.tsx';
 import { billSchedule } from './bills.ts';
 import { AccountTiles } from './AccountTiles.tsx';
-import { createLinkToken, donePath, exchangePublicToken, loadPlaid, missingStreams, oauthPath, overlayPlaidHistory, pullSnapshot, savedLinkToken, unlinkBank, withPlaidMonths, type PlaidSnapshot } from './plaid.ts';
+import { createLinkToken, donePath, exchangePublicToken, hideBankAccount, loadPlaid, missingStreams, oauthPath, overlayPlaidHistory, pullSnapshot, savedLinkToken, withPlaidMonths, type PlaidSnapshot } from './plaid.ts';
 import { TopTenTiles } from './TopTenTiles.tsx';
 import { TopTenSocialPage } from './TopTenSocialPage.tsx';
 import { isTopTenFolder, isTopTenRoot, topTenBody, topTenFileBase, topTenFolder, topTenMissing, topTenRoots, withTopTenEntries, withTopTenEntry } from './topten.ts';
@@ -3676,7 +3676,7 @@ function App() {
         : inspiration ? (inspirationNote && !inspirationNote.partial
           ? <InspirationView theme={theme} note={inspirationNote} onSave={(note, body) => { void saveInspiration(note, body); }} describe={describeInspirationImage} />
           : <p className="kanban-wait">Loading board…</p>)
-        : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} statements={bridge} statementStatus={statementStatus} bank={bank} onLinkBank={demo ? undefined : linkBank} onSyncBank={demo ? undefined : syncBank} onUnlinkBank={demo ? undefined : async itemId => { const tickets = shareDB.current as unknown as import('./describe.ts').TicketDB | null; if (!tickets) return; await unlinkBank(tickets, itemId); const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders)); const snapshot = await pullSnapshot(tickets, notes); if (snapshot) setBank(snapshot); }} onSaveStatements={next => {
+        : accounts ? <AccountTiles notes={visible} watch={watchRows} onEdit={editAccount} onAdd={() => { setAccountError(''); setAccountForm(blankAccount()); }} onRemove={note => { void removeNotes([note.id]); }} onSync={syncAccounts} statements={bridge} statementStatus={statementStatus} bank={bank} onLinkBank={demo ? undefined : linkBank} onSyncBank={demo ? undefined : syncBank} onUnlinkAccount={demo ? undefined : async accountId => { const tickets = shareDB.current as unknown as import('./describe.ts').TicketDB | null; if (!tickets) return; await hideBankAccount(tickets, accountId); const notes = library.filter(note => !note.partial && !isTrashed(note) && isAccountsFolder(note.folder, integrationFolders)); const snapshot = await pullSnapshot(tickets, notes); if (snapshot) setBank(snapshot); }} onSaveStatements={next => {
             const url = normalizeBridge(next.url);
             const token = next.token.trim();
             if (next.url.trim() && !url) { setStatementStatus('The bridge address must be https.'); return; }

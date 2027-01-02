@@ -243,10 +243,54 @@ def replace_recurring(user_id: str, item_id: str, streams: list[dict[str, Any]])
 
 def remove_item(user_id: str, item_id: str) -> None:
     with store.open_db() as db:
+        db.execute("DELETE FROM plaid_hidden_accounts WHERE user_id=? AND item_id=?", (user_id, item_id))
         db.execute("DELETE FROM plaid_accounts WHERE user_id=? AND item_id=?", (user_id, item_id))
         db.execute("DELETE FROM plaid_transactions WHERE user_id=? AND item_id=?", (user_id, item_id))
         db.execute("DELETE FROM plaid_recurring WHERE user_id=? AND item_id=?", (user_id, item_id))
         db.execute("DELETE FROM plaid_items WHERE user_id=? AND item_id=?", (user_id, item_id))
+
+
+def item_for_account(user_id: str, account_id: str) -> str:
+    if not user_id or not account_id:
+        return ""
+    with store.open_db() as db:
+        row = db.fetchone(
+            "SELECT item_id FROM plaid_accounts WHERE user_id=? AND account_id=?",
+            (user_id, account_id),
+        )
+        hidden = db.fetchone(
+            "SELECT account_id FROM plaid_hidden_accounts WHERE user_id=? AND account_id=?",
+            (user_id, account_id),
+        )
+    if not row or hidden:
+        return ""
+    return str(row["item_id"])
+
+
+def visible_account_ids(user_id: str, item_id: str) -> list[str]:
+    with store.open_db() as db:
+        rows = db.fetchall(
+            """SELECT account_id FROM plaid_accounts
+               WHERE user_id=? AND item_id=?
+               AND account_id NOT IN (
+                 SELECT account_id FROM plaid_hidden_accounts WHERE user_id=?
+               )""",
+            (user_id, item_id, user_id),
+        )
+    return [str(row["account_id"]) for row in rows]
+
+
+def hide_account(user_id: str, item_id: str, account_id: str) -> None:
+    with store.open_db() as db:
+        db.execute(
+            "INSERT INTO plaid_hidden_accounts (user_id, item_id, account_id) VALUES (?, ?, ?) "
+            "ON CONFLICT(user_id, account_id) DO NOTHING",
+            (user_id, item_id, account_id),
+        )
+        db.execute(
+            "DELETE FROM plaid_transactions WHERE user_id=? AND account_id=?",
+            (user_id, account_id),
+        )
 
 
 def _fold(value: str) -> str:
@@ -262,6 +306,10 @@ def _phrase_in(haystack: str, needle: str) -> bool:
 
 def match_months(user_id: str, tiles: list[dict[str, str]]) -> list[dict[str, Any]]:
     with store.open_db() as db:
+        hidden = {
+            row["account_id"]
+            for row in db.fetchall("SELECT account_id FROM plaid_hidden_accounts WHERE user_id=?", (user_id,))
+        }
         txs = db.fetchall(
             "SELECT account_id, date, amount_cents, merchant, name, pending FROM plaid_transactions WHERE user_id=?",
             (user_id,),
@@ -277,7 +325,7 @@ def match_months(user_id: str, tiles: list[dict[str, str]]) -> list[dict[str, An
         last4 = tile["account_last4"]
         by_period: dict[str, set[int]] = {}
         for tx in txs:
-            if tx["pending"] or tx["amount_cents"] <= 0:
+            if tx["pending"] or tx["amount_cents"] <= 0 or tx["account_id"] in hidden:
                 continue
             text = f"{tx['merchant']} {tx['name']}"
             if not (_phrase_in(text, provider) or _phrase_in(text, tile["title"])):
@@ -302,11 +350,18 @@ def snapshot(user_id: str, tiles: list[dict[str, str]]) -> dict[str, Any]:
             "SELECT item_id, institution_name, status FROM plaid_items WHERE user_id=? ORDER BY institution_name",
             (user_id,),
         )
-        account_rows = db.fetchall(
-            "SELECT item_id, account_id, name, mask, type, subtype, current_cents, available_cents, limit_cents, iso_currency "
-            "FROM plaid_accounts WHERE user_id=? ORDER BY name",
-            (user_id,),
-        )
+        hidden = {
+            row["account_id"]
+            for row in db.fetchall("SELECT account_id FROM plaid_hidden_accounts WHERE user_id=?", (user_id,))
+        }
+        account_rows = [
+            row for row in db.fetchall(
+                "SELECT item_id, account_id, name, mask, type, subtype, current_cents, available_cents, limit_cents, iso_currency "
+                "FROM plaid_accounts WHERE user_id=? ORDER BY name",
+                (user_id,),
+            )
+            if row["account_id"] not in hidden
+        ]
         recurring = db.fetchall(
             "SELECT stream_id, merchant, description, frequency, last_amount_cents, last_date, predicted_next_date, is_active, category "
             "FROM plaid_recurring WHERE user_id=? AND is_active=1 ORDER BY predicted_next_date, merchant",
@@ -315,9 +370,13 @@ def snapshot(user_id: str, tiles: list[dict[str, str]]) -> dict[str, Any]:
         month = datetime.now(timezone.utc).strftime("%Y-%m")
         spend_rows = db.fetchall(
             "SELECT category, SUM(amount_cents) AS total FROM plaid_transactions "
-            "WHERE user_id=? AND pending=0 AND amount_cents>0 AND date LIKE ? GROUP BY category",
-            (user_id, month + "%"),
+            "WHERE user_id=? AND pending=0 AND amount_cents>0 AND date LIKE ? "
+            "AND account_id NOT IN (SELECT account_id FROM plaid_hidden_accounts WHERE user_id=?) "
+            "GROUP BY category",
+            (user_id, month + "%", user_id),
         )
+    visible_items = {row["item_id"] for row in account_rows}
+    item_rows = [row for row in item_rows if row["item_id"] in visible_items]
     matched_names = {(tile["provider"] or tile["title"]).casefold() for tile in tiles}
     subscriptions = []
     upcoming = []

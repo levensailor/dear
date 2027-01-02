@@ -29,6 +29,13 @@ TICKETS = {
     "55555555-5555-5555-5555-555555555555": "user-a",
     "66666666-6666-6666-6666-666666666666": "user-a",
     "77777777-7777-7777-7777-777777777777": "user-b",
+    "88888888-8888-8888-8888-888888888888": "user-a",
+    "99999999-9999-9999-9999-999999999999": "user-a",
+    "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa": "user-a",
+    "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb": "user-a",
+    "cccccccc-cccc-cccc-cccc-cccccccccccc": "user-b",
+    "dddddddd-dddd-dddd-dddd-dddddddddddd": "user-a",
+    "eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee": "user-a",
 }
 
 
@@ -141,6 +148,42 @@ class PlaidTests(unittest.TestCase):
         self.assertEqual(other.status_code, 200)
         self.assertEqual(other.json()["items"], [])
         self.assertEqual(other.json()["months"][0]["months"], [])
+
+    def test_hide_one_account_keeps_the_item_and_the_other_account(self):
+        original = plaid_api.call_override
+
+        def two_accounts(path, payload):
+            if path == "/accounts/get":
+                return {"accounts": [
+                    {
+                        "account_id": "acc-1", "name": "Checking", "official_name": "Plaid Checking",
+                        "mask": "3456", "type": "depository", "subtype": "checking",
+                        "balances": {"current": 120.5, "available": 100.25, "iso_currency_code": "USD"},
+                    },
+                    {
+                        "account_id": "acc-broker", "name": "Brokerage Cash", "official_name": "Brokerage Cash",
+                        "mask": "5021", "type": "investment", "subtype": "brokerage",
+                        "balances": {"current": 0.02, "available": 0.02, "iso_currency_code": "USD"},
+                    },
+                ]}
+            return original(path, payload)
+
+        plaid_api.call_override = two_accounts
+        self.post("/v1/plaid/exchange", {"public_token": "public-sandbox-1"}, ticket="88888888-8888-8888-8888-888888888888")
+        hidden = self.post("/v1/plaid/hide-account", {"account_id": "acc-broker"}, ticket="99999999-9999-9999-9999-999999999999")
+        self.assertEqual(hidden.status_code, 200)
+        snap = self.post("/v1/plaid/snapshot", {"accounts": [self.account], "sync": True}, ticket="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")
+        self.assertEqual(snap.status_code, 200)
+        body = snap.json()
+        self.assertEqual([row["item_id"] for row in body["items"]], ["item-a"])
+        self.assertEqual([row["account_id"] for row in body["accounts"]], ["acc-1"])
+        other = self.post("/v1/plaid/hide-account", {"account_id": "acc-1"}, ticket="cccccccc-cccc-cccc-cccc-cccccccccccc")
+        self.assertEqual(other.status_code, 400)
+        last = self.post("/v1/plaid/hide-account", {"account_id": "acc-1"}, ticket="dddddddd-dddd-dddd-dddd-dddddddddddd")
+        self.assertEqual(last.status_code, 200)
+        gone = self.post("/v1/plaid/snapshot", {"accounts": [self.account]}, ticket="eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee")
+        self.assertEqual(gone.json()["items"], [])
+        self.assertEqual(gone.json()["accounts"], [])
 
     def test_unlink_removes_only_that_user_item(self):
         self.post("/v1/plaid/exchange", {"public_token": "public-sandbox-1"}, ticket="33333333-3333-3333-3333-333333333333")

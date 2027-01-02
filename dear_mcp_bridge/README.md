@@ -109,7 +109,7 @@ That amount is an example. The bridge stores the monthly amount, provider, and p
 
 ## Plaid
 
-Set `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=production`, and `PLAID_WEBHOOK_URL` on this Vercel project. Also set the CloudKit server-to-server keys so a signed-in Dear app can prove which iCloud library is linking. In the Plaid Dashboard, allow `https://my.dearnotes.app/plaid/oauth` and `https://my.dearnotes.app/plaid/done`, set the webhook to `PUBLIC_ISSUER_URL` plus `/v1/plaid/webhook`, and finish Compliance center before OAuth banks will connect. Each Dear request creates a two-minute public `DearShare` ticket named `plaid-bank`. This service deletes the ticket and keys the Item by the CloudKit user who created it. Unlink calls Plaid `/item/remove` and deletes that user’s rows.
+Set `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV=production`, and `PLAID_WEBHOOK_URL` on this Vercel project. Also set the CloudKit server-to-server keys so a signed-in Dear app can prove which iCloud library is linking. In the Plaid Dashboard, allow `https://my.dearnotes.app/plaid/oauth` and `https://my.dearnotes.app/plaid/done`, set the webhook to `PUBLIC_ISSUER_URL` plus `/v1/plaid/webhook`, and finish Compliance center before OAuth banks will connect. Each Dear request creates a two-minute public `DearShare` ticket named `plaid-bank`. This service deletes the ticket and keys the Item by the CloudKit user who created it. Unlink on one account hides that account and keeps the Item. Unlinking the last account of an Item calls Plaid `/item/remove` and deletes that user’s rows.
 
 ## Gmail statements
 

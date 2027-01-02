@@ -10,6 +10,8 @@
 
 - 11:19 EST — Linked bank accounts appear as full-width statistic cards: checking shows the statement balance, and credit cards show balance against the credit limit.
 
+- 11:43 EST — Each linked bank account card has its own Unlink button, so one unused account can be removed without disconnecting the rest of that bank.
+
 ## 2027-01-01
 
 ### Changed

@@ -253,6 +253,13 @@ export async function unlinkBank(database: TicketDB, itemId: string, settings: B
   return Boolean(response?.ok);
 }
 
+export async function hideBankAccount(database: TicketDB, accountId: string, settings: BridgeSettings = bridgeSettings()): Promise<boolean> {
+  const name = await ticket(database);
+  if (!name) return false;
+  const response = await post('/v1/plaid/hide-account', { ticket: name, account_id: accountId }, settings);
+  return Boolean(response?.ok);
+}
+
 type PlaidLink = {
   create(config: {
     token: string;

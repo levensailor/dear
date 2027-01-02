@@ -34,7 +34,7 @@ On this Mac, Dear reads `~/.agents/skills/<name>/`, including `SKILL.md` and the
 
 ### Accounts
 
-A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid so balances, upcoming charges, subscriptions, and spending show above the tiles. A bank month replaces a Gmail month for the same bill. Unlink removes that bank from the bill service. The last twelve months draw on the tile.
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. An empty folder starts with Power, Water, Mortgage/Rent, Gym, and Internet. The X on a tile moves that bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid so balances, upcoming charges, subscriptions, and spending show above the tiles. A bank month replaces a Gmail month for the same bill. Unlink on an account card removes that account, and the last account unlinks the bank. The last twelve months draw on the tile.
 
 ### House
 
@@ -108,7 +108,7 @@ Skill notes and the files in each skill folder sync here through iCloud. The lis
 
 ### Accounts
 
-A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid. Unlink removes that bank. The last twelve months draw on the tile.
+A tile for each monthly bill: provider, account number, sign-in link, autopay, and last payment. On iPhone the tiles fill the screen. On iPad they sit beside the sidebar. The X moves a bill to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid. Unlink on an account card removes that account, and the last account unlinks the bank. The last twelve months draw on the tile.
 
 ### House
 
@@ -182,7 +182,7 @@ Skills appear here as a list. Opening a skill shows `SKILL.md` and the other fil
 
 ### Accounts
 
-Bills are tiles: provider, account number, sign-in link, autopay, and last payment. Add a bill with the plus tile. The X moves it to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid. Unlink removes that bank. The last twelve months draw on the tile.
+Bills are tiles: provider, account number, sign-in link, autopay, and last payment. Add a bill with the plus tile. The X moves it to the Trash. Sync Gmail searches statement mail now, and Configure Gmail sets up that search. Link bank connects a bank through Plaid. Unlink on an account card removes that account, and the last account unlinks the bank. The last twelve months draw on the tile.
 
 ### House
 
